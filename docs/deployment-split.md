@@ -44,9 +44,9 @@ FROM skill_content_imports WHERE status <> 'complete';
 
 Restore missing or mismatched original files and restart the updated API to retry. Completed imports are skipped and concurrent importers cannot overwrite current content. Empty databases cannot infer ownership and skill IDs from orphan directories; they require an explicit import mapping. After import completes, deployments can restore skill content from PostgreSQL alone. Back up the database to preserve all revisions.
 
-Each runtime needs a writable cache directory. It owns a namespace under `cache-v1/`, retains active request snapshots, and evicts inactive snapshots above 64 MiB or after seven idle days. Exited process namespaces are reclaimed on subsequent cache use. Active requests may temporarily exceed the budget. Replacing a runtime causes a cold cache; PostgreSQL retains the content.
+Put each runtime's writable cache on host-local storage. Cache cleanup checks whether the process that owns a namespace is still running on that host. Replacing a runtime causes a cold cache. PostgreSQL retains the content.
 
-Deployments using the same PostgreSQL database share revisions without file synchronization. Separate regional databases require operator-configured replication, with update visibility subject to replication consistency and lag. The feature does not perform bidirectional filesystem synchronization. See [Skill content architecture](skill-content-architecture.md).
+Deployments using the same PostgreSQL database share revisions. Separate regional databases require operator-configured replication, with update visibility subject to replication consistency and lag.
 
 ## Packaging
 
@@ -140,6 +140,7 @@ For a server with 2 GB of RAM, also configure these limits in 1Panel / Docker:
 - FateClaw API container memory limit: `768MiB`.
 - FateClaw API container `pids_limit`: `128`.
 - Give PostgreSQL and Redis separate resource limits so they do not compete with agent-runtime under the same limit.
+- Size PostgreSQL for up to 10 connections per API process and 2 per resident runtime, plus other database clients.
 - Before first deploying a version with runtime reclamation, manually clean up orphaned `agent-runtime` processes from the previous version.
 
 A production `.env` should include:
@@ -149,12 +150,15 @@ NODE_ENV=production
 LOCAL_AGENT_ENTRY_MODE=dist
 LOG_PRETTY=0
 LOCAL_AGENT_NODE_MAX_OLD_SPACE_MB=128
+FATECLAW_PI_SESSION_DIR=/var/lib/fateclaw/pi-sessions
 ALLOWED_ORIGINS=https://www.example.com,https://admin.example.com
 PUBLIC_API_BASE_URL=https://api.example.com
 PUBLIC_WEB_BASE_URL=https://www.example.com
 # Optional operations alert webhook (POSTs JSON for inbox/outbox backlogs, child-process crashes, or billing closed at zero)
 ALERT_WEBHOOK_URL=https://your-webhook-endpoint.example.com/alert
 ```
+
+Mount the configured Pi session directory on persistent writable storage. It contains the local spool for results awaiting delivery. During upgrades, preserve unresolved results and run API migrations before starting new daemons. Before downgrading, drain or recover pending work with the current version. Older APIs cannot reconstruct the newer session frame references.
 
 ### Running under PM2 (optional)
 
@@ -217,6 +221,7 @@ The admin package contains the independent admin site. Its login page is at `/`,
 server {
   listen 80;
   server_name api.example.com;
+  # The proxy must allow Skill Bundle writes through to the API's body limit.
   client_max_body_size 64m;
 
   location / {
@@ -273,7 +278,7 @@ server {
 }
 ```
 
-For HTTPS, add the appropriate `listen` and certificate settings to each server block.
+For production, configure TLS on all three sites and redirect HTTP to HTTPS. Serve the user site with a restrictive Content Security Policy that allows its configured API origin and required site resources. The browser stores user session tokens in local storage.
 
 Caching policy:
 

@@ -57,8 +57,6 @@ API startup runs database migrations through `initDatabase()` in [db.ts](../apps
 
 Registration and password recovery use SMS verification; configure that integration if those flows are needed. See the authentication endpoints in the [API reference](api-reference.md).
 
-The host resolves model settings into a request-level `llmRuntime` snapshot. Do not configure a separate global model key for the agent process.
-
 ## Commands
 
 | Command | Purpose |
@@ -72,7 +70,8 @@ The host resolves model settings into a request-level `llmRuntime` snapshot. Do 
 | `pnpm test <test-file>` | Focused Vitest run; builds shared contracts first |
 | `pnpm test` | Full Vitest suite |
 | `pnpm run typecheck` | Workspace type checks |
-| `pnpm run lint` | API lint checks |
+| `pnpm run lint` | Workspace lint checks |
+| `node scripts/check-markdown-links.mjs` | Local documentation links and anchors |
 | `pnpm --filter fateclaw-web lint` | Next.js and React Hooks lint checks for the user site |
 | `pnpm --filter fateclaw-admin lint` | Next.js and React Hooks lint checks for the admin site |
 | `pnpm run build:all` | Build shared contracts, API, runtime, and both sites |
@@ -101,11 +100,9 @@ its upstream version. Review those results alongside the patch and its tests.
 Use TypeScript 6.0 across the workspace while typescript-eslint requires the
 JavaScript compiler API. Keep `@types/node` on the Node 24 release line.
 
-## Backend imports
+## Running a backend source entry
 
-Backend package aliases are defined by each app's `package.json` `imports` field. In the API, use the source directory prefix for imports across directories, such as `#modules/chat/chat-session-service`, `#infrastructure/db`, or `#shared/types`. In Agent Runtime, use `#agent/` followed by the path relative to `src`, such as `#agent/types` or `#agent/pi-runtime/tools/skill-path`. Alias specifiers omit the file extension. Keep relative imports for files in the same directory, and use the existing `@fateclaw/contracts` exports for shared contracts.
-
-The `development` condition resolves these aliases to TypeScript source; the default resolves to compiled JavaScript in `dist`. The backend TypeScript configurations and Vitest use the development condition. API development and CLI scripts, as well as the host's source daemon launcher, pass `--conditions=development` to `tsx`. When running a source file directly, pass the same flag, for example:
+Pass `--conditions=development` when invoking a backend TypeScript entry directly so Node resolves package imports to source.
 
 ```bash
 pnpm --filter @fateclaw/api exec tsx --conditions=development src/app/cli.ts list
@@ -117,9 +114,7 @@ Compiled entry points run with ordinary Node.js and require the app's `package.j
 
 - `GET /api/health` checks that HTTP is serving; `GET /api/ready` checks database and Redis connectivity.
 - For AI Chat, verify that a final assistant message is persisted and displayed. An HTTP acceptance response alone does not establish success.
-- For code changes, run focused tests and relevant type, lint, or build checks. For documentation changes, check links, source paths, and script names.
-
-These instructions were checked against repository scripts and startup source. A live local startup and provider-backed request were not exercised for this documentation update (unverified).
+- The opt-in Soul and durable admission integration suites create and drop tables. Use separate disposable databases for `FATECLAW_TEST_DATABASE_URL` and `FATECLAW_TEST_DURABLE_DATABASE_URL`.
 
 For production packaging and deployment, use the [deployment guide](deployment-split.md).
 

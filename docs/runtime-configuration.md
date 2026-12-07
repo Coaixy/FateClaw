@@ -38,7 +38,7 @@ The lightweight API-only development entry does not run polling or maintenance w
 
 Model nodes, provider credentials, thinking levels and model prices remain owned by the paid/free model configuration pages. Request watchdogs and absolute timeouts remain in the shared timeout chain described in [Deployment](deployment-split.md). Migration 0098 removes the former model-selection and request-timeout columns from `runtime_config` after their historical upgrade dependencies have run.
 
-`FATECLAW_TEXT_SKILLS_DIR` is a deployment path, not an administrator policy. The host forwards it to spawned daemons, and both use the configured root for legacy imports or disposable Skill caches. See [Skill content architecture](skill-content-architecture.md).
+`FATECLAW_TEXT_SKILLS_DIR` is a deployment path, not an administrator policy. The host forwards it to spawned daemons, and both use the configured root for legacy imports or disposable Skill caches. See [User Skill storage](deployment-split.md#user-skill-storage).
 
 ## Upgrade work
 

@@ -239,11 +239,7 @@ HTTP routes do not settle again. Session creation itself does not invoke the
 model or incur a charge. The API exposes neither SSE streaming nor a stateless
 `/chat/completions` endpoint.
 
-Session continuation depends on the runtime's persistence and recovery paths.
-For runtime storage and deployment requirements, see
-[Agent architecture](agent-architecture.md),
-[Performance and reliability](performance-and-reliability.md), and
-[Deployment](deployment-split.md).
+See [Deployment](deployment-split.md#api-deployment) for runtime storage and upgrade requirements.
 
 ## Rate limits and errors
 

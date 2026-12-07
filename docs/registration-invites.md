@@ -25,11 +25,7 @@ The default cumulative allowance is three invitations at CNY 30 in net paid
 recharges, five at CNY 100 and ten at CNY 300. Each invitation lasts seven days.
 The owner administrator can edit the increasing threshold/total-allowance ladder
 and code lifetime. Historical successful recharge orders count; wallet balance,
-bonus grants and administrative balance adjustments do not. The current payment
-adapter charges one yuan per purchased coin, so paid order amounts provide the
-current monetary basis. A future exchange-rate change must preserve each order's
-actual paid currency amount before changing this calculation.
-
+bonus grants and administrative balance adjustments do not.
 Eligibility uses paid orders less recorded completed refunds. The highest current
 qualifying tier determines the automatic total, rather than adding another grant
 at every crossing. Upgrading from CNY 30 to CNY 100 changes the total from three
@@ -67,35 +63,13 @@ Code generation and redemption recheck the current ladder. Policy edits reconcil
 the owner's allowance on its next account operation; completed refunds and payment
 qualification reconcile in the same database transaction.
 
-## Transaction and failure boundaries
-
-The inviter's user row serializes code creation, redemption, allowance changes,
-payment qualification and refund registration. An invitation is rechecked after
-locking its owner and before creating the user. User creation, invitation
-attribution, the 72-hour membership grant and code consumption commit in one
-PostgreSQL transaction. Concurrent redemptions produce one account and one trial;
-failed user creation or trial issuance rolls everything back and leaves the code
-unused. Retrying a successful registration cannot grant another trial.
-The existing phone uniqueness constraint remains authoritative.
-The serialization lock is `FOR NO KEY UPDATE`: recharge inserts already hold
-foreign-key `KEY SHARE` locks, so upgrading them to `FOR UPDATE` can deadlock
-concurrent orders for the same user.
-The account transaction also holds a shared lock on the singleton policy row.
-Policy updates wait until its qualification, summary and reservation reads finish,
-so a response cannot mix an old allowance with a newer ladder or code lifetime.
-
-Registration SMS issuance and registration submission both validate a supplied
-non-empty code on the server; neither requires one. Public preview and submission
-are rate-limited. Registration failures
-are reported without exposing an inviter's identity, phone or payment history.
-Invitation responses are never cached and plaintext codes never enter logs.
+## Recording a completed refund
 
 Completed-refund registration is an administrative accounting operation for
 invitation eligibility. It does not send funds or change wallet balances. The
 operator must only record a refund already completed through the payment channel.
 A unique refund reference makes retries idempotent; a reused reference with
 different details fails, as does an amount exceeding the unrefunded paid order.
-The refund record and resulting invitation revocation commit together.
 
 ## HTTP contract
 
@@ -124,38 +98,4 @@ require an invitation. User invite links open `/login#invite=…` in registratio
 mode. The browser reads the fragment locally, so the code is absent from static
 host requests and access logs. Invitation values must not be echoed into diagnostics.
 
-## Validation
-
-Required checks cover SMS and ordinary registration without a code, invalid codes
-before SMS, exact 72-hour trial issuance, trial-failure rollback, expiry, revocation,
-ownership, suspension, concurrent creation and redemption, failed-registration
-rollback, paid-order qualification, partial refunds, refund retry conflicts,
-tier boundaries, cumulative allowance accounting,
-manual adjustment preservation, coherent policy reads and owner-only
-administration. Database integration uses a disposable PostgreSQL instance with
-synthetic users and orders; application database configuration is never used.
-Web and admin checks include type checking, static builds and visual review of
-registration, invitation management and administrative controls.
-
-Real PostgreSQL checks exercise qualification, issuance and redemption races,
-tier upgrades and downgrades, used-slot preservation, manual adjustments and
-concurrent policy writes. The migration suite compares fresh bootstrap and
-historical upgrades. Isolated browser checks cover desktop and 390px mobile
-layouts with synthetic API responses. Production deployment and real
-SMS/payment-channel execution were not exercised (unverified).
-Fragment-link browser checks also confirmed the code is absent from GET request
-URLs and Referer headers while SMS and signup still receive it in their POST bodies.
-
-User deletion detaches recharge orders instead of removing them, including their
-completed refund records. Skill access invitations cascade with their creator.
-A payment received after deletion records `status=paid` and
-`credit_status=reconciliation_required` without crediting a wallet. The admin
-billing list exposes this state for manual reconciliation. Payment settlement,
-completed-refund recording and deletion lock the user before the order to avoid
-lock inversions. Invitation code consumption remains durable when an invitee is removed.
-
-Migration `0093_registration_invite_tiers` upgrades the single-threshold policy
-to the new ladder, preserves code lifetimes, used invitations and manual
-adjustments, and reconciles existing paid users. Deploy the API and both clients
-together because the policy contract now exposes `tiers` instead of
-`threshold_yuan` and `default_slots`.
+When billing marks a payment `reconciliation_required` after account deletion, use the admin billing list to reconcile it. The payment has no wallet to credit.

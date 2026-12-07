@@ -158,9 +158,7 @@ The retained WeChat/iLink integration is disabled by default, and the current us
 | --- | --- |
 | Local setup and development commands | [Local development](docs/development.md) |
 | Production installation and packaging | [Deployment](docs/deployment-split.md) |
-| Agent execution, tools, and knowledge access | [Runtime architecture](docs/agent-architecture.md) |
 | External chart and conversation integration | [Open API](docs/open-api.md) |
-| Find the code for a change | [Agent guide](AGENT.md) |
 | Browse all topic references | [Documentation index](docs/README.md) |
 
 Contributions are welcome through the [contribution guide](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md); report vulnerabilities through the [security policy](SECURITY.md).
@@ -325,9 +323,7 @@ NEXT_PUBLIC_API_BASE=https://api.example.com pnpm run pack
 | --- | --- |
 | 本地安装、配置和开发命令 | [本地开发](docs/development.md) |
 | 生产安装和打包 | [部署指南](docs/deployment-split.md) |
-| Agent 执行、工具和知识库读取 | [运行时架构](docs/agent-architecture.md) |
 | 外部排盘与对话接入 | [Open API](docs/open-api.md) |
-| 查找修改对应的源码 | [Agent 指南](AGENT.md) |
 | 浏览全部专题文档 | [文档索引](docs/README.md) |
 
 欢迎按照[贡献指南](CONTRIBUTING.md)参与项目，并遵守[行为准则](CODE_OF_CONDUCT.md)。安全问题请通过[安全政策](SECURITY.md)中的渠道反馈。

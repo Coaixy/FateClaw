@@ -24,21 +24,9 @@ The API prefixes currently registered in Fastify:
 - `/api/health`
 - `/api/ready`
 
-## Execution modes at a glance
+## Execution modes
 
-The stable primary flows are AI Chat, manual chart calculation, and Text Skill Bundle knowledge libraries. WeChat OpenClaw/iLink defaults to disabled. The owner controls `wechat_claw_enabled` at `/system/runtime`; enabled accounts also require an owner with active membership. See [WeChat integration](openclaw-integration.md).
-
-- For AI Chat, the API persists the user message, resolves the request-level `llmRuntime`, acquires the session busy lock, and dispatches through Redis IPC to the local agent-runtime for `web:{userId}`.
-- `POST /api/chat-sessions/s/:sessionId/messages` usually indicates only that the request was queued. The `ipc:{runtimeId}:ai-chat:outbox` handler asynchronously persists the final assistant message, settles billing, and pushes it through WebSocket.
-- Manual chart calculation does not call a model. The API directly runs `paipan-runners/*.ts` and saves the structured chart in the session as `tool_context/artifactData`.
-- AI Chat can create charts through the `create_paipan` tool during an admitted
-  conversation turn. It discovers enabled chart schemas with `mode=catalog`,
-  then calls the same API-owned runners with `mode=create`. The API saves a
-  standalone `board_result` message before interpretation continues. The web
-  client refreshes saved messages on the stream `message` event; a final reply
-  is not required for the chart to remain available. This adds no public HTTP
-  endpoint. See [Conversation chart creation](agent-architecture.md#conversation-chart-creation).
-- Complete Text Skill Bundles are stored in PostgreSQL alongside their metadata and permissions. `.fateclaw/text-skills` is a rebuildable local cache; agent-runtime restores only request-authorized bundles when needed.
+A successful chat submission acknowledges a queued request. Read the persisted messages for results or follow the [WebSocket stream](#ai-chat-websocket-stream). The chart preview and commit endpoints run deterministic calculations. AI Chat can also save charts during a turn. The saved chart remains available if the turn ends before an assistant reply.
 
 ## Authentication
 
@@ -582,11 +570,7 @@ Complete Skill files are stored as immutable revisions in `skill_content_revisio
 
 Every author update requires `base_revision_id` (a revision ID, or `null` for a legacy record). Missing preconditions return HTTP 428; a stale base returns HTTP 409 with `code: skill_revision_conflict`. Metadata changes, a new immutable revision, and the current pointer commit in one transaction. Failed saves leave the previous revision and metadata intact. The editor retains unsaved text on conflict. `GET /api/skills/user` returns metadata summaries without `files`; the detail endpoint supplies full content for editing and export.
 
-Agent-runtime authorizes the catalog per request, fixes its selected revision, and retrieves that revision even after a newer one becomes current. The shared server-only `@fateclaw/contracts/skills/content` protocol owns normalization, format validation, and checksums. The Pi adapter accepts the currently supported Markdown text format; unknown formats fail explicitly. Cached files are never uploaded to the canonical database.
-
-Local snapshots are rebuilt under `.fateclaw/text-skills/cache-v1/` (or `FATECLAW_TEXT_SKILLS_DIR`). Each runtime owns a separate process namespace and pins snapshots for active requests. Cleanup evicts inactive snapshots above 64 MiB per runtime or after seven idle days, and reclaims namespaces of exited processes on subsequent cache activity. Active requests may temporarily exceed the cache budget. Cache maintenance failures are logged; required revision reads and checksum failures fail the request.
-
-API startup separately imports legacy records with no current revision. `skill_content_imports` records `pending`, `missing`, `mismatched`, `invalid`, or `complete` with a bounded error code. Missing or mismatched files remain retryable; completed records leave the import path. Complete original files must be available on the old deployment before it is retired. Completely empty databases require an explicit mapping for orphan file ownership and skill IDs. See [Skill content architecture](skill-content-architecture.md) and [deployment](deployment-split.md#user-skill-storage).
+For upgrades from local Skill storage, follow the [Skill migration instructions](deployment-split.md#user-skill-storage).
 
 ### User-created Skills
 
