@@ -1,6 +1,6 @@
 import { getLiuRenByDate, getLiuRenByYueJiang } from 'liuren-ts-lib';
 
-import { DirectPaipanError } from '../paipan-errors.js';
+import { DirectPaipanError } from '#modules/chat/paipan-errors';
 
 interface LiurenInput {
   method?: 'time' | 'yuejiang';

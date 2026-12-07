@@ -8,6 +8,22 @@ import tseslint from 'typescript-eslint'
 import noCatchAll from 'eslint-plugin-no-catch-all'
 import reactHooks from 'eslint-plugin-react-hooks'
 
+const crossDirectoryRelativeImport = '^(?:\\.\\./|\\./[^/]+/)'
+const aliasWithFileExtension = '^#[^/]+/.+\\.(?:[cm]?[jt]s|[jt]sx)$'
+const restrictedBackendImport = [
+  crossDirectoryRelativeImport,
+  aliasWithFileExtension,
+].join('|')
+const backendImportMessage = 'Use an extensionless package imports alias across directories.'
+
+const frontendEnvironmentAccess =
+  'MemberExpression[object.name="process"]:matches([property.name="env"][computed=false], [property.value="env"][computed=true])' +
+  ':not(MemberExpression[computed=false]:matches([property.name="NODE_ENV"], [property.name=/^NEXT_PUBLIC_/]) > MemberExpression.object)'
+const frontendSources = [
+  'apps/{web,admin}/{app,components,features,lib,utils}/**/*.{js,mjs,jsx,ts,tsx}',
+  'packages/chat-ui/src/**/*.{js,mjs,jsx,ts,tsx}',
+]
+
 export default defineConfig(
   globalIgnores(['**/dist/**', '**/.next/**', '**/out/**', '**/next-env.d.ts', 'groups/']),
   {
@@ -35,6 +51,24 @@ export default defineConfig(
     },
   },
   {
+    files: ['apps/{api,agent-runtime}/src/**/*.{js,ts}'],
+    languageOptions: { parser: tseslint.parser },
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { regex: restrictedBackendImport, message: backendImportMessage },
+        ],
+      }],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: `ImportExpression > Literal.source[value=/${restrictedBackendImport.replaceAll('/', '\\/')}/]`,
+          message: backendImportMessage,
+        },
+      ],
+    },
+  },
+  {
     files: ['apps/{web,admin}/**/*.{js,mjs,ts,tsx}'],
     extends: [next.configs['core-web-vitals']],
     languageOptions: { parser: tseslint.parser },
@@ -42,6 +76,34 @@ export default defineConfig(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
+    },
+  },
+  {
+    files: frontendSources,
+    languageOptions: { parser: tseslint.parser, globals: globals.browser },
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: frontendEnvironmentAccess,
+          message: 'Frontend code may read only NODE_ENV and explicit NEXT_PUBLIC_ variables.',
+        },
+      ],
+    },
+  },
+  {
+    files: frontendSources,
+    ignores: ['apps/web/lib/http/client.ts', 'apps/admin/lib/admin-http.ts'],
+    rules: {
+      'no-restricted-globals': ['error', {
+        globals: [
+          {
+            name: 'fetch',
+            message: 'Use a domain API client backed by the app HTTP client.',
+          },
+        ],
+        checkGlobalObject: true,
+      }],
     },
   },
   {

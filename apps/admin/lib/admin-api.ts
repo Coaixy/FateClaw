@@ -39,17 +39,12 @@ export {
   formatAdminErrorMessage,
 } from './admin-http';
 
-export type AdminRole = 'owner' | 'user_manager';
-export type AdminScope =
-  'admin:*' | 'users:read' | 'users:create' | 'messages:read';
-export type AdminHomePath = '/overview' | '/users';
-
-export interface AdminSession {
-  success: boolean;
-  role: AdminRole;
-  scopes: AdminScope[];
-  home_path: AdminHomePath;
-}
+export type {
+  AdminRole,
+  AdminScope,
+  AdminHomePath,
+  AdminSessionDto as AdminSession,
+} from '@fateclaw/contracts/auth';
 
 /** 管理后台完整运行状态统计。 */
 export type AdminStatusStats = AdminStatusStatsDto;

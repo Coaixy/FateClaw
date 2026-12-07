@@ -1,5 +1,6 @@
 import '@fastify/jwt';
 import '@fastify/static';
+import type { AdminPrincipalDto } from '@fateclaw/contracts/auth';
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -29,11 +30,7 @@ declare module 'fastify' {
     // 路由按需调用此方法校验登录态，公共接口无需挂全局认证钩子。
     requireAuth: () => Promise<void>;
     // 当前管理端密钥解析出的后台身份；仅 admin 路由会写入。
-    adminPrincipal?: {
-      role: 'owner' | 'user_manager';
-      scopes: ('admin:*' | 'users:read' | 'users:create' | 'messages:read')[];
-      home_path: '/overview' | '/users';
-    };
+    adminPrincipal?: AdminPrincipalDto;
     // 对外开放 API Key 鉴权后解析出的调用方身份；仅 /api/v1/* 对外路由会写入。
     apiKeyPrincipal?: {
       userId: string;

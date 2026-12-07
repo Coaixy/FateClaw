@@ -6,7 +6,10 @@ import {
   validateMigrationManifest,
 } from '#infrastructure/migrations/manifest';
 import { runDatabaseMigrations } from '#infrastructure/migrations/runner';
-import type { DatabaseMigration } from '#infrastructure/migrations/types';
+import type {
+  DatabaseBaseline,
+  DatabaseMigration,
+} from '#infrastructure/migrations/types';
 
 interface QueryCall {
   sql: string;
@@ -420,6 +423,21 @@ describe('runDatabaseMigrations', () => {
 });
 
 describe('migration manifest', () => {
+  it('includes every migration and baseline module on disk', () => {
+    const migrationModules = import.meta.glob<
+      Record<string, DatabaseMigration>
+    >('../../src/infrastructure/migrations/versions/*.ts', { eager: true });
+    const baselineModules = import.meta.glob<Record<string, DatabaseBaseline>>(
+      '../../src/infrastructure/migrations/baselines/*.ts',
+      { eager: true },
+    );
+
+    const migrations = Object.values(migrationModules).flatMap(Object.values);
+    const baselines = Object.values(baselineModules).flatMap(Object.values);
+    expect(new Set(MIGRATIONS)).toEqual(new Set(migrations));
+    expect(new Set(BASELINES)).toEqual(new Set(baselines));
+  });
+
   it('validates the registered upgrade and baseline boundaries', () => {
     expect(() =>
       validateMigrationManifest(MIGRATIONS, BASELINES),

@@ -20,7 +20,7 @@ vi.mock('#infrastructure/redis', () => ({
   getRedis: () => ({ get: redisGet, set: redisSet, del: redisDel }),
 }));
 vi.mock('#infrastructure/logger', () => ({
-  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 vi.mock('#modules/chat/paipan-runtime', () => ({
   DirectPaipanError: class extends Error {},

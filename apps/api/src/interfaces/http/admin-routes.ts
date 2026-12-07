@@ -1,4 +1,9 @@
 import crypto from 'node:crypto';
+import type {
+  AdminPrincipalDto,
+  AdminScope,
+  AdminSessionDto,
+} from '@fateclaw/contracts/auth';
 import type { FastifyInstance } from 'fastify';
 import { adminIssueRoutes } from './issues-routes.js';
 import { adminAnnouncementRoutes } from './announcements-routes.js';
@@ -15,23 +20,13 @@ import { adminUsersRoutes } from './admin-users-routes.js';
 import { adminConversationRoutes } from './admin-conversation-routes.js';
 import { adminSkillsRoutes } from './admin-skills-routes.js';
 
-type AdminRole = 'owner' | 'user_manager';
-type AdminScope = 'admin:*' | 'users:read' | 'users:create' | 'messages:read';
-type AdminHomePath = '/overview' | '/users';
-
-interface AdminPrincipal {
-  role: AdminRole;
-  scopes: AdminScope[];
-  home_path: AdminHomePath;
-}
-
-const OWNER_ADMIN_PRINCIPAL: AdminPrincipal = {
+const OWNER_ADMIN_PRINCIPAL: AdminPrincipalDto = {
   role: 'owner',
   scopes: ['admin:*'],
   home_path: '/overview',
 };
 
-const USER_MANAGER_ADMIN_PRINCIPAL: AdminPrincipal = {
+const USER_MANAGER_ADMIN_PRINCIPAL: AdminPrincipalDto = {
   role: 'user_manager',
   scopes: ['users:read', 'users:create', 'messages:read'],
   home_path: '/users',
@@ -58,15 +53,16 @@ function normalizeAdminRouteUrl(
   return routeUrl;
 }
 
-function cloneAdminPrincipal(principal: AdminPrincipal): AdminPrincipal {
+function cloneAdminPrincipal(principal: AdminPrincipalDto): AdminPrincipalDto {
   return {
-    role: principal.role,
+    ...principal,
     scopes: [...principal.scopes],
-    home_path: principal.home_path,
   };
 }
 
-function resolveAdminPrincipal(key: string | undefined): AdminPrincipal | null {
+function resolveAdminPrincipal(
+  key: string | undefined,
+): AdminPrincipalDto | null {
   if (key && MANAGER_KEY && key === MANAGER_KEY) {
     return cloneAdminPrincipal(OWNER_ADMIN_PRINCIPAL);
   }
@@ -89,7 +85,7 @@ function getRequiredAdminScope(
 }
 
 function hasAdminScope(
-  principal: AdminPrincipal,
+  principal: AdminPrincipalDto,
   required: AdminScope,
 ): boolean {
   return (
@@ -156,13 +152,11 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // POST /api/admin/verify — 验证密钥是否正确
-  app.post('/verify', async (request) => {
+  app.post('/verify', async (request): Promise<AdminSessionDto> => {
     const principal = request.adminPrincipal ?? OWNER_ADMIN_PRINCIPAL;
     return {
       success: true,
-      role: principal.role,
-      scopes: principal.scopes,
-      home_path: principal.home_path,
+      ...principal,
     };
   });
 

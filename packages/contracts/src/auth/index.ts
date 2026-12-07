@@ -4,6 +4,20 @@
 
 export type UserRole = 'consumer' | 'creator' | 'both' | 'admin';
 
+export type AdminScope = 'admin:*' | 'users:read' | 'users:create' | 'messages:read';
+
+export type AdminPrincipalDto = {
+  scopes: AdminScope[];
+} & (
+  | { role: 'owner'; home_path: '/overview' }
+  | { role: 'user_manager'; home_path: '/users' }
+);
+
+export type AdminRole = AdminPrincipalDto['role'];
+export type AdminHomePath = AdminPrincipalDto['home_path'];
+
+export type AdminSessionDto = AdminPrincipalDto & { success: true };
+
 export interface UserDto {
   id: string;
   /** 普通用户态只返回脱敏手机号；OAuth-only 用户可能尚未绑定手机号。 */
