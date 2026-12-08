@@ -10,7 +10,7 @@ This document describes the paid pool; free limits and accounting are separate.
 
 Configure the paid alias, token prices and supplier nodes at `/system/models`. The first configuration establishes a primary supplier that can be edited. Add or remove child suppliers independently. Each supplier needs its own protocol, model ID, endpoint and key. The pool selects among eligible suppliers using their weights.
 
-The advertised capacity must work across every enabled supplier. The pool uses the smallest context and output allowances. The user pays the same configured rate when a supplier changes. Reported usage from failed attempts is included. The pool can switch suppliers before content starts. A failure after a partial response ends that call.
+The advertised capacity must work across every enabled supplier. The pool uses the smallest context and output allowances. The user pays the same configured rate when a supplier changes. Successful requests and user cancellations include reported usage from earlier attempts. A request that ends in a system error costs zero coins. Its actual token usage remains available in the conversation log. The pool can switch suppliers before content starts. A failure after a partial response ends that call.
 
 ## Routing and failures
 

@@ -1,3 +1,11 @@
+import type { ResponseIpcPayload } from '@fateclaw/contracts/agent';
+
+export function waiveFailedModelCharge(
+  result: Pick<ResponseIpcPayload, 'status' | 'publicReasonCode'>,
+): boolean {
+  return result.status === 'error' && result.publicReasonCode !== 'user_stop';
+}
+
 /**
  * provider 返回的原始 Token 用量字段。
  *

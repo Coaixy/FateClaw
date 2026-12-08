@@ -35,6 +35,7 @@ import { announcementPollsMigration } from '#infrastructure/migrations/versions/
 import { announcementMultipleChoiceMigration } from '#infrastructure/migrations/versions/0101-announcement-multiple-choice';
 import { serviceNetworkStatusMigration } from '#infrastructure/migrations/versions/0102-service-network-status';
 import { directPaipanCommitsMigration } from '#infrastructure/migrations/versions/0103-direct-paipan-commits';
+import { failedModelChargeMigration } from '#infrastructure/migrations/versions/0104-failed-model-charge';
 
 // IDs and order are part of the upgrade contract for existing databases.
 export const MIGRATIONS: readonly DatabaseMigration[] = [
@@ -73,6 +74,7 @@ export const MIGRATIONS: readonly DatabaseMigration[] = [
   announcementMultipleChoiceMigration,
   serviceNetworkStatusMigration,
   directPaipanCommitsMigration,
+  failedModelChargeMigration,
 ];
 
 export const BASELINES: readonly DatabaseBaseline[] = [currentSchemaBaseline];

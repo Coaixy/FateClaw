@@ -91,6 +91,39 @@ describe('billing sweeper', () => {
     });
   });
 
+  it.each(['log', 'durable', 'user_stop'] as const)(
+    'recovers the correct charge for a failed request with usage (%s)',
+    async (source) => {
+      mockListStalePendingReservations.mockResolvedValueOnce([
+        { request_id: 'failed', created_at: isoMinutesAgo(10) },
+      ]);
+      const usage = { promptTokens: 120, completionTokens: 30 };
+      if (source === 'log') {
+        mockGetConversationLogByRequestId.mockResolvedValueOnce({
+          usage,
+          charge_waived: true,
+        });
+      } else {
+        mockDurableQuery.mockResolvedValueOnce({
+          rowCount: 1,
+          rows: [
+            {
+              state: 'result_ready',
+              result: { usage, status: 'error', publicReasonCode: source },
+            },
+          ],
+        } as never);
+      }
+      await runBillingSweepOnce();
+      expect(mockRecoverStalePendingReservation).toHaveBeenCalledWith({
+        requestId: 'failed',
+        ...(source === 'user_stop'
+          ? usage
+          : { promptTokens: 0, completionTokens: 0 }),
+      });
+    },
+  );
+
   it.each([
     {
       state: 'interrupted',

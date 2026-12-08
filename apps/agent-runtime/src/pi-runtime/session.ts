@@ -310,10 +310,7 @@ export async function runPiSession(
             : snapshot,
       };
     } catch (err) {
-      // usage 已被事件采集器就地累加为"截至出错时的真实 partial 用量"。
-      // 挂到 error 上,供 request-boundary 的 catch 取出回传给宿主结算,
-      // 否则请求中途报错(provider 报错 / 工具异常 / compaction 失败 / 中断)时,
-      // 出错前已消耗的 token 会按 0 关账,全部免费(漏收)。
+      // 回传异常发生前已消耗的 Token，供宿主记录用量。
       attachPartialUsage(err, usage);
       throw err;
     } finally {

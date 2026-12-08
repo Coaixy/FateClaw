@@ -95,7 +95,7 @@ export async function executeContainerInput(
     const transcript = listTranscriptEvents(requestScope);
     const traceEvents = listScopedTraceEvents(requestScope);
     // 回传截至出错时的真实 partial usage(由 runPiSession 挂在 error 上),
-    // 让宿主对中途报错的请求也按真实已消耗 token 结算,而非按 0 关账漏收。
+    // 宿主保留真实用量，并根据请求结果决定积分结算。
     const partialUsage = readPartialUsage(error);
     return {
       status: 'error',

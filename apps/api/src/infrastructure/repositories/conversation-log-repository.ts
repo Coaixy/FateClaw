@@ -12,6 +12,7 @@ export interface ConversationLogRow {
   request_id: string;
   transcript: unknown[];
   usage: unknown;
+  charge_waived: boolean;
   model: string | null;
   provider: string | null;
   trace_events: unknown[] | null;
@@ -88,6 +89,7 @@ export async function storeConversationLog(
     sessionId?: string;
     transcript: unknown[];
     usage?: unknown;
+    chargeWaived?: boolean;
     model?: string | null;
     provider?: string | null;
     traceEvents?: unknown[];
@@ -124,9 +126,9 @@ export async function storeConversationLog(
       `INSERT INTO conversation_logs (
          id, account_id, request_id, usage, model, provider,
          transcript_event_count, tool_call_count, trace_event_count,
-         agent_graph_summary, capability_ledger, created_at
+         agent_graph_summary, capability_ledger, charge_waived, created_at
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
        ON CONFLICT (id) DO NOTHING`,
       [
         log.id,
@@ -140,6 +142,7 @@ export async function storeConversationLog(
         traceEvents.length,
         graphSummary ? JSON.stringify(graphSummary) : null,
         null,
+        log.chargeWaived ?? false,
       ],
     );
     await client.query(
@@ -214,6 +217,7 @@ export async function getConversationLogById(
        l.request_id,
        COALESCE(p.transcript, '[]'::jsonb) AS transcript,
        l.usage,
+       l.charge_waived,
        l.model,
        l.provider,
        p.trace_events,
@@ -243,6 +247,7 @@ export async function getConversationLogByRequestId(
        l.request_id,
        COALESCE(p.transcript, '[]'::jsonb) AS transcript,
        l.usage,
+       l.charge_waived,
        l.model,
        l.provider,
        p.trace_events,

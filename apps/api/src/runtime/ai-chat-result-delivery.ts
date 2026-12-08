@@ -27,7 +27,10 @@ import type {
   PendingInboxRequest,
   ResponseIpcPayload,
 } from './ipc-payloads.js';
-import { normalizeRuntimeTokenUsage } from './token-usage.js';
+import {
+  normalizeRuntimeTokenUsage,
+  waiveFailedModelCharge,
+} from './token-usage.js';
 
 export async function resolveOwnerUserId(args: {
   accountId: string;
@@ -95,6 +98,7 @@ async function storeAiChatConversationLog(args: {
         sessionId: args.payload.sessionId,
         transcript: args.payload.transcript ?? [],
         usage: args.payload.usage,
+        chargeWaived: waiveFailedModelCharge(args.payload),
         model: args.payload.model,
         provider: args.payload.provider,
         traceEvents: args.payload.traceEvents,

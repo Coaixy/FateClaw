@@ -31,7 +31,10 @@ import {
   resolveAiChatFinalSessionId,
   resolveOwnerUserId,
 } from './ai-chat-result-delivery.js';
-import { normalizeRuntimeTokenUsage } from './token-usage.js';
+import {
+  normalizeRuntimeTokenUsage,
+  waiveFailedModelCharge,
+} from './token-usage.js';
 import { releaseLocalAgent } from './local-runner.js';
 import { logger } from '#infrastructure/logger';
 import {
@@ -191,7 +194,9 @@ async function settleAiChatBilling(args: {
   payload: ResponseIpcPayload;
 }): Promise<BillingSettlementSummary | null> {
   if (!args.payload.requestId) return null;
-  const normalizedUsage = normalizeRuntimeTokenUsage(args.payload.usage);
+  const normalizedUsage = normalizeRuntimeTokenUsage(
+    waiveFailedModelCharge(args.payload) ? undefined : args.payload.usage,
+  );
   if (!args.pending?.llmRuntime) {
     return recoverStalePendingReservation({
       requestId: args.payload.requestId,

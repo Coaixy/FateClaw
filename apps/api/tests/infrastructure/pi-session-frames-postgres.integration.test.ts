@@ -22,7 +22,7 @@ describe.skipIf(!connectionString)(
     beforeAll(async () => {
       const pool = initDbPool(connectionString!);
       await pool.query(`CREATE TABLE chat_sessions(id text PRIMARY KEY,account_id text NOT NULL);
-      CREATE TABLE conversation_logs(id text PRIMARY KEY,account_id text,request_id text,usage jsonb,model text,provider text,
+      CREATE TABLE conversation_logs(id text PRIMARY KEY,account_id text,request_id text,usage jsonb,charge_waived boolean DEFAULT false,model text,provider text,
         transcript_event_count int,tool_call_count int,trace_event_count int,agent_graph_summary jsonb,capability_ledger jsonb,created_at timestamptz);
       CREATE TABLE conversation_log_payloads(log_id text PRIMARY KEY REFERENCES conversation_logs(id) ON DELETE CASCADE,
         transcript jsonb,trace_events jsonb,agent_graph jsonb)`);

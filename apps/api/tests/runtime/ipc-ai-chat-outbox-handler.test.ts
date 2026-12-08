@@ -599,6 +599,16 @@ describe('processAiChatOutboxPayload', () => {
           accountId: 'web:user-1',
           ownerUserId: 'user-1',
           autoDeliver: false,
+          llmRuntime: {
+            source: 'official',
+            billingMode: 'metered',
+            modelConfigId: 'test',
+            piApi: 'openai-completions',
+            model: 'test',
+            providerKey: 'test',
+            authMode: 'openai_api_key',
+            apiKey: 'synthetic',
+          },
           sessionId: 'session-error',
           userMessageId: 'user-msg-error',
           resolve: mockResolve,
@@ -618,11 +628,26 @@ describe('processAiChatOutboxPayload', () => {
         error: 'raw error',
         publicErrorText: '这次没有完成',
         publicReasonCode: 'internal_error',
+        usage: { promptTokens: 300, completionTokens: 50, totalTokens: 350 },
       },
       'web:user-1',
       pendingRequests,
     );
 
+    expect(mockStoreConversationLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        chargeWaived: true,
+        usage: { promptTokens: 300, completionTokens: 50, totalTokens: 350 },
+      }),
+      mockTransaction,
+    );
+    expect(mockSettleBillingReservationDetailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        requestId: 'req-error',
+        promptTokens: 0,
+        completionTokens: 0,
+      }),
+    );
     expect(mockStoreMessage).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'user-msg-error_error',

@@ -22,10 +22,11 @@ import {
   validateProgressPayload,
   validateResponsePayload,
 } from './ipc-payloads.js';
+import { releaseSessionProcessingLock } from './session-processing-lock.js';
 import {
-  releaseSessionProcessingLock,
-} from './session-processing-lock.js';
-import { normalizeRuntimeTokenUsage } from './token-usage.js';
+  normalizeRuntimeTokenUsage,
+  waiveFailedModelCharge,
+} from './token-usage.js';
 import { releaseLocalAgent } from './local-runner.js';
 import { logger } from '#infrastructure/logger';
 import {
@@ -236,6 +237,7 @@ async function processOutboxResponse(
       );
     }
 
+    const chargeWaived = waiveFailedModelCharge(payload);
     // 异步存储 conversation log（不阻塞响应流程）
     // 落库条件放宽：transcript 或 traceEvents 任一非空即落库，
     // 让"早期出错导致 transcript 为空但已有 trace 事件"的请求也能被 admin 查到。
@@ -249,6 +251,7 @@ async function processOutboxResponse(
         requestId: payload.requestId,
         transcript: payload.transcript ?? [],
         usage: payloadForUsage.usage,
+        chargeWaived,
         model: payload.model,
         provider: payload.provider,
         traceEvents: payload.traceEvents,
@@ -293,8 +296,10 @@ async function processOutboxResponse(
       const actualChargeCoins = await settleBillingReservation({
         requestId: payload.requestId,
         runtime: pending.llmRuntime,
-        promptTokens: normalizedPayloadUsage.promptTokens,
-        completionTokens: normalizedPayloadUsage.completionTokens,
+        promptTokens: chargeWaived ? 0 : normalizedPayloadUsage.promptTokens,
+        completionTokens: chargeWaived
+          ? 0
+          : normalizedPayloadUsage.completionTokens,
       });
       logger.info(
         {

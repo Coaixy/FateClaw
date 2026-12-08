@@ -8,7 +8,7 @@ import { getDbPool } from '#infrastructure/db-pool';
  * hold_state='held' 的历史冻结，对新预留（恒为 'none'）空转，无法兜底。
  *
  * 本任务按 charge_state 维度兜底：
- * - 预留已有对话日志（请求确已结束并上报 usage）→ 按日志里的真实 usage 结算（取消/丢 pending 都靠它补收）。
+ * - 预留已有对话日志（请求确已结束并上报 usage）→ 按日志里的计费标记和真实 usage 结算。
  * Durable results with actual usage can settle before user-message delivery.
  * Durable requests without known usage remain pending for late results.
  * Legacy reservations without a durable request still use the historical lost threshold.
@@ -27,6 +27,7 @@ import { logger } from '#infrastructure/logger';
 import { recoverStalePendingReservation } from '#modules/billing/plans';
 import {
   normalizeRuntimeTokenUsage,
+  waiveFailedModelCharge,
   type RuntimeTokenUsageInput,
 } from './token-usage.js';
 
@@ -96,8 +97,10 @@ export async function runBillingSweepOnce(): Promise<void> {
     try {
       const log = await getConversationLogByRequestId(reservation.request_id);
       if (log) {
-        // 有对话日志 → 请求确已结束并上报了 usage，按真实用量补结算（usage 可能为 0）。
-        const usage = extractUsageFromLog(log.usage);
+        // 保留真实模型用量，系统报错的请求以零计费用量关账。
+        const usage = extractUsageFromLog(
+          log.charge_waived ? undefined : log.usage,
+        );
         const result = await recoverStalePendingReservation({
           requestId: reservation.request_id,
           promptTokens: usage.promptTokens,
@@ -113,7 +116,7 @@ export async function runBillingSweepOnce(): Promise<void> {
               promptTokens: usage.promptTokens,
               completionTokens: usage.completionTokens,
             },
-            '计费兜底扫描：按对话日志真实用量补结算陈旧预留',
+            '计费兜底扫描：按对话日志补结算陈旧预留',
           );
         }
         continue;
@@ -131,6 +134,8 @@ export async function runBillingSweepOnce(): Promise<void> {
           | {
               metadata?: { synthetic_terminal?: unknown };
               usage?: RuntimeTokenUsageInput;
+              status?: 'success' | 'error';
+              publicReasonCode?: string;
             }
           | null
           | undefined;
@@ -144,12 +149,14 @@ export async function runBillingSweepOnce(): Promise<void> {
             );
           });
         if (
+          result &&
           ['result_ready', 'completed'].includes(row?.state) &&
-          result?.metadata?.synthetic_terminal !== true &&
+          result.metadata?.synthetic_terminal !== true &&
           hasKnownUsage
         ) {
-          // Model consumption is chargeable even if the user-message transaction failed.
-          const usage = extractUsageFromLog(actualUsage);
+          const usage = extractUsageFromLog(
+            waiveFailedModelCharge(result) ? undefined : actualUsage,
+          );
           const settled = await recoverStalePendingReservation({
             requestId: reservation.request_id,
             promptTokens: usage.promptTokens,
