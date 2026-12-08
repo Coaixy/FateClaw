@@ -7,11 +7,7 @@ import {
 import { createHash, randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-import type {
-  Api,
-  Model,
-  OpenAICompletionsCompat,
-} from '@earendil-works/pi-ai';
+import type { Api, Model, Context } from '@earendil-works/pi-ai';
 
 import type { LlmRuntimeSnapshot } from '#agent/types';
 
@@ -31,7 +27,9 @@ function resolvePiApi(runtime: LlmRuntimeSnapshot): Api {
   return runtime.piApi;
 }
 
-function resolvePiProvider(runtime: LlmRuntimeSnapshot): string {
+function resolvePiProvider(
+  runtime: Pick<LlmRuntimeSnapshot, 'piApi' | 'providerKey'>,
+): string {
   return `fateclaw-${runtime.piApi}-${runtime.providerKey}`;
 }
 
@@ -210,9 +208,50 @@ function resolveBaseUrl(runtime: LlmRuntimeSnapshot): string {
   }
 }
 
-function resolveOpenAiCompat(
-  runtime: LlmRuntimeSnapshot,
-): OpenAICompletionsCompat | undefined {
+type ModelIdentity = Pick<
+  LlmRuntimeSnapshot,
+  'piApi' | 'providerKey' | 'model'
+>;
+
+function isDeepSeekMessages(runtime: ModelIdentity): boolean {
+  return (
+    runtime.piApi === 'anthropic-messages' &&
+    /(?:^|\/)deepseek(?:[-/]|$)/i.test(runtime.model)
+  );
+}
+
+/** Pi only replays thinking from the same provider, API and model. */
+export function requiresDisabledThinking(
+  runtime: ModelIdentity,
+  context: Context,
+): boolean {
+  if (!isDeepSeekMessages(runtime)) return false;
+  const usesTools =
+    context.tools?.length ||
+    context.messages.some(
+      (message) =>
+        message.role === 'toolResult' ||
+        (message.role === 'system' && message.toolsAdded?.length),
+    );
+  if (!usesTools) return false;
+  const provider = resolvePiProvider(runtime);
+  return context.messages.some(
+    (message) =>
+      message.role === 'assistant' &&
+      message.stopReason !== 'error' &&
+      message.stopReason !== 'aborted' &&
+      (message.api !== runtime.piApi ||
+        message.model !== runtime.model ||
+        message.provider !== provider ||
+        !message.content.some(
+          (block) =>
+            block.type === 'thinking' && block.thinking.trim().length > 0,
+        )),
+  );
+}
+
+function resolvePiCompat(runtime: LlmRuntimeSnapshot): Model<Api>['compat'] {
+  if (isDeepSeekMessages(runtime)) return { allowEmptySignature: true };
   if (runtime.piApi !== 'openai-completions') return undefined;
   return {
     supportsStrictMode: false,
@@ -266,7 +305,7 @@ export async function createPiProviderRuntime(
         },
         contextWindow: runtime.contextWindowTokens ?? 128_000,
         maxTokens: runtime.maxOutputTokens ?? 16_384,
-        compat: resolveOpenAiCompat(runtime),
+        compat: resolvePiCompat(runtime),
       },
     ],
   });

@@ -5,6 +5,7 @@ import {
 } from 'node:http';
 import { once } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Context } from '@earendil-works/pi-ai';
 import type { RuntimeModelPoolNode } from '@fateclaw/contracts/model-settings';
 import type { LlmRuntimeSnapshot } from '#agent/types';
 import { createPiProviderRuntime } from '#agent/pi-runtime/provider';
@@ -56,6 +57,40 @@ function reply(response: ServerResponse, text = 'Backup answer') {
     usage: { prompt_tokens: 11, completion_tokens: 3, total_tokens: 14 },
   });
   response.end('data: [DONE]\n\n');
+}
+function replyAnthropic(response: ServerResponse, model: string) {
+  response.writeHead(200, { 'content-type': 'text/event-stream' });
+  const emit = (type: string, data: object) =>
+    response.write(
+      `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`,
+    );
+  emit('message_start', {
+    message: {
+      id: 'msg_synthetic',
+      type: 'message',
+      role: 'assistant',
+      model,
+      content: [],
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 11, output_tokens: 0 },
+    },
+  });
+  emit('content_block_start', {
+    index: 0,
+    content_block: { type: 'text', text: '' },
+  });
+  emit('content_block_delta', {
+    index: 0,
+    delta: { type: 'text_delta', text: 'Anthropic backup' },
+  });
+  emit('content_block_stop', { index: 0 });
+  emit('message_delta', {
+    delta: { stop_reason: 'end_turn', stop_sequence: null },
+    usage: { output_tokens: 3 },
+  });
+  emit('message_stop', {});
+  response.end();
 }
 function node(id: string, baseUrl: string, weight = 1): RuntimeModelPoolNode {
   return {
@@ -169,6 +204,209 @@ describe('model pool transport', () => {
     expect(requests[2].headers.get('x-opencode-client')).toBeNull();
     expect(requests[2].headers.get('x-synthetic-header')).toBe('keep');
   });
+
+  it('keeps tool continuations on their answering node and follows the backup after failover', async () => {
+    const calls: string[] = [];
+    let round = 1;
+    const endpoint = (id: string) =>
+      serve((_request, response) => {
+        calls.push(id);
+        if (id === 'a' && round === 3) {
+          response.writeHead(503);
+          response.end();
+          return;
+        }
+        if (round === 4) return reply(response, 'Done');
+        response.writeHead(200, { 'content-type': 'text/event-stream' });
+        sse(response, {
+          choices: [
+            {
+              index: 0,
+              delta: {
+                role: 'assistant',
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: `lookup_${round}`,
+                    type: 'function',
+                    function: { name: 'lookup', arguments: '{}' },
+                  },
+                ],
+              },
+              finish_reason: null,
+            },
+          ],
+        });
+        sse(response, {
+          choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
+        });
+        response.end('data: [DONE]\n\n');
+      });
+    const a = node('a', await endpoint('a'));
+    const b = node('b', await endpoint('b'));
+    const { provider } = await pool([a, b], health(), {
+      answerSessionId: 'answer',
+      random: () => (round === 2 ? 0.99 : 0),
+    });
+    const context: Context = {
+      messages: [{ role: 'user', content: 'Synthetic question', timestamp: 1 }],
+      tools: [
+        {
+          name: 'lookup',
+          description: 'Lookup',
+          parameters: { type: 'object', properties: {} },
+        },
+      ],
+    };
+    for (; round <= 4; round++) {
+      const result = await provider.modelRuntime.completeSimple(
+        provider.model,
+        context,
+        { sessionId: 'answer' },
+      );
+      if (round === 4) {
+        expect(result.content).toEqual([{ type: 'text', text: 'Done' }]);
+        break;
+      }
+      expect(result.stopReason).toBe('toolUse');
+      const call = result.content.find((block) => block.type === 'toolCall')!;
+      context.messages.push(result, {
+        role: 'toolResult',
+        toolName: call.name,
+        toolCallId: call.id,
+        content: [{ type: 'text', text: 'Found' }],
+        isError: false,
+        timestamp: round + 1,
+      });
+    }
+    expect(calls).toEqual(['a', 'a', 'a', 'b', 'b']);
+  });
+
+  it.each(['same', 'foreign'] as const)(
+    'sends a valid DeepSeek Messages tool continuation with %s model history',
+    async (origin) => {
+      const calls: string[] = [];
+      let body: Record<string, unknown> = {};
+      const messagesUrl = await serve(async (request, response) => {
+        calls.push('messages');
+        const chunks = [];
+        for await (const chunk of request) chunks.push(chunk);
+        body = JSON.parse(Buffer.concat(chunks).toString());
+        replyAnthropic(response, 'deepseek-flash');
+      });
+      const completionsUrl = await serve((_request, response) => {
+        calls.push('completions');
+        response.writeHead(503);
+        response.end();
+      });
+      const backup: RuntimeModelPoolNode = {
+        ...node('messages', messagesUrl),
+        piApi: 'anthropic-messages',
+        model: 'deepseek-flash',
+        authMode: 'anthropic_api_key',
+      };
+      const first = node('completions', completionsUrl);
+      const { provider } = await pool([backup, first]);
+      const result = await provider.modelRuntime.completeSimple(
+        provider.model,
+        {
+          tools: [
+            {
+              name: 'lookup',
+              description: 'Lookup',
+              parameters: { type: 'object', properties: {} },
+            },
+          ],
+          messages: [
+            { role: 'user', content: 'Test question', timestamp: 1 },
+            {
+              role: 'assistant',
+              api: origin === 'same' ? backup.piApi : first.piApi,
+              provider:
+                origin === 'same'
+                  ? provider.model.provider
+                  : 'fateclaw-openai-completions-provider-completions',
+              model: origin === 'same' ? backup.model : first.model,
+              content: [
+                {
+                  type: 'thinking',
+                  thinking: 'Synthetic reasoning',
+                  thinkingSignature: '',
+                },
+                {
+                  type: 'toolCall',
+                  id: 'call_1',
+                  name: 'lookup',
+                  arguments: {},
+                },
+              ],
+              stopReason: 'toolUse',
+              timestamp: 2,
+              usage: {
+                input: 1,
+                output: 1,
+                cacheRead: 0,
+                cacheWrite: 0,
+                totalTokens: 2,
+                cost: {
+                  input: 0,
+                  output: 0,
+                  cacheRead: 0,
+                  cacheWrite: 0,
+                  total: 0,
+                },
+              },
+            },
+            {
+              role: 'toolResult',
+              toolCallId: 'call_1',
+              toolName: 'lookup',
+              content: [{ type: 'text', text: 'Found' }],
+              isError: false,
+              timestamp: 3,
+            },
+          ],
+        },
+        { reasoning: 'medium' },
+      );
+      expect(calls).toEqual(
+        origin === 'same' ? ['messages'] : ['completions', 'messages'],
+      );
+      expect(body.thinking).toMatchObject({
+        type: origin === 'same' ? 'enabled' : 'disabled',
+      });
+      const assistant = (
+        body.messages as Array<{ role: string; content: unknown[] }>
+      ).find((message) => message.role === 'assistant');
+      expect(assistant?.content).toEqual([
+        ...(origin === 'same'
+          ? [
+              {
+                type: 'thinking',
+                thinking: 'Synthetic reasoning',
+                signature: '',
+              },
+            ]
+          : []),
+        expect.objectContaining({ type: 'tool_use', id: 'call_1' }),
+      ]);
+      expect(body.messages).toContainEqual(
+        expect.objectContaining({
+          role: 'user',
+          content: expect.arrayContaining([
+            expect.objectContaining({
+              type: 'tool_result',
+              tool_use_id: 'call_1',
+            }),
+          ]),
+        }),
+      );
+      expect(result.stopReason).toBe('stop');
+      expect(result.content).toEqual([
+        { type: 'text', text: 'Anthropic backup' },
+      ]);
+    },
+  );
 
   it('fails over a 503 to a different model using only the selected node credential and one attempt per node', async () => {
     const calls: string[] = [];
@@ -475,38 +713,7 @@ describe('model pool transport', () => {
     let authentication: string | undefined;
     const backup = await serve((request, response) => {
       authentication = request.headers['x-api-key'] as string | undefined;
-      response.writeHead(200, { 'content-type': 'text/event-stream' });
-      const emit = (type: string, data: object) =>
-        response.write(
-          `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`,
-        );
-      emit('message_start', {
-        message: {
-          id: 'msg_synthetic',
-          type: 'message',
-          role: 'assistant',
-          model: 'model-b',
-          content: [],
-          stop_reason: null,
-          stop_sequence: null,
-          usage: { input_tokens: 11, output_tokens: 0 },
-        },
-      });
-      emit('content_block_start', {
-        index: 0,
-        content_block: { type: 'text', text: '' },
-      });
-      emit('content_block_delta', {
-        index: 0,
-        delta: { type: 'text_delta', text: 'Anthropic backup' },
-      });
-      emit('content_block_stop', { index: 0 });
-      emit('message_delta', {
-        delta: { stop_reason: 'end_turn', stop_sequence: null },
-        usage: { output_tokens: 3 },
-      });
-      emit('message_stop', {});
-      response.end();
+      replyAnthropic(response, 'model-b');
     });
     const { complete } = await pool([
       node('a', failed),

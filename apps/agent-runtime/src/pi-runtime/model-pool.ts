@@ -25,7 +25,11 @@ import {
 } from '#agent/model-pool-health';
 import { markBenefitAnswerVisible } from '#agent/benefit-execution';
 import { redactRuntimeSensitiveValues } from '#agent/public-error';
-import { createPiProviderRuntime, type PiProviderRuntime } from './provider.js';
+import {
+  createPiProviderRuntime,
+  requiresDisabledThinking,
+  type PiProviderRuntime,
+} from './provider.js';
 
 const FIRST_CONTENT_TIMEOUT_MS = 45_000;
 const STREAM_IDLE_TIMEOUT_MS = 60_000;
@@ -243,6 +247,8 @@ export function installModelPool(
     }
   };
   const providers = new Map<string, Promise<PiProviderRuntime>>();
+  // Each user request installs its own pool. Compaction uses a separate session ID.
+  let answeringNode: RuntimeModelPoolNode | undefined;
   primary.modelRuntime.streamSimple = (
     _model,
     context: Context,
@@ -282,7 +288,26 @@ export function installModelPool(
       const attemptedNodeIds: string[] = [];
       const skippedNodeIds: string[] = [];
       const failureKinds = new Set<ModelFailureKind>();
-      for (const node of weightedNodeOrder(nodes, options.random)) {
+      const preferred = answerCall ? answeringNode : undefined;
+      const alternatives = weightedNodeOrder(
+        preferred ? nodes.filter((node) => node !== preferred) : nodes,
+        options.random,
+      );
+      // Prefer full reasoning. A DeepSeek Messages backup can still answer a tool
+      // continuation in non-thinking mode when Pi cannot replay its reasoning.
+      const withoutThinking = new Set(
+        requestOptions?.reasoning
+          ? nodes.filter((node) =>
+              requiresDisabledThinking(node, context),
+            )
+          : [],
+      );
+      const candidates = [
+        ...(preferred ? [preferred] : []),
+        ...alternatives.filter((node) => !withoutThinking.has(node)),
+        ...alternatives.filter((node) => withoutThinking.has(node)),
+      ];
+      for (const node of candidates) {
         if (runtime.poolKey === 'benefit' && node.poolKey !== 'benefit')
           continue;
         if (requestOptions?.signal?.aborted) {
@@ -310,6 +335,9 @@ export function installModelPool(
         options.trace?.({
           type: 'model_pool_attempt_started',
           ...nodeContext(node),
+          ...(withoutThinking.has(node)
+            ? { thinkingDisabledReason: 'incompatible_history' }
+            : {}),
         });
         const controller = new AbortController();
         const signal = requestOptions?.signal
@@ -344,13 +372,15 @@ export function installModelPool(
             context,
             {
               ...requestOptions,
+              ...(withoutThinking.has(node) ? { reasoning: undefined } : {}),
               // SDK compaction may carry the representative node's auth. Resolve each attempt's own credential.
               apiKey: node.apiKey,
               headers: undefined,
               env: undefined,
               async transformHeaders(headers) {
                 const transformed =
-                  (await requestOptions?.transformHeaders?.(headers)) ?? headers;
+                  (await requestOptions?.transformHeaders?.(headers)) ??
+                  headers;
                 if (
                   !representativeIsOpenCodeGo ||
                   isOpenCodeGoBaseUrl(selected.model.baseUrl)
@@ -455,6 +485,7 @@ export function installModelPool(
                     }
                   : undefined,
               );
+              if (answerCall) answeringNode = node;
               phase = 'provider';
               for (const pending of buffered) output.push(pending);
               output.push({
