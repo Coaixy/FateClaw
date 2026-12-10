@@ -1,8 +1,72 @@
 diff --git a/core/streaming.js b/core/streaming.js
-index 04f3ab60ac40d8d42386ff06915e7884e573005a..92829b75bba0ba8bc29d57087fe1595ba88a289a 100644
+index 04f3ab60ac40d8d42386ff06915e7884e573005a..e80de43d40c5dfdf97b14ea35ccb4131dd2d0f52 100644
 --- a/core/streaming.js
 +++ b/core/streaming.js
-@@ -609,13 +609,17 @@ class SSEDecoder {
+@@ -105,29 +105,45 @@ class Stream {
+                         receivedCompletionSentinel = true;
+                         break;
+                     }
+-                    let data;
++                    let dataItems;
+                     try {
+-                        data = JSON.parse(sse.data);
+-                    }
+-                    catch {
+-                        logger.error(`Could not parse message into JSON:`);
+-                        logger.error(`From chunk:`);
+-                        throw new SyntaxError('Error reading response: malformed server-sent event JSON.');
+-                    }
+-                    if (streamMode === 'legacy') {
+-                        if (sse.event?.startsWith('thread.')) {
+-                            // SAFETY: Named SSE events use the public stream's event/data envelope; Item is the caller-selected API event contract.
+-                            yield { event: sse.event, data };
+-                            continue;
++                        dataItems = [JSON.parse(sse.data)];
++                    } catch {
++                        const lines = sse.data.split('\n');
++                        try {
++                            dataItems = lines.map((line) => JSON.parse(line));
++                        } catch {
++                            logger.error(`Could not parse message into JSON:`);
++                            logger.error(`From chunk:`);
++                            throw new SyntaxError('Error reading response: malformed server-sent event JSON.');
+                         }
+-                        if (sse.event === 'error') {
+-                            throw new error_1.APIError(undefined, data?.error ?? data, undefined, response.headers);
++                        if (
++                            dataItems.length < 2 ||
++                            dataItems.some(
++                                (data) => !data || typeof data !== 'object' || Array.isArray(data),
++                            )
++                        ) {
++                            logger.error(`Could not parse message into JSON:`);
++                            logger.error(`From chunk:`);
++                            throw new SyntaxError('Error reading response: malformed server-sent event JSON.');
+                         }
+-                        if (data && data.error) {
+-                            throw new error_1.APIError(undefined, data.error, undefined, response.headers);
++                    }
++                    for (const data of dataItems) {
++                        if (streamMode === 'legacy') {
++                            if (sse.event?.startsWith('thread.')) {
++                                // SAFETY: Named SSE events use the public stream's event/data envelope; Item is the caller-selected API event contract.
++                                yield { event: sse.event, data };
++                                continue;
++                            }
++                            if (sse.event === 'error') {
++                                throw new error_1.APIError(undefined, data?.error ?? data, undefined, response.headers);
++                            }
++                            if (data && data.error) {
++                                throw new error_1.APIError(undefined, data.error, undefined, response.headers);
++                            }
+                         }
++                        yield synthesizeEventData ? { event: sse.event, data } : data;
+                     }
+-                    yield synthesizeEventData ? { event: sse.event, data } : data;
+                 }
+                 done = true;
+             }
+@@ -609,13 +625,17 @@ class SSEDecoder {
              line = line.slice(0, -1);
          }
          if (!line) {
@@ -24,10 +88,74 @@ index 04f3ab60ac40d8d42386ff06915e7884e573005a..92829b75bba0ba8bc29d57087fe1595b
              };
              this.event = null;
 diff --git a/core/streaming.mjs b/core/streaming.mjs
-index 8c5eb48d9fe0bb514766dbc968456ec595076e0e..024621e96f8c47136adea4660da017f1d40d57a6 100644
+index 8c5eb48d9fe0bb514766dbc968456ec595076e0e..322ece2b82571f2dde724c1e849ace29ba14abe4 100644
 --- a/core/streaming.mjs
 +++ b/core/streaming.mjs
-@@ -604,13 +604,17 @@ class SSEDecoder {
+@@ -101,29 +101,45 @@ export class Stream {
+                         receivedCompletionSentinel = true;
+                         break;
+                     }
+-                    let data;
++                    let dataItems;
+                     try {
+-                        data = JSON.parse(sse.data);
+-                    }
+-                    catch {
+-                        logger.error(`Could not parse message into JSON:`);
+-                        logger.error(`From chunk:`);
+-                        throw new SyntaxError('Error reading response: malformed server-sent event JSON.');
+-                    }
+-                    if (streamMode === 'legacy') {
+-                        if (sse.event?.startsWith('thread.')) {
+-                            // SAFETY: Named SSE events use the public stream's event/data envelope; Item is the caller-selected API event contract.
+-                            yield { event: sse.event, data };
+-                            continue;
++                        dataItems = [JSON.parse(sse.data)];
++                    } catch {
++                        const lines = sse.data.split('\n');
++                        try {
++                            dataItems = lines.map((line) => JSON.parse(line));
++                        } catch {
++                            logger.error(`Could not parse message into JSON:`);
++                            logger.error(`From chunk:`);
++                            throw new SyntaxError('Error reading response: malformed server-sent event JSON.');
+                         }
+-                        if (sse.event === 'error') {
+-                            throw new APIError(undefined, data?.error ?? data, undefined, response.headers);
++                        if (
++                            dataItems.length < 2 ||
++                            dataItems.some(
++                                (data) => !data || typeof data !== 'object' || Array.isArray(data),
++                            )
++                        ) {
++                            logger.error(`Could not parse message into JSON:`);
++                            logger.error(`From chunk:`);
++                            throw new SyntaxError('Error reading response: malformed server-sent event JSON.');
+                         }
+-                        if (data && data.error) {
+-                            throw new APIError(undefined, data.error, undefined, response.headers);
++                    }
++                    for (const data of dataItems) {
++                        if (streamMode === 'legacy') {
++                            if (sse.event?.startsWith('thread.')) {
++                                // SAFETY: Named SSE events use the public stream's event/data envelope; Item is the caller-selected API event contract.
++                                yield { event: sse.event, data };
++                                continue;
++                            }
++                            if (sse.event === 'error') {
++                                throw new APIError(undefined, data?.error ?? data, undefined, response.headers);
++                            }
++                            if (data && data.error) {
++                                throw new APIError(undefined, data.error, undefined, response.headers);
++                            }
+                         }
++                        yield synthesizeEventData ? { event: sse.event, data } : data;
+                     }
+-                    yield synthesizeEventData ? { event: sse.event, data } : data;
+                 }
+                 done = true;
+             }
+@@ -604,13 +620,17 @@ class SSEDecoder {
              line = line.slice(0, -1);
          }
          if (!line) {
@@ -48,29 +176,3 @@ index 8c5eb48d9fe0bb514766dbc968456ec595076e0e..024621e96f8c47136adea4660da017f1
                  raw: this.chunks,
              };
              this.event = null;
-diff --git a/src/core/streaming.ts b/src/core/streaming.ts
-index bdc7da0b25eac5fb2bca21f552daa1fae0fa6455..fc900d8635a796a599a4324232e3beab7a152721 100644
---- a/src/core/streaming.ts
-+++ b/src/core/streaming.ts
-@@ -685,14 +685,18 @@ class SSEDecoder {
-     }
- 
-     if (!line) {
--      // empty line and we didn't previously encounter any messages
--      if (!this.event && !this.data.length) {
-+      const data = this.data.join('\n');
-+      // SSE dispatch ignores events without a data field or with an empty data buffer.
-+      if (data === '') {
-+        this.event = null;
-+        this.data = [];
-+        this.chunks = [];
-         return null;
-       }
- 
-       const sse: ServerSentEvent = {
-         event: this.event,
--        data: this.data.join('\n'),
-+        data,
-         raw: this.chunks,
-       };
- 

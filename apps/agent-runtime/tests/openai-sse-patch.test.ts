@@ -28,8 +28,24 @@ function createOpenAiPackage(version = '7.59.0') {
     '                raw: this.chunks,',
     '            };',
   ].join('\n');
-  fs.writeFileSync(path.join(packageDirectory, 'core/streaming.js'), decoder);
-  fs.writeFileSync(path.join(packageDirectory, 'core/streaming.mjs'), decoder);
+  const parser = [
+    '          let data;',
+    '          try {',
+    '            data = JSON.parse(sse.data);',
+    '          } catch {',
+    '            logger.error(`Could not parse message into JSON:`);',
+    '            logger.error(`From chunk:`);',
+    "            throw new SyntaxError('Error reading response: malformed server-sent event JSON.');",
+    '          }',
+    '',
+    "          if (streamMode === 'legacy') {",
+    '            yield data;',
+    '          }',
+    '          yield synthesizeEventData ? { event: sse.event, data } : data;',
+  ].join('\n');
+  const source = `${decoder}\n${parser}\n`;
+  fs.writeFileSync(path.join(packageDirectory, 'core/streaming.js'), source);
+  fs.writeFileSync(path.join(packageDirectory, 'core/streaming.mjs'), source);
   return packageDirectory;
 }
 
@@ -55,6 +71,8 @@ describe('OpenAI SSE deployment patch', () => {
     );
     expect(patched).toContain("const data = this.data.join('\\n');");
     expect(patched).toContain("if (data === '')");
+    expect(patched).toContain('const lines = sse.data.split');
+    expect(patched).toContain('for (const data of dataItems)');
     expect(
       fs.readFileSync(
         path.join(packageDirectory, 'core/streaming.mjs'),

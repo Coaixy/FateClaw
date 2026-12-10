@@ -125,9 +125,10 @@ npm run start
 ```
 
 The runtime package applies an SSE compatibility fix to OpenAI SDK 7.59.0 during
-installation and checks it again at startup. The check stops with an explicit
-error if the SDK version or decoder source changes, so review the fix when
-upgrading the SDK.
+installation and checks it again at startup. It supports empty control frames
+and multiple JSON chunks carried on separate `data:` lines in one SSE event.
+The check stops with an explicit error if the SDK version or decoder source
+changes, so review the fix when upgrading the SDK.
 
 In a 1Panel Node.js runtime environment, use this startup command:
 

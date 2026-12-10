@@ -482,6 +482,44 @@ describe('model pool transport', () => {
     });
   });
 
+  it('parses separate JSON chunks carried as multiple data lines in one SSE event', async () => {
+    const endpoint = await serve((_request, response) => {
+      response.writeHead(200, { 'content-type': 'text/event-stream' });
+      response.write(
+        `data: ${JSON.stringify({
+          id: 'chunk-1',
+          object: 'chat.completion.chunk',
+          choices: [{ index: 0, delta: {}, finish_reason: null }],
+        })}\n`,
+      );
+      response.write(
+        `data: ${JSON.stringify({
+          id: 'chunk-2',
+          object: 'chat.completion.chunk',
+          choices: [
+            {
+              index: 0,
+              delta: { role: 'assistant', content: 'Parsed answer' },
+              finish_reason: null,
+            },
+          ],
+        })}\n\n`,
+      );
+      sse(response, {
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 11, completion_tokens: 3, total_tokens: 14 },
+      });
+      response.end('data: [DONE]\n\n');
+    });
+    const { complete } = await pool([node('a', endpoint)]);
+
+    expect(await complete()).toMatchObject({
+      stopReason: 'stop',
+      model: 'model-a',
+      content: [{ type: 'text', text: 'Parsed answer' }],
+    });
+  });
+
   it.each(['official', 'benefit'] as const)(
     'logs a %s pool authentication failure with request context and redacted provider details',
     async (poolKey) => {
