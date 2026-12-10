@@ -24,6 +24,8 @@ overrides:
 # No upstream release fixes GHSA-vfj7-8cjw-p6xm yet.
 patchedDependencies:
   braces@3.0.3: patches/braces@3.0.3.patch
+  # OpenAI 7.59.0 parses SSE events without data as JSON. Remove after upstream fixes this.
+  openai@7.59.0: patches/openai@7.59.0.patch
 
 packageExtensions:
   '@alicloud/openapi-core@1.0.7':

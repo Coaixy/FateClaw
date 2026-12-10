@@ -1,0 +1,76 @@
+diff --git a/core/streaming.js b/core/streaming.js
+index 04f3ab60ac40d8d42386ff06915e7884e573005a..92829b75bba0ba8bc29d57087fe1595ba88a289a 100644
+--- a/core/streaming.js
++++ b/core/streaming.js
+@@ -609,13 +609,17 @@ class SSEDecoder {
+             line = line.slice(0, -1);
+         }
+         if (!line) {
+-            // empty line and we didn't previously encounter any messages
+-            if (!this.event && !this.data.length) {
++            const data = this.data.join('\n');
++            // SSE dispatch ignores events without a data field or with an empty data buffer.
++            if (data === '') {
++                this.event = null;
++                this.data = [];
++                this.chunks = [];
+                 return null;
+             }
+             const sse = {
+                 event: this.event,
+-                data: this.data.join('\n'),
++                data,
+                 raw: this.chunks,
+             };
+             this.event = null;
+diff --git a/core/streaming.mjs b/core/streaming.mjs
+index 8c5eb48d9fe0bb514766dbc968456ec595076e0e..024621e96f8c47136adea4660da017f1d40d57a6 100644
+--- a/core/streaming.mjs
++++ b/core/streaming.mjs
+@@ -604,13 +604,17 @@ class SSEDecoder {
+             line = line.slice(0, -1);
+         }
+         if (!line) {
+-            // empty line and we didn't previously encounter any messages
+-            if (!this.event && !this.data.length) {
++            const data = this.data.join('\n');
++            // SSE dispatch ignores events without a data field or with an empty data buffer.
++            if (data === '') {
++                this.event = null;
++                this.data = [];
++                this.chunks = [];
+                 return null;
+             }
+             const sse = {
+                 event: this.event,
+-                data: this.data.join('\n'),
++                data,
+                 raw: this.chunks,
+             };
+             this.event = null;
+diff --git a/src/core/streaming.ts b/src/core/streaming.ts
+index bdc7da0b25eac5fb2bca21f552daa1fae0fa6455..fc900d8635a796a599a4324232e3beab7a152721 100644
+--- a/src/core/streaming.ts
++++ b/src/core/streaming.ts
+@@ -685,14 +685,18 @@ class SSEDecoder {
+     }
+ 
+     if (!line) {
+-      // empty line and we didn't previously encounter any messages
+-      if (!this.event && !this.data.length) {
++      const data = this.data.join('\n');
++      // SSE dispatch ignores events without a data field or with an empty data buffer.
++      if (data === '') {
++        this.event = null;
++        this.data = [];
++        this.chunks = [];
+         return null;
+       }
+ 
+       const sse: ServerSentEvent = {
+         event: this.event,
+-        data: this.data.join('\n'),
++        data,
+         raw: this.chunks,
+       };
+ 

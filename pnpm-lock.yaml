@@ -25,6 +25,7 @@ packageExtensionsChecksum: sha256-yrgXua1y69Rtp9JOvs0h54dIn8ykkHe0DRq6iR2joQk=
 
 patchedDependencies:
   braces@3.0.3: 5bd98ebec41bc0779efd885c1d06aa24dcbe848b3c0e655e8d0eca1dd4feb994
+  openai@7.59.0: 66aeeea0778dd00827e910e45cbd59ed5ae5af10925a8627f672cc6da2833fb6
 
 importers:
 
@@ -4758,7 +4759,7 @@ snapshots:
       '@smithy/node-http-handler': 4.12.1
       http-proxy-agent: 9.1.0
       https-proxy-agent: 9.1.0
-      openai: 7.59.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.21.3)(zod@4.6.7)
+      openai: 7.59.0(patch_hash=66aeeea0778dd00827e910e45cbd59ed5ae5af10925a8627f672cc6da2833fb6)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.21.3)(zod@4.6.7)
       partial-json: 0.1.7
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
@@ -7479,7 +7480,7 @@ snapshots:
     dependencies:
       wrappy: 1.0.2
 
-  openai@7.59.0(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.21.3)(zod@4.6.7):
+  openai@7.59.0(patch_hash=66aeeea0778dd00827e910e45cbd59ed5ae5af10925a8627f672cc6da2833fb6)(@aws-sdk/credential-provider-node@3.972.83)(@smithy/signature-v4@5.7.3)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.21.3)(zod@4.6.7):
     optionalDependencies:
       '@aws-sdk/credential-provider-node': 3.972.83
       '@smithy/signature-v4': 5.7.3
