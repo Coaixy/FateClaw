@@ -162,6 +162,26 @@ rewrite_runtime_package_for_npm() {
   " "$package_file" "${2:-}"
 }
 
+enable_runtime_openai_sse_patch() {
+  local package_file="$1"
+  node -e "
+    const fs = require('node:fs');
+    const file = process.argv[1];
+    const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const patchCommand = 'node scripts/apply-openai-sse-patch.mjs';
+    pkg.scripts ??= {};
+    if (!pkg.scripts.postinstall) {
+      pkg.scripts.postinstall = patchCommand;
+    } else if (!pkg.scripts.postinstall.includes(patchCommand)) {
+      pkg.scripts.postinstall += ' && ' + patchCommand;
+    }
+    if (!pkg.scripts.start.startsWith(patchCommand)) {
+      pkg.scripts.start = patchCommand + ' && ' + pkg.scripts.start;
+    }
+    fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+  " "$package_file"
+}
+
 # Export only the public API base needed by the frontend builds.
 load_frontend_public_env() {
   if [ -n "${NEXT_PUBLIC_API_BASE:-}" ]; then
@@ -253,6 +273,9 @@ pack_backend_runtime() {
   cp package.json pnpm-workspace.yaml "$app_dir/"
   # npm reads overrides only from its root manifest, not pnpm-workspace.yaml.
   rewrite_runtime_package_for_npm "$app_dir/package.json" "$(pnpm config get overrides --json)"
+  enable_runtime_openai_sse_patch "$app_dir/package.json"
+  mkdir -p "$app_dir/scripts"
+  cp scripts/apply-openai-sse-patch.mjs "$app_dir/scripts/"
   if [ -f pnpm-lock.yaml ]; then
     cp pnpm-lock.yaml "$app_dir/pnpm-lock.yaml"
   fi
