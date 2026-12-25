@@ -1,4 +1,5 @@
 'use client';
+import { ActionRow, Button } from '@fateclaw/chat-ui/ui';
 import { useState, useEffect } from 'react';
 import { chatSessionsApi } from '@/features/chat/api';
 import { useI18n } from '@/lib/i18n';
@@ -39,18 +40,20 @@ export function BoardPicker({
     <div className="lf-clarify" role="group" aria-label={t('letfate.choose')}>
       <div>
         <strong>{t('letfate.choose')}</strong>
-        <button type="button" className="lf-quick" onClick={close}>
+        <Button variant="ghost" size="sm" type="button" onClick={close}>
           {t('common.cancel')}
-        </button>
+        </Button>
       </div>
       {error ? (
-        <button
+        <Button
+          variant="ghost"
+          size="sm"
           type="button"
-          className="lf-quick"
+
           onClick={() => setReload((n) => n + 1)}
         >
           {error} · {t('history.retry')}
-        </button>
+        </Button>
       ) : !items ? (
         <span role="status">{t('common.loading')}</span>
       ) : items.length === 0 ? (
@@ -59,16 +62,16 @@ export function BoardPicker({
         <ol className="max-h-40 overflow-auto">
           {items.map((item, i) => (
             <li key={item.source_message_id}>
-              <button
-                type="button"
-                className="lf-link"
+              <ActionRow
                 onClick={() => select(item.source_message_id, item.title)}
               >
-                <span className="text-muted tabular-nums text-xs">{i + 1}</span>
+                <span className="text-muted tabular-nums text-xs mr-2">
+                  {i + 1}
+                </span>
                 <span className="truncate">{item.title}</span>
                 {item.created_at && (
                   <time
-                    className="ml-auto text-muted text-xs"
+                    className="ml-2 text-muted text-xs"
                     dateTime={item.created_at}
                   >
                     {formatDate(item.created_at, {
@@ -80,7 +83,7 @@ export function BoardPicker({
                     })}
                   </time>
                 )}
-              </button>
+              </ActionRow>
             </li>
           ))}
         </ol>

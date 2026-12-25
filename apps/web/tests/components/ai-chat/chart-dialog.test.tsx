@@ -1,0 +1,113 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, it, expect, vi } from 'vitest';
+import {
+  ActionRow,
+  Button,
+  ChoiceGroup,
+  IconButton,
+  OptionPicker,
+} from '@fateclaw/chat-ui/ui';
+import { I18nProvider } from '@/lib/i18n';
+import { ChartCatalog } from '@/components/ai-chat/chart-catalog';
+import {
+  INITIAL_PAIPAN_SHEET_STATE as empty,
+  paipanSheetReducer as reduce,
+} from '@/components/ai-chat/paipan-sheet-state';
+import { PAIPAN_SHEET_HELPERS as fields } from '@/components/ai-chat/paipan-sheet-helpers';
+
+const six = { skill: 'iching-paipan', name: '六爻排盘', description: '' };
+const qi = { skill: 'qimen-paipan', name: '奇门遁甲排盘', description: '' };
+const pick = (item?: typeof six) => ({ type: 'pick' as const, item });
+const preview = {
+  previewId: 'test',
+  expiresAt: '2026-12-25T00:00:00.000Z',
+  skillContextEntry: { skill: six.skill, output: 'test' },
+};
+
+describe('chart dialog', () => {
+  it('presents only enabled methods, then paste, without mounting form fields', () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider>
+        <ChartCatalog
+          catalog={[qi, six]}
+          onChoose={vi.fn()}
+          onPaste={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    expect(html.indexOf('六爻')).toBeLessThan(html.indexOf('奇门遁甲'));
+    expect(html).toContain('粘贴盘面');
+    expect(html).not.toMatch(/<input|<textarea|<select|八字|付费模型/);
+  });
+  it('starts with empty numbers and cannot produce a random chart implicitly', () => {
+    const first = reduce(empty, pick(six));
+    expect(first.draft.method).toBe('three');
+    expect(fields.validateDraftForSkill(six.skill, first.draft)).toBeTruthy();
+  });
+  it('separates method drafts, preserves values on back and resets on dismissal', () => {
+    const numbers = reduce(reduce(empty, pick(six)), {
+      type: 'changeDraft',
+      path: ['numbers'],
+      value: [38, 72, 19],
+    });
+    const other = reduce(reduce(numbers, pick()), pick(qi));
+    expect(other.draft.numbers).toBeUndefined();
+    const custom = reduce(other, {
+      type: 'changeDraft',
+      path: ['panType'],
+      value: '鸣法',
+    });
+    const restored = reduce(reduce(custom, pick()), pick(six));
+    expect(restored.draft).toEqual(numbers.draft);
+    expect(reduce(restored, pick(qi)).draft.panType).toBe('鸣法');
+    expect(reduce(restored, { type: 'reset' })).toEqual(empty);
+  });
+  it('clears obsolete previews on editing and subject changes', () => {
+    const ready = reduce(reduce(empty, pick(six)), {
+      type: 'previewSuccess',
+      result: preview,
+    });
+    expect(reduce(ready, { type: 'editInput' }).previewResult).toBeNull();
+    expect(
+      reduce(ready, { type: 'selectClient', clientId: 'other' }).previewResult,
+    ).toBeNull();
+    expect(reduce(ready, pick()).previewResult).toBeNull();
+  });
+});
+describe('LetFate controls', () => {
+  it('exposes a label for icon actions and disables pending actions', () => {
+    const html = renderToStaticMarkup(
+      <>
+        <IconButton label="关闭" />
+        <ActionRow>打开</ActionRow>
+        <Button loading>发送</Button>
+      </>,
+    );
+    expect(html).toContain('aria-label="关闭"');
+    expect(html).toMatch(/<button[^>]+disabled=""[^>]+aria-busy="true"/);
+    expect(html.match(/type="button"/g)).toHaveLength(2);
+  });
+  it('uses independently named radio groups and inline option lists', () => {
+    const props = {
+      value: 'a',
+      title: '盘式',
+      options: [
+        { value: 'a', label: '转盘' },
+        { value: 'b', label: '鸣法' },
+      ],
+      onChange: vi.fn(),
+    };
+    const html = renderToStaticMarkup(
+      <>
+        <ChoiceGroup {...props} />
+        <ChoiceGroup {...props} />
+        <OptionPicker {...props} />
+      </>,
+    );
+    expect(html.match(/type="radio"/g)).toHaveLength(4);
+    expect(new Set(html.match(/name="[^"]+"/g)).size).toBe(2);
+    expect(html.match(/checked=""/g)).toHaveLength(2);
+    expect(html).toContain('<summary');
+    expect(html).not.toContain('<select');
+  });
+});

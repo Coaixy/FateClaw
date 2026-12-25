@@ -22,12 +22,10 @@ export function QimenFlow({
   onChange,
   onManyChanges,
   finalContent,
-  finalAction,
-  resultContent,
 }: PaipanFlowProps) {
   const { t } = useI18n();
   const { DateField, TimeField, ChoiceGrid } = fieldKit;
-  const { getValueAtPath, getCurrentLocalDateParts } = helpers;
+  const { getValueAtPath } = helpers;
   const useCurrentTime = getValueAtPath(draft, ['$useCurrentTime']) !== false;
   const timeMode =
     typeof getValueAtPath(draft, ['$qimenTimeMode']) === 'string'
@@ -41,11 +39,7 @@ export function QimenFlow({
       : '';
 
   return (
-    <PaipanForm
-      finalContent={finalContent}
-      finalAction={finalAction}
-      resultContent={resultContent}
-    >
+    <PaipanForm finalContent={finalContent}>
       <ChoiceGrid
         title={t('aiChat.paipanFlows.qimen.panTypeTitle')}
         value={String(getValueAtPath(draft, ['panType']) ?? '转盘')}
@@ -56,22 +50,22 @@ export function QimenFlow({
         onChange={(value) => onChange(['panType'], value)}
       />
       <ChoiceGrid
-        title={t('aiChat.paipanFlows.qimen.timeTitle')}
+        title={t('letfate.timeLabel') + ' · ' + t('letfate.zone')}
         value={timeMode}
         options={[
           {
             value: 'now',
-            label: t('aiChat.paipanFlows.common.currentTimeSolar'),
+            label: t('letfate.now'),
             hint: t('aiChat.paipanFlows.qimen.nowHint'),
           },
           {
             value: 'random',
-            label: t('aiChat.paipanFlows.qimen.randomToday'),
+            label: t('letfate.random'),
             hint: t('aiChat.paipanFlows.qimen.randomHint'),
           },
           {
             value: 'custom',
-            label: t('aiChat.paipanFlows.common.customTimeSolar'),
+            label: t('letfate.custom'),
             hint: t('aiChat.paipanFlows.qimen.customHint'),
           },
         ]}
@@ -80,13 +74,15 @@ export function QimenFlow({
             onManyChanges([
               { path: ['$qimenTimeMode'], value: 'now' },
               { path: ['$useCurrentTime'], value: true },
-              { path: ['solarDate'], value: undefined },
-              { path: ['hour'], value: undefined },
-              { path: ['minute'], value: undefined },
             ]);
             return;
           }
-          const now = getCurrentLocalDateParts();
+          const timestamp = new Date(Date.now() + 8 * 3600000).toISOString();
+          const now = {
+            date: timestamp.slice(0, 10),
+            hour: Number(timestamp.slice(11, 13)),
+            minute: Number(timestamp.slice(14, 16)),
+          };
           if (value === 'random') {
             onManyChanges([
               { path: ['$qimenTimeMode'], value: 'random' },
@@ -126,16 +122,16 @@ export function QimenFlow({
       />
 
       {!useCurrentTime && (
-        <>
+        <div className="lf-time-row">
           <DateField
-            title={t('aiChat.paipanFlows.qimen.dateTitle')}
+            title={t('letfate.dateLabel')}
             required
             value={startDate}
             onChange={(value) => onChange(['solarDate'], value)}
           />
 
           <TimeField
-            title={t('aiChat.paipanFlows.qimen.timeFieldTitle')}
+            title={t('letfate.hourLabel')}
             required
             hour={getValueAtPath(draft, ['hour'])}
             minute={getValueAtPath(draft, ['minute'])}
@@ -146,7 +142,7 @@ export function QimenFlow({
               ])
             }
           />
-        </>
+        </div>
       )}
     </PaipanForm>
   );

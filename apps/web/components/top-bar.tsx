@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { User as UserIcon, LogIn } from 'lucide-react';
+import { Button, IconButton } from '@fateclaw/chat-ui/ui';
+import { User as UserIcon } from 'lucide-react';
 
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { UsagePanel } from '@/components/billing/usage-panel';
@@ -24,15 +25,10 @@ function formatBalanceAmount(
 }
 
 function AvatarBadge({ compact = false }: { compact?: boolean }) {
-  const sizeClass = compact ? 'w-7 h-7' : 'w-9 h-9';
-  const iconSize = compact ? 14 : 16;
-
   return (
-    <div
-      className={`${sizeClass} rounded-full bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/25 text-primary flex items-center justify-center shrink-0`}
-    >
-      <UserIcon size={iconSize} strokeWidth={2} />
-    </div>
+    <span className="ui-avatar">
+      <UserIcon size={compact ? 17 : 18} strokeWidth={1.75} />
+    </span>
   );
 }
 
@@ -107,37 +103,43 @@ export function TopBar({
       setMenuOpen(false);
       setUsageOpen(false);
     };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        setUsageOpen(false);
+        containerRef.current
+          ?.querySelector<HTMLButtonElement>('button[aria-expanded=true]')
+          ?.focus();
+      }
+    };
+    document.addEventListener('keydown', escape);
     document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
+    return () => {
+      document.removeEventListener('keydown', escape);
+      document.removeEventListener('mousedown', onDocClick);
+    };
   }, [menuOpen, usageOpen]);
 
   if (loading) return <TopBarSkeleton compact={compact} />;
 
-  if (!user) {
+  if (!user)
     return (
-      <div className="flex min-w-0 items-center gap-2">
-        <button
-          type="button"
-          onClick={() => router.push(buildLoginHref())}
-          className={`btn-tactile inline-flex items-center justify-center rounded-full border border-hairline bg-surface-raised text-ink transition-colors hover:border-primary/40 ${compact ? 'h-8 px-2.5 gap-1.5 text-[11px]' : 'h-9 px-3.5 gap-2 text-[12px]'}`}
-          aria-label={t('common.login')}
-        >
-          <LogIn size={compact ? 13 : 14} className="text-primary" />
-          <span className="font-medium">{t('common.login')}</span>
-        </button>
-      </div>
+      <Button
+        variant="secondary"
+        type="button"
+        className="rounded-full px-4 text-[14px]"
+        onClick={() => router.push(buildLoginHref())}
+      >
+        {t('common.login')}
+      </Button>
     );
-  }
 
   const balanceCoins = status?.available_coins ?? null;
-  const dotColor = 'bg-primary';
+
   const balanceLabel =
     balanceCoins === null
       ? '—'
       : formatBalanceAmount(balanceCoins, formatNumber);
-  const pillPad = compact
-    ? 'h-7 px-2 gap-1 text-[10px]'
-    : 'h-9 px-3.5 gap-2 text-[12px]';
   const dropdownBalanceLabel =
     billingLoading || balanceCoins === null
       ? `${t('common.loading')}…`
@@ -147,7 +149,7 @@ export function TopBar({
   return (
     <div ref={containerRef} className="flex min-w-0 items-center gap-2">
       {/* 用量/余额胶囊;会员入口已下沉到用户菜单。 */}
-      <div className="relative min-w-0">
+      <div className="ui-balance relative min-w-0">
         {billingLoading ? (
           <div role="status" aria-label={t('topBar.loadingBalance')}>
             <span className="sr-only">{t('topBar.loadingBalance')}</span>
@@ -159,7 +161,7 @@ export function TopBar({
               setUsageOpen((v) => !v);
               setMenuOpen(false);
             }}
-            className={`btn-tactile inline-flex max-w-full items-center rounded-full border border-hairline/60 bg-surface-raised text-ink hover:border-primary/40 transition-all cursor-pointer ${pillPad} ${usageOpen ? 'border-primary/50 bg-primary/10' : ''}`}
+            className="ui-row text-muted"
             aria-label={
               balanceCoins === null
                 ? t('topBar.balanceLoading')
@@ -169,7 +171,6 @@ export function TopBar({
             }
             aria-expanded={usageOpen}
           >
-            <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
             <span className="whitespace-nowrap font-medium">
               {t('topBar.availableBalance')}
             </span>
@@ -196,22 +197,16 @@ export function TopBar({
 
       {/* 头像 + 菜单 */}
       <div className="relative">
-        <button
+        <IconButton
+          label={t('topBar.personalMenu')}
+          aria-expanded={menuOpen}
           onClick={() => {
             setMenuOpen((v) => !v);
             setUsageOpen(false);
           }}
-          className={`cursor-pointer border border-primary/15 bg-primary/8 text-primary shadow-sm transition-all hover:border-primary/40 hover:bg-primary/12 active:scale-95 ${
-            compact
-              ? 'inline-flex h-8 items-center gap-1.5 rounded-full px-1.5 pr-2 text-[11px] font-medium'
-              : 'inline-flex h-9 items-center gap-1.5 rounded-full p-0'
-          }`}
-          aria-label={t('topBar.personalMenu')}
-          aria-expanded={menuOpen}
         >
           <AvatarBadge compact={compact} />
-          {compact && <span>{t('common.my')}</span>}
-        </button>
+        </IconButton>
 
         {menuOpen && (
           <UserMenuDropdown

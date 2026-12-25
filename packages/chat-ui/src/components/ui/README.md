@@ -1,0 +1,48 @@
+# LetFate Web 组件库
+
+用户站通过 `@fateclaw/chat-ui/ui` 引用控件。[入口](index.ts) 和 [样式](ui.css) 在同一目录维护。[用户站全局样式](../../../../../apps/web/app/globals.css) 接入 Tailwind 及组件主题，业务页面只负责布局。弹层通过 portal 挂载在 body 上，基础颜色和字体在文档根节点定义，正文、抽屉和弹层共享主题。
+
+## 如何选控件
+
+| 使用场景 | 组件 | 交互约定 |
+| --- | --- | --- |
+| 提交、取消、次要动作 | [Button](button.tsx) | 使用 primary、secondary、ghost、danger 表达层级。提交中设置 loading，按钮会锁定并报告忙碌状态 |
+| 单个图标 | [IconButton](controls.tsx) | label 必填，常规触控区域为 44 × 44 像素 |
+| 执行动作、跳转 | [ActionRow 和 LinkRow](controls.tsx) | 图标、文字、右侧状态共用对齐方式。链接保留浏览器原生跳转行为 |
+| 搜索、状态筛选 | [SearchField 和 FilterGroup](controls.tsx) | 与抽屉、历史、客户档案共用。筛选状态由所在页面维护 |
+| 少量互斥选项 | [ChoiceGroup](controls.tsx) | 用原生 radio 支持方向键，按可用宽度排布。标题使用 legend |
+| 长选项列表 | [OptionPicker](controls.tsx) | 在表单内展开。Escape 收起并归还焦点，外层弹窗继续打开 |
+| 语言、主题 | [PreferenceRow](controls.tsx) | 显示当前值，原地展开选择。选择后焦点回到入口 |
+| 表单输入 | [FieldLabel、Input 和 TextArea](controls.tsx) | 标签单独可读，使用 label 或 aria-label。日期和时间保留设备输入能力 |
+| 费用选择、列表操作 | [Popover](popover.tsx) | 跟随触发器与可见视口，点击外部或 Escape 关闭。用 children 参数提供的 close 结束操作 |
+| 多步骤任务 | [BottomSheet](bottom-sheet.tsx) 和 [SheetActions](controls.tsx) | 手机底部展开，桌面居中。顶部返回与关闭分开，内容独立滚动，底部保留主操作。stepKey 变化时把焦点和滚动位置移到顶部 |
+
+## 示例
+
+```tsx
+import { BottomSheet, Button, ChoiceGroup, SheetActions } from '@fateclaw/chat-ui/ui';
+
+<BottomSheet
+  open={open}
+  title={title}
+  onBack={backToCatalog}
+  onClose={close}
+  busy={loading}
+  footer={
+    <SheetActions>
+      <Button type="button" disabled={!valid} loading={loading} onClick={preview}>
+        {actionLabel}
+      </Button>
+    </SheetActions>
+  }
+>
+  <ChoiceGroup title={fieldName} options={options} value={value} onChange={setValue} />
+</BottomSheet>
+```
+
+## 维护与检查
+
+- [排盘入口](../../../../../apps/web/components/ai-chat/chart-catalog.tsx) 只列出服务端允许的术数。[排盘面板](../../../../../apps/web/components/ai-chat/paipan-sheet.tsx) 管理预览与提交，[草稿状态](../../../../../apps/web/components/ai-chat/paipan-sheet-state.ts) 按术数隔离。新增排盘方式复用表单字段和现有提交流程。
+- 颜色、圆角、控件高度、边距、焦点与动效在组件库维护。修改主题需检查浅色、深色、减少动态效果和 Canvas 山水渲染。
+- [组件与状态测试](../../../../../apps/web/tests/components/ai-chat/chart-dialog.test.tsx) 覆盖菜单、单选组、禁用及草稿。运行中检查小屏、软键盘、长标签、嵌套弹层、焦点恢复和完整预览。
+- [实际页面与验证记录](../../../../../docs/letfate/implementation.md) 记录了当前使用范围。开发者中心、运营后台和专用盘面绘图保留各自业务布局。

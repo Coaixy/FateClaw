@@ -1,18 +1,28 @@
 'use client';
 
-import type { ChartSeed } from './letfate-tools';
-import { type ReactNode, useRef, useEffect, useMemo, useReducer } from 'react';
 import {
-  ChevronDown,
-  Loader2,
-  MessageCircle,
-  PencilLine,
-  Sparkles,
-} from 'lucide-react';
-
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useReducer,
+  useState,
+} from 'react';
+import { ChevronDown, Loader2, PencilLine } from 'lucide-react';
+import {
+  BottomSheet,
+  Button,
+  ChoiceGroup,
+  FieldLabel,
+  Input,
+  OptionPicker,
+  SheetActions,
+} from '@fateclaw/chat-ui/ui';
+import {
+  INITIAL_PAIPAN_SHEET_STATE,
+  paipanSheetReducer,
+} from './paipan-sheet-state';
+import { ChartCatalog, chartLabel } from './chart-catalog';
 import { ArtifactRenderer } from '@/components/chat/artifact-renderer';
-import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/button';
 import { ClientProfileSelector } from '@/components/ai-chat/client-profile-selector';
 import {
   resolvePaipanFlow,
@@ -55,14 +65,16 @@ interface PaipanSheetProps {
   lockSkill?: boolean;
   canCommit?: boolean;
   onClose: () => void;
-  seed?: ChartSeed;
+  chooseFirst?: boolean;
+  onPaste?: () => void;
+  onBoards?: () => void;
+  onReload?: () => void;
   onAuthRequired?: (preview?: PaipanPreviewResponse) => void;
   onCommitted: (result: PaipanCommitResponse) => Promise<void> | void;
 }
 
 const {
   buildDateTimePickerValue,
-  buildInitialDraftForSkill,
   buildSubmitInputForSkill,
   formatArrayInputValue,
   getFieldCopy,
@@ -75,7 +87,6 @@ const {
   pad2,
   parseDateTimePickerValue,
   parseDelimitedArrayInput,
-  setValueAtPath,
   validateDraftForSkill,
 } = PAIPAN_SHEET_HELPERS;
 
@@ -83,31 +94,14 @@ const PAIPAN_FLOW_FIELD_KIT: PaipanFlowFieldKit = {
   DateField,
   TimeField,
   DateTimeField,
-  ChoiceGrid,
-  SelectField,
+  ChoiceGrid: ChoiceGroup,
+  SelectField: OptionPicker,
   FieldTextInput,
 };
 
 function PropertyDescription({ text }: { text?: string }) {
   if (!text) return null;
-  return <p className="mt-1 text-[11px] leading-5 text-muted">{text}</p>;
-}
-
-function FieldLabel({
-  title,
-  required,
-}: {
-  title: string;
-  required?: boolean;
-}) {
-  return (
-    <div className="mb-1.5 flex items-center gap-1">
-      <span className="text-[11px] sm:text-[12px] font-medium text-ink">
-        {title}
-      </span>
-      {required && <span className="text-[11px] text-rose-400">*</span>}
-    </div>
-  );
+  return <p className="ui-hint">{text}</p>;
 }
 
 function FormField({ children }: { children: ReactNode }) {
@@ -132,14 +126,14 @@ function FieldTextInput({
   return (
     <FormField>
       <FieldLabel title={title} required={required} />
-      <input
+      <Input
+        aria-label={title}
         type="text"
         value={value}
         onChange={(event) =>
           onChange(event.currentTarget.value.trim() || undefined)
         }
         placeholder={placeholder}
-        className="min-h-10 w-full rounded-xl border border-hairline bg-surface-card px-3 py-2 text-[13px] text-ink placeholder:text-muted/60 focus:border-primary/40 focus:outline-none"
       />
       <PropertyDescription text={description} />
     </FormField>
@@ -185,7 +179,7 @@ function PaipanDateTimeField({
   return (
     <FormField>
       <FieldLabel title={title} required={required} />
-      <input
+      <Input
         type={mode === 'datetime' ? 'datetime-local' : mode}
         aria-label={title}
         required={required}
@@ -217,7 +211,6 @@ function PaipanDateTimeField({
             minute: raw ? Number(minute) : undefined,
           });
         }}
-        className="h-11 w-full min-w-0 rounded-xl border border-hairline bg-canvas px-3 text-[16px] text-ink focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 sm:text-[14px]"
       />
       <PropertyDescription text={description} />
     </FormField>
@@ -298,97 +291,6 @@ function DateTimeField({
       value={parseDateTimePickerValue(value)}
       onChange={(next) => onChange(buildDateTimePickerValue(next))}
     />
-  );
-}
-
-function ChoiceGrid({
-  title,
-  description,
-  required,
-  value,
-  options,
-  onChange,
-}: {
-  title: string;
-  description?: string;
-  required?: boolean;
-  value: string | undefined;
-  options: Array<{
-    value: string;
-    label: string;
-    hint?: string;
-  }>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <FormField>
-      <FieldLabel title={title} required={required} />
-      <div role="group" aria-label={title} className="flex flex-wrap gap-2">
-        {options.map((option) => {
-          const active = option.value === value;
-          return (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={active}
-              title={option.hint}
-              onClick={() => onChange(option.value)}
-              className={`inline-flex h-11 min-w-14 items-center justify-center rounded-lg border px-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 ${
-                active
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-hairline bg-canvas text-muted hover:border-primary/30 hover:text-ink'
-              }`}
-            >
-              {option.label}
-            </button>
-          );
-        })}
-      </div>
-      <PropertyDescription text={description} />
-    </FormField>
-  );
-}
-
-function SelectField({
-  title,
-  description,
-  required,
-  value,
-  placeholder,
-  options,
-  onChange,
-}: {
-  title: string;
-  description?: string;
-  required?: boolean;
-  value: string | undefined;
-  placeholder?: string;
-  options: Array<{
-    value: string;
-    label: string;
-    hint?: string;
-  }>;
-  onChange: (value: string | undefined) => void;
-}) {
-  return (
-    <FormField>
-      <FieldLabel title={title} required={required} />
-      <select
-        aria-label={title}
-        required={required}
-        value={value ?? ''}
-        onChange={(event) => onChange(event.currentTarget.value || undefined)}
-        className="h-11 w-full min-w-0 rounded-xl border border-hairline bg-canvas px-3 text-[16px] text-ink focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 sm:text-[14px]"
-      >
-        {placeholder ? <option value="">{placeholder}</option> : null}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.hint ? `${option.label} · ${option.hint}` : option.label}
-          </option>
-        ))}
-      </select>
-      <PropertyDescription text={description} />
-    </FormField>
   );
 }
 
@@ -542,31 +444,21 @@ function SchemaFields({
           );
         }
 
-        if (property.enum && property.enum.length > 0) {
+        if (property.enum?.length) {
           return (
-            <div key={fieldPathKey}>
-              <FieldLabel title={copy.label} required={required} />
-              <select
-                value={typeof value === 'string' ? value : String(value ?? '')}
-                onChange={(event) =>
-                  onChange(path, event.currentTarget.value || undefined)
-                }
-                className="w-full rounded-2xl border border-hairline bg-surface-card px-3 py-2.5 text-[13px] text-ink focus:border-primary/40 focus:outline-none"
-              >
-                <option value="">
-                  {t('aiChat.paipanSheet.selectPlaceholder')}
-                </option>
-                {property.enum.map((option) => (
-                  <option
-                    key={`${fieldPathKey}-${String(option)}`}
-                    value={String(option)}
-                  >
-                    {getOptionLabel(fieldPathKey, option, t)}
-                  </option>
-                ))}
-              </select>
-              <PropertyDescription text={copy.description} />
-            </div>
+            <OptionPicker
+              key={fieldPathKey}
+              title={copy.label}
+              required={required}
+              description={copy.description}
+              value={String(value ?? '')}
+              placeholder={t('aiChat.paipanSheet.selectPlaceholder')}
+              options={property.enum.map((option) => ({
+                value: String(option),
+                label: getOptionLabel(fieldPathKey, option, t),
+              }))}
+              onChange={(next) => onChange(path, next)}
+            />
           );
         }
 
@@ -574,7 +466,8 @@ function SchemaFields({
           return (
             <div key={fieldPathKey}>
               <FieldLabel title={copy.label} required={required} />
-              <input
+              <Input
+                aria-label={copy.label}
                 type="text"
                 value={formatArrayInputValue(value)}
                 onChange={(event) =>
@@ -586,7 +479,6 @@ function SchemaFields({
                     ),
                   )
                 }
-                className="w-full rounded-2xl border border-hairline bg-surface-card px-3 py-2.5 text-[13px] text-ink placeholder:text-muted/60 focus:border-primary/40 focus:outline-none"
                 placeholder={
                   copy.placeholder ?? t('aiChat.paipanSheet.arrayPlaceholder')
                 }
@@ -600,7 +492,8 @@ function SchemaFields({
           return (
             <div key={fieldPathKey}>
               <FieldLabel title={copy.label} required={required} />
-              <input
+              <Input
+                aria-label={copy.label}
                 type="number"
                 inputMode="numeric"
                 min={property.minimum}
@@ -617,7 +510,6 @@ function SchemaFields({
                     type === 'integer' ? Number.parseInt(raw, 10) : Number(raw),
                   );
                 }}
-                className="w-full rounded-2xl border border-hairline bg-surface-card px-3 py-2.5 text-[13px] text-ink placeholder:text-muted/60 focus:border-primary/40 focus:outline-none"
                 placeholder={copy.placeholder}
               />
               <PropertyDescription text={copy.description} />
@@ -628,14 +520,14 @@ function SchemaFields({
         return (
           <div key={fieldPathKey}>
             <FieldLabel title={copy.label} required={required} />
-            <input
+            <Input
+              aria-label={copy.label}
               type="text"
               value={typeof value === 'string' ? value : ''}
               onChange={(event) =>
                 onChange(path, event.currentTarget.value.trim() || undefined)
               }
               placeholder={copy.placeholder}
-              className="w-full rounded-2xl border border-hairline bg-surface-card px-3 py-2.5 text-[13px] text-ink placeholder:text-muted/60 focus:border-primary/40 focus:outline-none"
             />
             <PropertyDescription text={copy.description} />
           </div>
@@ -643,152 +535,6 @@ function SchemaFields({
       })}
     </div>
   );
-}
-
-// The sheet owns the draft and its preview so editing cannot commit an obsolete chart.
-type PaipanSheetState = {
-  selectedSkill: string;
-  selectedClientId: string | null;
-  draft: Record<string, unknown>;
-  previewResult: PaipanPreviewResponse | null;
-  // previewSkillName 当前不参与渲染，仅作为预览快照的附带元数据保留。
-  previewSkillName: string;
-  submitting: boolean;
-  advancedOpen: boolean;
-};
-
-type PaipanSheetAction =
-  | {
-      type: 'resolveSkill';
-      catalog: PaipanCatalogItem[];
-      initialSkill?: string | null;
-    }
-  | { type: 'selectSkill'; skill: string }
-  | { type: 'clearForNoSkill' }
-  | { type: 'applySkill'; draft: Record<string, unknown>; clearClient: boolean }
-  | { type: 'changeDraft'; path: string[]; value: unknown }
-  | {
-      type: 'changeManyDraft';
-      changes: Array<{ path: string[]; value: unknown }>;
-    }
-  | {
-      type: 'selectClient';
-      clientId: string | null;
-      changes?: Array<{ path: string[]; value: unknown }>;
-    }
-  | { type: 'previewSuccess'; result: PaipanPreviewResponse; skillName: string }
-  | { type: 'setSubmitting'; value: boolean }
-  | { type: 'toggleAdvanced' }
-  | { type: 'editInput' }
-  | { type: 'reset' };
-
-const INITIAL_PAIPAN_SHEET_STATE: PaipanSheetState = {
-  selectedSkill: '',
-  selectedClientId: null,
-  draft: {},
-  previewResult: null,
-  previewSkillName: '',
-  submitting: false,
-  advancedOpen: false,
-};
-
-// Reset preview metadata together whenever its source input changes.
-const PREVIEW_RESET = {
-  previewResult: null,
-  previewSkillName: '',
-} as const;
-
-function paipanSheetReducer(
-  state: PaipanSheetState,
-  action: PaipanSheetAction,
-): PaipanSheetState {
-  switch (action.type) {
-    case 'resolveSkill': {
-      // 打开弹层时按 initialSkill / 既有选择 / 目录首项的优先级解析所选术数。
-      const { catalog, initialSkill } = action;
-      if (catalog.length === 0) {
-        return { ...state, selectedSkill: '' };
-      }
-      if (initialSkill && catalog.some((item) => item.skill === initialSkill)) {
-        return { ...state, selectedSkill: initialSkill };
-      }
-      if (
-        state.selectedSkill &&
-        catalog.some((item) => item.skill === state.selectedSkill)
-      ) {
-        return state;
-      }
-      return { ...state, selectedSkill: catalog[0]?.skill ?? '' };
-    }
-    case 'selectSkill':
-      return { ...state, selectedSkill: action.skill };
-    case 'clearForNoSkill':
-      return { ...state, draft: {} };
-    case 'applySkill':
-      // 切换术数：重建初始草稿、复位预览与高级区；不支持客户预填时清除客户关联。
-      return {
-        ...state,
-        draft: action.draft,
-        ...PREVIEW_RESET,
-        advancedOpen: false,
-        selectedClientId: action.clearClient ? null : state.selectedClientId,
-      };
-    case 'changeDraft':
-      // 用户改单个字段：复位预览并写回草稿对应路径。
-      return {
-        ...state,
-        ...PREVIEW_RESET,
-        draft: setValueAtPath(state.draft, action.path, action.value),
-      };
-    case 'changeManyDraft':
-      return {
-        ...state,
-        ...PREVIEW_RESET,
-        draft: action.changes.reduce(
-          (nextDraft, change) =>
-            setValueAtPath(nextDraft, change.path, change.value),
-          state.draft,
-        ),
-      };
-    case 'selectClient': {
-      // 选中客户：记录关联 id；若带来预填改动则复位预览并写入草稿（无改动则只改 id）。
-      const next: PaipanSheetState = {
-        ...state,
-        selectedClientId: action.clientId,
-      };
-      if (action.changes && action.changes.length > 0) {
-        return {
-          ...next,
-          ...PREVIEW_RESET,
-          draft: action.changes.reduce(
-            (nextDraft, change) =>
-              setValueAtPath(nextDraft, change.path, change.value),
-            next.draft,
-          ),
-        };
-      }
-      return next;
-    }
-    case 'previewSuccess':
-      return {
-        ...state,
-        previewResult: action.result,
-        previewSkillName: action.skillName,
-      };
-    case 'editInput':
-      return { ...state, ...PREVIEW_RESET };
-    case 'setSubmitting':
-      return { ...state, submitting: action.value };
-    case 'toggleAdvanced':
-      return { ...state, advancedOpen: !state.advancedOpen };
-    case 'reset':
-      // 关闭弹层：复位除草稿外的所有字段。此处保留 draft，但 selectedSkill 归空后
-      // 会触发 clearForNoSkill 在同一周期把 draft 清掉；重新打开时 applySkill 必定重建，
-      // 故残留与否用户均观测不到。
-      return { ...INITIAL_PAIPAN_SHEET_STATE, draft: state.draft };
-    default:
-      return state;
-  }
 }
 
 export function PaipanSheet({
@@ -802,7 +548,10 @@ export function PaipanSheet({
   lockSkill = false,
   canCommit = true,
   onClose,
-  seed,
+  chooseFirst = false,
+  onPaste,
+  onBoards,
+  onReload,
   onAuthRequired,
   onCommitted,
 }: PaipanSheetProps) {
@@ -813,7 +562,6 @@ export function PaipanSheet({
     INITIAL_PAIPAN_SHEET_STATE,
   );
 
-  const seedRef = useRef(seed);
   const selectedCatalogItem = useMemo(
     () => catalog.find((item) => item.skill === sheet.selectedSkill) ?? null,
     [catalog, sheet.selectedSkill],
@@ -838,49 +586,23 @@ export function PaipanSheet({
     [hiddenPaths, selectedCatalogItem],
   );
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    // 解析所选术数（initialSkill / 既有选择 / 目录首项）的优先级逻辑下沉到 reducer。
-    dispatchSheet({ type: 'resolveSkill', catalog, initialSkill });
-  }, [catalog, initialSkill, open]);
-
-  useEffect(() => {
-    if (!selectedCatalogItem) {
-      dispatchSheet({ type: 'clearForNoSkill' });
-      return;
-    }
-    // 每次切换术数时重建一份更适合普通用户的初始表单状态，并复位预览/高级区。
-    const initial =
-      seedRef.current?.skill === selectedCatalogItem.skill
-        ? seedRef.current
-        : null;
-    dispatchSheet({
-      type: 'applySkill',
-      draft:
-        initial?.draft ??
-        buildInitialDraftForSkill(
-          selectedCatalogItem.skill,
-          selectedCatalogItem.parameters,
-        ),
-      // 切换到不支持客户预填的术数时清除客户关联，避免错把客户绑到无关会话。
-      clearClient: !CLIENT_PREFILL_SKILLS.has(selectedCatalogItem.skill),
-    });
-    if (initial?.preview)
-      dispatchSheet({
-        type: 'previewSuccess',
-        result: initial.preview,
-        skillName: selectedCatalogItem.name,
-      });
-    if (initial) seedRef.current = undefined;
-  }, [selectedCatalogItem]);
-
+  // Initial selections from customer profiles still go straight to their
+  // form. The catalog is a real step, including when navigating back.
+  const [autopick, setAutopick] = useState(true);
   useEffect(() => {
     if (!open) {
       dispatchSheet({ type: 'reset' });
+      setAutopick(true);
+      return;
     }
-  }, [open]);
+    if (!catalog.length || !autopick) return;
+    if (initialSkill || !chooseFirst) {
+      const item =
+        catalog.find((item) => item.skill === initialSkill) ?? catalog[0];
+      dispatchSheet({ type: 'pick', item });
+    }
+    setAutopick(false);
+  }, [open, catalog, initialSkill, chooseFirst, autopick]);
 
   const handleChange = (path: string[], value: unknown) => {
     dispatchSheet({ type: 'changeDraft', path, value });
@@ -959,7 +681,6 @@ export function PaipanSheet({
       dispatchSheet({
         type: 'previewSuccess',
         result,
-        skillName: selectedCatalogItem.name,
       });
     } catch (error) {
       toast(
@@ -1044,7 +765,7 @@ export function PaipanSheet({
           type="button"
           onClick={() => dispatchSheet({ type: 'toggleAdvanced' })}
           aria-expanded={sheet.advancedOpen}
-          className="inline-flex h-8 items-center gap-1.5 text-[12px] text-muted hover:text-ink"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted hover:text-ink"
         >
           {t('aiChat.paipanSheet.advancedTitle')}
           <ChevronDown
@@ -1069,162 +790,132 @@ export function PaipanSheet({
       </div>
     ) : null;
 
-  const flowFinalAction = (
-    <Button
-      onClick={() => void handlePreview()}
-      loading={sheet.submitting}
-      icon={<Sparkles size={14} />}
-      className="h-9 w-full rounded-xl text-[12px] sm:w-auto sm:rounded-lg"
-    >
-      {t('aiChat.paipanSheet.actions.generatePreview')}
-    </Button>
-  );
-  const flowResultAction =
-    mode === 'pre-chat' ? (
-      <Button
-        onClick={() => void handleStartChatFromPreview()}
-        loading={sheet.submitting}
-        icon={<MessageCircle size={14} />}
-        className="h-9 w-full rounded-xl text-[12px] sm:w-auto sm:rounded-lg"
-      >
-        {canCommit
-          ? t('aiChat.paipanSheet.actions.startChat')
-          : t('aiChat.paipanSheet.actions.loginStartChat')}
-      </Button>
-    ) : (
-      <Button
-        onClick={() => void handleCommitIntoCurrentSession()}
-        loading={sheet.submitting}
-        icon={<Sparkles size={14} />}
-        className="h-9 w-full rounded-xl text-[12px] sm:w-auto sm:rounded-lg"
-      >
-        {canCommit
-          ? t('aiChat.paipanSheet.actions.insertCurrent')
-          : t('aiChat.paipanSheet.actions.loginInsertCurrent')}
-      </Button>
-    );
-  const flowResultContent = sheet.previewResult ? (
-    <div className="rounded-[24px] border border-hairline bg-[linear-gradient(180deg,rgba(255,255,255,0.05),rgba(255,255,255,0.015))] p-2 sm:p-3">
-      <ArtifactRenderer
-        fitViewportHeight
-        entries={[
-          {
-            skill: sheet.previewResult.skillContextEntry.skill,
-            output: sheet.previewResult.skillContextEntry.output,
-            artifactType: sheet.previewResult.skillContextEntry.artifactType,
-            artifactTitle: sheet.previewResult.skillContextEntry.artifactTitle,
-            artifactData: sheet.previewResult.skillContextEntry.artifactData,
-          },
-        ]}
-      />
-    </div>
-  ) : null;
-  // 结果页主动作固定在弹层底部；只保留按钮，把垂直空间让给盘面本身。
-  const resultFooter = sheet.previewResult ? (
-    <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6">
-      <Button
-        variant="secondary"
-        disabled={sheet.submitting}
-        icon={<PencilLine size={14} />}
-        onClick={() => dispatchSheet({ type: 'editInput' })}
-        className="h-9 shrink-0 rounded-xl text-[12px] sm:rounded-lg"
-      >
-        {t('aiChat.paipanSheet.actions.editInput')}
-      </Button>
-      {flowResultAction}
-    </div>
-  ) : null;
-
+  const skill = selectedCatalogItem?.skill;
+  const selected = selectedCatalogItem
+    ? chartLabel(selectedCatalogItem, t)
+    : '';
+  const preview = sheet.previewResult;
+  const canGoBack = !!selectedCatalogItem && !lockSkill;
+  const step = preview ? 'preview' : (skill ?? 'catalog');
+  const action =
+    skill === 'iching-paipan' || skill === 'jingzhan-paipan'
+      ? 'cast'
+      : skill === 'qimen-paipan'
+        ? 'castQi'
+        : 'preview';
+  const invalid = selectedCatalogItem
+    ? validateDraftForSkill(selectedCatalogItem.skill, sheet.draft, t)
+    : null;
+  const footer = selectedCatalogItem ? (
+    <SheetActions>
+      {preview ? (
+        <>
+          <Button
+            variant="secondary"
+            type="button"
+            disabled={sheet.submitting}
+            icon={<PencilLine size={16} />}
+            onClick={() => dispatchSheet({ type: 'editInput' })}
+          >
+            {t('aiChat.paipanSheet.actions.editInput')}
+          </Button>
+          <Button
+            type="button"
+            loading={sheet.submitting}
+            onClick={() =>
+              void (mode === 'pre-chat'
+                ? handleStartChatFromPreview()
+                : handleCommitIntoCurrentSession())
+            }
+          >
+            {canCommit
+              ? t('letfate.keep')
+              : t('aiChat.paipanSheet.actions.loginStartChat')}
+          </Button>
+        </>
+      ) : (
+        <Button
+          type="button"
+          disabled={!!invalid}
+          title={invalid ?? undefined}
+          loading={sheet.submitting}
+          onClick={() => void handlePreview()}
+        >
+          {t('letfate.' + action)}
+        </Button>
+      )}
+    </SheetActions>
+  ) : undefined;
   return (
     <BottomSheet
       open={open}
       onClose={onClose}
-      variant={sheet.previewResult ? 'fullscreen-sheet' : 'sheet'}
-      fillHeight={Boolean(sheet.previewResult)}
-      size={sheet.previewResult ? 'lg' : 'md'}
-      title={
-        lockSkill && selectedCatalogItem
-          ? selectedCatalogItem.name
-          : t('aiChat.paipanSheet.title')
+      busy={sheet.submitting}
+      variant={preview ? 'fullscreen-sheet' : 'sheet'}
+      fillHeight={Boolean(preview)}
+      size={preview ? 'lg' : 'md'}
+      title={selectedCatalogItem ? selected : t('letfate.tools')}
+      stepKey={step}
+      closeLabel={t('letfate.close')}
+      backLabel={t('letfate.back')}
+      onBack={
+        canGoBack && !preview
+          ? () => dispatchSheet({ type: 'pick' })
+          : undefined
       }
-      footer={resultFooter}
+      footer={footer}
     >
-      <fieldset
-        disabled={sheet.submitting}
-        className="min-w-0 space-y-4 px-4 py-4 sm:px-6 sm:py-5"
-      >
-        {catalogLoading ? (
-          <div className="flex items-center gap-2 rounded-2xl border border-hairline bg-surface-card/60 px-4 py-4 text-[13px] text-muted">
-            <Loader2 size={15} className="animate-spin" />
-            {t('aiChat.paipanSheet.loadingCatalog')}
+      <div key={step} className="lf-sheet-step">
+        {preview ? (
+          <div className="lf-board-view">
+            <ArtifactRenderer
+              fitViewportHeight
+              entries={[preview.skillContextEntry]}
+            />
           </div>
-        ) : catalog.length === 0 ? (
-          <div className="rounded-2xl border border-hairline bg-surface-card/60 px-4 py-4 text-[13px] text-muted">
-            {t('aiChat.paipanSheet.noSystems')}
+        ) : catalogLoading ? (
+          <div role="status" className="lf-steps">
+            <Loader2
+              className="animate-spin"
+              size={20}
+              aria-label={t('common.loading')}
+            />
           </div>
+        ) : !selectedCatalogItem ? (
+          <ChartCatalog
+            catalog={catalog}
+            onChoose={(item) => dispatchSheet({ type: 'pick', item })}
+            onPaste={onPaste}
+            onBoards={onBoards}
+            onReload={onReload}
+          />
         ) : (
-          <>
-            {!sheet.previewResult && !lockSkill && (
-              <div className="flex items-center gap-3">
-                <span className="shrink-0 text-[12px] text-muted">
-                  {t('aiChat.paipanSheet.skillType')}
-                </span>
-                <select
-                  aria-label={t('aiChat.paipanSheet.skillType')}
-                  value={sheet.selectedSkill}
-                  onChange={(event) =>
-                    dispatchSheet({
-                      type: 'selectSkill',
-                      skill: event.currentTarget.value,
-                    })
-                  }
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-hairline bg-canvas px-2 text-[13px] text-ink focus:border-primary/40 focus:outline-none"
-                >
-                  {catalog.map((item) => (
-                    <option key={item.skill} value={item.skill}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          <fieldset disabled={sheet.submitting} className="lf-steps">
+            {SelectedFlow ? (
+              <SelectedFlow
+                draft={sheet.draft}
+                fieldKit={PAIPAN_FLOW_FIELD_KIT}
+                helpers={PAIPAN_FLOW_HELPERS}
+                onChange={handleChange}
+                onManyChanges={handleManyChanges}
+                prefillContent={
+                  canCommit &&
+                  CLIENT_PREFILL_SKILLS.has(selectedCatalogItem.skill) ? (
+                    <ClientProfileSelector
+                      selectedClientId={sheet.selectedClientId}
+                      onSelect={handleSelectClient}
+                      autoSelectClientId={initialClientId}
+                    />
+                  ) : undefined
+                }
+                finalContent={advancedContent}
+              />
+            ) : (
+              advancedContent
             )}
-
-            {selectedCatalogItem ? (
-              <div className="space-y-4">
-                {SelectedFlow ? (
-                  <SelectedFlow
-                    draft={sheet.draft}
-                    fieldKit={PAIPAN_FLOW_FIELD_KIT}
-                    helpers={PAIPAN_FLOW_HELPERS}
-                    onChange={handleChange}
-                    onManyChanges={handleManyChanges}
-                    prefillContent={
-                      CLIENT_PREFILL_SKILLS.has(selectedCatalogItem.skill) ? (
-                        <ClientProfileSelector
-                          selectedClientId={sheet.selectedClientId}
-                          onSelect={handleSelectClient}
-                          autoSelectClientId={initialClientId}
-                        />
-                      ) : undefined
-                    }
-                    finalContent={advancedContent}
-                    finalAction={flowFinalAction}
-                    resultContent={flowResultContent}
-                  />
-                ) : (
-                  <>
-                    <div className="rounded-2xl border border-hairline bg-surface-card/35 px-4 py-3 text-[12px] leading-5 text-muted">
-                      {t('aiChat.paipanSheet.guidedFallback')}
-                    </div>
-                    {advancedContent}
-                    {flowFinalAction}
-                  </>
-                )}
-              </div>
-            ) : null}
-          </>
+          </fieldset>
         )}
-      </fieldset>
+      </div>
     </BottomSheet>
   );
 }

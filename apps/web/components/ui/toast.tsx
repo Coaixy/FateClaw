@@ -14,10 +14,10 @@ const icons: Record<ToastType, typeof CheckCircle2> = {
 };
 
 const styles: Record<ToastType, string> = {
-  success: 'bg-success text-on-primary',
-  error: 'bg-error text-on-primary',
-  warning: 'bg-warning text-on-primary',
-  info: 'bg-surface-raised text-ink border border-primary/30',
+  success: 'text-ink',
+  error: 'text-error',
+  warning: 'text-ink',
+  info: 'text-ink',
 };
 
 /**
@@ -31,7 +31,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const idRef = useRef(0);
 
   const removeToast = useCallback((id: number) => {
-    setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, exiting: true } : t)));
+    setToasts((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, exiting: true } : t)),
+    );
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 200);
@@ -63,7 +65,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           return (
             <div
               key={t.id}
-              className={`pointer-events-auto flex min-w-[180px] max-w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-center text-[13px] font-medium leading-normal shadow-lg backdrop-blur-sm ${styles[t.type]} ${
+              className={`pointer-events-auto flex min-w-[180px] max-w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-center text-[13px] font-medium leading-normal border border-hairline bg-surface-raised shadow-raised ${styles[t.type]} ${
                 t.exiting ? 'animate-toast-exit' : 'animate-toast-enter'
               }`}
             >

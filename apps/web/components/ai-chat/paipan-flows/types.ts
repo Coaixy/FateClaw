@@ -116,8 +116,6 @@ export interface PaipanFlowProps {
   onManyChanges: (changes: PaipanFlowChange[]) => void;
   prefillContent?: ReactNode;
   finalContent?: ReactNode;
-  finalAction?: ReactNode;
-  resultContent?: ReactNode;
 }
 
 /**

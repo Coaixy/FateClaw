@@ -1,5 +1,6 @@
 'use client';
 
+import { Button, IconButton, Input, FieldLabel } from '@fateclaw/chat-ui/ui';
 import { Coins, Plus, RotateCcw, X } from 'lucide-react';
 
 import { PaipanForm } from '../shared/paipan-form';
@@ -51,7 +52,7 @@ function normalizeNumberSlots(
 }
 
 function isValidNumberSlot(value: string): boolean {
-  return /^[+-]?\d+$/.test(value) && Number.isInteger(Number(value));
+  return /^[+-]?\d+$/.test(value) && Number.isSafeInteger(Number(value));
 }
 
 function buildNumberSlotChanges(slots: string[]): PaipanFlowChange[] {
@@ -77,64 +78,90 @@ function NumberSlotsInput({
   const { t } = useI18n();
 
   return (
-    <fieldset className="min-w-0 rounded-2xl border border-hairline bg-surface-card/45 p-3 sm:p-4">
+    <fieldset className="min-w-0">
       <legend className="sr-only">
         {t(
-          `aiChat.paipanFlows.iching.${resizable ? 'numberList' : 'threeNumbers'}`,
+          resizable
+            ? 'aiChat.paipanFlows.iching.numberList'
+            : 'letfate.numbers',
         )}
       </legend>
-      <p className="mb-3 text-[11px] leading-5 text-muted">
-        {t(
-          `aiChat.paipanFlows.iching.${resizable ? 'numberListDescription' : 'threeNumbersDescription'}`,
-        )}
-      </p>
-      <div
-        className={`grid gap-3 ${resizable ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-3'}`}
-      >
+      <div className="lf-numbers">
         {slots.map((value, index) => {
-          const label = t('aiChat.paipanFlows.iching.numberSlot', {
-            index: index + 1,
-          });
-          const invalid = value !== '' && !isValidNumberSlot(value);
+          const label = resizable
+            ? t('aiChat.paipanFlows.iching.numberSlot', { index: index + 1 })
+            : t(['letfate.first', 'letfate.second', 'letfate.third'][index]);
+          const invalid = !!value && !isValidNumberSlot(value);
           return (
             <div key={index} className="min-w-0">
-              <div className="mb-1.5 flex min-h-7 items-center justify-between gap-1">
-                <span className="text-[11px] font-medium text-ink">
-                  {label}
-                </span>
+              <div className="flex items-center justify-between">
+                <FieldLabel title={label} />
                 {resizable && slots.length > 2 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChange(
-                        slots.filter((_, slotIndex) => slotIndex !== index),
-                      )
-                    }
-                    aria-label={t('aiChat.paipanFlows.iching.removeNumber', {
+                  <IconButton
+                    className="lf-remove"
+                    label={t('aiChat.paipanFlows.iching.removeNumber', {
                       index: index + 1,
                     })}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-surface-card hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+                    onClick={() =>
+                      onChange(slots.filter((_, i) => i !== index))
+                    }
                   >
-                    <X size={14} />
-                  </button>
+                    <X size={15} />
+                  </IconButton>
                 )}
               </div>
-              <input
+              <Input
                 type="text"
                 inputMode="numeric"
-                pattern="[+-]?[0-9]+"
                 aria-label={label}
-                aria-invalid={invalid || undefined}
                 value={value}
-                onChange={(event) => {
-                  const nextSlots = [...slots];
-                  nextSlots[index] = event.currentTarget.value.trim();
-                  onChange(nextSlots);
+                aria-invalid={invalid || undefined}
+                enterKeyHint={index + 1 < slots.length ? 'next' : 'done'}
+                onKeyDown={(e) => {
+                  if (
+                    e.key !== 'Enter' ||
+                    e.nativeEvent.isComposing ||
+                    e.keyCode === 229
+                  )
+                    return;
+                  e.preventDefault();
+                  const fields = Array.from(
+                    e.currentTarget
+                      .closest('fieldset')!
+                      .querySelectorAll('input'),
+                  );
+                  const next =
+                    fields[index + 1] ??
+                    fields.find((field) => !isValidNumberSlot(field.value));
+                  if (next) next.focus();
+                  else
+                    e.currentTarget
+                      .closest('[role="dialog"]')
+                      ?.querySelector<HTMLButtonElement>('.ui-actions button')
+                      ?.focus();
                 }}
-                className="min-h-12 w-full min-w-0 rounded-xl border border-hairline bg-canvas px-2 py-2 text-center text-base text-ink tabular-nums focus:border-primary/40 focus:outline-none focus:ring-2 focus:ring-primary/15 aria-invalid:border-error"
+                onChange={(e) => {
+                  const next = slots.slice();
+                  next[index] = e.currentTarget.value.normalize('NFKC').trim();
+                  onChange(next);
+                }}
+                onPaste={(e) => {
+                  const parts = e.clipboardData
+                    .getData('text')
+                    .normalize('NFKC')
+                    .trim()
+                    .split(/[\s,、]+/);
+                  if (
+                    parts.length === slots.length &&
+                    parts.every(isValidNumberSlot)
+                  ) {
+                    e.preventDefault();
+                    onChange(parts);
+                  }
+                }}
               />
               {invalid && (
-                <p className="mt-1 text-[11px] text-error">
+                <p className="ui-hint text-error">
                   {t('aiChat.paipanFlows.iching.integerRequired')}
                 </p>
               )}
@@ -143,14 +170,15 @@ function NumberSlotsInput({
         })}
       </div>
       {resizable && (
-        <button
+        <Button
+          variant="secondary"
+          className="mt-3"
           type="button"
           onClick={() => onChange([...slots, ''])}
-          className="mt-3 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-hairline bg-canvas px-3 text-[12px] font-medium text-ink hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35"
+          icon={<Plus size={16} />}
         >
-          <Plus size={14} />
           {t('aiChat.paipanFlows.iching.addNumber')}
-        </button>
+        </Button>
       )}
     </fieldset>
   );
@@ -158,6 +186,11 @@ function NumberSlotsInput({
 
 function buildIchingMethodOptions(t: TranslateFn): ChoiceGridOption[] {
   return [
+    {
+      value: 'three',
+      label: t('aiChat.paipanFlows.iching.methods.three.label'),
+      hint: t('aiChat.paipanFlows.iching.methods.three.hint'),
+    },
     {
       value: 'dayan',
       label: t('aiChat.paipanFlows.iching.methods.dayan.label'),
@@ -172,11 +205,6 @@ function buildIchingMethodOptions(t: TranslateFn): ChoiceGridOption[] {
       value: 'time',
       label: t('aiChat.paipanFlows.iching.methods.time.label'),
       hint: t('aiChat.paipanFlows.iching.methods.time.hint'),
-    },
-    {
-      value: 'three',
-      label: t('aiChat.paipanFlows.iching.methods.three.label'),
-      hint: t('aiChat.paipanFlows.iching.methods.three.hint'),
     },
     {
       value: 'array',
@@ -312,7 +340,7 @@ function ManualYaoInput({
   };
 
   return (
-    <div className="rounded-2xl border border-hairline bg-[linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.015))] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.08)] sm:p-4">
+    <div className="min-w-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="mb-1.5 flex items-center gap-1">
@@ -327,24 +355,24 @@ function ManualYaoInput({
         </div>
 
         <div className="flex gap-2 sm:shrink-0">
-          <button
+          <Button
             type="button"
-            onClick={rollNextYao}
+            variant="secondary"
+            icon={<Coins size={16} />}
             disabled={nextEmptyIndex < 0}
-            className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-primary/25 bg-primary/10 px-3 text-[12px] font-medium text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none sm:rounded-lg"
+            onClick={rollNextYao}
           >
-            <Coins size={14} />
             {t('aiChat.paipanFlows.iching.rollOne')}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            onClick={() => onChange([...EMPTY_MANUAL_YAO_SLOTS])}
+            variant="ghost"
+            icon={<RotateCcw size={16} />}
             disabled={!canClear}
-            className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-hairline bg-surface-card px-3 text-[12px] font-medium text-muted transition-colors hover:border-primary/30 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 disabled:cursor-not-allowed disabled:opacity-35 sm:flex-none sm:rounded-lg"
+            onClick={() => onChange([...EMPTY_MANUAL_YAO_SLOTS])}
           >
-            <RotateCcw size={14} />
             {t('aiChat.paipanFlows.iching.clear')}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -406,8 +434,6 @@ export function IchingFlow({
   onChange,
   onManyChanges,
   finalContent,
-  finalAction,
-  resultContent,
 }: PaipanFlowProps) {
   const { t } = useI18n();
   const { DateTimeField, ChoiceGrid } = fieldKit;
@@ -434,11 +460,7 @@ export function IchingFlow({
   const methodOptions = buildIchingMethodOptions(t);
 
   return (
-    <PaipanForm
-      finalContent={finalContent}
-      finalAction={finalAction}
-      resultContent={resultContent}
-    >
+    <PaipanForm finalContent={finalContent}>
       <ChoiceGrid
         title={t('aiChat.paipanFlows.iching.methodTitle')}
         value={method}
@@ -457,27 +479,43 @@ export function IchingFlow({
         }}
       />
 
+      {method === 'three' || method === 'array' || method === 'manual' ? (
+        <>
+          {(method === 'three' || method === 'array') && (
+            <NumberSlotsInput
+              slots={numberSlots}
+              resizable={method === 'array'}
+              onChange={(slots) => onManyChanges(buildNumberSlotChanges(slots))}
+            />
+          )}
+
+          {method === 'manual' && (
+            <ManualYaoInput
+              slots={manualYaoSlots}
+              onChange={(slots) => onManyChanges(buildManualYaoChanges(slots))}
+            />
+          )}
+        </>
+      ) : null}
+
       <ChoiceGrid
-        title={t('aiChat.paipanFlows.iching.timeTitle')}
+        title={t('letfate.castTime')}
         value={useCurrentTime ? 'now' : 'custom'}
         options={[
           {
             value: 'now',
-            label: t('aiChat.paipanFlows.common.currentTimeSolar'),
+            label: t('letfate.now'),
             hint: t('aiChat.paipanFlows.common.nowRecommended'),
           },
           {
             value: 'custom',
-            label: t('aiChat.paipanFlows.common.customTimeSolar'),
+            label: t('letfate.custom'),
             hint: t('aiChat.paipanFlows.iching.customTimeHint'),
           },
         ]}
         onChange={(value) => {
           if (value === 'now') {
-            onManyChanges([
-              { path: ['$useCurrentTime'], value: true },
-              { path: ['datetime'], value: undefined },
-            ]);
+            onChange(['$useCurrentTime'], true);
             return;
           }
           const now = getCurrentLocalDateParts();
@@ -498,30 +536,10 @@ export function IchingFlow({
         <DateTimeField
           title={t('aiChat.paipanFlows.iching.customTimeField')}
           required
-          description={t('aiChat.paipanFlows.iching.customTimeDescription')}
           value={getValueAtPath(draft, ['datetime'])}
           onChange={(value) => onChange(['datetime'], value)}
         />
       )}
-
-      {method === 'three' || method === 'array' || method === 'manual' ? (
-        <>
-          {(method === 'three' || method === 'array') && (
-            <NumberSlotsInput
-              slots={numberSlots}
-              resizable={method === 'array'}
-              onChange={(slots) => onManyChanges(buildNumberSlotChanges(slots))}
-            />
-          )}
-
-          {method === 'manual' && (
-            <ManualYaoInput
-              slots={manualYaoSlots}
-              onChange={(slots) => onManyChanges(buildManualYaoChanges(slots))}
-            />
-          )}
-        </>
-      ) : null}
     </PaipanForm>
   );
 }

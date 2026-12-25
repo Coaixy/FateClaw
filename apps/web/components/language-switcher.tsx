@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { PreferenceRow } from '@fateclaw/chat-ui/ui';
 import { Check, ChevronDown, Languages } from 'lucide-react';
 
 import { LOCALE_OPTIONS, useI18n } from '@/lib/i18n';
@@ -9,6 +10,7 @@ type LanguageSwitcherMenuPlacement = 'top' | 'bottom';
 
 interface LanguageSwitcherProps {
   compact?: boolean;
+  row?: boolean;
   collapseOnDesktop?: boolean;
   menuPlacement?: LanguageSwitcherMenuPlacement;
 }
@@ -23,6 +25,7 @@ interface LanguageSwitcherProps {
  */
 export function LanguageSwitcher({
   compact = false,
+  row = false,
   collapseOnDesktop = false,
   menuPlacement = 'top',
 }: LanguageSwitcherProps) {
@@ -60,6 +63,20 @@ export function LanguageSwitcher({
     };
   }, [open]);
 
+  if (row)
+    return (
+      <PreferenceRow
+        icon={<Languages size={18} />}
+        label={t('language.label')}
+        ariaLabel={t('language.switchLabel')}
+        value={locale}
+        onChange={setLocale}
+        options={LOCALE_OPTIONS.map((option) => ({
+          value: option.value,
+          label: t(option.labelKey),
+        }))}
+      />
+    );
   return (
     <div ref={rootRef} className="relative min-w-0">
       <button

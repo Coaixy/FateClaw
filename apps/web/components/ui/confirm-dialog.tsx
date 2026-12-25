@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
+import { Button } from '@fateclaw/chat-ui/ui';
 import { AlertTriangle } from 'lucide-react';
 import { ConfirmContext, ConfirmOptions } from '@/lib/use-confirm';
 
@@ -39,7 +40,9 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       }
       // Trap focus between cancel and confirm
       if (e.key === 'Tab') {
-        const els = [cancelRef.current, confirmRef.current].filter(Boolean) as HTMLElement[];
+        const els = [cancelRef.current, confirmRef.current].filter(
+          Boolean,
+        ) as HTMLElement[];
         if (els.length < 2) return;
         const first = els[0];
         const last = els[els.length - 1];
@@ -71,10 +74,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           aria-describedby="confirm-message"
         >
           {/* Overlay */}
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-dialog-overlay"
-            onClick={() => handleClose(false)}
-          />
+          <div className="ui-scrim" onClick={() => handleClose(false)} />
 
           {/* Content */}
           <div className="relative w-full max-w-[360px] bg-surface-raised border border-hairline rounded-2xl p-6 shadow-2xl animate-dialog-content">
@@ -87,29 +87,30 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             <h3 id="confirm-title" className="text-[15px] font-semibold mb-1.5">
               {dialog.title}
             </h3>
-            <p id="confirm-message" className="text-[13px] text-muted leading-relaxed mb-6 whitespace-pre-line">
+            <p
+              id="confirm-message"
+              className="text-[13px] text-muted leading-relaxed mb-6 whitespace-pre-line"
+            >
               {dialog.message}
             </p>
 
             <div className="flex items-center justify-end gap-2.5">
-              <button
+              <Button
+                type="button"
+                variant="secondary"
                 ref={cancelRef}
                 onClick={() => handleClose(false)}
-                className="h-9 px-4 rounded-lg text-[13px] font-medium text-muted hover:text-ink hover:bg-surface-soft transition-colors cursor-pointer"
               >
                 {dialog.cancelLabel || '取消'}
-              </button>
-              <button
+              </Button>
+              <Button
+                type="button"
+                variant={isDanger ? 'danger' : 'primary'}
                 ref={confirmRef}
                 onClick={() => handleClose(true)}
-                className={`h-9 px-4 rounded-lg text-[13px] font-medium transition-all cursor-pointer active:scale-[0.97] ${
-                  isDanger
-                    ? 'bg-error text-on-primary hover:opacity-90'
-                    : 'bg-ink text-canvas hover:opacity-90'
-                }`}
               >
                 {dialog.confirmLabel || '确认'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>

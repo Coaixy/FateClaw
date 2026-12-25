@@ -20,28 +20,46 @@ const VisualizationCanvas = dynamic(() => import('./visualization-canvas'), {
   ssr: false,
 });
 
+function ChartLoading() {
+  const { t } = useI18n();
+  return (
+    <div
+      className="grid min-h-44 place-items-center text-sm text-muted"
+      role="status"
+    >
+      {t('common.loading')}
+    </div>
+  );
+}
+
 const BaziChart = dynamic(() => import('../charts/bazi-chart'), {
   ssr: false,
+  loading: ChartLoading,
 });
 const ZiWeiChart = dynamic(() => import('../charts/ziwei-chart'), {
   ssr: false,
+  loading: ChartLoading,
 });
 const LiuyaoChart = dynamic(() => import('../charts/liuyao-chart'), {
   ssr: false,
+  loading: ChartLoading,
 });
 const QimenChart = dynamic(() => import('../charts/qimen-chart'), {
   ssr: false,
+  loading: ChartLoading,
 });
 const LiurenChart = dynamic(() => import('../charts/liuren-chart'), {
   ssr: false,
+  loading: ChartLoading,
 });
 const MeihuaChart = dynamic(() => import('../charts/meihua-chart'), {
   ssr: false,
+  loading: ChartLoading,
 });
-const JingzhanChart = dynamic(
-  () => import('../charts/jingzhan-chart'),
-  { ssr: false },
-);
+const JingzhanChart = dynamic(() => import('../charts/jingzhan-chart'), {
+  ssr: false,
+  loading: ChartLoading,
+});
 
 interface ArtifactRendererProps {
   entries: SkillContextEntry[];

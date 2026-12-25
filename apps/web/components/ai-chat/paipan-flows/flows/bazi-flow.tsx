@@ -1,6 +1,7 @@
 'use client';
 
-import { Check, Loader2, Search } from 'lucide-react';
+import { Input, ChoiceGroup, Button, ActionRow } from '@fateclaw/chat-ui/ui';
+import { Check, Search } from 'lucide-react';
 import { useReducer, useState } from 'react';
 
 import { PaipanForm } from '../shared/paipan-form';
@@ -109,13 +110,12 @@ function PillarInput({
   return (
     <label className="block min-w-0">
       <span className="mb-1 block text-[10px] text-muted">{label}</span>
-      <input
+      <Input
         type="text"
         value={value}
         maxLength={3}
         onChange={(event) => onChange(event.currentTarget.value.trim())}
         placeholder={placeholder}
-        className="h-10 w-full rounded-xl border border-hairline bg-surface-card px-3 text-[13px] text-ink placeholder:text-muted/50 focus:border-primary/40 focus:outline-none"
       />
     </label>
   );
@@ -133,14 +133,13 @@ function YearRangeInput({
   return (
     <label className="block min-w-0">
       <span className="mb-1 block text-[10px] text-muted">{label}</span>
-      <input
+      <Input
         type="text"
         inputMode="numeric"
         value={value}
         onChange={(event) =>
           onChange(event.currentTarget.value.replace(/\D/g, '').slice(0, 4))
         }
-        className="h-10 w-full rounded-xl border border-hairline bg-surface-card px-3 text-[13px] text-ink focus:border-primary/40 focus:outline-none"
       />
     </label>
   );
@@ -160,26 +159,13 @@ function BaziModeSwitch({
   ];
 
   return (
-    <div className="inline-flex shrink-0 gap-1 rounded-lg bg-surface-soft p-0.5">
-      {options.map((option) => {
-        const active = option.value === mode;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onChange(option.value)}
-            className={`h-8 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${
-              active
-                ? 'bg-canvas text-ink'
-                : 'text-muted hover:bg-surface-card hover:text-ink'
-            }`}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
+    <ChoiceGroup
+      title={t('aiChat.paipanSheet.skillType')}
+      hideTitle
+      value={mode}
+      options={options}
+      onChange={onChange}
+    />
   );
 }
 
@@ -196,8 +182,6 @@ export function BaziFlow({
   onManyChanges,
   prefillContent,
   finalContent,
-  finalAction,
-  resultContent,
   enableGanzhiReverse = true,
 }: BaziFlowProps) {
   const { t } = useI18n();
@@ -324,20 +308,10 @@ export function BaziFlow({
   );
 
   return (
-    <PaipanForm
-      finalContent={finalContent}
-      finalAction={finalAction}
-      resultContent={resultContent}
-    >
-      {(enableGanzhiReverse || prefillContent) && (
-        <div className="flex items-center justify-between gap-2">
-          {enableGanzhiReverse ? (
-            <BaziModeSwitch mode={inputMode} onChange={setInputMode} />
-          ) : (
-            <span />
-          )}
-          {prefillContent}
-        </div>
+    <PaipanForm finalContent={finalContent}>
+      {prefillContent}
+      {enableGanzhiReverse && (
+        <BaziModeSwitch mode={inputMode} onChange={setInputMode} />
       )}
       {enableGanzhiReverse && inputMode === 'ganzhi' ? (
         <div className="space-y-3">
@@ -382,19 +356,16 @@ export function BaziFlow({
               />
             </div>
 
-            <button
+            <Button
               type="button"
+              className="mt-3 w-full"
+              variant="secondary"
+              loading={reverseLoading}
+              icon={<Search size={15} />}
               onClick={() => void runReverseSearch()}
-              disabled={reverseLoading}
-              className="mt-3 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-[12px] font-medium text-on-primary transition-colors hover:bg-primary-active disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {reverseLoading ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : (
-                <Search size={14} />
-              )}
               {t('aiChat.paipanFlows.bazi.searchCandidates')}
-            </button>
+            </Button>
           </div>
 
           {reverseError && (
@@ -423,19 +394,14 @@ export function BaziFlow({
                   const label = formatReverseMatch(match);
                   const active = label === selectedReverseLabel;
                   return (
-                    <button
+                    <ActionRow
                       key={`${match.solar}-${label}`}
-                      type="button"
                       onClick={() => applyReverseMatch(match)}
-                      className={`flex min-h-10 items-center justify-between gap-2 rounded-xl border px-3 text-left text-[12px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${
-                        active
-                          ? 'border-primary bg-primary/12 text-ink'
-                          : 'border-hairline bg-surface-card/55 text-muted hover:border-primary/35 hover:text-ink'
-                      }`}
+                      aria-pressed={active}
+                      trailing={active ? <Check size={15} /> : undefined}
                     >
-                      <span>{label}</span>
-                      {active && <Check size={14} className="text-primary" />}
-                    </button>
+                      {label}
+                    </ActionRow>
                   );
                 })}
               </div>
@@ -453,7 +419,7 @@ export function BaziFlow({
           {genderField}
         </div>
       ) : (
-        <div className="grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto]">
+        <div className="lf-time-row">
           <DateField
             title={t('aiChat.paipanFlows.bazi.birthDateTitle')}
             required
@@ -473,7 +439,7 @@ export function BaziFlow({
               ])
             }
           />
-          <div className="col-span-2 sm:col-span-1">{genderField}</div>
+          <div className="col-span-full">{genderField}</div>
         </div>
       )}
     </PaipanForm>

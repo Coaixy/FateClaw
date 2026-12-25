@@ -52,7 +52,8 @@ describe('free model membership access', () => {
     const html = render(false);
     expect(html).toContain('开通或续费会员');
     expect(html).toContain('href="/membership"');
-    const buttons = html.match(/<button\b[^>]*>/g)!;
+    const buttons = html.match(/<button\b[^>]*aria-pressed=[^>]*>/g)!;
+    expect(buttons).toHaveLength(2);
     expect(buttons[0]).not.toMatch(/\sdisabled(?:=|\s|>)/);
     expect(buttons[1]).toMatch(/\sdisabled(?:=|\s|>)/);
     expect(html).not.toContain('今日剩余');
@@ -63,7 +64,7 @@ describe('free model membership access', () => {
     expect(html).not.toContain('开通或续费会员');
     expect(
       html
-        .match(/<button\b[^>]*>/g)!
+        .match(/<button\b[^>]*aria-pressed=[^>]*>/g)!
         .every((button) => !/\sdisabled(?:=|\s|>)/.test(button)),
     ).toBe(true);
   });

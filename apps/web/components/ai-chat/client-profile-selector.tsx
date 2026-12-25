@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Loader2, Plus, UserCheck, Users, X } from 'lucide-react';
 
+import { ActionRow } from '@fateclaw/chat-ui/ui';
 import { ClientProfileForm } from '@/components/clients/client-profile-form';
 import type {
   ClientProfile,
@@ -101,111 +102,70 @@ export function ClientProfileSelector({
 
   return (
     <div className="min-w-0">
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => setPickerOpen((value) => !value)}
-          className="inline-flex h-9 max-w-full items-center gap-1.5 rounded-lg px-2 text-left text-[12px] text-muted hover:bg-surface-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-          title={
-            selectedProfile
-              ? `${t('clients.selector.label')}：${selectedProfile.name}`
-              : undefined
-          }
-          aria-haspopup="listbox"
-          aria-expanded={pickerOpen}
+      <ActionRow
+        icon={<Users size={17} />}
+        trailing={
+          <ChevronDown size={16} className={pickerOpen ? 'rotate-180' : ''} />
+        }
+        aria-expanded={pickerOpen}
+        onClick={() => setPickerOpen((v) => !v)}
+        className="bg-surface-soft"
+      >
+        {selectedProfile?.name ?? t('clients.selector.placeholder')}
+      </ActionRow>
+      {pickerOpen && (
+        <div
+          className="ui-picker-list"
+          role="group"
+          aria-label={t('clients.selector.label')}
         >
-          <span className="flex min-w-0 items-center gap-1.5">
-            <Users size={14} className="shrink-0 text-muted" />
-            <span className="min-w-0 truncate">
-              {selectedProfile
-                ? selectedProfile.name
-                : t('clients.selector.placeholder')}
-            </span>
-          </span>
-          <ChevronDown
-            size={14}
-            className={`shrink-0 text-muted transition-transform duration-150 ${
-              pickerOpen ? 'rotate-180 text-primary' : ''
-            }`}
-          />
-        </button>
-
-        {pickerOpen && (
-          <div
-            className="absolute right-0 top-full z-20 mt-1 w-64 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-hairline bg-canvas shadow-[0_14px_36px_rgba(0,0,0,0.16)]"
-            role="listbox"
-          >
-            <div className="max-h-64 overflow-y-auto p-1.5">
-              {selectedProfile && (
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  className="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-muted transition-colors hover:bg-surface-cream-strong hover:text-ink"
-                >
-                  <X size={13} className="shrink-0" />
-                  {t('clients.selector.clear')}
-                </button>
-              )}
-
-              {loading && profiles.length === 0 ? (
-                <div className="flex items-center gap-2 px-2.5 py-3 text-[12px] text-muted">
-                  <Loader2 size={13} className="animate-spin" />
-                  {t('clients.selector.loading')}
-                </div>
-              ) : recentProfiles.length === 0 ? (
-                <div className="px-2.5 py-3 text-[12px] text-muted">
-                  {t('clients.selector.empty')}
-                </div>
-              ) : (
-                recentProfiles.map((profile) => {
-                  const selected = profile.id === selectedClientId;
-                  const summary = buildBirthSummary(profile);
-                  return (
-                    <button
-                      key={profile.id}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      onClick={() => handlePick(profile)}
-                      className={`flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors ${
-                        selected
-                          ? 'bg-primary/12 text-primary'
-                          : 'text-ink hover:bg-surface-cream-strong'
-                      }`}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">
-                          {profile.name}
-                          {profile.gender ? `（${profile.gender}）` : ''}
-                        </span>
-                        {summary && (
-                          <span className="block truncate text-[11px] text-muted">
-                            {summary}
-                          </span>
-                        )}
-                      </span>
-                      {selected && <UserCheck size={13} className="shrink-0" />}
-                    </button>
-                  );
-                })
-              )}
+          {selectedProfile && (
+            <ActionRow onClick={handleClear} icon={<X size={15} />}>
+              {t('clients.selector.clear')}
+            </ActionRow>
+          )}
+          {loading && !profiles.length ? (
+            <div className="flex gap-2 p-3 text-sm text-muted">
+              <Loader2 size={16} className="animate-spin" />
+              {t('clients.selector.loading')}
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPickerOpen(false);
-                setFormOpen(true);
-              }}
-              className="flex min-h-10 w-full items-center gap-2 border-t border-hairline px-3 py-2 text-left text-[12px] font-medium text-primary transition-colors hover:bg-primary/8"
-            >
-              <Plus size={14} className="shrink-0" />
-              {t('clients.selector.create')}
-            </button>
-          </div>
-        )}
-      </div>
-
+          ) : recentProfiles.length === 0 ? (
+            <p className="p-3 text-sm text-muted">
+              {t('clients.selector.empty')}
+            </p>
+          ) : (
+            recentProfiles.map((profile) => (
+              <ActionRow
+                key={profile.id}
+                onClick={() => handlePick(profile)}
+                aria-pressed={profile.id === selectedClientId}
+                trailing={
+                  profile.id === selectedClientId ? (
+                    <UserCheck size={16} />
+                  ) : null
+                }
+              >
+                <span className="block truncate">
+                  {profile.name}
+                  {profile.gender ? '（' + profile.gender + '）' : ''}
+                </span>
+                <span className="block text-xs text-muted">
+                  {buildBirthSummary(profile)}
+                </span>
+              </ActionRow>
+            ))
+          )}
+          <ActionRow
+            icon={<Plus size={16} />}
+            onClick={() => {
+              setPickerOpen(false);
+              setFormOpen(true);
+            }}
+          >
+            {t('clients.selector.create')}
+          </ActionRow>
+        </div>
+      )}
       {formOpen && (
         <ClientProfileForm
           onSave={handleCreate}

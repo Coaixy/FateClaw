@@ -16,6 +16,7 @@ import {
   Square,
   X,
 } from 'lucide-react';
+import { Button, IconButton } from '@fateclaw/chat-ui/ui';
 import { useI18n } from '@/lib/i18n';
 
 const MAX_TEXTAREA_HEIGHT = 128;
@@ -107,7 +108,6 @@ export function AiChatComposer({
   selectedSession,
   modelControl,
   tools,
-  expanded,
   sendDisabled,
   paipanAction,
   pasteChoiceOpen,
@@ -130,7 +130,6 @@ export function AiChatComposer({
   selectedSession: string;
   modelControl?: ReactNode;
   tools?: ReactNode;
-  expanded?: boolean;
   sendDisabled?: boolean;
   paipanAction?: ComposerPaipanAction;
   pasteChoiceOpen: boolean;
@@ -175,9 +174,7 @@ export function AiChatComposer({
       <div
         className={
           tools
-            ? 'lf-composer' +
-              (sending ? ' is-writing' : '') +
-              (expanded ? ' is-open' : '')
+            ? 'lf-composer' + (sending ? ' is-writing' : '')
             : `grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-x-1.5 rounded-[24px] border bg-surface-raised p-2 transition-all duration-200 touch-manipulation ${
                 sending
                   ? 'border-primary/40 shadow-sm'
@@ -255,7 +252,7 @@ export function AiChatComposer({
         <button
           type="button"
           onClick={sending ? onStop : onSend}
-          disabled={actionDisabled || Boolean(expanded && !sending)}
+          disabled={actionDisabled}
           className={
             tools
               ? 'lf-send'
@@ -299,30 +296,24 @@ function PasteChoicePanel({
       <div className="flex items-start gap-2">
         <ClipboardPaste size={13} className="mt-0.5 shrink-0 text-primary" />
         <p className="min-w-0 flex-1 truncate text-muted">{preview}</p>
-        <button
-          type="button"
+        <IconButton
           onClick={onDismissPasteChoice}
-          className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted transition-colors hover:bg-surface-cream-strong hover:text-ink"
-          aria-label={t('aiChat.composer.closePasteOptions')}
+          label={t('aiChat.composer.closePasteOptions')}
         >
-          <X size={12} />
-        </button>
+          <X size={16} />
+        </IconButton>
       </div>
       <div className="mt-2 flex flex-wrap justify-end gap-1.5">
-        <button
+        <Button
+          variant="secondary"
           type="button"
           onClick={onKeepPasteAsMessage}
-          className="h-9 rounded-md border border-hairline bg-surface-card px-2.5 text-[12px] text-muted transition-colors hover:border-primary/30 hover:text-ink"
         >
           {t('aiChat.composer.keepAsMessage')}
-        </button>
-        <button
-          type="button"
-          onClick={onUsePasteAsBoard}
-          className="h-9 rounded-md bg-primary px-2.5 text-[12px] font-medium text-on-primary transition-colors hover:bg-primary-active"
-        >
+        </Button>
+        <Button type="button" onClick={onUsePasteAsBoard}>
           {t('aiChat.composer.useAsBoard')}
-        </button>
+        </Button>
       </div>
     </div>
   );

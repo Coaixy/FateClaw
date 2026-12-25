@@ -140,8 +140,6 @@ export function MeihuaFlow({
   onChange,
   onManyChanges,
   finalContent,
-  finalAction,
-  resultContent,
 }: PaipanFlowProps) {
   const { t } = useI18n();
   const { DateTimeField, ChoiceGrid, SelectField, FieldTextInput } = fieldKit;
@@ -176,11 +174,7 @@ export function MeihuaFlow({
   const movingLineOptions = buildMovingLineOptions(t);
 
   return (
-    <PaipanForm
-      finalContent={finalContent}
-      finalAction={finalAction}
-      resultContent={resultContent}
-    >
+    <PaipanForm finalContent={finalContent}>
       <ChoiceGrid
         title={t('aiChat.paipanFlows.meihua.methodTitle')}
         value={method}

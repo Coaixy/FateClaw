@@ -85,7 +85,25 @@ export function AppShell({
     router.replace('/login');
   };
 
-  if (letFate) return <ChatSessionsProvider><LetFateFrame onLogout={handleLogout}>{children}</LetFateFrame></ChatSessionsProvider>;
+  if (
+    letFate ||
+    (process.env.NEXT_PUBLIC_CHAT_LAYOUT !== 'classic' && !noPadding)
+  ) {
+    return (
+      <ChatSessionsProvider>
+        <LetFateFrame page={!letFate} wide={wide} onLogout={handleLogout}>
+          {children}
+          {!letFate && (
+            <ComplianceFooterSlot
+              pathname={pathname}
+              wide={wide}
+              noPadding={noPadding}
+            />
+          )}
+        </LetFateFrame>
+      </ChatSessionsProvider>
+    );
+  }
 
   const toggleSidebar = () => {
     const nextCollapsed = !sidebarCollapsed;
@@ -137,10 +155,7 @@ export function AppShell({
         </div>
         {/* pt-14 for mobile top bar, lg: sidebar offset */}
         <div className={contentFrameClassName}>
-          <main
-            id="main-content"
-            className={mainClassName}
-          >
+          <main id="main-content" className={mainClassName}>
             <ErrorBoundary>{children}</ErrorBoundary>
           </main>
           <ComplianceFooterSlot

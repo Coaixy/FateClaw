@@ -5,6 +5,8 @@
   "license": "GPL-3.0-only",
   "exports": {
     ".": "./src/components/ai-chat/read-only-chat.tsx",
+    "./ui": "./src/components/ui/index.ts",
+    "./ui.css": "./src/components/ui/ui.css",
     "./chat.css": "./src/components/chat/chat.css",
     "./components/ai-chat/ai-chat-message-list": "./src/components/ai-chat/ai-chat-message-list.tsx",
     "./components/ai-chat/ai-chat-start": "./src/components/ai-chat/ai-chat-start.tsx",

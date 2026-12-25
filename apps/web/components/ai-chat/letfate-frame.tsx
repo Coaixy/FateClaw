@@ -1,6 +1,12 @@
 'use client';
 
-import Link from 'next/link';
+import {
+  SearchField,
+  PreferenceRow,
+  ActionRow,
+  IconButton,
+  LinkRow,
+} from '@fateclaw/chat-ui/ui';
 import {
   MessageCircleDashed,
   History,
@@ -8,9 +14,9 @@ import {
   Moon,
   Monitor,
   Plus,
-  Search,
   Share2,
   SquarePen,
+  ChevronRight,
   Sun,
   X,
   Users,
@@ -28,9 +34,13 @@ import { ErrorBoundary } from '@/components/error-boundary';
 
 export function LetFateFrame({
   children,
+  page = false,
+  wide = false,
   onLogout,
 }: {
   children: ReactNode;
+  page?: boolean;
+  wide?: boolean;
   onLogout: () => void;
 }) {
   const { t } = useI18n();
@@ -62,7 +72,9 @@ export function LetFateFrame({
   }
   const drawer = useRef<HTMLDialogElement>(null);
   const [search, setSearch] = useState('');
-  const current = sessions.find((s) => s.id === selectedSession);
+  const current = !page
+    ? sessions.find((s) => s.id === selectedSession)
+    : undefined;
   const visible = sessions.filter((s) =>
     s.title.toLowerCase().includes(search.trim().toLowerCase()),
   );
@@ -90,7 +102,7 @@ export function LetFateFrame({
     return () => window.removeEventListener('keydown', handle);
   }, []);
   return (
-    <div className="lf">
+    <div className={'lf' + (page ? ' lf-page' : '') + (wide ? ' is-wide' : '')}>
       <a
         className="sr-only focus:not-sr-only focus:fixed focus:z-50"
         href="#main-content"
@@ -98,15 +110,13 @@ export function LetFateFrame({
         {t('shell.skipMain')}
       </a>
       <header className="lf-nav">
-        <button
-          type="button"
-          className="lf-control"
-          aria-label={t('history.title')}
+        <IconButton
+          label={t('history.title')}
           aria-haspopup="dialog"
           onClick={() => drawer.current?.showModal()}
         >
           <Menu size={21} />
-        </button>
+        </IconButton>
         <button
           type="button"
           className="lf-brand"
@@ -128,42 +138,37 @@ export function LetFateFrame({
           LetFate
         </button>
         <div className="lf-title">{current?.title}</div>
-        {chatAvailable && !selectedSession && (
-          <button
-            type="button"
-            className="lf-control"
-            aria-label={t('letfate.temporary')}
+        {!page && chatAvailable && !selectedSession && (
+          <IconButton
+            label={t('letfate.temporary')}
             title={t('letfate.privateHint')}
             disabled={creating}
             onClick={() => void openTemporary()}
           >
             <MessageCircleDashed size={19} />
-          </button>
+          </IconButton>
         )}
         {current && (
-          <button
-            type="button"
-            className="lf-control"
+          <IconButton
             onClick={() => shareSession(current.id)}
-            aria-label={t('sharePoster.title')}
+            label={t('sharePoster.title')}
           >
             <Share2 size={17} />
-          </button>
+          </IconButton>
         )}
-        {selectedSession && (
-          <button
-            type="button"
-            className="lf-control"
-            onClick={() => choose('')}
-            aria-label={t('hub.newChat')}
-          >
+        {(page || selectedSession) && (
+          <IconButton onClick={() => choose('')} label={t('hub.newChat')}>
             <SquarePen size={18} />
-          </button>
+          </IconButton>
         )}
         <TopBar compact onLogout={onLogout} />
       </header>
       <dialog
         ref={drawer}
+        onClickCapture={(event) => {
+          if ((event.target as HTMLElement).closest('a[href]'))
+            drawer.current?.close();
+        }}
         className="lf-drawer"
         aria-label={t('history.title')}
         onClose={() => setSearch('')}
@@ -177,46 +182,31 @@ export function LetFateFrame({
       >
         <div className="flex items-center justify-between pl-2">
           <span className="text-lg font-semibold">{t('history.title')}</span>
-          <button
-            type="button"
-            className="lf-control"
+          <IconButton
             onClick={() => drawer.current?.close()}
-            aria-label={t('sidebar.closeMenu')}
+            label={t('sidebar.closeMenu')}
           >
             <X size={18} />
-          </button>
+          </IconButton>
         </div>
-        <div className="lf-search">
-          <Search size={16} />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t('sidebar.searchPlaceholder')}
-            aria-label={t('sidebar.searchPlaceholder')}
-          />
-        </div>
-        <button className="lf-link" type="button" onClick={() => choose('')}>
-          <Plus size={17} />
+        <SearchField
+          label={t('sidebar.searchPlaceholder')}
+          value={search}
+          onChange={setSearch}
+        />
+        <ActionRow icon={<Plus size={18} />} onClick={() => choose('')}>
           {t('hub.newChat')}
-        </button>
+        </ActionRow>
         <nav className="lf-history" aria-label={t('hub.recentChats')}>
           {visible.map((item) => (
-            <button
-              className="lf-link"
+            <ActionRow
               key={item.id}
-              type="button"
               aria-current={item.id === selectedSession ? 'page' : undefined}
+              icon={item.temporary ? <MessageCircleDashed size={16} /> : null}
               onClick={() => choose(item.id)}
             >
-              {item.temporary && (
-                <MessageCircleDashed
-                  size={16}
-                  aria-label={t('letfate.temporary')}
-                />
-              )}
-              <span className="truncate">{item.title}</span>
-            </button>
+              {item.title}
+            </ActionRow>
           ))}
           {!visible.length && (
             <p className="p-3 text-sm text-muted">
@@ -231,50 +221,43 @@ export function LetFateFrame({
         <div className="lf-drawer-end">
           {chatAvailable && (
             <>
-              <Link className="lf-link" href="/history">
-                <History size={17} />
+              <LinkRow
+                href="/history"
+                icon={<History size={18} />}
+                trailing={<ChevronRight size={15} />}
+              >
                 {t('hub.viewAllChats')}
-              </Link>
-              <Link className="lf-link" href="/clients">
-                <Users size={17} />
+              </LinkRow>
+              <LinkRow
+                href="/clients"
+                icon={<Users size={18} />}
+                trailing={<ChevronRight size={15} />}
+              >
                 {t('hub.clients')}
-              </Link>
+              </LinkRow>
             </>
           )}
-          <LanguageSwitcher compact />
-          <div className="flex items-center gap-1 mt-1">
-            <button
-              className="lf-control"
-              type="button"
-              onClick={() =>
-                setMode(
-                  mode === 'system'
-                    ? 'light'
-                    : mode === 'light'
-                      ? 'dark'
-                      : 'system',
-                )
-              }
-              aria-label={t('sidebar.switchTheme', {
-                theme: t('sidebar.themes.' + mode),
-              })}
-            >
-              <Theme size={18} />
-            </button>
-            <Link
-              href="/issues"
-              className="lf-control"
-              aria-label={t('sidebar.issues')}
-            >
-              <MessagesSquare size={18} />
-            </Link>
-            <Link
-              href="/status"
-              className="lf-control"
-              aria-label={t('sidebar.viewStatus')}
-            >
-              <Activity size={18} />
-            </Link>
+          <LanguageSwitcher row />
+          <PreferenceRow
+            icon={<Theme size={18} />}
+            label={t('letfate.theme')}
+            value={mode}
+            onChange={setMode}
+            options={(['system', 'light', 'dark'] as const).map((value) => ({
+              value,
+              label: t('sidebar.themes.' + value),
+            }))}
+            ariaLabel={t('sidebar.switchTheme', {
+              theme: t('sidebar.themes.' + mode),
+            })}
+          />
+          <div className="lf-utilities">
+            <LinkRow href="/issues" icon={<MessagesSquare size={16} />}>
+              {t('sidebar.issues')}
+            </LinkRow>
+            <LinkRow href="/status" icon={<Activity size={16} />}>
+              {t('sidebar.status')}
+            </LinkRow>
           </div>
         </div>
       </dialog>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { Button, FilterGroup, SearchField } from '@fateclaw/chat-ui/ui';
 import { useRouter } from 'next/navigation';
 import {
   CalendarDays,
@@ -34,7 +35,10 @@ import { useToast } from '@/lib/use-toast';
 const CLIENTS_PAGE_SIZE = 6;
 
 /** 客户状态筛选项（含"全部"）。 */
-const STATUS_FILTERS: readonly { value: ClientStatus | 'all'; labelKey: string }[] = [
+const STATUS_FILTERS: readonly {
+  value: ClientStatus | 'all';
+  labelKey: string;
+}[] = [
   { value: 'all', labelKey: 'clients.filter.allStatus' },
   { value: 'vip', labelKey: 'clients.status.vip' },
   { value: 'follow_up', labelKey: 'clients.status.followUp' },
@@ -61,9 +65,7 @@ const STATUS_LABEL_KEY: Record<ClientStatus, string> = {
 };
 
 type FormState =
-  | { mode: 'create' }
-  | { mode: 'edit'; profile: ClientProfile }
-  | null;
+  { mode: 'create' } | { mode: 'edit'; profile: ClientProfile } | null;
 
 /** 客户列表的查询态：搜索词、状态筛选与当前页码，三者共同决定可见列表。 */
 interface ListQueryState {
@@ -111,7 +113,9 @@ function normalizeSearch(value: string) {
 function matchesSearch(profile: ClientProfile, query: string): boolean {
   if (!query) return true;
   return [profile.name, profile.birthplace, profile.notes].some((field) =>
-    String(field ?? '').toLowerCase().includes(query),
+    String(field ?? '')
+      .toLowerCase()
+      .includes(query),
   );
 }
 
@@ -206,25 +210,21 @@ export default function ClientsPage() {
 
   return (
     <AppShell>
-      <div className="max-w-4xl mx-auto space-y-8">
+      <div className="max-w-4xl min-w-0 w-full mx-auto space-y-5">
         {/* Header */}
         <header className="flex items-end justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">
               {t('clients.title')}
             </h1>
-            <p className="mt-1 text-sm text-muted">
-              {t('clients.description')}
-            </p>
           </div>
-          <button
+          <Button
             type="button"
             onClick={() => setFormState({ mode: 'create' })}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full btn-tactile-primary text-on-primary text-sm font-medium hover:opacity-90 transition-opacity"
+            icon={<Plus size={17} />}
           >
-            <Plus className="w-4 h-4" />
             {t('clients.newClient')}
-          </button>
+          </Button>
         </header>
 
         {/* List */}
@@ -240,44 +240,22 @@ export default function ClientsPage() {
             />
           ) : (
             <>
-              <div className="relative">
-                <Search
-                  size={15}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-                />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(event) =>
-                    dispatchQuery({ type: 'search', value: event.target.value })
-                  }
-                  placeholder={t('clients.searchPlaceholder')}
-                  aria-label={t('clients.searchPlaceholder')}
-                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-hairline bg-surface-card text-[13px] placeholder:text-muted focus:border-primary focus:outline-none transition-all"
-                />
-              </div>
-
-              {/* 状态筛选:卦师按 VIP/待跟进/已完成 快速过滤客户 */}
-              <div className="flex flex-wrap gap-1.5">
-                {STATUS_FILTERS.map((item) => (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() =>
-                      dispatchQuery({ type: 'statusFilter', value: item.value })
-                    }
-                    className={`h-8 rounded-lg border px-3 text-[12px] font-medium transition-all ${
-                      statusFilter === item.value
-                        ? 'border-primary/30 bg-primary/12 text-primary'
-                        : 'border-hairline bg-surface-card text-muted hover:border-primary/25 hover:text-ink'
-                    }`}
-                    aria-pressed={statusFilter === item.value}
-                  >
-                    {t(item.labelKey)}
-                  </button>
-                ))}
-              </div>
-
+              <SearchField
+                label={t('clients.searchPlaceholder')}
+                value={search}
+                onChange={(value) => dispatchQuery({ type: 'search', value })}
+              />
+              <FilterGroup
+                label={t('sidebar.status')}
+                value={statusFilter}
+                options={STATUS_FILTERS.map((item) => ({
+                  value: item.value,
+                  label: t(item.labelKey),
+                }))}
+                onChange={(value) =>
+                  dispatchQuery({ type: 'statusFilter', value })
+                }
+              />
               {filteredProfiles.length === 0 ? (
                 <div className="relative py-10 text-center rounded-2xl border border-dashed border-hairline overflow-hidden">
                   <div className="relative flex flex-col items-center gap-2">
@@ -298,9 +276,7 @@ export default function ClientsPage() {
                         formatDate={formatDate}
                         formatNumber={formatNumber}
                         t={t}
-                        onEdit={() =>
-                          setFormState({ mode: 'edit', profile })
-                        }
+                        onEdit={() => setFormState({ mode: 'edit', profile })}
                         onDelete={() => void handleDelete(profile)}
                         onStartReading={() =>
                           router.push(

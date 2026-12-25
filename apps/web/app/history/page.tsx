@@ -10,10 +10,18 @@ import {
   MessageSquareText,
   Pencil,
   RotateCcw,
-  Search,
+  Ellipsis,
   Share2,
 } from 'lucide-react';
 
+import {
+  Button,
+  FilterGroup,
+  SearchField,
+  Popover,
+  ActionRow,
+  Input,
+} from '@fateclaw/chat-ui/ui';
 import { AppShell } from '@/components/app-shell';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useChatSessions } from '@/features/chat/hooks/use-chat-sessions';
@@ -189,7 +197,9 @@ function HistoryContent() {
   const visibleSessions = useMemo(
     () =>
       view === 'archived'
-        ? archiveState.sessions.filter((session) => !pendingArchiveIds.has(session.id))
+        ? archiveState.sessions.filter(
+            (session) => !pendingArchiveIds.has(session.id),
+          )
         : sessions,
     [archiveState.sessions, pendingArchiveIds, sessions, view],
   );
@@ -397,46 +407,26 @@ function HistoryContent() {
       : t('sidebar.noSessionsInFilter', { filter: activeDateFilterLabel });
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      {/* Header */}
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight">
-          {t('history.title')}
-        </h1>
-        <p className="mt-1 text-sm text-muted">{t('history.description')}</p>
+    <div className="mx-auto w-full min-w-0 max-w-4xl space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">{t('history.title')}</h1>
+        <FilterGroup
+          label={t('sidebar.status')}
+          options={
+            [
+              { value: 'active', label: t('history.active') },
+              { value: 'archived', label: t('sidebar.archived') },
+            ] as const
+          }
+          value={view}
+          disabled={!!restoringSessionId}
+          onChange={(item) => {
+            resetEditing();
+            dispatchQuery({ type: 'view', value: item });
+          }}
+        />
       </header>
-
-      <div className="space-y-2">
-        <div
-          className="inline-flex gap-1 rounded-xl border border-hairline bg-surface-card p-1"
-          role="group"
-          aria-label={t('sidebar.status')}
-        >
-          {(['active', 'archived'] as const).map((item) => (
-            <button
-              key={item}
-              type="button"
-              aria-pressed={view === item}
-              disabled={Boolean(restoringSessionId)}
-              onClick={() => {
-                resetEditing();
-                dispatchQuery({ type: 'view', value: item });
-              }}
-              className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-[13px] font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${
-                view === item
-                  ? 'bg-canvas text-ink shadow-sm'
-                  : 'text-muted hover:text-ink'
-              }`}
-            >
-              {item === 'archived' ? (
-                <Archive size={14} aria-hidden="true" />
-              ) : (
-                <MessageCircle size={14} aria-hidden="true" />
-              )}
-              {t(item === 'archived' ? 'sidebar.archived' : 'history.active')}
-            </button>
-          ))}
-        </div>
+      <div>
         {view === 'archived' && (
           <p className="text-[12px] text-muted">
             {t('history.archivedDescription')}
@@ -446,42 +436,20 @@ function HistoryContent() {
 
       {/* 搜索 + 日期筛选 */}
       <section className="space-y-3">
-        <div className="relative">
-          <Search
-            size={15}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"
-          />
-          <input
-            type="search"
-            value={search}
-            onChange={(event) =>
-              dispatchQuery({ type: 'search', value: event.target.value })
-            }
-            placeholder={t('sidebar.searchPlaceholder')}
-            aria-label={t('sidebar.searchPlaceholder')}
-            className="w-full h-10 pl-9 pr-3 rounded-xl border border-hairline bg-surface-card text-[13px] placeholder:text-muted focus:border-primary focus:outline-none transition-all"
-          />
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {HISTORY_DATE_FILTERS.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              onClick={() =>
-                dispatchQuery({ type: 'dateFilter', value: item.value })
-              }
-              className={`h-8 rounded-lg border px-3 text-[12px] font-medium transition-all ${
-                dateFilter === item.value
-                  ? 'border-primary/30 bg-primary/12 text-primary'
-                  : 'border-hairline bg-surface-card text-muted hover:border-primary/25 hover:text-ink'
-              }`}
-              aria-pressed={dateFilter === item.value}
-            >
-              {t(item.labelKey)}
-            </button>
-          ))}
-        </div>
+        <SearchField
+          label={t('sidebar.searchPlaceholder')}
+          value={search}
+          onChange={(value) => dispatchQuery({ type: 'search', value })}
+        />
+        <FilterGroup
+          label={t('letfate.dates')}
+          value={dateFilter}
+          options={HISTORY_DATE_FILTERS.map((item) => ({
+            value: item.value,
+            label: t(item.labelKey),
+          }))}
+          onChange={(value) => dispatchQuery({ type: 'dateFilter', value })}
+        />
 
         {/* 会话列表（AppShell 已保证登录态，无需单独处理未登录分支） */}
         {showSkeleton ? (
@@ -510,7 +478,7 @@ function HistoryContent() {
           </div>
         ) : (
           <>
-            <div className="space-y-2.5">
+            <div className="divide-y divide-hairline">
               {pagedSessions.map((session) => {
                 const isEditing = session.id === editingId;
                 const isRenaming = session.id === renamingSessionId;
@@ -523,7 +491,7 @@ function HistoryContent() {
                       key={session.id}
                       className="rounded-xl border border-primary/40 bg-primary/6 p-3"
                     >
-                      <input
+                      <Input
                         type="text"
                         value={editingTitle}
                         autoFocus
@@ -541,7 +509,6 @@ function HistoryContent() {
                             resetEditing();
                           }
                         }}
-                        className="w-full h-9 rounded-lg border border-hairline bg-canvas px-3 text-[13px] text-ink placeholder:text-muted focus:border-primary focus:ring-1 focus:ring-primary/20 focus:outline-none transition-all"
                         aria-label={t('sidebar.editTitle')}
                       />
                       <div className="mt-2 flex items-center justify-end gap-2">
@@ -572,141 +539,136 @@ function HistoryContent() {
                 return (
                   <div
                     key={session.id}
-                    role={isArchived ? undefined : 'button'}
-                    tabIndex={isArchived ? undefined : 0}
-                    onClick={
-                      isArchived ? undefined : () => openSession(session.id)
-                    }
-                    onKeyDown={
-                      isArchived
-                        ? undefined
-                        : (event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault();
-                              openSession(session.id);
-                            }
-                          }
-                    }
-                    className={`group flex w-full items-start gap-3 rounded-xl border border-hairline bg-surface-raised px-4 py-3 text-left transition-all duration-200 ${isArchived ? '' : 'cursor-pointer hover:border-primary/25 hover:shadow-sm'}`}
+                    className="flex w-full items-center gap-1"
                   >
-                    <div className="mt-0.5 shrink-0">
-                      {isArchived ? (
-                        <Archive
-                          size={16}
-                          strokeWidth={1.8}
-                          className="text-muted/50"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <MessageCircle
-                          size={16}
-                          strokeWidth={1.8}
-                          className="text-muted/50"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px] font-medium leading-snug text-ink">
-                        {session.title}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted/75">
-                        <span>
-                          {isArchived
-                            ? t('history.archivedAt', {
-                                time: formatSessionTime(
-                                  session.deleted_at ?? session.updated_at,
-                                  t,
-                                  formatDate,
-                                ),
-                              })
-                            : formatSessionTime(
-                                session.updated_at,
-                                t,
-                                formatDate,
-                              )}
-                        </span>
-                        {session.share_token ? (
-                          <span className="inline-flex items-center gap-1 text-primary">
-                            <Share2 size={10} aria-hidden="true" />
-                            {t('sidebar.shared')}
-                          </span>
-                        ) : null}
-                        {session.client_id &&
-                          clientNameById.get(session.client_id) && (
-                            <span className="inline-flex items-center gap-1 truncate">
-                              <MessageSquareText
-                                size={10}
-                                className="shrink-0"
-                              />
-                              {clientNameById.get(session.client_id)}
-                            </span>
-                          )}
-                      </div>
-                    </div>
-
-                    {isArchived ? (
-                      <button
-                        type="button"
-                        onClick={() => void handleRestore(session.id)}
-                        disabled={Boolean(restoringSessionId)}
-                        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/10 px-3 text-[12px] font-medium text-primary transition-colors hover:bg-primary/15 disabled:cursor-wait disabled:opacity-60"
-                      >
-                        {restoringSessionId === session.id ? (
-                          <Loader2
-                            size={14}
-                            className="animate-spin"
+                    <div
+                      role={isArchived ? undefined : 'button'}
+                      tabIndex={isArchived ? undefined : 0}
+                      onClick={
+                        isArchived ? undefined : () => openSession(session.id)
+                      }
+                      onKeyDown={
+                        isArchived
+                          ? undefined
+                          : (event) => {
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                openSession(session.id);
+                              }
+                            }
+                      }
+                      className={`flex flex-1 min-w-0 items-start gap-3 px-2 py-3 rounded-xl text-left transition-colors ${isArchived ? '' : 'cursor-pointer hover:bg-surface-soft'}`}
+                    >
+                      <div className="mt-0.5 shrink-0">
+                        {isArchived ? (
+                          <Archive
+                            size={16}
+                            strokeWidth={1.8}
+                            className="text-muted/50"
                             aria-hidden="true"
                           />
                         ) : (
-                          <RotateCcw size={14} aria-hidden="true" />
+                          <MessageCircle
+                            size={16}
+                            strokeWidth={1.8}
+                            className="text-muted/50"
+                            aria-hidden="true"
+                          />
                         )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[14px] font-medium leading-snug text-ink">
+                          {session.title}
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted/75">
+                          <span>
+                            {isArchived
+                              ? t('history.archivedAt', {
+                                  time: formatSessionTime(
+                                    session.deleted_at ?? session.updated_at,
+                                    t,
+                                    formatDate,
+                                  ),
+                                })
+                              : formatSessionTime(
+                                  session.updated_at,
+                                  t,
+                                  formatDate,
+                                )}
+                          </span>
+                          {session.share_token ? (
+                            <span className="inline-flex items-center gap-1 text-primary">
+                              <Share2 size={10} aria-hidden="true" />
+                              {t('sidebar.shared')}
+                            </span>
+                          ) : null}
+                          {session.client_id &&
+                            clientNameById.get(session.client_id) && (
+                              <span className="inline-flex items-center gap-1 truncate">
+                                <MessageSquareText
+                                  size={10}
+                                  className="shrink-0"
+                                />
+                                {clientNameById.get(session.client_id)}
+                              </span>
+                            )}
+                        </div>
+                      </div>
+                    </div>
+                    {isArchived ? (
+                      <Button
+                        variant="secondary"
+                        type="button"
+                        onClick={() => void handleRestore(session.id)}
+                        disabled={Boolean(restoringSessionId)}
+                        loading={restoringSessionId === session.id}
+                        icon={<RotateCcw size={15} />}
+                      >
                         {t(
                           restoringSessionId === session.id
                             ? 'history.restoring'
                             : 'history.restore',
                         )}
-                      </button>
+                      </Button>
                     ) : (
-                      <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            shareSession(session.id);
-                          }}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-primary/10 hover:text-primary disabled:cursor-wait disabled:opacity-40"
-                          aria-label={t('sharePoster.title')}
-                          title={t('sharePoster.title')}
-                        >
-                          <Share2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            startEditing(session);
-                          }}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-primary/10 hover:text-primary"
-                          aria-label={t('sidebar.modifyTitle')}
-                          title={t('sidebar.modifyTitle')}
-                        >
-                          <Pencil size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void handleArchive(session.id);
-                          }}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-error/10 hover:text-error"
-                          aria-label={t('sidebar.archiveChat')}
-                          title={t('sidebar.archiveChat')}
-                        >
-                          <Archive size={14} />
-                        </button>
-                      </div>
+                      <Popover
+                        title={t('letfate.actions')}
+                        label={t('letfate.actions') + ' · ' + session.title}
+                        trigger={<Ellipsis size={19} />}
+                      >
+                        {(close) => (
+                          <>
+                            <ActionRow
+                              icon={<Share2 size={16} />}
+                              onClick={() => {
+                                close();
+                                shareSession(session.id);
+                              }}
+                            >
+                              {t('sharePoster.title')}
+                            </ActionRow>
+                            <ActionRow
+                              icon={<Pencil size={16} />}
+                              onClick={() => {
+                                close();
+                                startEditing(session);
+                              }}
+                            >
+                              {t('sidebar.modifyTitle')}
+                            </ActionRow>
+                            <ActionRow
+                              icon={<Archive size={16} />}
+                              onClick={() => {
+                                close();
+                                void handleArchive(session.id);
+                              }}
+                            >
+                              {t('sidebar.archiveChat')}
+                            </ActionRow>
+                          </>
+                        )}
+                      </Popover>
                     )}
                   </div>
                 );
@@ -773,7 +735,7 @@ function HistorySkeleton() {
   const { t } = useI18n();
   return (
     <div
-      className="space-y-2.5"
+      className="divide-y divide-hairline"
       role="status"
       aria-label={t('sidebar.loadingSessions')}
     >

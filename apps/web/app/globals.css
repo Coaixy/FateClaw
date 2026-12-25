@@ -1,47 +1,35 @@
-@import './letfate.css';
 @import 'tailwindcss';
 @import 'highlight.js/styles/github-dark.css';
 @import '@fateclaw/chat-ui/chat.css';
+@import '@fateclaw/chat-ui/ui.css';
+@import './letfate.css';
 
 @source '../../../packages/chat-ui/src';
 
 @theme {
-  /* ==== 暖白陶土主题 ====
-     画布暖白，正文使用系统无衬线，标题使用宋体。 */
-
-  /* Brand：陶土橙 */
-  --color-primary: #cc785c;
-  --color-primary-active: #a9583e;
-  --color-primary-disabled: #e6dfd8;
-  /* 印章红：比陶土橙更深沉，只用于品牌印章等点睛处。 */
-  --color-seal: #a53a42;
-
-  /* Ink / Text：高对比灰黑 */
-  --color-ink: #141413;
-  --color-body: #3d3d3a;
-  --color-body-strong: #252523;
-  --color-muted: #6c6a64;
-  --color-muted-soft: #8e8b82;
-
-  /* Surface：三层纵深 — 侧栏与 surface-soft 同级 < 画布(暖白) < 浮起层(纯白)。
-     raised 亮于画布才有「浮起」感，配合 shadow-raised 使用。 */
-  --color-canvas: #faf9f5;
-  --color-surface-raised: #ffffff;
-  --color-surface-soft: #f5f0e8;
-  --color-surface-card: #efe9de;
-  /* 侧栏与 surface-soft 同级，形成与画布的分层但不发黄。 */
-  --color-sidebar: #f5f0e8;
-  --color-surface-cream-strong: #e8e0d2;
+  --color-primary: var(--lf-accent);
+  --color-primary-active: light-dark(#873621, #eda289);
+  --color-primary-disabled: var(--lf-edge);
+  --color-seal: var(--lf-seal);
+  --color-ink: var(--lf-ink);
+  --color-body: light-dark(#454a46, #c8cec8);
+  --color-body-strong: light-dark(#393e3a, #d2d8d1);
+  --color-muted: var(--lf-dim);
+  --color-muted-soft: light-dark(#81857f, #a2a7a2);
+  --color-canvas: var(--lf-paper);
+  --color-surface-raised: var(--lf-sheet);
+  --color-surface-soft: var(--lf-wash);
+  --color-surface-card: light-dark(#f6f6f2, #292e2b);
+  --color-sidebar: var(--lf-sheet);
+  --color-surface-cream-strong: light-dark(#e8ebe6, #3e4541);
+  --color-hairline: var(--lf-edge);
+  --color-hairline-soft: color-mix(in srgb, var(--lf-edge) 65%, transparent);
   --color-surface-dark: #181715;
   --color-surface-dark-elevated: #252320;
   --color-surface-dark-soft: #1f1e1b;
 
-  /* Hairline / Border：中性暖灰 */
-  --color-hairline: #e6dfd8;
-  --color-hairline-soft: #ebe6df;
-
   /* On-colors */
-  --color-on-primary: #ffffff;
+  --color-on-primary: light-dark(#ffffff, #201816);
   --color-on-dark: #faf9f5;
   --color-on-dark-soft: #a09d96;
 
@@ -55,19 +43,18 @@
   --color-error: #c64545;
 
   /* Chart semantic colors */
-  --color-chart-metal: #c8983a;
-  --color-chart-wood: #4f8f66;
-  --color-chart-water: #5a9fc0;
-  --color-chart-fire: #cc785c;
-  --color-chart-earth: #8b6b45;
-  --color-chart-line: #3d3d3a;
+  --color-chart-metal: light-dark(#c8983a, #ecc864);
+  --color-chart-wood: light-dark(#4f8f66, #79c892);
+  --color-chart-water: light-dark(#5a9fc0, #7ac0e0);
+  --color-chart-fire: light-dark(#cc785c, #e08d70);
+  --color-chart-earth: light-dark(#8b6b45, #c49a6a);
+  --color-chart-line: light-dark(#3d3d3a, #d4d1cb);
   --color-chart-line-muted: #8e8b82;
   --color-chart-highlight: rgba(204, 120, 92, 0.1);
   --color-chart-badge: rgba(232, 165, 90, 0.14);
 
-  /* 系统字体，避免远程字体延迟。 */
-  --font-sans: -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
-  --font-display: 'Noto Serif SC', 'Songti SC', 'Noto Serif CJK SC', 'STSong', 'SimSun', ui-serif, serif;
+  --font-sans: var(--lf-text);
+  --font-display: var(--lf-serif);
   --font-body: var(--font-sans);
   --font-mono: 'SFMono-Regular', 'Menlo', 'Consolas', ui-monospace, monospace;
 
@@ -79,8 +66,7 @@
   /* Shadow：浮起层专用中性阴影（比纯黑更柔和，不会发灰）。
      扩散半径要足够大才能形成可感知的「浮起」，太淡等于没有。 */
   --shadow-raised:
-    0 1px 2px rgba(0, 0, 0, 0.05),
-    0 8px 32px rgba(0, 0, 0, 0.08);
+    0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 32px rgba(0, 0, 0, 0.08);
 
   /* Radius */
   --radius-xs: 4px;
@@ -92,80 +78,11 @@
   --radius-full: 9999px;
 }
 
-
 :root {
-  --font-sans: -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
-  --font-display: 'Noto Serif SC', 'Songti SC', 'Noto Serif CJK SC', 'STSong', 'SimSun', ui-serif, serif;
+  --font-sans: var(--lf-text);
+  --font-display: var(--lf-serif);
   --font-body: var(--font-sans);
 }
-
-/* Dark Mode: Navy Surface Mapping */
-:root.dark {
-  --color-canvas: #181715;
-  /* 深色模式侧栏比画布更深（浮起方向相反：暗色下越低的层越黑）。 */
-  --color-sidebar: #1f1e1b;
-  --color-surface-raised: #252320;
-  --shadow-raised:
-    0 1px 2px rgba(0, 0, 0, 0.35),
-    0 6px 24px rgba(0, 0, 0, 0.3);
-  --color-surface-soft: #1f1e1b;
-  --color-surface-card: #1f1e1b;
-  --color-surface-cream-strong: #252320;
-  --color-hairline: #2a2824;
-  --color-hairline-soft: #22201d;
-  --color-ink: #faf9f5;
-  --color-body: #a09d96;
-  --color-body-strong: #d4d1cb;
-  --color-muted: #a09d96;
-  --color-muted-soft: #6c6a64;
-  /* 陶土橙在暗底对比不足，夜间提亮一档。 */
-  --color-primary: #d98a6e;
-  --color-primary-active: #b96a4e;
-  --color-primary-disabled: #3d3a36;
-  --color-chart-metal: #ecc864;
-  --color-chart-wood: #79c892;
-  --color-chart-water: #7ac0e0;
-  --color-chart-fire: #e08d70;
-  --color-chart-earth: #c49a6a;
-  --color-chart-line: #d4d1cb;
-  --color-chart-line-muted: #8e8b82;
-  --color-chart-highlight: rgba(204, 120, 92, 0.16);
-  --color-chart-badge: rgba(232, 165, 90, 0.18);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) {
-    --color-canvas: #181715;
-    --color-sidebar: #1f1e1b;
-    --color-surface-raised: #252320;
-    --shadow-raised:
-      0 1px 2px rgba(0, 0, 0, 0.35),
-      0 6px 24px rgba(0, 0, 0, 0.3);
-    --color-surface-soft: #1f1e1b;
-    --color-surface-card: #1f1e1b;
-    --color-surface-cream-strong: #252320;
-    --color-hairline: #2a2824;
-    --color-hairline-soft: #22201d;
-    --color-ink: #faf9f5;
-    --color-body: #a09d96;
-    --color-body-strong: #d4d1cb;
-    --color-muted: #a09d96;
-    --color-muted-soft: #6c6a64;
-    --color-primary: #d98a6e;
-    --color-primary-active: #b96a4e;
-    --color-primary-disabled: #3d3a36;
-    --color-chart-metal: #ecc864;
-    --color-chart-wood: #79c892;
-    --color-chart-water: #7ac0e0;
-    --color-chart-fire: #e08d70;
-    --color-chart-earth: #c49a6a;
-    --color-chart-line: #d4d1cb;
-    --color-chart-line-muted: #8e8b82;
-    --color-chart-highlight: rgba(204, 120, 92, 0.16);
-    --color-chart-badge: rgba(232, 165, 90, 0.18);
-  }
-}
-
 /* Base */
 * {
   border-color: var(--color-hairline);
@@ -185,7 +102,9 @@ body {
 
 /* Technical workspaces use a system sans face to keep identifiers and dense tables legible. */
 .developer-workspace {
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --font-display: var(--font-sans);
   font-family: var(--font-sans);
 }
@@ -195,75 +114,16 @@ body {
   outline-offset: 3px;
 }
 
-/* ---- 按钮物理质感（微拟物 tactile）----
-   实体按键的三要素：顶部内高光（受光面）、底缘内压边（背光面）、贴地投影。
-   配合使用方的 active:scale 形成「按下」反馈。
-   注意：btn-tactile-primary 用 background-image 渐变，会覆盖 bg-* 底色类，
-   使用时不要再叠加 bg-primary / hover:bg-primary-active。 */
-.btn-tactile {
-  /* 浅色实体按键（白底次级按钮、胶囊） */
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.04),
-    0 1px 2px rgba(0, 0, 0, 0.06);
-}
-.btn-tactile:active {
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-
+/* Legacy actions inherit the same flat surfaces during migration. */
 .btn-tactile-primary {
-  /* 陶土色主按键：上亮下实的微渐变 + 高光 + 压边 + 投影 */
-  background-image: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--color-primary) 88%, #ffffff),
-    var(--color-primary)
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.12),
-    0 1px 2.5px rgba(0, 0, 0, 0.18);
+  background: var(--color-ink);
+  color: var(--color-canvas);
 }
-.btn-tactile-primary:hover {
-  background-image: linear-gradient(
-    to bottom,
-    var(--color-primary),
-    color-mix(in srgb, var(--color-primary) 82%, #000000)
-  );
-}
-.btn-tactile-primary:active {
-  background-image: linear-gradient(
-    to bottom,
-    var(--color-primary-active),
-    var(--color-primary-active)
-  );
-  box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.22);
+.btn-tactile-primary:enabled:hover {
+  background: var(--color-body-strong);
 }
 .btn-tactile-primary:disabled {
-  background-image: none;
-  box-shadow: none;
-}
-
-/* 深色模式：高光减弱、投影加深，维持同样的立体方向。 */
-:root.dark .btn-tactile {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.3),
-    0 1px 2px rgba(0, 0, 0, 0.4);
-}
-:root.dark .btn-tactile:active {
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) .btn-tactile {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.07),
-      inset 0 -1px 0 rgba(0, 0, 0, 0.3),
-      0 1px 2px rgba(0, 0, 0, 0.4);
-  }
-  :root:not(.light) .btn-tactile:active {
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
-  }
+  opacity: 0.45;
 }
 
 /* 页面级大标题（h1）统一衬线：全站 h1 均为页面主标题（15px 起），
@@ -277,7 +137,7 @@ h1 {
 }
 
 :focus-visible {
-  outline: 1px solid var(--color-primary);
+  outline: 2px solid var(--ui-focus);
   outline-offset: 1px;
 }
 
@@ -303,15 +163,25 @@ h1 {
 }
 
 /* Scrollbar */
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--color-hairline); border-radius: 3px; }
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-hairline);
+  border-radius: 3px;
+}
 
-.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
 
 /* 思考小框空间很窄，使用低存在感滚动条，避免系统滚动条抢视觉焦点。 */
 .thinking-scrollbar {
-  scrollbar-color: color-mix(in srgb, var(--color-primary) 28%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--color-primary) 28%, transparent)
+    transparent;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
@@ -339,130 +209,294 @@ h1 {
 }
 
 /* Safe Area */
-.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
 
 /* Keep existing animation keyframes unchanged from the original file */
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(40px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(24px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes scale-in {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes glow-pulse {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 0.7; }
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.7;
+  }
 }
 
 @keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
 }
 
-.animate-fade-in-up { animation: fade-in-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-fade-in { animation: fade-in 0.6s ease-out both; }
-.animate-scale-in { animation: scale-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-glow-pulse { animation: glow-pulse 4s ease-in-out infinite; }
-.animate-float { animation: float 6s ease-in-out infinite; }
+.animate-fade-in-up {
+  animation: fade-in-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-fade-in {
+  animation: fade-in 0.6s ease-out both;
+}
+.animate-scale-in {
+  animation: scale-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-glow-pulse {
+  animation: glow-pulse 4s ease-in-out infinite;
+}
+.animate-float {
+  animation: float 6s ease-in-out infinite;
+}
 
 @keyframes gradient-xy {
-  0%, 100% { background-size: 400% 400%; background-position: left center; }
-  50% { background-size: 200% 200%; background-position: right center; }
+  0%,
+  100% {
+    background-size: 400% 400%;
+    background-position: left center;
+  }
+  50% {
+    background-size: 200% 200%;
+    background-position: right center;
+  }
 }
-.animate-gradient-xy { animation: gradient-xy 8s ease infinite; }
+.animate-gradient-xy {
+  animation: gradient-xy 8s ease infinite;
+}
 
 @keyframes grid-fade {
-  from { opacity: 0.1; }
-  to { opacity: 0.4; }
+  from {
+    opacity: 0.1;
+  }
+  to {
+    opacity: 0.4;
+  }
 }
-.animate-grid-fade { animation: grid-fade 4s ease-in-out infinite alternate; }
+.animate-grid-fade {
+  animation: grid-fade 4s ease-in-out infinite alternate;
+}
 
-.delay-100 { animation-delay: 100ms; }
-.delay-200 { animation-delay: 200ms; }
-.delay-300 { animation-delay: 300ms; }
-.delay-400 { animation-delay: 400ms; }
-.delay-500 { animation-delay: 500ms; }
-.delay-600 { animation-delay: 600ms; }
+.delay-100 {
+  animation-delay: 100ms;
+}
+.delay-200 {
+  animation-delay: 200ms;
+}
+.delay-300 {
+  animation-delay: 300ms;
+}
+.delay-400 {
+  animation-delay: 400ms;
+}
+.delay-500 {
+  animation-delay: 500ms;
+}
+.delay-600 {
+  animation-delay: 600ms;
+}
 
 .reveal {
   opacity: 0;
   transform: translateY(24px);
-  transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.reveal.revealed { opacity: 1; transform: translateY(0); }
+.reveal.revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
 
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+}
 
 @keyframes toast-enter {
-  from { opacity: 0; transform: translateY(16px) scale(0.95); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 @keyframes toast-exit {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(-8px) scale(0.95); }
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.95);
+  }
 }
-.animate-toast-enter { animation: toast-enter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-toast-exit { animation: toast-exit 0.2s ease-in both; }
+.animate-toast-enter {
+  animation: toast-enter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-toast-exit {
+  animation: toast-exit 0.2s ease-in both;
+}
 
 @keyframes page-enter {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
-.animate-page-enter { animation: page-enter 0.25s ease-out both; }
+.animate-page-enter {
+  animation: page-enter 0.25s ease-out both;
+}
 
-@keyframes dialog-overlay-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dialog-content-in {
-  from { opacity: 0; transform: scale(0.95) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+@keyframes dialog-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
-.animate-dialog-overlay { animation: dialog-overlay-in 0.2s ease-out both; }
-.animate-dialog-content { animation: dialog-content-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes dialog-content-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.animate-dialog-overlay {
+  animation: dialog-overlay-in 0.2s ease-out both;
+}
+.animate-dialog-content {
+  animation: dialog-content-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
 @keyframes bottom-sheet-slide-up {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
-.animate-bottom-sheet-slide-up { animation: bottom-sheet-slide-up 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-bottom-sheet-slide-up {
+  animation: bottom-sheet-slide-up 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
 @keyframes bottom-sheet-center-in {
-  from { opacity: 0; transform: scale(0.96) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
-.animate-bottom-sheet-center-in { animation: bottom-sheet-center-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-bottom-sheet-center-in {
+  animation: bottom-sheet-center-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
 @keyframes thinking-dot {
-  0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
-  40% { opacity: 1; transform: scale(1); }
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 @keyframes step-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(204, 120, 92, 0.4); }
-  50% { box-shadow: 0 0 0 6px rgba(204, 120, 92, 0); }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(204, 120, 92, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(204, 120, 92, 0);
+  }
 }
 @keyframes step-complete {
-  from { transform: scale(0); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 @keyframes message-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
-.animate-thinking-dot { animation: thinking-dot 1.4s ease-in-out infinite; }
-.animate-step-pulse { animation: step-pulse 2s ease-in-out infinite; }
-.animate-step-complete { animation: step-complete 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
-.animate-message-in { animation: message-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-thinking-dot {
+  animation: thinking-dot 1.4s ease-in-out infinite;
+}
+.animate-step-pulse {
+  animation: step-pulse 2s ease-in-out infinite;
+}
+.animate-step-complete {
+  animation: step-complete 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.animate-message-in {
+  animation: message-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -470,6 +504,11 @@ html { scroll-behavior: smooth; }
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
-  .reveal { opacity: 1; transform: none; }
-  html { scroll-behavior: auto; }
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
 }

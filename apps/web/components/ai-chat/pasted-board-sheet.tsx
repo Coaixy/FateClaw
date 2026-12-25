@@ -11,7 +11,14 @@ import {
 import { ClipboardPaste } from 'lucide-react';
 
 import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/button';
+import { chartLabel } from './chart-catalog';
+import {
+  Button,
+  Input,
+  TextArea,
+  SheetActions,
+  OptionPicker,
+} from '@fateclaw/chat-ui/ui';
 import type { UserPastedBoardInput } from '@/features/chat/pasted-board-input';
 import type { PaipanCatalogItem } from '@/features/paipan/api';
 import { useI18n } from '@/lib/i18n';
@@ -20,6 +27,7 @@ import { useToast } from '@/lib/use-toast';
 interface PastedBoardSheetProps {
   open: boolean;
   initialContent: string;
+  initialQuestion?: string;
   catalog: PaipanCatalogItem[];
   submitBlockedMessage?: string;
   onClose: () => void;
@@ -63,6 +71,7 @@ function draftReducer(state: DraftState, action: DraftAction): DraftState {
 export function PastedBoardSheet({
   open,
   initialContent,
+  initialQuestion,
   catalog,
   submitBlockedMessage = '',
   modelControl,
@@ -82,6 +91,8 @@ export function PastedBoardSheet({
     content: initialContent,
   });
   const { category, content } = draft;
+  const [question, setQuestion] = useState(initialQuestion ?? '');
+  const [custom, setCustom] = useState(!catalog.length);
   const [submitting, setSubmitting] = useState(false);
   const wasOpenRef = useRef(false);
 
@@ -123,7 +134,7 @@ export function PastedBoardSheet({
       await onSubmit({
         category: trimmedCategory,
         content: trimmedContent,
-        question: t('aiChat.pastedBoard.defaultQuestion'),
+        question: question.trim() || t('aiChat.pastedBoard.defaultQuestion'),
       });
     } finally {
       setSubmitting(false);
@@ -136,30 +147,26 @@ export function PastedBoardSheet({
   };
 
   const footer = (
-    <div className="flex flex-wrap gap-2 px-3 py-2.5 sm:justify-end sm:px-6">
+    <SheetActions>
       {modelControl ? <div className="w-full">{modelControl}</div> : null}
       <Button
         type="button"
         variant="secondary"
-        size="sm"
         disabled={busy}
         onClick={handleClose}
-        className="h-9 flex-1 rounded-xl text-[12px] sm:flex-none sm:rounded-lg"
       >
         {t('common.cancel')}
       </Button>
       <Button
         type="button"
-        size="sm"
         loading={busy}
-        disabled={busy}
+        disabled={busy || !trimmedContent || !trimmedCategory}
         icon={<ClipboardPaste size={14} />}
         onClick={() => void handleSubmit()}
-        className="h-9 flex-1 rounded-xl text-[12px] sm:flex-none sm:rounded-lg"
       >
-        {t('aiChat.pastedBoard.submit')}
+        {t('letfate.pasteSend')}
       </Button>
-    </div>
+    </SheetActions>
   );
 
   return (
@@ -167,26 +174,36 @@ export function PastedBoardSheet({
       open={open}
       onClose={handleClose}
       closeOnOverlay={!busy}
-      variant="fullscreen-sheet"
+      busy={busy}
+      closeLabel={t('letfate.close')}
       size="md"
       title={t('aiChat.pastedBoard.title')}
       footer={footer}
     >
-      <div className="space-y-3.5 px-4 py-3.5 sm:space-y-4 sm:px-6 sm:py-5">
-        <div>
-          <label
-            htmlFor="pasted-board-category"
-            className="mb-1.5 block text-[12px] font-medium text-ink"
-          >
-            {t('aiChat.pastedBoard.categoryLabel')}
-          </label>
-          <input
-            id="pasted-board-category"
-            list={
-              categoryOptions.length > 0
-                ? 'pasted-board-category-suggestions'
-                : undefined
-            }
+      <div className="lf-steps">
+        <OptionPicker
+          title={t('aiChat.pastedBoard.categoryLabel')}
+          value={custom ? 'other' : category}
+          options={[
+            ...catalog.map((item) => ({
+              value: item.name,
+              label: chartLabel(item, t),
+            })),
+            { value: 'other', label: t('letfate.customCategory') },
+          ]}
+          onChange={(value) => {
+            if (!value) return;
+            setCustom(value === 'other');
+            dispatchDraft({
+              type: 'set-category',
+              value: value === 'other' ? '' : value,
+            });
+          }}
+        />
+        {custom && (
+          <Input
+            aria-label={t('letfate.customCategory')}
+            placeholder={t('aiChat.pastedBoard.categoryPlaceholder')}
             value={category}
             onChange={(event) =>
               dispatchDraft({
@@ -194,30 +211,13 @@ export function PastedBoardSheet({
                 value: event.currentTarget.value,
               })
             }
-            disabled={busy}
-            placeholder={t('aiChat.pastedBoard.categoryPlaceholder')}
-            className="w-full rounded-2xl border border-hairline bg-surface-card px-3 py-2.5 text-[13px] text-ink focus:border-primary/40 focus:outline-none disabled:opacity-50"
           />
-          {categoryOptions.length > 0 && (
-            <datalist id="pasted-board-category-suggestions">
-              {categoryOptions.map((option, index) => (
-                <option key={`${option}-${index}`} value={option} />
-              ))}
-            </datalist>
-          )}
-          <p className="mt-1 text-[10px] leading-relaxed text-muted/80">
-            {t('aiChat.pastedBoard.categoryHint')}
-          </p>
-        </div>
-
+        )}
         <div>
-          <label
-            htmlFor="pasted-board-content"
-            className="mb-1.5 block text-[12px] font-medium text-ink"
-          >
+          <label htmlFor="pasted-board-content" className="ui-label">
             {t('aiChat.pastedBoard.contentLabel')}
           </label>
-          <textarea
+          <TextArea
             id="pasted-board-content"
             value={content}
             onChange={(event) =>
@@ -227,10 +227,19 @@ export function PastedBoardSheet({
               })
             }
             disabled={busy}
-            rows={10}
-            className="min-h-[180px] max-h-[38dvh] w-full resize-y rounded-2xl border border-hairline bg-surface-card px-3 py-2.5 text-[13px] leading-6 text-ink placeholder:text-muted/60 focus:border-primary/40 focus:outline-none disabled:opacity-50 sm:min-h-[220px] sm:max-h-none"
+            rows={6}
+            className="max-h-[35dvh] resize-y"
           />
         </div>
+        <label>
+          <span className="ui-label">{t('letfate.question')}</span>
+          <TextArea
+            rows={2}
+            placeholder={t('aiChat.pastedBoard.defaultQuestion')}
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+          />
+        </label>
       </div>
     </BottomSheet>
   );

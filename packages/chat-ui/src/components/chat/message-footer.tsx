@@ -27,7 +27,7 @@ function MetricChip({
   return (
     <span
       aria-label={ariaLabel}
-      className="inline-flex min-h-5 w-full min-w-0 items-center justify-center whitespace-nowrap rounded-full border border-hairline bg-surface-card px-2 py-0.5 font-medium text-muted shadow-sm sm:w-auto"
+      className="inline-flex min-h-5 min-w-0 items-center text-muted"
     >
       {children}
     </span>
@@ -63,10 +63,10 @@ export function MessageFooter({
 
   return (
     <div
-      className={`mt-1.5 flex max-w-full flex-col gap-1 px-1 text-[10px] tabular-nums ${alignClass}`}
+      className={`mt-1.5 flex max-w-full flex-col gap-1 px-1 text-[12px] tabular-nums ${alignClass}`}
     >
       <div
-        className={`grid max-w-full grid-cols-2 gap-1.5 sm:flex sm:flex-wrap ${metricsAlignClass}`}
+        className={`flex max-w-full flex-wrap gap-x-3 gap-y-1 ${metricsAlignClass}`}
       >
         {durationLabel ? <MetricChip>{durationLabel}</MetricChip> : null}
         {costLabels?.map((costLabel) => (

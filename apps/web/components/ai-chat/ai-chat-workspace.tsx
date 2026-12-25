@@ -17,6 +17,7 @@ import dynamic from 'next/dynamic';
 import {
   AlertCircle,
   ArrowDown,
+  Plus,
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
@@ -57,7 +58,7 @@ import {
 } from '@/features/chat/chart-clarification';
 import { BoardPicker } from './board-picker';
 import { Landscape } from './letfate-landscape';
-import { QuickTools, type ChartSeed } from './letfate-tools';
+import { Button, IconButton } from '@fateclaw/chat-ui/ui';
 import { useLayoutEffect } from 'react';
 import { type ChatSession } from '@/features/chat/api';
 import { useChatMessages } from '@/features/chat/hooks/use-chat-messages';
@@ -333,8 +334,6 @@ export function AiChatWorkspace({
     return () => clearTimeout(timer);
   }, [pending, setPendingText]);
   const [choosing, setChoosing] = useState(false);
-  const [seed, setSeed] = useState<ChartSeed>();
-  const [expanded, setExpanded] = useState(false);
   const [reload, setReload] = useState(0);
   const [pendingPreview, setPendingPreview] = useState<string>();
   const [claiming, setClaiming] = useState(false);
@@ -412,8 +411,6 @@ export function AiChatWorkspace({
   const continuationBlocked =
     selectedSessionMessagesLoaded && chatMessages.continuationBlocked;
   useEffect(() => {
-    setExpanded(false);
-    setSeed(undefined);
     setChoosing(false);
     setBoard(undefined);
     dispatchPaipanSheetConfig({ type: 'close' });
@@ -486,7 +483,7 @@ export function AiChatWorkspace({
 
   const handleSend = useCallback(async () => {
     let text = input.trim();
-    if (!text || chatMessages.sending || pendingPreview || expanded) return;
+    if (!text || chatMessages.sending || pendingPreview) return;
     if (continuationBlocked) return;
     if (authLoading) return;
     if (
@@ -557,7 +554,6 @@ export function AiChatWorkspace({
     chatAvailable,
     chatMessages,
     pendingPreview,
-    expanded,
     selectedSession,
     selectedBoard,
     pending,
@@ -672,7 +668,10 @@ export function AiChatWorkspace({
         return;
       }
       const submission =
-        pastedBoardSheet.draftSource === 'composer' ? takeDraft() : null;
+        pastedBoardSheet.draftSource === 'composer' ||
+        pastedBoardSheet.draftSource === 'paste'
+          ? takeDraft()
+          : null;
       activeSubmissionRef.current = submission;
       startUserPastedBoardSubmission({
         pastedBoard,
@@ -868,7 +867,10 @@ export function AiChatWorkspace({
       return;
     }
 
-    openPastedBoardSheet(input, 'composer');
+    openPastedBoardSheet(
+      shouldPromptForPastedBoard(input) ? input : '',
+      'composer',
+    );
   }, [
     authLoading,
     chatAvailable,
@@ -917,24 +919,22 @@ export function AiChatWorkspace({
       stopping={chatMessages.stopping}
       disabled={continuationBlocked}
       disabledMessage={chatMessages.continuationBlockMessage}
-      expanded={expanded}
       tools={
         modern ? (
-          <QuickTools
-            key={JSON.stringify([user?.id, selectedSession])}
-            catalog={paipanCatalogState.items}
-            loading={paipanCatalogState.loading}
-            disabled={pastedBoardDisabled || Boolean(pendingPreview)}
-            onOpen={(skill, initial) => {
-              setSeed(initial);
-              if (selectedSession) openCurrentSessionPaipan(skill);
-              else openPreChatPaipan(skill);
-            }}
-            onBoards={selectedSession ? () => setChoosing(true) : undefined}
-            onPaste={handleOpenComposerPastedBoard}
-            onReload={() => setReload((v) => v + 1)}
-            onExpand={setExpanded}
-          />
+          <div className="lf-tools">
+            <IconButton
+              label={t('letfate.tools')}
+              aria-haspopup="dialog"
+              disabled={pastedBoardDisabled || Boolean(pendingPreview)}
+              onClick={() =>
+                selectedSession
+                  ? openCurrentSessionPaipan()
+                  : openPreChatPaipan()
+              }
+            >
+              <Plus size={21} strokeWidth={1.8} />
+            </IconButton>
+          </div>
         ) : undefined
       }
       selectedSession={selectedSession}
@@ -1031,9 +1031,7 @@ export function AiChatWorkspace({
     <div
       className={
         modern
-          ? 'lf-workspace' +
-            (showCenteredComposer ? ' is-home' : '') +
-            (expanded ? ' has-panel' : '')
+          ? 'lf-workspace' + (showCenteredComposer ? ' is-home' : '')
           : 'flex min-h-0 flex-1 flex-col pt-1.5 lg:pt-0'
       }
     >
@@ -1147,16 +1145,17 @@ export function AiChatWorkspace({
             <div className="lf-clarify">
               <div>
                 <span className="truncate">{pending.question}</span>
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
-                  className="lf-quick"
+                  size="sm"
                   onClick={() => {
                     setPendingText('');
                     setInput((current) => current || pending.question);
                   }}
                 >
                   {t('common.cancel')}
-                </button>
+                </Button>
               </div>
               <p role="status">
                 {pending.field === 'method'
@@ -1172,7 +1171,8 @@ export function AiChatWorkspace({
                   ))}
                   {pending.field === 'method' &&
                     ['报数', '大衍', '略筮'].map((command, index) => (
-                      <button
+                      <Button
+                        variant="ghost"
                         type="button"
                         key={command}
                         onClick={() => {
@@ -1187,7 +1187,7 @@ export function AiChatWorkspace({
                             'letfate.lueshi',
                           ][index],
                         )}
-                      </button>
+                      </Button>
                     ))}
                 </div>
               )}
@@ -1195,27 +1195,32 @@ export function AiChatWorkspace({
           )}
           {pendingPreview && (
             <div className="lf-recover">
-              <button
+              <Button
                 type="button"
-                disabled={claiming}
+                loading={claiming}
                 onClick={() => void claimPreview()}
               >
                 {t('letfate.keep')}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="ghost"
                 type="button"
                 disabled={claiming}
                 onClick={() => setPendingPreview(undefined)}
               >
                 {t('common.cancel')}
-              </button>
+              </Button>
             </div>
           )}
           {selectedBoard && (
             <div className="lf-recover">
-              <button type="button" onClick={() => setBoard(undefined)}>
+              <Button
+                variant="secondary"
+                type="button"
+                onClick={() => setBoard(undefined)}
+              >
                 {t('letfate.saved')} · {selectedBoard.title} ×
-              </button>
+              </Button>
             </div>
           )}
           {chatMessages.run.error && (
@@ -1266,11 +1271,25 @@ export function AiChatWorkspace({
             (paipanSheetConfig.mode !== 'current-session' ||
               !continuationBlocked)
           }
-          seed={seed}
-          onClose={() => {
-            setSeed(undefined);
-            handleClosePaipanSheet();
-          }}
+          onClose={handleClosePaipanSheet}
+          chooseFirst={modern}
+          onPaste={
+            modern
+              ? () => {
+                  handleClosePaipanSheet();
+                  handleOpenComposerPastedBoard();
+                }
+              : undefined
+          }
+          onBoards={
+            modern && selectedSession
+              ? () => {
+                  handleClosePaipanSheet();
+                  setChoosing(true);
+                }
+              : undefined
+          }
+          onReload={() => setReload((n) => n + 1)}
           onAuthRequired={(preview) => requestLogin(input, preview)}
           onCommitted={handlePaipanCommitted}
         />
@@ -1280,6 +1299,7 @@ export function AiChatWorkspace({
         <PastedBoardSheet
           open={pastedBoardSheet.sheetOpen}
           initialContent={pastedBoardSheet.draft}
+          initialQuestion={pastedBoardSheet.draft === input ? '' : input}
           catalog={paipanCatalogState.items}
           onClose={closePastedBoardSheet}
           onSubmit={handlePastedBoardSubmit}

@@ -1,5 +1,6 @@
 'use client';
 
+import { OptionPicker, Button } from '@fateclaw/chat-ui/ui';
 import { Shuffle } from 'lucide-react';
 import { PaipanForm } from '../shared/paipan-form';
 import type { PaipanFlowProps } from '../types';
@@ -21,25 +22,17 @@ function BranchField({
   required?: boolean;
 }) {
   return (
-    <label className="block space-y-2 text-sm font-medium text-ink">
-      <span>
-        {title}
-        {required && <span className="ml-1 text-error">*</span>}
-      </span>
-      <select
-        required={required}
-        value={typeof value === 'string' ? value : ''}
-        onChange={(event) => onChange(event.target.value || undefined)}
-        className="h-11 w-full min-w-0 rounded-xl border border-hairline bg-canvas px-3 text-[16px] text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 sm:text-[14px]"
-      >
-        <option value="">{emptyLabel}</option>
-        {Array.from('子丑寅卯辰巳午未申酉戌亥').map((branch) => (
-          <option key={branch} value={branch}>
-            {branch}
-          </option>
-        ))}
-      </select>
-    </label>
+    <OptionPicker
+      title={title}
+      required={required}
+      value={typeof value === 'string' ? value : undefined}
+      placeholder={emptyLabel}
+      onChange={onChange}
+      options={Array.from('子丑寅卯辰巳午未申酉戌亥', (branch) => ({
+        value: branch,
+        label: branch,
+      }))}
+    />
   );
 }
 
@@ -106,8 +99,6 @@ export function LiurenFlow({
   onChange,
   onManyChanges,
   finalContent,
-  finalAction,
-  resultContent,
 }: PaipanFlowProps) {
   const { t } = useI18n();
   const { DateField, TimeField, ChoiceGrid, FieldTextInput } = fieldKit;
@@ -132,11 +123,7 @@ export function LiurenFlow({
       : '';
 
   return (
-    <PaipanForm
-      finalContent={finalContent}
-      finalAction={finalAction}
-      resultContent={resultContent}
-    >
+    <PaipanForm finalContent={finalContent}>
       <ChoiceGrid
         title={t('aiChat.paipanFlows.liuren.methodTitle')}
         value={method}
@@ -191,17 +178,17 @@ export function LiurenFlow({
             options={[
               {
                 value: 'now',
-                label: t('aiChat.paipanFlows.common.currentTimeSolar'),
+                label: t('letfate.now'),
                 hint: t('aiChat.paipanFlows.liuren.nowHint'),
               },
               {
                 value: 'random',
-                label: t('aiChat.paipanFlows.liuren.randomToday'),
+                label: t('letfate.random'),
                 hint: t('aiChat.paipanFlows.liuren.randomHint'),
               },
               {
                 value: 'custom',
-                label: t('aiChat.paipanFlows.common.customTimeSolar'),
+                label: t('letfate.custom'),
                 hint: t('aiChat.paipanFlows.liuren.customHint'),
               },
             ]}
@@ -299,7 +286,8 @@ export function LiurenFlow({
                     {formatLiurenShichen(selectedHour, t)}
                   </div>
                 </div>
-                <button
+                <Button
+                  variant="secondary"
                   type="button"
                   onClick={() => {
                     const now = getCurrentLocalDateParts();
@@ -311,11 +299,10 @@ export function LiurenFlow({
                       { path: ['minute'], value: 0 },
                     ]);
                   }}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-primary/25 bg-primary/10 px-3 text-[12px] font-medium text-primary transition-colors hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 sm:rounded-lg"
                 >
                   <Shuffle size={14} />
                   {t('aiChat.paipanFlows.liuren.reroll')}
-                </button>
+                </Button>
               </div>
             </div>
           )}

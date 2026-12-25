@@ -5,23 +5,13 @@ import type { ReactNode } from 'react';
 interface PaipanFormProps {
   children: ReactNode;
   finalContent?: ReactNode;
-  finalAction?: ReactNode;
-  resultContent?: ReactNode;
 }
 
-export function PaipanForm({
-  children,
-  finalContent,
-  finalAction,
-  resultContent,
-}: PaipanFormProps) {
-  if (resultContent) return resultContent;
-
+export function PaipanForm({ children, finalContent }: PaipanFormProps) {
   return (
-    <div className="space-y-3">
+    <div className="lf-method-form">
       {children}
       {finalContent}
-      {finalAction && <div className="flex justify-end">{finalAction}</div>}
     </div>
   );
 }
