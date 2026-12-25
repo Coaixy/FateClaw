@@ -2,7 +2,6 @@
 
 import {
   SearchField,
-  PreferenceRow,
   ActionRow,
   IconButton,
   LinkRow,
@@ -11,24 +10,19 @@ import {
   MessageCircleDashed,
   History,
   Menu,
-  Moon,
-  Monitor,
   Plus,
   Share2,
   SquarePen,
   ChevronRight,
-  Sun,
   X,
-  Users,
   MessagesSquare,
-  Activity,
+  Settings2,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useChatSessions } from '@/features/chat/hooks/use-chat-sessions';
 import { useToast } from '@/lib/use-toast';
 import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/use-theme';
-import { LanguageSwitcher } from '@/components/language-switcher';
 import { TopBar } from '@/components/top-bar';
 import { ErrorBoundary } from '@/components/error-boundary';
 
@@ -44,7 +38,7 @@ export function LetFateFrame({
   onLogout: () => void;
 }) {
   const { t } = useI18n();
-  const { mode, setMode } = useTheme();
+  useTheme();
   const {
     selectedSession,
     sessions,
@@ -78,7 +72,6 @@ export function LetFateFrame({
   const visible = sessions.filter((s) =>
     s.title.toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const Theme = mode === 'dark' ? Moon : mode === 'light' ? Sun : Monitor;
   const choose = (id: string) => {
     drawer.current?.close();
     setSelectedSession(id);
@@ -117,26 +110,6 @@ export function LetFateFrame({
         >
           <Menu size={21} />
         </IconButton>
-        <button
-          type="button"
-          className="lf-brand"
-          onClick={() => choose('')}
-          aria-label={t('hub.newChat')}
-        >
-          <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-            <circle cx="16" cy="16" r="15" fill="var(--lf-seal)" />
-            <g
-              fill="none"
-              stroke="#fffaf2"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-            >
-              <path d="M7 12h18M6 16h8m4 0h8M8 20h16" />
-              <path d="M13 8h6M13 24h6" strokeWidth="1.45" />
-            </g>
-          </svg>
-          LetFate
-        </button>
         <div className="lf-title">{current?.title}</div>
         {!page && chatAvailable && !selectedSession && (
           <IconButton
@@ -161,7 +134,7 @@ export function LetFateFrame({
             <SquarePen size={18} />
           </IconButton>
         )}
-        <TopBar compact onLogout={onLogout} />
+        <TopBar compact personal onLogout={onLogout} />
       </header>
       <dialog
         ref={drawer}
@@ -189,11 +162,13 @@ export function LetFateFrame({
             <X size={18} />
           </IconButton>
         </div>
-        <SearchField
-          label={t('sidebar.searchPlaceholder')}
-          value={search}
-          onChange={setSearch}
-        />
+        {chatAvailable && (sessions.length > 0 || !!search) && (
+          <SearchField
+            label={t('sidebar.searchPlaceholder')}
+            value={search}
+            onChange={setSearch}
+          />
+        )}
         <ActionRow icon={<Plus size={18} />} onClick={() => choose('')}>
           {t('hub.newChat')}
         </ActionRow>
@@ -214,51 +189,33 @@ export function LetFateFrame({
                 ? t('common.loading')
                 : !chatAvailable
                   ? t('sidebar.loginToViewSessions')
-                  : t('letfate.noMatches')}
+                  : t(
+                      search.trim()
+                        ? 'letfate.noMatches'
+                        : 'sidebar.noSessions',
+                    )}
             </p>
           )}
         </nav>
         <div className="lf-drawer-end">
-          {chatAvailable && (
+          {chatAvailable ? (
+            <LinkRow
+              href="/history"
+              icon={<History size={18} />}
+              trailing={<ChevronRight size={16} />}
+            >
+              {t('hub.viewAllChats')}
+            </LinkRow>
+          ) : (
             <>
-              <LinkRow
-                href="/history"
-                icon={<History size={18} />}
-                trailing={<ChevronRight size={15} />}
-              >
-                {t('hub.viewAllChats')}
+              <LinkRow href="/profile" icon={<Settings2 size={18} />}>
+                {t('letfate.settings')}
               </LinkRow>
-              <LinkRow
-                href="/clients"
-                icon={<Users size={18} />}
-                trailing={<ChevronRight size={15} />}
-              >
-                {t('hub.clients')}
+              <LinkRow href="/issues" icon={<MessagesSquare size={18} />}>
+                {t('letfate.feedback')}
               </LinkRow>
             </>
           )}
-          <LanguageSwitcher row />
-          <PreferenceRow
-            icon={<Theme size={18} />}
-            label={t('letfate.theme')}
-            value={mode}
-            onChange={setMode}
-            options={(['system', 'light', 'dark'] as const).map((value) => ({
-              value,
-              label: t('sidebar.themes.' + value),
-            }))}
-            ariaLabel={t('sidebar.switchTheme', {
-              theme: t('sidebar.themes.' + mode),
-            })}
-          />
-          <div className="lf-utilities">
-            <LinkRow href="/issues" icon={<MessagesSquare size={16} />}>
-              {t('sidebar.issues')}
-            </LinkRow>
-            <LinkRow href="/status" icon={<Activity size={16} />}>
-              {t('sidebar.status')}
-            </LinkRow>
-          </div>
         </div>
       </dialog>
       {current?.temporary && (

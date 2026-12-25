@@ -1,16 +1,12 @@
 'use client';
 
+import { Button, ChoiceGroup, IconButton, Input } from '@fateclaw/chat-ui/ui';
 import { useReducer, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
-  Banknote,
   CheckCircle2,
   ChevronDown,
-  CreditCard,
   ExternalLink,
   RefreshCw,
-  ShieldCheck,
   XCircle,
 } from 'lucide-react';
 
@@ -27,15 +23,6 @@ const AMOUNT_PRESETS = ['10', '30', '50'];
 const PENDING_ORDER_VISIBLE_MS = 30 * 60 * 1000;
 type RechargeStep = 'amount' | 'payment' | 'confirm';
 
-const RECHARGE_STEPS: readonly {
-  key: RechargeStep;
-  labelKey: string;
-}[] = [
-  { key: 'amount', labelKey: 'pages.wallet.stepsAmount' },
-  { key: 'payment', labelKey: 'pages.wallet.stepsPayment' },
-  { key: 'confirm', labelKey: 'pages.wallet.stepsConfirm' },
-];
-
 function formatRechargeCoins(
   value: string | number | null | undefined,
   locale?: Parameters<typeof formatCoins>[1],
@@ -49,17 +36,6 @@ function formatCoinsLabel(
   locale?: Parameters<typeof formatCoins>[1],
 ): string {
   return formatRechargeCoins(value, locale);
-}
-
-function formatPresetAmount(
-  value: string,
-  formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string,
-): string {
-  const amount = Number(value || 0);
-  return formatNumber(Number.isFinite(amount) ? amount : 0, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 }
 
 function statusLabel(
@@ -201,7 +177,7 @@ export function WalletRechargePanel({
   const pendingOrder =
     activeOrder && isFreshPendingOrder(activeOrder)
       ? activeOrder
-      : orders.find(isFreshPendingOrder) ?? null;
+      : (orders.find(isFreshPendingOrder) ?? null);
   const collapsedOrders = orders.filter(
     (order) => order.status !== 'pending' || isFreshPendingOrder(order),
   );
@@ -210,10 +186,6 @@ export function WalletRechargePanel({
   const amountValid = Number.isFinite(amountNumber) && amountNumber > 0;
   const payTypeLabel =
     payType === 'alipay' ? t('pages.wallet.alipay') : t('pages.wallet.wechat');
-  const activeStepIndex = RECHARGE_STEPS.findIndex(
-    (step) => step.key === rechargeStep,
-  );
-
   const goToPayment = () => {
     if (!amountValid) {
       setError(t('pages.wallet.amountPositive'));
@@ -239,7 +211,11 @@ export function WalletRechargePanel({
       orderDispatch({ type: 'setActiveOrder', order: result.order });
       await onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('pages.wallet.createOrderFailed'));
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('pages.wallet.createOrderFailed'),
+      );
     } finally {
       orderDispatch({ type: 'createDone' });
     }
@@ -253,277 +229,133 @@ export function WalletRechargePanel({
       orderDispatch({ type: 'setActiveOrder', order });
       await onChanged();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('pages.wallet.syncOrderFailed'));
+      setError(
+        err instanceof Error ? err.message : t('pages.wallet.syncOrderFailed'),
+      );
     } finally {
       orderDispatch({ type: 'syncDone' });
     }
   }
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-hairline bg-surface-raised">
-      <div className="border-b border-hairline/60 bg-primary/8 p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2 text-[12px] font-semibold text-muted">
-              <Banknote size={14} className="text-primary" />
-              {t('pages.wallet.rechargeTitle')}
-            </div>
-            <div className="mt-2 text-3xl font-extrabold tracking-tight tabular-nums">
-              {formatCoins(stats?.total_recharge_coins ?? 0, locale)}
-            </div>
-            <div className="mt-1 text-[11px] text-muted">
-              {t('pages.wallet.rechargeSubtitle')}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => void onChanged()}
-            disabled={refreshing}
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-hairline bg-surface-card/70 text-muted transition-colors hover:text-ink disabled:opacity-50"
-            title={t('pages.common.refresh')}
-            aria-label={t('pages.wallet.refreshRecharge')}
-          >
-            <RefreshCw
-              size={14}
-              className={refreshing ? 'animate-spin' : ''}
+    <section className="ui-block">
+      {rechargeStep === 'amount' && (
+        <>
+          <ChoiceGroup
+            title={t('pages.wallet.chooseAmount')}
+            value={amountCoins}
+            options={AMOUNT_PRESETS.map((value) => ({
+              value,
+              label: formatCoins(Number(value), locale),
+            }))}
+            onChange={(amount) => formDispatch({ type: 'setAmount', amount })}
+          />
+          <label>
+            <span className="mb-2 block text-sm">
+              {t('pages.wallet.customAmount')}
+            </span>
+            <Input
+              value={amountCoins}
+              inputMode="decimal"
+              placeholder={t('pages.wallet.amountPlaceholder')}
+              onChange={(event) =>
+                formDispatch({ type: 'setAmount', amount: event.target.value })
+              }
             />
-          </button>
-        </div>
-      </div>
-
-      <div className="space-y-4 p-4 sm:p-5">
-        <div
-          className="grid grid-cols-3 gap-1 rounded-xl border border-hairline bg-canvas/55 p-1"
-          role="tablist"
-          aria-label={t('pages.wallet.rechargeSteps')}
-        >
-          {RECHARGE_STEPS.map((step, index) => (
-            <button
-              key={step.key}
-              type="button"
-              onClick={() => {
-                if (index <= activeStepIndex) {
-                  formDispatch({ type: 'setStep', step: step.key });
-                }
-              }}
-              disabled={index > activeStepIndex}
-              className={`h-8 rounded-lg text-[11px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                rechargeStep === step.key
-                  ? 'bg-primary/12 text-primary shadow-sm'
-                  : 'text-muted hover:bg-surface-card hover:text-ink'
-              }`}
-              aria-selected={rechargeStep === step.key}
-              role="tab"
-            >
-              {index + 1}. {t(step.labelKey)}
-            </button>
-          ))}
-        </div>
-
-        {rechargeStep === 'amount' && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-muted">
-                {t('pages.wallet.chooseAmount')}
-              </span>
-              <span className="text-[10px] text-muted">
-                {t('currency.soft', { amount: '' }).trim()}
-              </span>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {AMOUNT_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() =>
-                    formDispatch({ type: 'setAmount', amount: preset })
-                  }
-                  className={`min-h-[58px] rounded-xl border px-2.5 py-2 text-center transition-all ${
-                    amountCoins === preset
-                      ? 'border-primary bg-primary/10 shadow-sm'
-                      : 'border-hairline bg-canvas/60 hover:border-primary/35 hover:bg-surface-cream-strong'
-                  }`}
-                >
-                  <span
-                    className={`block text-[12px] font-semibold ${
-                      amountCoins === preset ? 'text-primary' : 'text-ink'
-                    }`}
-                  >
-                    {t('pages.wallet.recharge')}
-                  </span>
-                  <span className="mt-1 flex items-baseline justify-center gap-1">
-                    <span className="text-[10px] font-medium text-muted">
-                      {t('currency.soft', { amount: '' }).trim()}
-                    </span>
-                    <span className="text-[15px] font-semibold tabular-nums text-ink">
-                      {formatPresetAmount(preset, formatNumber)}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-            <label className="block">
-              <span className="mb-1.5 block text-[11px] font-semibold text-muted">
-                {t('pages.wallet.customAmount')}
-              </span>
-              <div className="flex h-11 items-center rounded-xl border border-hairline bg-canvas px-3 focus-within:border-primary/60 focus-within:ring-1 focus-within:ring-primary/20">
-                <span className="mr-2 text-[12px] text-muted">
-                  {t('currency.soft', { amount: '' }).trim()}
-                </span>
-                <input
-                  value={amountCoins}
-                  onChange={(event) =>
-                    formDispatch({ type: 'setAmount', amount: event.target.value })
-                  }
-                  inputMode="decimal"
-                  className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-semibold tabular-nums outline-none"
-                  placeholder={t('pages.wallet.amountPlaceholder')}
-                />
-              </div>
-            </label>
-            <button
-              type="button"
-              onClick={goToPayment}
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-on-primary transition-colors hover:bg-primary-active"
-            >
-              {t('pages.wallet.choosePayment')}
-              <ArrowRight size={14} />
-            </button>
-          </div>
-        )}
-
-        {rechargeStep === 'payment' && (
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-hairline bg-canvas/55 px-3 py-2.5">
-              <span className="text-[11px] font-medium text-muted">
-                {t('pages.wallet.rechargeAmount')}
-              </span>
-              <span className="text-[13px] font-semibold tabular-nums text-ink">
-                {formatRechargeCoins(amountCoins, locale)}
-              </span>
-            </div>
-            <div>
-              <div className="mb-2 text-[11px] font-semibold text-muted">
-                {t('pages.wallet.choosePayment')}
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    ['alipay', t('pages.wallet.alipay')],
-                    ['wechat', t('pages.wallet.wechat')],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => formDispatch({ type: 'setPayType', payType: key })}
-                    className={`h-11 rounded-xl border text-[13px] font-semibold transition-colors ${
-                      payType === key
-                        ? 'border-primary bg-primary/10 text-primary'
-                        : 'border-hairline bg-canvas/60 text-muted hover:text-ink'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
-              <button
-                type="button"
-                onClick={() => formDispatch({ type: 'setStep', step: 'amount' })}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-hairline px-3 text-[12px] font-medium text-muted transition-colors hover:text-ink"
-              >
-                <ArrowLeft size={14} />
-                {t('pages.wallet.back')}
-              </button>
-              <button
-                type="button"
-                onClick={() => formDispatch({ type: 'setStep', step: 'confirm' })}
-                className="flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-on-primary transition-colors hover:bg-primary-active"
-              >
-                {t('pages.wallet.confirmRecharge')}
-                <ArrowRight size={14} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {rechargeStep === 'confirm' && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-xl border border-hairline bg-canvas/55 px-3 py-2.5">
-                <div className="text-[10px] font-medium text-muted">
-                  {t('pages.wallet.rechargeAmount')}
-                </div>
-                <div className="mt-1 text-[14px] font-semibold tabular-nums text-ink">
-                  {formatRechargeCoins(amountCoins, locale)}
-                </div>
-              </div>
-              <div className="rounded-xl border border-hairline bg-canvas/55 px-3 py-2.5">
-                <div className="text-[10px] font-medium text-muted">
-                  {t('pages.wallet.payType')}
-                </div>
-                <div className="mt-1 text-[14px] font-semibold text-ink">
-                  {payTypeLabel}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void createOrder()}
-              disabled={creating}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-on-primary transition-colors hover:bg-primary-active disabled:opacity-50"
-            >
-              {creating ? (
-                <RefreshCw size={15} className="animate-spin" />
-              ) : (
-                <CreditCard size={15} />
-              )}
-              {t('pages.wallet.createOrder')}
-            </button>
-            <div className="flex items-center gap-1.5 text-[10px] text-muted">
-              <ShieldCheck size={11} />
-              {t('pages.wallet.paymentHint')}
-            </div>
-            <button
-              type="button"
-              onClick={() => formDispatch({ type: 'setStep', step: 'payment' })}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium text-muted transition-colors hover:bg-canvas/55 hover:text-ink"
-            >
-              <ArrowLeft size={13} />
-              {t('pages.wallet.backToPayment')}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {error && (
-        <div className="mx-4 mb-4 rounded-xl border border-error/30 bg-error/8 px-3 py-2 text-[12px] text-error sm:mx-5">
-          {error}
+          </label>
+          <Button type="button" onClick={goToPayment} disabled={!amountValid}>
+            {t('pages.wallet.choosePayment')}
+          </Button>
+        </>
+      )}
+      {rechargeStep !== 'amount' && (
+        <div className="flex justify-between gap-3">
+          <span className="ui-muted">{t('pages.wallet.rechargeAmount')}</span>
+          <span className="font-medium tabular-nums">
+            {formatRechargeCoins(amountCoins, locale)}
+          </span>
         </div>
       )}
-
+      {rechargeStep === 'payment' && (
+        <>
+          <ChoiceGroup
+            title={t('pages.wallet.payType')}
+            value={payType}
+            options={(['alipay', 'wechat'] as const).map((value) => ({
+              value,
+              label: t('pages.wallet.' + value),
+            }))}
+            onChange={(payType) =>
+              formDispatch({ type: 'setPayType', payType })
+            }
+          />
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => formDispatch({ type: 'setStep', step: 'amount' })}
+            >
+              {t('pages.wallet.back')}
+            </Button>
+            <Button
+              className="flex-1"
+              type="button"
+              onClick={() => formDispatch({ type: 'setStep', step: 'confirm' })}
+            >
+              {t('pages.wallet.confirmRecharge')}
+            </Button>
+          </div>
+        </>
+      )}
+      {rechargeStep === 'confirm' && (
+        <>
+          <div className="flex justify-between gap-3">
+            <span className="ui-muted">{t('pages.wallet.payType')}</span>
+            <span className="font-medium">{payTypeLabel}</span>
+          </div>
+          <p className="ui-muted">{t('pages.wallet.paymentHint')}</p>
+          <Button
+            type="button"
+            loading={creating}
+            onClick={() => void createOrder()}
+          >
+            {t('pages.wallet.createOrder')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={creating}
+            onClick={() => formDispatch({ type: 'setStep', step: 'payment' })}
+          >
+            {t('pages.wallet.backToPayment')}
+          </Button>
+        </>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      )}
       {pendingOrder?.pay_url && (
         <div className="mx-4 mb-4 flex flex-col gap-3 rounded-xl border border-primary/25 bg-primary/8 px-3 py-3 sm:mx-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <div className="text-[11px] font-semibold text-primary">
+            <div className="text-sm font-semibold text-primary">
               {t('pages.wallet.pendingOrder')}
             </div>
-            <div className="mt-0.5 truncate font-mono text-[12px] font-medium">
+            <div className="mt-0.5 truncate font-mono text-sm font-medium">
               {pendingOrder.trade_id}
             </div>
-            <div className="text-[10px] text-muted">
+            <div className="text-sm text-muted">
               {formatCoinsLabel(pendingOrder.amount_coins, locale)} ·{' '}
               {statusLabel(pendingOrder.status, t)}
             </div>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <a
               href={pendingOrder.pay_url}
               target="_blank"
               rel="noreferrer"
-              className="flex h-8 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-on-primary"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium text-on-primary"
             >
               <ExternalLink size={12} />
               {t('pages.wallet.openCashier')}
@@ -532,7 +364,7 @@ export function WalletRechargePanel({
               type="button"
               onClick={() => void syncOrder(pendingOrder.trade_id)}
               disabled={syncingTradeId === pendingOrder.trade_id}
-              className="flex h-8 items-center justify-center gap-1.5 rounded-lg border border-hairline px-3 text-[12px] text-muted hover:text-ink disabled:opacity-50"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-hairline px-3 text-sm text-muted hover:text-ink disabled:opacity-50"
             >
               <RefreshCw
                 size={12}
@@ -546,16 +378,29 @@ export function WalletRechargePanel({
         </div>
       )}
 
+      <div className="flex items-center justify-between gap-4 border-t border-hairline pt-2">
+        <span className="ui-muted">
+          {t('letfate.totalRecharge')} ·{' '}
+          {formatCoins(stats?.total_recharge_coins ?? 0, locale)}
+        </span>
+        <IconButton
+          label={t('pages.wallet.refreshRecharge')}
+          disabled={refreshing}
+          onClick={() => void onChanged()}
+        >
+          <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
+        </IconButton>
+      </div>
       {orders.length > 0 && (
         <div className="border-t border-hairline/60">
           <button
             type="button"
             onClick={() => setOrdersOpen((value) => !value)}
-            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-[12px] font-semibold text-ink transition-colors hover:bg-canvas/55 sm:px-5"
+            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-semibold text-ink transition-colors hover:bg-canvas/55 sm:px-5"
             aria-expanded={ordersOpen}
           >
             <span>{t('pages.wallet.historyOrders')}</span>
-            <span className="flex items-center gap-2 text-[11px] font-normal text-muted">
+            <span className="flex items-center gap-2 text-sm font-normal text-muted">
               {t('pages.common.countOrders', {
                 count: formatNumber(orders.length),
               })}
@@ -574,14 +419,14 @@ export function WalletRechargePanel({
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     {statusIcon(order.status)}
-                    <span className="truncate text-[12px] font-medium">
+                    <span className="truncate text-sm font-medium">
                       {formatCoinsLabel(order.amount_coins, locale)}
                     </span>
-                    <span className="text-[10px] text-muted">
+                    <span className="text-sm text-muted">
                       {statusLabel(order.status, t)}
                     </span>
                   </div>
-                  <div className="mt-0.5 font-mono text-[10px] text-muted">
+                  <div className="mt-0.5 break-all text-sm text-muted">
                     {order.trade_id}
                   </div>
                 </div>
@@ -590,7 +435,7 @@ export function WalletRechargePanel({
                     type="button"
                     onClick={() => void syncOrder(order.trade_id)}
                     disabled={syncingTradeId === order.trade_id}
-                    className="shrink-0 rounded-lg border border-hairline px-2.5 py-1.5 text-[11px] text-muted hover:text-ink disabled:opacity-50"
+                    className="shrink-0 rounded-lg border border-hairline px-2.5 py-1.5 text-sm text-muted hover:text-ink disabled:opacity-50"
                   >
                     {t('pages.common.refresh')}
                   </button>
@@ -601,7 +446,7 @@ export function WalletRechargePanel({
               <button
                 type="button"
                 onClick={() => setOrdersOpen(true)}
-                className="h-9 w-full rounded-lg text-[12px] font-medium text-primary transition-colors hover:bg-primary/8"
+                className="h-9 w-full rounded-lg text-sm font-medium text-primary transition-colors hover:bg-primary/8"
               >
                 {t('pages.wallet.expandAllOrders', {
                   count: formatNumber(orders.length),

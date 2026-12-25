@@ -1,17 +1,10 @@
 'use client';
 
-import {
-  Eye,
-  EyeOff,
-  KeyRound,
-  Loader2,
-  RefreshCw,
-  RotateCcw,
-  ShieldCheck,
-  Smartphone,
-} from 'lucide-react';
+import { Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { Button, ChoiceGroup, IconButton, Input } from '@fateclaw/chat-ui/ui';
 import {
   useCallback,
+  useId,
   useEffect,
   useReducer,
   useState,
@@ -183,32 +176,36 @@ function PasswordInput({
   disabled = false,
 }: PasswordInputProps) {
   const [showPassword, setShowPassword] = useState(false);
+  const id = useId();
 
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-[11px] font-medium text-muted">
+    <div>
+      <label
+        htmlFor={id}
+        className="mb-1.5 block text-sm font-medium text-muted"
+      >
         {label}
-      </span>
+      </label>
       <div className="relative">
-        <input
+        <Input
+          id={id}
           type={showPassword ? 'text' : 'password'}
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
-          className="h-10 w-full rounded-lg border border-hairline bg-canvas/92 px-3 pr-10 text-[13px] transition-all duration-150 placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/18 disabled:cursor-not-allowed disabled:opacity-70"
+          className="ui-password"
           placeholder={placeholder}
         />
-        <button
-          type="button"
+        <IconButton
           onClick={() => setShowPassword((current) => !current)}
           disabled={disabled}
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-          aria-label={showPassword ? hideLabel : showLabel}
+          className="absolute right-0 top-0"
+          label={showPassword ? hideLabel : showLabel}
         >
-          {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-        </button>
+          {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+        </IconButton>
       </div>
-    </label>
+    </div>
   );
 }
 
@@ -217,7 +214,7 @@ function InlineMessage({ message }: { message: string }) {
   return (
     <div
       role="alert"
-      className="rounded-lg border border-error/20 bg-error/10 px-3 py-2 text-[12px] leading-relaxed text-error"
+      className="rounded-lg border border-error/20 bg-error/10 px-3 py-2 text-sm leading-relaxed text-error"
     >
       {message}
     </div>
@@ -228,7 +225,7 @@ export function TabSecurity() {
   const { user, refresh } = useAuth();
   const { toast } = useToast();
   const { t } = useI18n();
-  const [mode, setMode] = useState<SecurityMode>('change');
+  const [choice, setMode] = useState<SecurityMode>('change');
 
   const [change, dispatchChange] = useReducer(
     changeFormReducer,
@@ -263,20 +260,16 @@ export function TabSecurity() {
   const phoneVerified = user?.phone_verified ?? false;
   const canChangePassword = user?.has_password ?? true;
   const canUsePhoneSecurity = Boolean(phone && phoneVerified);
+  const mode = !canUsePhoneSecurity
+    ? 'change'
+    : canChangePassword
+      ? choice
+      : 'recover';
   const phoneStatusLabel = !phone
     ? t('pages.profile.statusUnbound')
     : phoneVerified
       ? t('pages.profile.statusVerified')
-      : t('pages.profile.statusBound');
-  const phoneStatusTone = phoneVerified
-    ? 'border-primary/20 bg-[color-mix(in_srgb,var(--color-primary)_14%,transparent)] text-primary'
-    : 'border-hairline bg-canvas text-muted';
-  const phoneSecurityHint = !phone
-    ? t('pages.profile.phoneNeedsBinding')
-    : phoneVerified
-      ? t('pages.profile.phoneUsable')
       : t('pages.profile.phoneWaiting');
-
   const refreshCaptcha = useCallback(async () => {
     dispatchRecover({ type: 'captchaLoading' });
     try {
@@ -325,7 +318,10 @@ export function TabSecurity() {
     dispatchChange({ type: 'error', value: '' });
 
     if (!canChangePassword) {
-      dispatchChange({ type: 'error', value: t('pages.profile.passwordNotSet') });
+      dispatchChange({
+        type: 'error',
+        value: t('pages.profile.passwordNotSet'),
+      });
       return;
     }
     if (!currentPassword) {
@@ -455,103 +451,38 @@ export function TabSecurity() {
     : null;
 
   return (
-    <section className="overflow-hidden rounded-xl border border-hairline">
-      <div className="border-b border-hairline bg-surface-raised px-4 py-2.5">
-        <div className="flex items-center gap-2.5">
-          <ShieldCheck size={14} className="text-muted" />
-          <div>
-            <p className="text-[12px] font-medium">
-              {t('pages.profile.securityTitle')}
-            </p>
-            <p className="text-[10px] text-muted">
-              {t('pages.profile.securityDescription')}
-            </p>
-          </div>
+    <section>
+      <div className="ui-form">
+        <div className="flex justify-between items-center gap-3">
+          <span>{phone || t('pages.profile.phone')}</span>
+          <span className="ui-muted">{phoneStatusLabel}</span>
         </div>
-      </div>
-
-      <div className="space-y-3.5 bg-surface-raised px-4 py-3">
-        <div className="flex flex-col gap-2.5 rounded-xl border border-hairline bg-canvas/36 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <div className="flex h-[26px] w-[26px] items-center justify-center rounded-lg bg-surface-card/90">
-                <Smartphone size={13} className="text-muted" />
-              </div>
-              <p className="text-[11px] font-medium">
-                {t('pages.profile.phoneVerification')}
-              </p>
-              <span
-                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-medium tracking-[0.02em] ${phoneStatusTone}`}
-              >
-                {phoneStatusLabel}
-              </span>
-            </div>
-            <p className="text-[10px] leading-5 text-muted">
-              {phone || t('pages.profile.unboundPhone')}
-            </p>
-          </div>
-          <span className="inline-flex h-9 items-center justify-center rounded-lg border border-hairline bg-surface-card/85 px-3 text-[11px] font-medium text-muted">
-            {phoneSecurityHint}
-          </span>
-        </div>
-
-        <div className="space-y-2.5">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-[28px] w-[28px] items-center justify-center rounded-lg bg-canvas/45">
-                {mode === 'change' ? (
-                  <KeyRound size={13} className="text-muted" />
-                ) : (
-                  <RotateCcw size={13} className="text-muted" />
-                )}
-              </div>
-              <div>
-                <p className="text-[11px] font-medium">
-                  {t('pages.profile.passwordOperation')}
-                </p>
-                <p className="text-[10px] text-muted">
-                  {mode === 'change'
-                    ? t('pages.profile.passwordChangeDescription')
-                    : t('pages.profile.passwordRecoverDescription')}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-hairline bg-canvas/50 p-1 sm:w-auto">
-              {(['change', 'recover'] as const).map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => {
-                    setMode(item);
-                    dispatchChange({ type: 'error', value: '' });
-                    dispatchRecover({ type: 'error', value: '' });
-                  }}
-                  className={`inline-flex h-[34px] items-center justify-center rounded-lg border px-3 text-[11px] font-medium transition-all cursor-pointer ${
-                    mode === item
-                      ? 'btn-tactile-primary border-primary text-on-primary'
-                      : 'border-transparent text-muted hover:bg-canvas hover:text-ink'
-                  }`}
-                >
-                  {item === 'change'
-                    ? t('pages.profile.changePassword')
-                    : t('pages.profile.recoverPassword')}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {mode === 'change' ? (
-            <form
-              className="space-y-3 rounded-xl border border-hairline bg-canvas/36 p-3.5"
-              onSubmit={handleChangePassword}
-            >
-              <InlineMessage
-                message={
-                  changeError ||
-                  (!canChangePassword ? t('pages.profile.passwordNotSet') : '')
-                }
-              />
+        <div className="ui-block">
+          {canChangePassword && canUsePhoneSecurity && (
+            <ChoiceGroup
+              hideTitle
+              title={t('pages.profile.passwordOperation')}
+              value={mode}
+              options={(['change', 'recover'] as const).map((value) => ({
+                value,
+                label: t(
+                  value === 'change'
+                    ? 'pages.profile.changePassword'
+                    : 'pages.profile.recoverPassword',
+                ),
+              }))}
+              onChange={(value) => {
+                setMode(value);
+                dispatchChange({ type: 'error', value: '' });
+                dispatchRecover({ type: 'error', value: '' });
+              }}
+            />
+          )}
+          {!canChangePassword && !canUsePhoneSecurity ? (
+            <p className="ui-muted">{t('pages.profile.passwordNotSet')}</p>
+          ) : mode === 'change' ? (
+            <form className="space-y-4" onSubmit={handleChangePassword}>
+              <InlineMessage message={changeError} />
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <PasswordInput
@@ -603,43 +534,24 @@ export function TabSecurity() {
               </div>
 
               <div className="flex justify-end">
-                <button
+                <Button
                   type="submit"
+                  className="w-full"
                   disabled={changeSubmitting || !canChangePassword}
-                  className="inline-flex h-[38px] items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[12px] font-semibold text-on-primary transition-colors hover:bg-primary-active disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer"
                 >
-                  {changeSubmitting && (
-                    <Loader2 size={13} className="animate-spin" />
-                  )}
                   {t('pages.profile.saveNewPassword')}
-                </button>
+                </Button>
               </div>
             </form>
           ) : (
-            <form
-              className="space-y-3 rounded-xl border border-hairline bg-canvas/36 p-3.5"
-              onSubmit={handleResetPassword}
-            >
+            <form className="space-y-4" onSubmit={handleResetPassword}>
               <InlineMessage message={recoverError} />
-              <label className="block">
-                <span className="mb-1.5 block text-[11px] font-medium text-muted">
-                  {t('pages.profile.recoverPhone')}
-                </span>
-                <input
-                  type="tel"
-                  value={phone}
-                  disabled
-                  className="h-10 w-full rounded-lg border border-hairline bg-canvas/92 px-3 text-[13px] text-muted opacity-80 cursor-not-allowed"
-                  placeholder={t('pages.profile.recoverPhonePlaceholder')}
-                />
-              </label>
-
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-medium text-muted">
+                  <span className="mb-1.5 block text-sm font-medium text-muted">
                     {t('pages.profile.imageCaptcha')}
                   </span>
-                  <input
+                  <Input
                     value={captchaInput}
                     onChange={(event) =>
                       dispatchRecover({
@@ -649,47 +561,45 @@ export function TabSecurity() {
                       })
                     }
                     disabled={captchaLoading || smsSending}
-                    className="h-10 w-full rounded-lg border border-hairline bg-canvas/92 px-3 text-[13px] transition-all duration-150 placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/18 disabled:cursor-not-allowed disabled:opacity-70"
                     placeholder={t('pages.profile.imageCaptchaPlaceholder')}
                   />
                 </label>
                 <div className="flex items-center gap-2">
-                  <div className="flex h-10 w-[104px] items-center justify-center overflow-hidden rounded-lg border border-hairline bg-canvas">
+                  <div className="flex h-12 w-[140px] items-center justify-center overflow-hidden rounded-lg border border-hairline bg-canvas">
                     {captchaSrc ? (
                       <img
                         src={captchaSrc}
                         alt={t('pages.profile.captchaAlt')}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-contain"
                       />
                     ) : (
-                      <span className="text-[11px] text-muted">
+                      <span className="text-sm text-muted">
                         {t('pages.profile.captchaUnloaded')}
                       </span>
                     )}
                   </div>
-                  <button
-                    type="button"
+                  <IconButton
                     onClick={() => void refreshCaptcha()}
                     disabled={captchaLoading}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-hairline text-muted transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-                    aria-label={t('pages.profile.refreshImageCaptcha')}
+                    label={t('pages.profile.refreshImageCaptcha')}
                   >
-                    {captchaLoading ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <RefreshCw size={14} />
-                    )}
-                  </button>
+                    <RefreshCw
+                      size={17}
+                      className={captchaLoading ? 'animate-spin' : ''}
+                    />
+                  </IconButton>
                 </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-medium text-muted">
+                  <span className="mb-1.5 block text-sm font-medium text-muted">
                     {t('pages.profile.smsCaptcha')}
                   </span>
-                  <input
+                  <Input
                     value={smsCode}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     onChange={(event) =>
                       dispatchRecover({
                         type: 'field',
@@ -698,12 +608,13 @@ export function TabSecurity() {
                       })
                     }
                     disabled={recoverSubmitting}
-                    className="h-10 w-full rounded-lg border border-hairline bg-canvas/92 px-3 text-[13px] transition-all duration-150 placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/18 disabled:cursor-not-allowed disabled:opacity-70"
                     placeholder={t('pages.profile.smsCaptchaPlaceholder')}
                   />
                 </label>
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  loading={smsSending}
                   onClick={() => void handleSendSMSCaptcha()}
                   disabled={
                     !canUsePhoneSecurity ||
@@ -711,13 +622,11 @@ export function TabSecurity() {
                     smsCooldown > 0 ||
                     captchaLoading
                   }
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-card/82 px-4 text-[12px] font-medium text-muted transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
                 >
-                  {smsSending && <Loader2 size={13} className="animate-spin" />}
                   {smsCooldown > 0
                     ? `${smsCooldown}s`
                     : t('pages.profile.sendCaptcha')}
-                </button>
+                </Button>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -750,16 +659,13 @@ export function TabSecurity() {
               </div>
 
               <div className="flex justify-end">
-                <button
+                <Button
                   type="submit"
+                  className="w-full"
                   disabled={!canUsePhoneSecurity || recoverSubmitting}
-                  className="inline-flex h-[38px] items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[12px] font-semibold text-on-primary transition-colors hover:bg-primary-active disabled:cursor-not-allowed disabled:opacity-55 cursor-pointer"
                 >
-                  {recoverSubmitting && (
-                    <Loader2 size={13} className="animate-spin" />
-                  )}
                   {t('pages.profile.resetPassword')}
-                </button>
+                </Button>
               </div>
             </form>
           )}

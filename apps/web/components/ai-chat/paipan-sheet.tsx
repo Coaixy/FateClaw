@@ -62,6 +62,7 @@ interface PaipanSheetProps {
   initialSkill?: string | null;
   /** 外部带入需自动预选并预填的客户 id（如客户卡片"发起排盘"）。 */
   initialClientId?: string | null;
+  allowClientProfiles?: boolean;
   lockSkill?: boolean;
   canCommit?: boolean;
   onClose: () => void;
@@ -545,6 +546,7 @@ export function PaipanSheet({
   sessionId,
   initialSkill,
   initialClientId,
+  allowClientProfiles = false,
   lockSkill = false,
   canCommit = true,
   onClose,
@@ -676,7 +678,7 @@ export function PaipanSheet({
       const result = await paipanApi.preview({
         skill: selectedCatalogItem.skill,
         input: submitInput,
-        client_id: sheet.selectedClientId,
+        ...(allowClientProfiles ? { client_id: sheet.selectedClientId } : {}),
       });
       dispatchSheet({
         type: 'previewSuccess',
@@ -742,7 +744,7 @@ export function PaipanSheet({
       const result = await paipanApi.commit({
         target: 'new_session_from_preview',
         previewId: sheet.previewResult.previewId,
-        client_id: sheet.selectedClientId,
+        ...(allowClientProfiles ? { client_id: sheet.selectedClientId } : {}),
       });
       await onCommitted(result);
       onClose();
@@ -899,6 +901,7 @@ export function PaipanSheet({
                 onChange={handleChange}
                 onManyChanges={handleManyChanges}
                 prefillContent={
+                  allowClientProfiles &&
                   canCommit &&
                   CLIENT_PREFILL_SKILLS.has(selectedCatalogItem.skill) ? (
                     <ClientProfileSelector

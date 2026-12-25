@@ -82,14 +82,14 @@ export function WorkspaceTabs({
   }
 
   return (
-    <div>
-      <div className="sticky top-14 z-20 -mx-1 mb-4 bg-canvas/95 px-1 py-2 backdrop-blur-sm lg:top-0">
+    <div className="min-w-0">
+      <div className="mb-6">
         <div
           role="tablist"
           aria-label={label}
-          className="flex gap-1 overflow-x-auto rounded-xl border border-hairline bg-surface-card p-1"
+          className="flex gap-1 rounded-xl bg-surface-soft p-1"
         >
-          {tabs.map(({ id: tabId, label: tabLabel, icon: Icon }, index) => {
+          {tabs.map(({ id: tabId, label: tabLabel }, index) => {
             const active = activeTab === tabId;
             return (
               <button
@@ -105,17 +105,8 @@ export function WorkspaceTabs({
                 tabIndex={active ? 0 : -1}
                 onClick={() => selectTab(tabId)}
                 onKeyDown={(event) => handleKeyDown(event, index)}
-                className={`flex min-h-11 flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                  active
-                    ? 'bg-surface-raised text-ink shadow-sm'
-                    : 'text-muted hover:bg-surface-cream-strong hover:text-ink'
-                }`}
+                className={`min-w-0 min-h-11 flex-1 text-sm px-1 rounded-lg transition-colors ${active ? 'bg-surface-raised text-ink font-medium' : 'text-muted hover:text-ink'}`}
               >
-                <Icon
-                  size={14}
-                  aria-hidden="true"
-                  className={`shrink-0 ${active ? 'text-primary' : ''}`}
-                />
                 {tabLabel}
               </button>
             );

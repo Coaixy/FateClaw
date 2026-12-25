@@ -32,30 +32,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: center;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--lf-dim);
-}
-.lf-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font:
-    500 26px/1 Georgia,
-    serif;
-  letter-spacing: -1.2px;
-  min-height: 44px;
-}
-.lf-brand svg {
-  transition: transform 0.5s cubic-bezier(0.18, 0.9, 0.3, 1.22);
-}
-.lf-brand:hover svg {
-  transform: rotate(180deg);
 }
 .lf button:enabled,
 .lf summary {
   cursor: pointer;
 }
-.lf .lf-brand:focus-visible,
 .lf summary:focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: 2px;
@@ -394,16 +377,9 @@
     gap: 3px;
     padding: calc(6px + env(safe-area-inset-top)) 14px 6px 6px;
   }
-  .lf-nav .ui-balance,
   .lf-title {
-    display: none;
-  }
-  .lf-brand {
-    margin-right: auto;
-    font-size: 23px;
-  }
-  .lf-brand svg {
-    width: 25px;
+    font-size: 14px;
+    padding-inline: 4px;
   }
   .lf-greeting {
     margin-bottom: 23px;
@@ -677,21 +653,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.lf-utilities {
-  display: flex;
-  align-items: center;
-  border-top: 1px solid var(--lf-edge);
-  margin-top: 8px;
-  padding-top: 6px;
-  flex-wrap: wrap;
-}
-.lf-utilities .ui-row {
-  font-size: 13px;
-  flex: 1 1 auto;
-  width: auto;
-  gap: 8px;
-  color: var(--lf-dim);
-}
 .lf-drawer {
   overflow-y: auto;
 }
@@ -785,21 +746,6 @@
   }
   .lf-time-row {
     grid-template-columns: 1fr;
-  }
-}
-@media (max-height: 530px) {
-  .lf-drawer-end {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .lf-utilities {
-    grid-column: 1/-1;
-  }
-  .lf-drawer-end .ui-trailing {
-    display: none;
-  }
-  .lf-drawer-end .ui-row {
-    padding-inline: 6px;
-    gap: 5px;
   }
 }
 .lf-numbers:has(.lf-remove) {

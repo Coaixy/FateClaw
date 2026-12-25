@@ -1,4 +1,5 @@
 'use client';
+import { RetiredPage } from '@/components/retired-page';
 
 import { Suspense, useEffect, useReducer, useState } from 'react';
 import Link from 'next/link';
@@ -171,6 +172,14 @@ function followUpFormReducer(
  * @returns 客户详情页。
  */
 export default function ClientDetailPage() {
+  return process.env.NEXT_PUBLIC_CHAT_LAYOUT === 'classic' ? (
+    <LegacyClientDetailPage />
+  ) : (
+    <RetiredPage />
+  );
+}
+
+function LegacyClientDetailPage() {
   return (
     <Suspense
       fallback={
@@ -427,7 +436,10 @@ function ClientDetailContent() {
                 <textarea
                   value={newNote}
                   onChange={(event) =>
-                    dispatchForm({ type: 'set-note', value: event.target.value })
+                    dispatchForm({
+                      type: 'set-note',
+                      value: event.target.value,
+                    })
                   }
                   placeholder={t('clients.detail.followUps.placeholder')}
                   rows={2}
@@ -453,9 +465,7 @@ function ClientDetailContent() {
               </div>
 
               {followUpError && (
-                <p className="px-0.5 text-[12px] text-error">
-                  {followUpError}
-                </p>
+                <p className="px-0.5 text-[12px] text-error">{followUpError}</p>
               )}
 
               {/* 时间线列表（倒序,最新在前） */}
@@ -511,9 +521,7 @@ function ClientDetailContent() {
               </h2>
 
               {restoreError && (
-                <p className="px-0.5 text-[12px] text-error">
-                  {restoreError}
-                </p>
+                <p className="px-0.5 text-[12px] text-error">{restoreError}</p>
               )}
 
               {sessions.length === 0 ? (

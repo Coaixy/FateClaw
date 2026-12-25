@@ -12,11 +12,13 @@ import {
 // popover is painted above both, while its trigger stays in the tab order.
 export function Popover({
   label,
+  compact = false,
   title,
   trigger,
   children,
 }: {
   label: string;
+  compact?: boolean;
   title: string;
   trigger: ReactNode;
   children: (close: () => void) => ReactNode;
@@ -43,8 +45,8 @@ export function Popover({
         left = viewport?.offsetLeft ?? 0;
       const spaceAbove = rect.top - top - 20;
       const spaceBelow = height + top - rect.bottom - 20;
-      const above = spaceAbove >= spaceBelow;
-      popup.style.width = Math.min(304, width - 24) + 'px';
+      const above = spaceBelow < popup.offsetHeight && spaceAbove > spaceBelow;
+      popup.style.width = Math.min(compact ? 206 : 304, width - 24) + 'px';
       popup.style.maxHeight =
         Math.min(height - 24, Math.max(144, spaceAbove, spaceBelow)) + 'px';
       popup.style.left =
@@ -96,7 +98,7 @@ export function Popover({
       window.removeEventListener('scroll', place, true);
       viewport?.removeEventListener('resize', place);
     };
-  }, [open]);
+  }, [open, compact]);
   return (
     <>
       <button

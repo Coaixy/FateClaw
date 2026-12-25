@@ -1,4 +1,5 @@
 'use client';
+import { RetiredPage } from '@/components/retired-page';
 
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import { Button, FilterGroup, SearchField } from '@fateclaw/chat-ui/ui';
@@ -120,6 +121,14 @@ function matchesSearch(profile: ClientProfile, query: string): boolean {
 }
 
 export default function ClientsPage() {
+  return process.env.NEXT_PUBLIC_CHAT_LAYOUT === 'classic' ? (
+    <LegacyClientsPage />
+  ) : (
+    <RetiredPage />
+  );
+}
+
+function LegacyClientsPage() {
   const router = useRouter();
   const { user } = useAuth();
   const { toast } = useToast();

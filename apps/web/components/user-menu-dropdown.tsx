@@ -1,37 +1,16 @@
 'use client';
 
 import { ActionRow, LinkRow } from '@fateclaw/chat-ui/ui';
-import type { LucideIcon } from 'lucide-react';
 import {
-  Megaphone,
-  Heart,
-  Brain,
-  Compass,
-  Crown,
-  KeyRound,
+  Bookmark,
   LogOut,
-  ServerCog,
-  Sparkles,
-  Ticket,
-  User as UserIcon,
+  MessageSquare,
+  Settings2,
+  Wallet,
 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { getUserIdentityLabel } from '@/lib/user-identity';
 
-type UserInfo = {
-  phone: string | null;
-};
-
-/**
- * 渲染右上角用户菜单，并承载菜单内可即时完成的账户动作。
- *
- * @param props.user 当前登录用户的展示信息。
- * @param props.balanceLabel 积分余额文案。
- * @param props.onNavigate 跳转菜单项后的关闭回调。
- * @param props.onLogout 退出登录回调。
- * @param props.avatar 菜单头部头像节点。
- * @returns 用户菜单下拉层。
- */
 export function UserMenuDropdown({
   user,
   balanceLabel,
@@ -39,140 +18,58 @@ export function UserMenuDropdown({
   onLogout,
   avatar,
 }: {
-  user: UserInfo;
+  user: { phone: string | null };
   balanceLabel: string;
   onNavigate: () => void;
   onLogout: () => void;
   avatar: React.ReactNode;
 }) {
   const { locale, t } = useI18n();
-
   return (
-    <div className="ui-popover ui-user-menu">
-      <div className="px-4 py-3 border-b border-hairline/40">
-        <div className="flex items-center gap-2.5">
-          {avatar}
-          <div className="min-w-0">
-            <div className="text-[12px] font-medium text-ink truncate">
-              {getUserIdentityLabel(user, locale)}
-            </div>
-            <div className="text-[10px] text-muted tabular-nums mt-0.5">
-              {balanceLabel}
-            </div>
-          </div>
-        </div>
+    <nav
+      className="ui-popover ui-user-menu"
+      aria-label={t('topBar.personalMenu')}
+    >
+      <div className="flex items-center gap-3 px-3 py-3 text-sm font-medium border-b border-hairline mb-1">
+        {avatar}
+        <span className="truncate">{getUserIdentityLabel(user, locale)}</span>
       </div>
-      <div className="min-h-0 overflow-y-auto p-1">
-        {/* 工作配置:卦师日常会调的断卦工具(人格话术/模型/技能)集中在一起 */}
-        <MenuSection label={t('userMenu.sections.workspace')}>
-          <MenuItem
-            href="/memory"
-            icon={Brain}
-            label={t('memory.title')}
-            onNavigate={onNavigate}
-          />
-          <MenuItem
-            href="/persona"
-            icon={Sparkles}
-            label={t('userMenu.persona')}
-            onNavigate={onNavigate}
-          />
-          <MenuItem
-            href="/settings/advanced"
-            icon={ServerCog}
-            label={t('userMenu.modelSettings')}
-            onNavigate={onNavigate}
-          />
-          <MenuItem
-            href="/settings/api-keys"
-            icon={KeyRound}
-            label="开发者中心"
-            onNavigate={onNavigate}
-          />
-        </MenuSection>
-        {/* 资源：低频查阅入口集中在这里，不占用对话侧栏。 */}
-        <MenuSection label={t('userMenu.sections.resources')}>
-          <MenuItem
-            href="/discover"
-            icon={Compass}
-            label={t('userMenu.skillMarket')}
-            onNavigate={onNavigate}
-          />
-          <MenuItem
-            href="/announcements"
-            icon={Megaphone}
-            label={t('sidebar.announcements')}
-            onNavigate={onNavigate}
-          />
-          <MenuItem
-            href="/acknowledgements"
-            icon={Heart}
-            label={t('acknowledgements.navigation')}
-            onNavigate={onNavigate}
-          />
-        </MenuSection>
-        {/* 账户:低频的计费与个人资料 */}
-        <MenuSection label={t('userMenu.sections.account')}>
-          <MenuItem
-            href="/membership"
-            icon={Crown}
-            label={t('userMenu.wallet')}
-            onNavigate={onNavigate}
-          />
-          <MenuItem
-            href="/profile"
-            icon={UserIcon}
-            label={t('userMenu.profile')}
-            onNavigate={onNavigate}
-          />
-          <MenuItem
-            href="/invitations"
-            icon={Ticket}
-            label={t('userMenu.invitations')}
-            onNavigate={onNavigate}
-          />
-        </MenuSection>
+      <div className="min-h-0 overflow-y-auto">
+        <LinkRow
+          href="/memory"
+          icon={<Bookmark size={18} />}
+          onClick={onNavigate}
+        >
+          {t('memory.navigation')}
+        </LinkRow>
+        <LinkRow
+          href="/membership"
+          icon={<Wallet size={18} />}
+          trailing={balanceLabel}
+          onClick={onNavigate}
+        >
+          {t('letfate.allowance')}
+        </LinkRow>
+        <LinkRow
+          href="/profile"
+          icon={<Settings2 size={18} />}
+          onClick={onNavigate}
+        >
+          {t('letfate.settings')}
+        </LinkRow>
+        <LinkRow
+          href="/issues"
+          icon={<MessageSquare size={18} />}
+          onClick={onNavigate}
+        >
+          {t('letfate.feedback')}
+        </LinkRow>
       </div>
-      <div className="border-t border-hairline/40 p-2">
-        <ActionRow icon={<LogOut size={17} />} onClick={onLogout}>
+      <div className="border-t border-hairline mt-1 pt-1">
+        <ActionRow icon={<LogOut size={18} />} onClick={onLogout}>
           {t('userMenu.logout')}
         </ActionRow>
       </div>
-    </div>
-  );
-}
-
-function MenuSection({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="py-1.5 first:pt-0 last:pb-0 border-b border-hairline/30 last:border-0">
-      <div className="px-2.5 pb-1.5 pt-1 text-[12px] font-medium text-muted">
-        {label}
-      </div>
-      <div className="space-y-1">{children}</div>
-    </div>
-  );
-}
-
-function MenuItem({
-  href,
-  icon: Icon,
-  label,
-  onNavigate,
-}: {
-  href: string;
-  icon: LucideIcon;
-  label: string;
-  onNavigate: () => void;
-}) {
-  return (
-    <LinkRow href={href} icon={<Icon size={17} />} onClick={onNavigate}>
-      {label}
-    </LinkRow>
+    </nav>
   );
 }

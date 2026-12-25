@@ -163,13 +163,9 @@ function ChatClientParam({
 }
 
 function LetFateEntry() {
-  const [clientId, setClientId] = useState<string | null>(null);
   const { t } = useI18n();
   return (
     <>
-      <Suspense fallback={null}>
-        <ChatClientParam onChange={setClientId} />
-      </Suspense>
       <Suspense
         fallback={
           <div
@@ -183,7 +179,7 @@ function LetFateEntry() {
           modern
           startMode="plain"
           setStartMode={ignoreMode}
-          clientId={clientId}
+          clientId={null}
         />
       </Suspense>
     </>

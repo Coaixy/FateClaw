@@ -34,11 +34,9 @@ export function WalletTransactionsPanel({
     : visibleTransactions.slice(0, TRANSACTION_PREVIEW_LIMIT);
 
   return (
-    <section className="rounded-2xl border border-hairline bg-surface-raised overflow-hidden">
+    <section className="min-w-0">
       {visibleTransactions.length === 0 ? (
-        <div className="py-12 text-center text-[13px] text-muted">
-          {t('pages.wallet.noTransactions')}
-        </div>
+        <div className="ui-blank">{t('pages.wallet.noTransactions')}</div>
       ) : (
         <>
           <div className="divide-y divide-hairline/50">
@@ -67,23 +65,21 @@ export function WalletTransactionsPanel({
               return (
                 <div
                   key={transaction.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3"
+                  className="flex items-center justify-between gap-3 py-3"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[13px] font-medium truncate">
+                      <span className="font-medium truncate">
                         {transaction.note ||
                           (transaction.kind === 'recharge_topup'
                             ? t('pages.wallet.rechargeReceived')
                             : transaction.kind)}
                       </span>
                       {badgeLabel && (
-                        <span className="shrink-0 text-[9px] px-1.5 py-0.5 rounded bg-surface-cream-strong text-muted uppercase tracking-wide">
-                          {badgeLabel}
-                        </span>
+                        <span className="shrink-0 ui-muted">{badgeLabel}</span>
                       )}
                     </div>
-                    <div className="text-[10px] text-muted font-mono mt-0.5">
+                    <div className="ui-muted mt-0.5">
                       {formatDate(transaction.created_at, {
                         year: 'numeric',
                         month: '2-digit',
@@ -94,7 +90,7 @@ export function WalletTransactionsPanel({
                     </div>
                   </div>
                   <div
-                    className={`shrink-0 text-[13px] font-bold tabular-nums ${
+                    className={`shrink-0 font-medium tabular-nums ${
                       amountCoins > 0 ? 'text-success' : ''
                     }`}
                   >
@@ -110,7 +106,7 @@ export function WalletTransactionsPanel({
               <button
                 type="button"
                 onClick={() => setTransactionsOpen((value) => !value)}
-                className="inline-flex h-8 items-center justify-center rounded-lg px-3 text-[12px] font-medium text-primary transition-colors hover:bg-primary/10"
+                className="inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
                 aria-expanded={transactionsOpen}
               >
                 {transactionsOpen

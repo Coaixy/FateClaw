@@ -1,15 +1,10 @@
 'use client';
 
+import { Button } from './button';
+import { Popover } from './popover';
 import Link from 'next/link';
 import { Check, ChevronDown, Search } from 'lucide-react';
-import {
-  useState,
-  useEffect,
-  useRef,
-  useId,
-  type ComponentProps,
-  type ReactNode,
-} from 'react';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '../../utils/chart/cn';
 
 type IconProps = Omit<ComponentProps<'button'>, 'aria-label'> & {
@@ -241,62 +236,41 @@ export function PreferenceRow<T extends string>({
   onChange: (value: T) => void;
 }) {
   const selected = options.find((option) => option.value === value);
-  const root = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = (e: Event) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', dismiss);
-    return () => document.removeEventListener('pointerdown', dismiss);
-  }, [open]);
-  const collapse = () => {
-    setOpen(false);
-    root.current?.querySelector('button')?.focus({ preventScroll: true });
-  };
   return (
-    <div
-      ref={root}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) {
-          event.stopPropagation();
-          event.preventDefault();
-          collapse();
-        }
-      }}
-    >
-      <ActionRow
-        icon={icon}
-        aria-label={ariaLabel}
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        trailing={
+    <div className="ui-preference">
+      <Popover
+        label={ariaLabel ?? label}
+        title={label}
+        compact
+        trigger={
           <>
-            {selected?.label}
-            <ChevronDown size={15} className={open ? 'rotate-180' : ''} />
+            <span className="ui-preference-name">
+              {icon}
+              {label}
+            </span>
+            <span className="ui-preference-value">
+              {selected?.label}
+              <ChevronDown size={16} />
+            </span>
           </>
         }
       >
-        {label}
-      </ActionRow>
-      {open && (
-        <div className="ui-submenu" role="group" aria-label={label}>
-          {options.map((option) => (
+        {(close) =>
+          options.map((option) => (
             <ActionRow
               key={option.value}
-              aria-pressed={option.value === value}
-              trailing={option.value === value ? <Check size={16} /> : null}
+              aria-pressed={value === option.value}
+              trailing={value === option.value ? <Check size={16} /> : null}
               onClick={() => {
                 onChange(option.value);
-                collapse();
+                close();
               }}
             >
               {option.label}
             </ActionRow>
-          ))}
-        </div>
-      )}
+          ))
+        }
+      </Popover>
     </div>
   );
 }
@@ -351,5 +325,44 @@ export function FilterGroup<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+
+export function Pagination({
+  page,
+  pages,
+  previousLabel,
+  nextLabel,
+  onChange,
+}: {
+  page: number;
+  pages: number;
+  previousLabel: string;
+  nextLabel: string;
+  onChange: (page: number) => void;
+}) {
+  if (pages <= 1) return null;
+  return (
+    <nav className="ui-pagination">
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={page <= 1}
+        onClick={() => onChange(page - 1)}
+      >
+        {previousLabel}
+      </Button>
+      <span className="ui-muted" aria-live="polite">
+        {page} / {pages}
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={page >= pages}
+        onClick={() => onChange(page + 1)}
+      >
+        {nextLabel}
+      </Button>
+    </nav>
   );
 }

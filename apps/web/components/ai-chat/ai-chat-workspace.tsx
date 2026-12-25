@@ -1036,7 +1036,7 @@ export function AiChatWorkspace({
       }
     >
       {modern && showCenteredComposer && <Landscape />}
-      {selectedSession && (
+      {!modern && selectedSession && (
         <SessionContextBar clientId={selectedSessionInfo?.client_id} />
       )}
       {chatMessages.historyError && (
@@ -1264,7 +1264,8 @@ export function AiChatWorkspace({
           catalogLoading={paipanCatalogState.loading}
           sessionId={selectedSession || undefined}
           initialSkill={paipanSheetConfig.skill}
-          initialClientId={paipanSheetConfig.clientId}
+          allowClientProfiles={!modern}
+          initialClientId={modern ? undefined : paipanSheetConfig.clientId}
           lockSkill={paipanSheetConfig.lockSkill}
           canCommit={
             chatAvailable &&

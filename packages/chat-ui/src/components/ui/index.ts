@@ -3,6 +3,7 @@ export {
   SearchField,
   FilterGroup,
   PreferenceRow,
+  Pagination,
   ActionRow,
   ChoiceGroup,
   FieldLabel,

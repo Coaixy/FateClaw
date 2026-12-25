@@ -16,52 +16,24 @@ export function WalletBalanceCard({
   const { locale, t } = useI18n();
 
   return (
-    <section className="rounded-2xl border border-hairline bg-surface-raised p-5">
-      <div>
-        <div className="text-[11px] font-medium text-muted uppercase tracking-wider mb-1">
-          {t('pages.wallet.availableBalance')}
+    <section className="border-b border-hairline pb-5 space-y-2">
+      <h2 className="font-medium">{t('pages.wallet.availableBalance')}</h2>
+      <p className="text-2xl font-semibold tabular-nums">
+        {formatCoins(availableCoins, locale)}
+      </p>
+      {isInArrears && (
+        <p className="ui-muted">{t('pages.wallet.arrearsHint')}</p>
+      )}
+      <dl className="flex flex-wrap gap-x-6 gap-y-1 ui-muted">
+        <div className="flex gap-2">
+          <dt>{t('pages.wallet.purchasedBalance')}</dt>
+          <dd>{formatCoins(purchasedCoins, locale)}</dd>
         </div>
-        <div className="text-3xl font-extrabold tracking-tight mb-1">
-          {formatCoins(availableCoins, locale)}
+        <div className="flex gap-2">
+          <dt>{t('pages.wallet.bonusBalance')}</dt>
+          <dd>{formatCoins(bonusCoins, locale)}</dd>
         </div>
-        <div className="text-[11px] text-muted mb-4">
-          {isInArrears
-            ? t('pages.wallet.arrearsHint')
-            : t('pages.wallet.balanceHint')}
-        </div>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2">
-          <WalletBalanceItem
-            label={t('pages.wallet.purchasedBalance')}
-            value={formatCoins(purchasedCoins, locale)}
-          />
-          <WalletBalanceItem
-            label={t('pages.wallet.bonusBalance')}
-            value={formatCoins(bonusCoins, locale)}
-            valueClassName="text-primary"
-          />
-        </div>
-      </div>
+      </dl>
     </section>
-  );
-}
-
-function WalletBalanceItem({
-  label,
-  value,
-  valueClassName,
-}: {
-  label: string;
-  value: string;
-  valueClassName?: string;
-}) {
-  return (
-    <div>
-      <div className="text-[10px] text-muted uppercase tracking-wider">
-        {label}
-      </div>
-      <div className={`text-[14px] font-bold tabular-nums mt-0.5 ${valueClassName ?? ''}`}>
-        {value}
-      </div>
-    </div>
   );
 }

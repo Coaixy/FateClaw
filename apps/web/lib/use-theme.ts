@@ -6,7 +6,9 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 
 function getSystemTheme(): 'light' | 'dark' {
   if (typeof window === 'undefined') return 'dark';
-  return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  return window.matchMedia('(prefers-color-scheme: light)').matches
+    ? 'light'
+    : 'dark';
 }
 
 function applyTheme(mode: ThemeMode) {
@@ -55,7 +57,7 @@ export function useTheme() {
 
     const mq = window.matchMedia('(prefers-color-scheme: light)');
     const onChange = () => {
-      if (mode === 'system') applyTheme('system');
+      if (readStoredTheme() === 'system') applyTheme('system');
     };
     mq.addEventListener('change', onChange);
     return () => mq.removeEventListener('change', onChange);
@@ -67,7 +69,8 @@ export function useTheme() {
     setMode(next);
   }, [mode, setMode]);
 
-  const resolved: 'light' | 'dark' = mode === 'system' ? getSystemTheme() : mode;
+  const resolved: 'light' | 'dark' =
+    mode === 'system' ? getSystemTheme() : mode;
 
   return { mode, setMode, cycle, resolved };
 }

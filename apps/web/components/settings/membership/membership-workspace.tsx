@@ -1,20 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  ArrowRight,
-  CheckCircle2,
-  Coins,
-  Crown,
-  Info,
-  KeyRound,
-  Loader2,
-  ReceiptText,
-  Sparkles,
-  Wallet,
-  Zap,
-} from 'lucide-react';
-
+import { Check, Crown, ReceiptText, Wallet } from 'lucide-react';
+import { Button } from '@fateclaw/chat-ui/ui';
 import { AppShell } from '@/components/app-shell';
 import { WorkspaceTabs } from '@/components/ui/workspace-tabs';
 import { WalletBalanceCard } from '@/components/settings/wallet/wallet-balance-card';
@@ -37,15 +25,6 @@ type TranslationFn = (
   params?: Record<string, string | number>,
 ) => string;
 
-/** 紧凑展示大额数字（Token 用 K/M 后缀），避免月额度区被长数字撑开。 */
-function formatCompactNumber(value: number): string {
-  if (value < 1000) return `${value}`;
-  if (value < 1_000_000) {
-    return `${(value / 1000).toFixed(1).replace(/\.0$/, '')}K`;
-  }
-  return `${(value / 1_000_000).toFixed(2).replace(/\.0+$/, '')}M`;
-}
-
 function formatMembershipDate(
   value: string | null,
   formatDate: (
@@ -67,70 +46,10 @@ function resolvePlanDisplayName(plan: Pick<MembershipPlan, 'name'>) {
   return plan.name?.trim() || DEFAULT_MEMBERSHIP_NAME;
 }
 
-function MembershipBenefits({
-  isActive,
-  t,
-}: {
-  isActive: boolean;
-  t: TranslationFn;
-}) {
-  const benefits = [
-    { icon: Coins, title: 'paidModels', description: 'paidModelsDescription' },
-    {
-      icon: Sparkles,
-      title: 'freeModels',
-      description: 'freeModelsDescription',
-    },
-    {
-      icon: Zap,
-      title: 'priorityAccess',
-      description: 'priorityAccessDescription',
-    },
-    { icon: KeyRound, title: 'openApi', description: 'openApiDescription' },
-  ] as const;
-
-  return (
-    <div>
-      <h4 className="text-[14px] font-semibold text-ink">
-        {t(
-          isActive
-            ? 'pages.membership.yourBenefits'
-            : 'pages.membership.includedBenefits',
-        )}
-      </h4>
-      <ul className="mt-5 grid grid-cols-2 gap-x-5 gap-y-6 sm:gap-x-8">
-        {benefits.map(({ icon: Icon, title, description }) => (
-          <li key={title} className="flex items-start gap-2.5">
-            <Icon
-              size={18}
-              strokeWidth={1.7}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0 text-primary"
-            />
-            <div className="min-w-0">
-              <p className="text-[14px] font-medium leading-5 text-ink">
-                {t(`pages.membership.${title}`)}
-              </p>
-              <p className="mt-1 text-[12px] leading-5 text-muted">
-                {t(`pages.membership.${description}`)}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-6 flex items-start gap-1.5 text-[11px] leading-5 text-muted">
-        <Info size={12} aria-hidden="true" className="mt-1 shrink-0" />
-        {t('pages.membership.billingNote')}
-      </p>
-    </div>
-  );
-}
-
 function SubscriptionCard({
   plan,
   membership,
   monthlyMessages,
-  monthlyTokens,
   busy,
   formatDate,
   formatNumber,
@@ -141,7 +60,6 @@ function SubscriptionCard({
   plan: MembershipPlan;
   membership: MembershipStatus | null | undefined;
   monthlyMessages: number;
-  monthlyTokens: number;
   busy: boolean;
   formatDate: (
     value: string | number | Date,
@@ -168,147 +86,62 @@ function SubscriptionCard({
   );
 
   return (
-    <section
-      aria-label={t('pages.membership.detailAria')}
-      className="overflow-hidden rounded-2xl border border-hairline bg-surface-raised shadow-sm"
-    >
-      {isActive ? (
-        <div className="bg-surface-dark px-6 py-6 text-on-dark sm:px-8 sm:py-7">
-          <div className="flex items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-2 text-[13px] text-on-dark-soft">
-              <Crown
-                size={18}
-                strokeWidth={1.6}
-                aria-hidden="true"
-                className="text-primary"
-              />
-              {t('common.brandName')}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/15 px-2.5 py-1 text-[12px] text-primary">
-              <CheckCircle2 size={12} aria-hidden="true" />
-              {t('pages.membership.subscribed')}
-            </span>
+    <section aria-label={t('pages.membership.detailAria')} className="ui-block">
+      <div className="flex justify-between items-baseline flex-wrap gap-2">
+        <h2 className="text-base font-medium">{planDisplayName}</h2>
+        <span className="ui-muted">
+          {t(
+            isActive
+              ? 'pages.membership.subscribed'
+              : 'pages.membership.notSubscribed',
+          )}
+        </span>
+      </div>
+      <div className="flex items-baseline gap-2 flex-wrap">
+        <strong className="font-semibold text-2xl tabular-nums">{price}</strong>
+        <span className="ui-muted">{t('pages.membership.perMonth')}</span>
+        {plan.display_price_coins > plan.monthly_price_coins && (
+          <del className="ui-muted">
+            {formatCoins(plan.display_price_coins, locale)}
+          </del>
+        )}
+      </div>
+      {isActive && (
+        <dl className="ui-muted flex flex-wrap gap-4">
+          <div>
+            <dt>{t('pages.membership.expiresAt')}</dt>
+            <dd>{dateValue}</dd>
           </div>
-          <div className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0">
-              <h3 className="font-display text-[30px] leading-tight sm:text-[32px]">
-                {planDisplayName}
-              </h3>
-              <p className="mt-2 text-[13px] leading-5 text-on-dark-soft">
-                {t('pages.membership.activeDescription')}
-              </p>
-            </div>
-            <dl className="border-t border-on-dark/15 pt-4 sm:shrink-0 sm:border-t-0 sm:pt-0 sm:text-right">
-              <dt className="text-[11px] text-on-dark-soft">
-                {t('pages.membership.expiresAt')}
-              </dt>
-              <dd className="mt-1 text-[22px] leading-7 tabular-nums text-on-dark">
-                {dateValue}
-              </dd>
-            </dl>
+          <div>
+            <dt>{t('pages.membership.monthlyMessages')}</dt>
+            <dd>{formatNumber(monthlyMessages)}</dd>
           </div>
-        </div>
-      ) : (
-        <div className="border-b border-hairline/60 bg-canvas px-6 py-6 sm:px-8 sm:py-7">
-          <div className="flex items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-2 text-[13px] text-muted">
-              <Crown
-                size={18}
-                strokeWidth={1.6}
-                aria-hidden="true"
-                className="text-primary"
-              />
-              {t('common.brandName')}
-            </span>
-            <span className="rounded-full border border-hairline bg-surface-raised px-2.5 py-1 text-[12px] text-muted">
-              {t('pages.membership.notSubscribed')}
-            </span>
-          </div>
-          <h3 className="mt-6 font-display text-[30px] leading-tight sm:text-[32px]">
-            {planDisplayName}
-          </h3>
-          <p className="mt-2 text-[13px] leading-5 text-muted">
-            {t('pages.membership.inactiveDescription')}
-          </p>
-          <div className="mt-5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="font-display text-[32px] leading-tight tabular-nums text-ink">
-              {price}
-            </span>
-            <span className="text-[13px] text-muted">
-              {t('pages.membership.perMonth')}
-            </span>
-            {plan.display_price_coins > plan.monthly_price_coins && (
-              <span className="text-[12px] tabular-nums text-muted-soft line-through">
-                {formatCoins(plan.display_price_coins, locale)}
-              </span>
-            )}
-          </div>
-        </div>
+        </dl>
       )}
-
-      <div className="px-6 py-6 sm:px-8">
-        <MembershipBenefits isActive={isActive} t={t} />
-        {isActive && (
-          <div className="mt-6 border-t border-hairline/60 pt-5">
-            <h4 className="text-[12px] text-muted">
-              {t('pages.membership.monthlyUsage')}
-            </h4>
-            <dl className="mt-3 grid grid-cols-2 gap-5">
-              {[
-                {
-                  label: t('pages.membership.monthlyMessages'),
-                  value: formatNumber(monthlyMessages),
-                },
-                {
-                  label: t('pages.membership.monthlyToken'),
-                  value: formatCompactNumber(monthlyTokens),
-                },
-              ].map(({ label, value }) => (
-                <div key={label}>
-                  <dt className="text-[11px] text-muted">{label}</dt>
-                  <dd className="mt-1 text-[24px] leading-8 tabular-nums text-ink">
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        )}
-      </div>
-
-      <div
-        className={`border-t border-hairline/60 px-6 py-5 sm:px-8 ${isActive ? 'flex flex-col gap-4 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3' : ''}`}
+      <ul className="space-y-3 py-4 border-y border-hairline">
+        {[
+          'freeModelsDescription',
+          'paidModelsDescription',
+          'priorityAccessDescription',
+        ].map((key) => (
+          <li key={key} className="flex gap-3 items-center">
+            <Check size={16} aria-hidden="true" />
+            {t('pages.membership.' + key)}
+          </li>
+        ))}
+      </ul>
+      <p className="ui-muted">
+        {t('letfate.extraCost')}
+        {isActive ? ' · ' + t('pages.membership.renewHint') : ''}
+      </p>
+      <Button
+        type="button"
+        loading={busy}
+        disabled={buttonDisabled}
+        onClick={() => onSubscribe(plan)}
       >
-        {isActive && (
-          <div className="min-w-0">
-            <p className="text-[14px] font-medium text-ink">
-              {t('pages.membership.pricePerMonth', { price })}
-            </p>
-            <p className="mt-1 text-[11px] leading-5 text-muted">
-              {t('pages.membership.renewHint')}
-            </p>
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={() => onSubscribe(plan)}
-          disabled={buttonDisabled}
-          aria-busy={busy}
-          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-[14px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${isActive ? 'border border-hairline bg-canvas text-ink hover:bg-surface-card' : 'w-full bg-primary text-on-primary hover:bg-primary-active'}`}
-        >
-          {busy && (
-            <Loader2
-              size={15}
-              aria-hidden="true"
-              className="shrink-0 animate-spin"
-            />
-          )}
-          {buttonLabel}
-          {!busy && (
-            <ArrowRight size={15} aria-hidden="true" className="shrink-0" />
-          )}
-        </button>
-      </div>
+        {buttonLabel}
+      </Button>
     </section>
   );
 }
@@ -391,7 +224,6 @@ export function MembershipWorkspace() {
     );
   }
 
-  const monthlyTokens = billingInfo?.monthly_tokens_used ?? 0;
   const monthlyMessages = usage?.monthly_messages ?? 0;
   const membership = billingInfo?.membership;
   const membershipPlans = billingInfo?.membership_plans ?? [];
@@ -406,13 +238,10 @@ export function MembershipWorkspace() {
 
   return (
     <AppShell>
-      <div className="space-y-5 pt-5 sm:pt-6 lg:pt-0">
-        <div className="hidden items-center justify-between gap-3 lg:flex">
-          <h2 className="font-display text-base font-semibold tracking-tight">
-            {t('pages.membership.title')}
-          </h2>
-        </div>
-
+      <div className="ui-page">
+        <header className="ui-page-head">
+          <h1>{t('letfate.allowance')}</h1>
+        </header>
         <WorkspaceTabs
           label={t('pages.membership.title')}
           tabs={[
@@ -425,7 +254,6 @@ export function MembershipWorkspace() {
                   plan={defaultPlan}
                   membership={membership}
                   monthlyMessages={monthlyMessages}
-                  monthlyTokens={monthlyTokens}
                   busy={membershipBusy}
                   formatDate={formatDate}
                   formatNumber={formatNumber}

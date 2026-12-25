@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useReducer, useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BrandSeal } from '@/components/brand/brand-marks';
+import { Button, ChoiceGroup, IconButton, Input } from '@fateclaw/chat-ui/ui';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { authApi, CaptchaChallenge } from '@/features/auth/api';
 import { useAuth } from '@/features/auth/hooks/use-auth';
@@ -232,7 +232,7 @@ function LoginContent() {
 
   useEffect(() => {
     if (!loading && user) {
-      router.replace(readLoginRedirect('/clients'));
+      router.replace(readLoginRedirect('/'));
     }
   }, [loading, user, router]);
 
@@ -381,7 +381,7 @@ function LoginContent() {
       } else {
         await login(normalizedPhone, password, captcha!.token, captchaInput);
       }
-      router.replace(readLoginRedirect('/clients'));
+      router.replace(readLoginRedirect('/'));
     } catch (err) {
       formDispatch({
         type: 'setText',
@@ -406,18 +406,17 @@ function LoginContent() {
     <div className="relative min-h-dvh bg-canvas">
       {/* 语言切换是最次要的功能,放右上角,不占页面视觉轴心。 */}
       <div className="absolute right-4 top-4 z-10 sm:right-6 sm:top-6">
-        <LanguageSwitcher menuPlacement="bottom" />
+        <LanguageSwitcher />
       </div>
 
-      <div className="flex min-h-dvh items-center justify-center p-4">
-        <div className="w-full max-w-[400px]">
-          <LoginHeader mode={mode} />
+      <div className="flex min-h-dvh items-center justify-center px-5 pt-20 pb-10">
+        <div className="ui-page ui-login">
+          <LoginHeader />
 
-          {/* 表单装进浮起白卡:登录页有了明确的视觉主体,不再裸浮在画布上。 */}
-          <div className="rounded-2xl border border-hairline bg-surface-raised p-6 shadow-raised sm:p-7">
+          <div className="ui-block">
             <ModeTabs mode={mode} onSwitch={switchMode} />
 
-            <form onSubmit={handleSubmit} className="space-y-3">
+            <form onSubmit={handleSubmit} className="ui-block">
               {requiresSMSCaptcha ? (
                 <InviteCodeField
                   value={inviteCode}
@@ -433,7 +432,11 @@ function LoginContent() {
                       field: 'inviteCode',
                       value,
                     });
-                    formDispatch({ type: 'setText', field: 'error', value: '' });
+                    formDispatch({
+                      type: 'setText',
+                      field: 'error',
+                      value: '',
+                    });
                   }}
                 />
               ) : null}
@@ -490,7 +493,7 @@ function LoginContent() {
               ) : null}
 
               {error && (
-                <p role="alert" className="text-[13px] text-error">
+                <p role="alert" className="text-sm text-error">
                   {error}
                 </p>
               )}
@@ -503,11 +506,6 @@ function LoginContent() {
                 smsCaptchaCode={smsCaptchaCode}
               />
             </form>
-            <div className="mt-6 pt-4 border-t border-hairline">
-              <p className="text-[12px] text-muted text-center leading-6">
-                {t('login.newUserHint')}
-              </p>
-            </div>
           </div>
         </div>
       </div>
@@ -515,30 +513,12 @@ function LoginContent() {
   );
 }
 
-function LoginHeader({ mode }: { mode: AuthMode }) {
+function LoginHeader() {
   const { t } = useI18n();
-
-  const brandName = t('common.brandName');
-
   return (
-    <div className="mb-7 text-center">
-      {/* 品牌方印:「守义」白文印,与侧栏 Logo 同源。 */}
-      <BrandSeal className="mx-auto mb-4 h-14 w-14 shadow-sm" />
-      {/* 品牌名是页面唯一的衬线大字;英文品牌名与 LetFate 相同时不重复显示副名。 */}
-      <h1 className="font-display text-[26px] font-bold tracking-tight text-ink">
-        {brandName}
-        {brandName !== 'LetFate' && (
-          <span className="ml-2 align-middle text-[13px] font-medium tracking-[0.12em] text-muted">
-            LETFATE
-          </span>
-        )}
-      </h1>
-      <p className="mt-2 text-[13px] text-muted">
-        {mode === 'register'
-          ? t('login.registerSubtitle')
-          : t('login.loginSubtitle')}
-      </p>
-    </div>
+    <h1 className="text-center text-2xl font-semibold">
+      {t('common.brandName')}
+    </h1>
   );
 }
 
@@ -552,22 +532,13 @@ function ModeTabs({
   const { t } = useI18n();
 
   return (
-    <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-hairline bg-surface-card p-1">
-      {AUTH_MODES.map(([value, labelKey]) => (
-        <button
-          key={value}
-          type="button"
-          onClick={() => onSwitch(value)}
-          className={`inline-flex h-9 items-center justify-center rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${
-            mode === value
-              ? 'btn-tactile-primary text-on-primary'
-              : 'text-muted hover:text-ink hover:bg-canvas'
-          }`}
-        >
-          {t(labelKey)}
-        </button>
-      ))}
-    </div>
+    <ChoiceGroup
+      title={t('common.login')}
+      hideTitle
+      value={mode}
+      options={AUTH_MODES.map(([value, key]) => ({ value, label: t(key) }))}
+      onChange={onSwitch}
+    />
   );
 }
 
@@ -588,11 +559,11 @@ function InviteCodeField({
     <div>
       <label
         htmlFor="registration-invite"
-        className="mb-1.5 block text-[13px] text-muted"
+        className="mb-1.5 block text-sm text-muted"
       >
         {t('login.inviteCode')}
       </label>
-      <input
+      <Input
         id="registration-invite"
         type="text"
         value={value}
@@ -605,12 +576,11 @@ function InviteCodeField({
         aria-describedby="registration-invite-hint"
         aria-invalid={Boolean(validation?.error)}
         placeholder={t('login.invitePlaceholder')}
-        className="h-10 w-full rounded-lg border border-hairline bg-canvas px-3 font-mono text-sm placeholder:font-sans placeholder:text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
       />
       <p
         id="registration-invite-hint"
         aria-live="polite"
-        className={`mt-1 text-[11px] leading-5 ${validation?.error ? 'text-error' : 'text-muted'}`}
+        className={`mt-1 text-sm leading-5 ${validation?.error ? 'text-error' : 'text-muted'}`}
       >
         {validation?.error ??
           (validation?.expiresAt
@@ -622,14 +592,14 @@ function InviteCodeField({
                   minute: '2-digit',
                 }),
               })
-            : t('login.inviteHint'))}
+            : null)}
       </p>
       {value.trim() ? (
         <button
           type="button"
           disabled={disabled}
           onClick={() => onChange('')}
-          className="mt-1 text-[11px] text-primary hover:underline disabled:opacity-60"
+          className="mt-1 text-sm text-primary hover:underline disabled:opacity-60"
         >
           {t('login.clearInvite')}
         </button>
@@ -653,10 +623,11 @@ function PhoneField({
 
   return (
     <div>
-      <label className="block text-[13px] text-muted mb-1.5">
+      <label htmlFor="auth-phone" className="block text-sm text-muted mb-1.5">
         {t('login.phone')}
       </label>
-      <input
+      <Input
+        id="auth-phone"
         type="tel"
         inputMode="numeric"
         value={value}
@@ -673,14 +644,10 @@ function PhoneField({
           if (value) onChange(normalizedPhone);
         }}
         required
-        className={`w-full h-10 px-3 rounded-lg border bg-canvas text-sm placeholder:text-muted transition-all duration-150 ${
-          error
-            ? 'border-error focus:border-error focus:outline-none'
-            : 'border-hairline focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20'
-        }`}
-        placeholder="13800138000"
+        autoComplete="tel"
+        aria-invalid={!!error}
       />
-      {error ? <p className="text-[11px] text-error mt-1">{error}</p> : null}
+      {error ? <p className="text-sm text-error mt-1">{error}</p> : null}
     </div>
   );
 }
@@ -700,30 +667,31 @@ function PasswordField({
 
   return (
     <div>
-      <label className="block text-[13px] text-muted mb-1.5">
+      <label
+        htmlFor="auth-password"
+        className="block text-sm text-muted mb-1.5"
+      >
         {t('login.password')}
       </label>
       <div className="relative">
-        <input
+        <Input
+          id="auth-password"
           type={visible ? 'text' : 'password'}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           required
           minLength={8}
-          className="w-full h-10 px-3 pr-9 rounded-lg border border-hairline bg-canvas text-sm placeholder:text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-150"
+          className="ui-password"
           placeholder={t('login.passwordPlaceholder')}
         />
-        <button
+        <IconButton
           type="button"
           onClick={() => onVisibilityChange(!visible)}
-          className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted hover:text-ink transition-colors cursor-pointer"
-          tabIndex={-1}
-          aria-label={
-            visible ? t('login.hidePassword') : t('login.showPassword')
-          }
+          className="absolute right-0 top-0"
+          label={visible ? t('login.hidePassword') : t('login.showPassword')}
         >
-          {visible ? <EyeOff size={14} /> : <Eye size={14} />}
-        </button>
+          {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+        </IconButton>
       </div>
     </div>
   );
@@ -748,11 +716,11 @@ function CaptchaField({
 
   return (
     <div>
-      <label className="block text-[13px] text-muted mb-1.5">
+      <label htmlFor="auth-captcha" className="block text-sm text-muted mb-1.5">
         {requiresSMSCaptcha ? t('login.imageCaptcha') : t('login.captcha')}
       </label>
       <div className="flex items-center gap-2">
-        <div className="shrink-0 h-12 w-[140px] rounded-lg bg-canvas border border-hairline overflow-hidden flex items-center justify-center">
+        <div className="shrink-0 h-12 w-[min(36vw,140px)] rounded-xl overflow-hidden flex items-center justify-center">
           {captchaSrc ? (
             <img
               src={captchaSrc}
@@ -764,7 +732,8 @@ function CaptchaField({
             <Loader2 size={14} className="animate-spin text-muted" />
           )}
         </div>
-        <input
+        <Input
+          id="auth-captcha"
           type="text"
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -772,26 +741,18 @@ function CaptchaField({
           autoCapitalize="off"
           autoCorrect="off"
           spellCheck={false}
-          className="w-full h-10 px-3 rounded-lg border border-hairline bg-canvas text-sm placeholder:text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-150"
-          placeholder={t('login.captchaPlaceholder')}
+          className="flex-1"
         />
-        <button
-          type="button"
+        <IconButton
           onClick={onRefresh}
           disabled={loading}
-          className="shrink-0 h-10 w-10 flex items-center justify-center rounded-lg border border-hairline hover:bg-surface-card hover:border-primary/40 disabled:opacity-40 transition-all duration-150 cursor-pointer"
-          aria-label={t('login.refreshCaptcha')}
+          label={t('login.refreshCaptcha')}
         >
-          <RefreshCw
-            size={14}
-            className={`text-muted ${loading ? 'animate-spin' : ''}`}
-          />
-        </button>
+          <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
+        </IconButton>
       </div>
       {requiresSMSCaptcha ? (
-        <p className="mt-1 text-[11px] text-muted">
-          {t('login.captchaBeforeSms')}
-        </p>
+        <p className="mt-1 text-sm text-muted">{t('login.captchaBeforeSms')}</p>
       ) : null}
     </div>
   );
@@ -818,31 +779,33 @@ function SMSCaptchaField({
 
   return (
     <div>
-      <label className="block text-[13px] text-muted mb-1.5">
+      <label htmlFor="auth-sms" className="block text-sm text-muted mb-1.5">
         {t('login.smsCaptcha')}
       </label>
       <div className="flex items-center gap-2">
-        <input
+        <Input
+          id="auth-sms"
           type="text"
           inputMode="numeric"
           value={value}
           onChange={(e) => onChange(e.target.value)}
           required
           autoComplete="one-time-code"
-          className="w-full h-10 px-3 rounded-lg border border-hairline bg-canvas text-sm placeholder:text-muted focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-150"
+          className="flex-1"
           placeholder={t('login.smsPlaceholder')}
         />
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          className="max-w-1/2"
           onClick={onSend}
-          disabled={sending || captchaLoading || !captchaReady || cooldown > 0}
-          className="shrink-0 h-10 min-w-[108px] px-3 rounded-lg border border-hairline bg-surface-card text-[13px] font-medium hover:border-primary/40 hover:text-ink disabled:opacity-40 transition-all duration-150 cursor-pointer flex items-center justify-center gap-1.5"
+          loading={sending}
+          disabled={captchaLoading || !captchaReady || cooldown > 0}
         >
-          {sending && <Loader2 size={14} className="animate-spin" />}
           {cooldown > 0
             ? t('common.secondsLaterResend', { seconds: cooldown })
             : t('login.sendCaptcha')}
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -868,13 +831,8 @@ function SubmitButton({
     (requiresSMSCaptcha && !smsCaptchaCode.trim());
 
   return (
-    <button
-      type="submit"
-      disabled={disabled}
-      className="btn-tactile-primary w-full h-10 rounded-lg text-on-primary text-sm font-semibold disabled:bg-surface-card disabled:text-muted disabled:opacity-70 transition-all duration-150 cursor-pointer active:scale-[0.99] flex items-center justify-center gap-1.5 mt-2"
-    >
-      {submitting && <Loader2 size={14} className="animate-spin" />}
+    <Button type="submit" disabled={disabled} loading={submitting}>
       {mode === 'register' ? t('login.submitRegister') : t('login.submitLogin')}
-    </button>
+    </Button>
   );
 }

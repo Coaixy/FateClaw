@@ -78,9 +78,11 @@ function TopBarSkeleton({ compact = false }: { compact?: boolean }) {
  */
 export function TopBar({
   compact = false,
+  personal = false,
   onLogout,
 }: {
   compact?: boolean;
+  personal?: boolean;
   onLogout: () => void;
 }) {
   const { formatNumber, locale, t } = useI18n();
@@ -120,7 +122,16 @@ export function TopBar({
     };
   }, [menuOpen, usageOpen]);
 
-  if (loading) return <TopBarSkeleton compact={compact} />;
+  if (loading)
+    return personal ? (
+      <span
+        className="ui-avatar"
+        role="status"
+        aria-label={t('common.loading')}
+      />
+    ) : (
+      <TopBarSkeleton compact={compact} />
+    );
 
   if (!user)
     return (
@@ -149,51 +160,53 @@ export function TopBar({
   return (
     <div ref={containerRef} className="flex min-w-0 items-center gap-2">
       {/* 用量/余额胶囊;会员入口已下沉到用户菜单。 */}
-      <div className="ui-balance relative min-w-0">
-        {billingLoading ? (
-          <div role="status" aria-label={t('topBar.loadingBalance')}>
-            <span className="sr-only">{t('topBar.loadingBalance')}</span>
-            <BillingPillSkeleton compact={compact} />
-          </div>
-        ) : (
-          <button
-            onClick={() => {
-              setUsageOpen((v) => !v);
-              setMenuOpen(false);
-            }}
-            className="ui-row text-muted"
-            aria-label={
-              balanceCoins === null
-                ? t('topBar.balanceLoading')
-                : t('topBar.availableBalanceValue', {
-                    amount: formatBalanceAmount(balanceCoins, formatNumber),
-                  })
-            }
-            aria-expanded={usageOpen}
-          >
-            <span className="whitespace-nowrap font-medium">
-              {t('topBar.availableBalance')}
-            </span>
-            <span className="tabular-nums font-medium">{balanceLabel}</span>
-          </button>
-        )}
-        {!billingLoading && usageOpen && (
-          <div
-            className={`z-50 mt-2 origin-top-right overflow-hidden rounded-xl border border-hairline/60 bg-surface-raised/95 shadow-xl backdrop-blur-xl animate-scale-in ${
-              compact
-                ? 'fixed right-3 top-14 w-[min(340px,calc(100vw-1.5rem))] max-h-[calc(100dvh-4.5rem)] overflow-y-auto'
-                : 'absolute right-0 top-full'
-            }`}
-          >
-            <UsagePanel
-              status={status}
-              refreshing={refreshing}
-              onRefresh={refresh}
-              onNavigate={() => setUsageOpen(false)}
-            />
-          </div>
-        )}
-      </div>
+      {!personal && (
+        <div className="ui-balance relative min-w-0">
+          {billingLoading ? (
+            <div role="status" aria-label={t('topBar.loadingBalance')}>
+              <span className="sr-only">{t('topBar.loadingBalance')}</span>
+              <BillingPillSkeleton compact={compact} />
+            </div>
+          ) : (
+            <button
+              onClick={() => {
+                setUsageOpen((v) => !v);
+                setMenuOpen(false);
+              }}
+              className="ui-row text-muted"
+              aria-label={
+                balanceCoins === null
+                  ? t('topBar.balanceLoading')
+                  : t('topBar.availableBalanceValue', {
+                      amount: formatBalanceAmount(balanceCoins, formatNumber),
+                    })
+              }
+              aria-expanded={usageOpen}
+            >
+              <span className="whitespace-nowrap font-medium">
+                {t('topBar.availableBalance')}
+              </span>
+              <span className="tabular-nums font-medium">{balanceLabel}</span>
+            </button>
+          )}
+          {!billingLoading && usageOpen && (
+            <div
+              className={`z-50 mt-2 origin-top-right overflow-hidden rounded-xl border border-hairline/60 bg-surface-raised/95 shadow-xl backdrop-blur-xl animate-scale-in ${
+                compact
+                  ? 'fixed right-3 top-14 w-[min(340px,calc(100vw-1.5rem))] max-h-[calc(100dvh-4.5rem)] overflow-y-auto'
+                  : 'absolute right-0 top-full'
+              }`}
+            >
+              <UsagePanel
+                status={status}
+                refreshing={refreshing}
+                onRefresh={refresh}
+                onNavigate={() => setUsageOpen(false)}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 头像 + 菜单 */}
       <div className="relative">

@@ -3,11 +3,9 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   Archive,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
+  CalendarDays,
+  Check,
   MessageCircle,
-  MessageSquareText,
   Pencil,
   RotateCcw,
   Ellipsis,
@@ -16,7 +14,7 @@ import {
 
 import {
   Button,
-  FilterGroup,
+  Pagination,
   SearchField,
   Popover,
   ActionRow,
@@ -25,13 +23,11 @@ import {
 import { AppShell } from '@/components/app-shell';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useChatSessions } from '@/features/chat/hooks/use-chat-sessions';
-import { useClientProfiles } from '@/features/chat/hooks/use-client-profiles';
 import { chatSessionsApi, type ChatSession } from '@/features/chat/api';
 import { getAuthTokenSnapshot } from '@/lib/auth-scoped-cache';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/use-toast';
 
-/** 历史页每页条数；与客户列表的分页粒度保持一致。 */
 const HISTORY_PAGE_SIZE = 20;
 
 type HistoryDateFilter = 'all' | 'today' | '7d' | '30d' | 'older';
@@ -133,7 +129,7 @@ export default function HistoryPage() {
 }
 
 function HistoryContent() {
-  const { formatDate, formatNumber, t } = useI18n();
+  const { formatDate, t } = useI18n();
   const { toast } = useToast();
 
   const {
@@ -244,28 +240,6 @@ function HistoryContent() {
       restoredDuringLoadRef.current = null;
     };
   }, [archiveRetry, archiveRevision, t, view]);
-
-  // 与侧栏一致：静默拉取客户档案，把会话上的 client_id join 成客户名展示；失败不打扰用户。
-  const { profiles: clientProfiles, loadProfiles: loadClientProfiles } =
-    useClientProfiles(() => {});
-  const hasSessionWithClient = useMemo(
-    () => visibleSessions.some((session) => Boolean(session.client_id)),
-    [visibleSessions],
-  );
-  const clientNameById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const profile of clientProfiles) {
-      map.set(profile.id, profile.name);
-    }
-    return map;
-  }, [clientProfiles]);
-
-  useEffect(() => {
-    if (!hasSessionWithClient) {
-      return;
-    }
-    void loadClientProfiles({ refresh: false }).catch(() => {});
-  }, [hasSessionWithClient, loadClientProfiles]);
 
   // 搜索 + 日期筛选 → 分页，三层都只作用于展示层，不改动 Provider 里的原始数组。
   // now 在 useMemo 内取值，避免每次渲染生成新实例导致缓存失效。
@@ -407,74 +381,83 @@ function HistoryContent() {
       : t('sidebar.noSessionsInFilter', { filter: activeDateFilterLabel });
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-4xl space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">{t('history.title')}</h1>
-        <FilterGroup
-          label={t('sidebar.status')}
-          options={
-            [
-              { value: 'active', label: t('history.active') },
-              { value: 'archived', label: t('sidebar.archived') },
-            ] as const
+    <div className="ui-page">
+      <header className="ui-page-head">
+        <h1>{t(view === 'archived' ? 'sidebar.archived' : 'history.title')}</h1>
+        <Button
+          variant="ghost"
+          icon={
+            view === 'archived' ? (
+              <MessageCircle size={16} />
+            ) : (
+              <Archive size={16} />
+            )
           }
-          value={view}
           disabled={!!restoringSessionId}
-          onChange={(item) => {
+          onClick={() => {
             resetEditing();
-            dispatchQuery({ type: 'view', value: item });
+            dispatchQuery({
+              type: 'view',
+              value: view === 'archived' ? 'active' : 'archived',
+            });
           }}
-        />
+        >
+          {t(view === 'archived' ? 'history.active' : 'sidebar.archived')}
+        </Button>
       </header>
-      <div>
-        {view === 'archived' && (
-          <p className="text-[12px] text-muted">
-            {t('history.archivedDescription')}
-          </p>
+      <section className="ui-block">
+        {(visibleSessions.length > 0 || !!search || dateFilter !== 'all') && (
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <SearchField
+                label={t('sidebar.searchPlaceholder')}
+                value={search}
+                onChange={(value) => dispatchQuery({ type: 'search', value })}
+              />
+            </div>
+            <Popover
+              compact
+              title={t('letfate.dates')}
+              label={t('letfate.dates') + ' · ' + activeDateFilterLabel}
+              trigger={
+                <>
+                  <CalendarDays size={18} />
+                  {dateFilter !== 'all' && activeDateFilterLabel}
+                </>
+              }
+            >
+              {(close) =>
+                HISTORY_DATE_FILTERS.map(({ value, labelKey }) => (
+                  <ActionRow
+                    key={value}
+                    aria-pressed={value === dateFilter}
+                    trailing={value === dateFilter ? <Check size={16} /> : null}
+                    onClick={() => {
+                      dispatchQuery({ type: 'dateFilter', value });
+                      close();
+                    }}
+                  >
+                    {t(labelKey)}
+                  </ActionRow>
+                ))
+              }
+            </Popover>
+          </div>
         )}
-      </div>
-
-      {/* 搜索 + 日期筛选 */}
-      <section className="space-y-3">
-        <SearchField
-          label={t('sidebar.searchPlaceholder')}
-          value={search}
-          onChange={(value) => dispatchQuery({ type: 'search', value })}
-        />
-        <FilterGroup
-          label={t('letfate.dates')}
-          value={dateFilter}
-          options={HISTORY_DATE_FILTERS.map((item) => ({
-            value: item.value,
-            label: t(item.labelKey),
-          }))}
-          onChange={(value) => dispatchQuery({ type: 'dateFilter', value })}
-        />
-
         {/* 会话列表（AppShell 已保证登录态，无需单独处理未登录分支） */}
         {showSkeleton ? (
           <HistorySkeleton />
         ) : view === 'archived' && archiveState.error ? (
-          <div
-            role="alert"
-            className="rounded-2xl border border-hairline bg-surface-card px-4 py-8 text-center"
-          >
-            <p className="text-[13px] text-error">{archiveState.error}</p>
-            <button
-              type="button"
-              onClick={retryArchive}
-              className="mt-3 inline-flex h-10 items-center gap-2 rounded-lg border border-hairline px-4 text-[13px] text-ink transition-colors hover:bg-canvas"
-            >
-              <RotateCcw size={14} aria-hidden="true" />
+          <div role="alert" className="ui-blank">
+            <p className="text-error">{archiveState.error}</p>
+            <Button type="button" variant="ghost" onClick={retryArchive}>
               {t('history.retry')}
-            </button>
+            </Button>
           </div>
         ) : filteredSessions.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-hairline py-14 text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-canvas/70">
-              <MessageCircle size={18} className="text-muted/40" />
-            </div>
-            <p className="text-[13px] text-muted">{emptyMessage}</p>
+          <div className="ui-blank break-words">
+            <MessageCircle size={23} />
+            <p>{emptyMessage}</p>
           </div>
         ) : (
           <>
@@ -487,10 +470,7 @@ function HistoryContent() {
                 if (isEditing) {
                   // 编辑态整行替换成输入框容器，避免按钮冒泡误触会话跳转。
                   return (
-                    <div
-                      key={session.id}
-                      className="rounded-xl border border-primary/40 bg-primary/6 p-3"
-                    >
+                    <div key={session.id} className="py-3">
                       <Input
                         type="text"
                         value={editingTitle}
@@ -500,7 +480,10 @@ function HistoryContent() {
                           setEditingTitle(event.target.value)
                         }
                         onKeyDown={(event) => {
-                          if (event.key === 'Enter') {
+                          if (
+                            event.key === 'Enter' &&
+                            !event.nativeEvent.isComposing
+                          ) {
                             event.preventDefault();
                             void saveSessionTitle(session.id);
                           }
@@ -512,25 +495,21 @@ function HistoryContent() {
                         aria-label={t('sidebar.editTitle')}
                       />
                       <div className="mt-2 flex items-center justify-end gap-2">
-                        <button
+                        <Button
                           type="button"
-                          onClick={() => void saveSessionTitle(session.id)}
-                          disabled={isRenaming}
-                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-primary/12 px-3 text-[12px] font-medium text-primary transition-colors hover:bg-primary/18 disabled:cursor-wait disabled:opacity-60"
-                        >
-                          {isRenaming ? (
-                            <Loader2 size={12} className="animate-spin" />
-                          ) : null}
-                          {isRenaming ? t('common.saving') : t('common.save')}
-                        </button>
-                        <button
-                          type="button"
+                          variant="ghost"
                           onClick={resetEditing}
                           disabled={isRenaming}
-                          className="inline-flex h-8 items-center rounded-lg px-3 text-[12px] font-medium text-muted transition-colors hover:bg-canvas hover:text-ink disabled:opacity-50"
                         >
                           {t('common.cancel')}
-                        </button>
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={() => void saveSessionTitle(session.id)}
+                          loading={isRenaming}
+                        >
+                          {isRenaming ? t('common.saving') : t('common.save')}
+                        </Button>
                       </div>
                     </div>
                   );
@@ -578,10 +557,10 @@ function HistoryContent() {
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[14px] font-medium leading-snug text-ink">
+                        <p className="truncate font-medium leading-snug text-ink">
                           {session.title}
                         </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-muted/75">
+                        <div className="ui-muted mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                           <span>
                             {isArchived
                               ? t('history.archivedAt', {
@@ -603,16 +582,6 @@ function HistoryContent() {
                               {t('sidebar.shared')}
                             </span>
                           ) : null}
-                          {session.client_id &&
-                            clientNameById.get(session.client_id) && (
-                              <span className="inline-flex items-center gap-1 truncate">
-                                <MessageSquareText
-                                  size={10}
-                                  className="shrink-0"
-                                />
-                                {clientNameById.get(session.client_id)}
-                              </span>
-                            )}
                         </div>
                       </div>
                     </div>
@@ -633,6 +602,7 @@ function HistoryContent() {
                       </Button>
                     ) : (
                       <Popover
+                        compact
                         title={t('letfate.actions')}
                         label={t('letfate.actions') + ' · ' + session.title}
                         trigger={<Ellipsis size={19} />}
@@ -675,55 +645,13 @@ function HistoryContent() {
               })}
             </div>
 
-            {/* 分页条 */}
-            {filteredSessions.length > HISTORY_PAGE_SIZE && (
-              <div className="flex flex-col items-center justify-between gap-2 rounded-2xl border border-hairline/60 bg-surface-card/60 px-3 py-2 sm:flex-row">
-                <span className="text-[11px] text-muted tabular-nums">
-                  {formatNumber((currentPage - 1) * HISTORY_PAGE_SIZE + 1)}–
-                  {formatNumber(
-                    Math.min(
-                      currentPage * HISTORY_PAGE_SIZE,
-                      filteredSessions.length,
-                    ),
-                  )}
-                  {' / '}
-                  {formatNumber(filteredSessions.length)}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      dispatchQuery({
-                        type: 'page',
-                        value: Math.max(1, currentPage - 1),
-                      })
-                    }
-                    disabled={currentPage <= 1}
-                    className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11px] text-muted transition-all hover:bg-surface-cream-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
-                  >
-                    <ChevronLeft size={13} />
-                    {t('sidebar.previousPage')}
-                  </button>
-                  <span className="inline-flex h-8 min-w-14 items-center justify-center rounded-full bg-surface-cream-strong px-2 text-[11px] tabular-nums text-ink">
-                    {formatNumber(currentPage)} / {formatNumber(totalPages)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      dispatchQuery({
-                        type: 'page',
-                        value: Math.min(totalPages, currentPage + 1),
-                      })
-                    }
-                    disabled={currentPage >= totalPages}
-                    className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-[11px] text-muted transition-all hover:bg-surface-cream-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-35"
-                  >
-                    {t('sidebar.nextPage')}
-                    <ChevronRight size={13} />
-                  </button>
-                </div>
-              </div>
-            )}
+            <Pagination
+              page={currentPage}
+              pages={totalPages}
+              previousLabel={t('sidebar.previousPage')}
+              nextLabel={t('sidebar.nextPage')}
+              onChange={(value) => dispatchQuery({ type: 'page', value })}
+            />
           </>
         )}
       </section>
