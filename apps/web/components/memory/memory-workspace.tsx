@@ -3,8 +3,20 @@
 import { PageHeader } from '@/components/ui/mobile-layout';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Ellipsis, Plus, Bookmark, Loader2 } from 'lucide-react';
-import { ActionRow, Popover, SearchField } from '@fateclaw/chat-ui/ui';
+import {
+  Ellipsis,
+  Plus,
+  Bookmark,
+  Loader2,
+  Info,
+  Sparkles,
+} from 'lucide-react';
+import {
+  ActionRow,
+  Popover,
+  SearchField,
+  EmptyState,
+} from '@fateclaw/chat-ui/ui';
 import type {
   MemoryEvidenceDto,
   MemoryItemDto,
@@ -353,7 +365,7 @@ function MemoryContent() {
   }, [query]);
   const enabled = !!settings?.learning_enabled;
   return (
-    <div className="ui-page">
+    <div className="ui-page lf-memory">
       <PageHeader>
         <h1>{t('memory.navigation')}</h1>
         <Button
@@ -369,21 +381,30 @@ function MemoryContent() {
           {t('memory.create')}
         </Button>
       </PageHeader>
-      <section className="flex items-center justify-between gap-4 border-b border-hairline pb-5">
-        <div className="min-w-0">
-          <h2 className="font-medium">
-            {t('memory.settings.learning_enabled')}
-          </h2>
-          <p className="ui-muted mt-1" id="memory-hint">
-            {t(enabled ? 'letfate.memoryOn' : 'letfate.memoryOff')}
-          </p>
-        </div>
+      <section className="ui-surface lf-auto">
+        <span className="ui-stone">
+          <Sparkles size={19} />
+        </span>
+        <h2>{t('memory.settings.learning_enabled')}</h2>
+        <Popover
+          label={t('letfate.memoryDetails')}
+          title={t('memory.settings.learning_enabled')}
+          trigger={<Info size={16} />}
+        >
+          {() => (
+            <p className="ui-muted p-3">
+              {t(enabled ? 'letfate.memoryOn' : 'letfate.memoryOff')}
+            </p>
+          )}
+        </Popover>
         <button
           type="button"
           role="switch"
           aria-checked={enabled}
           aria-label={t('memory.settings.learning_enabled')}
-          aria-describedby="memory-hint"
+          aria-description={t(
+            enabled ? 'letfate.memoryOn' : 'letfate.memoryOff',
+          )}
           disabled={settingsLoading || !settings || !!pending}
           onClick={toggleSetting}
           className="ui-switch"
@@ -423,7 +444,10 @@ function MemoryContent() {
           <Loader2 className="animate-spin" aria-label={t('common.loading')} />
         </div>
       ) : list?.items.length ? (
-        <section aria-label={t('memory.itemsTitle')}>
+        <section
+          className="ui-surface ui-list-group"
+          aria-label={t('memory.itemsTitle')}
+        >
           <ul className="divide-y divide-hairline">
             {list.items.map((item) => (
               <li
@@ -503,10 +527,9 @@ function MemoryContent() {
           )}
         </section>
       ) : (
-        <div className="ui-blank">
-          <Bookmark size={23} />
+        <EmptyState icon={<Bookmark />}>
           {t(filters.q ? 'memory.empty' : 'letfate.emptyMemory')}
-        </div>
+        </EmptyState>
       )}
       {!filters.q &&
         (!!list?.items.length || hasPendingJobs || !!status?.active_items) && (

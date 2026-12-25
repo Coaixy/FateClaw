@@ -12,9 +12,11 @@
 | 搜索、状态筛选 | [SearchField 和 FilterGroup](controls.tsx) | 用于历史和反馈记录。筛选状态由所在页面维护 |
 | 少量互斥选项 | [ChoiceGroup](controls.tsx) | 两个或三个选项共用滑动指示块，更多选项自动换行。原生 radio 拥有整个点击区，标题使用 legend |
 | 长选项列表 | [OptionPicker](controls.tsx) | 在表单内展开。Escape 收起并归还焦点，外层弹窗继续打开 |
-| 语言、主题 | [PreferenceRow](controls.tsx) | 整行可点击，紧邻入口弹出列表。对勾指示当前值，选择或按 Escape 后焦点回到入口，页面高度不变 |
+| 语言选择 | [PreferenceRow](controls.tsx) | 整行可点击，紧邻入口弹出列表。对勾指示当前值，选择或按 Escape 后焦点回到入口，页面高度不变 |
 | 表单输入 | [FieldLabel、Input 和 TextArea](controls.tsx) | 标签单独可读，使用 label 或 aria-label。日期和时间保留设备输入能力 |
 | 费用选择、列表操作 | [Popover](popover.tsx) | 跟随触发器与可见视口，点击外部或 Escape 关闭。用 children 参数提供的 close 结束操作 |
+| 页面分组、状态和空列表 | [共享样式](surfaces.css) 和 [EmptyState](empty-state.tsx) | 内容卡用 `ui-surface`，状态对照用 `ui-facts`，可操作的行集中在 `ui-list-group` |
+| 账户页签 | [WorkspaceTabs](../../../../../apps/web/components/ui/workspace-tabs.tsx) | 图标配短标签，支持方向键、Home、End 和链接定位，切换保留输入与焦点 |
 | 列表翻页 | [Pagination](controls.tsx) | 仅在有多页时显示，禁用首尾越界动作。历史和反馈共用 |
 | 多步骤任务 | [BottomSheet](bottom-sheet.tsx) 和 [SheetActions](controls.tsx) | 手机底部展开，桌面居中。顶部返回与关闭分开，内容独立滚动，底部保留主操作。stepKey 变化时把焦点和滚动位置移到顶部 |
 

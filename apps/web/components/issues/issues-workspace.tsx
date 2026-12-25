@@ -9,12 +9,14 @@ import {
   ChevronRight,
   History,
   MessageSquare,
+  Globe2,
   PencilLine,
   SlidersHorizontal,
 } from 'lucide-react';
 import type { IssueKind, PublicIssueListDto } from '@fateclaw/contracts';
 import {
   BottomSheet,
+  EmptyState,
   Button,
   ChoiceGroup,
   Input,
@@ -44,7 +46,7 @@ export function IssuesWorkspace() {
   const list = history || (!loading && !user);
   return (
     <AppShell requireAuth={false}>
-      <div className="ui-page">
+      <div className="ui-page lf-feedback">
         <PageHeader>
           <h1>{t(list ? 'letfate.posts' : 'letfate.feedback')}</h1>
           {!loading &&
@@ -119,7 +121,7 @@ export function FeedbackForm() {
         void submit();
       }}
     >
-      <fieldset disabled={busy} className="ui-block">
+      <fieldset disabled={busy} className="ui-block lf-feedback-form">
         <ChoiceGroup
           title={t('letfate.type')}
           hideTitle
@@ -130,33 +132,45 @@ export function FeedbackForm() {
             label: t('letfate.' + value),
           }))}
         />
-        <Input
-          aria-label={t('letfate.titleField')}
-          placeholder={t('letfate.titleField')}
-          maxLength={120}
-          required
-          value={title}
-          onChange={(e) => setTitle(e.currentTarget.value)}
-        />
-        <TextArea
-          aria-label={t('letfate.bodyField')}
-          placeholder={t(
-            kind === 'bug' ? 'letfate.describe' : 'letfate.suggest',
-          )}
-          rows={6}
-          maxLength={10000}
-          required
-          value={body}
-          onChange={(e) => setBody(e.currentTarget.value)}
-        />
+        <div className="ui-surface lf-feedback-paper">
+          <Input
+            aria-label={t('letfate.titleField')}
+            placeholder={t('letfate.titleField')}
+            maxLength={120}
+            required
+            value={title}
+            onChange={(e) => setTitle(e.currentTarget.value)}
+          />
+          <TextArea
+            aria-label={t('letfate.bodyField')}
+            placeholder={t(
+              kind === 'bug' ? 'letfate.describe' : 'letfate.suggest',
+            )}
+            rows={6}
+            maxLength={10000}
+            required
+            value={body}
+            onChange={(e) => setBody(e.currentTarget.value)}
+          />
+        </div>
         {error && (
           <p role="alert" className="text-sm text-error">
             {error}
           </p>
         )}
         <div className="ui-submit">
-          <p className="ui-muted">{t('letfate.anonymous')}</p>
-          <Button type="submit" disabled={!valid} loading={busy}>
+          {(title.trim() || body.trim()) && (
+            <p className="ui-disclosure" id="publish-scope">
+              <Globe2 size={16} aria-hidden="true" />
+              {t('letfate.anonymous')}
+            </p>
+          )}
+          <Button
+            aria-describedby={valid ? 'publish-scope' : undefined}
+            type="submit"
+            disabled={!valid}
+            loading={busy}
+          >
             {t('letfate.publish')}
           </Button>
         </div>
@@ -345,9 +359,10 @@ export function FeedbackList({ signedIn }: { signedIn: boolean }) {
           {t('common.loading')}
         </p>
       ) : !data.items.length ? (
-        <div className="ui-blank">
-          <MessageSquare size={25} strokeWidth={1.5} />
-          <p>{t(filtered ? 'letfate.emptyResults' : 'letfate.noFeedback')}</p>
+        <div className="text-center">
+          <EmptyState icon={<MessageSquare />}>
+            {t(filtered ? 'letfate.emptyResults' : 'letfate.noFeedback')}
+          </EmptyState>
           {(filtered || page > 1) && (
             <Button variant="ghost" onClick={reset}>
               {t('letfate.reset')}
@@ -355,7 +370,7 @@ export function FeedbackList({ signedIn }: { signedIn: boolean }) {
           )}
         </div>
       ) : (
-        <ul className="divide-y divide-hairline">
+        <ul className="ui-surface ui-list-group divide-y divide-hairline">
           {data.items.map((issue) => (
             <li key={issue.id}>
               <Link

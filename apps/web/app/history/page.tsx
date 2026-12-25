@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Check,
   MessageCircle,
+  MessageCircleDashed,
   Pencil,
   RotateCcw,
   Ellipsis,
@@ -17,6 +18,7 @@ import {
 import {
   Button,
   Pagination,
+  EmptyState,
   SearchField,
   Popover,
   ActionRow,
@@ -401,7 +403,7 @@ function HistoryContent() {
       : t('sidebar.noSessionsInFilter', { filter: activeDateFilterLabel });
 
   return (
-    <div className="ui-page">
+    <div className="ui-page lf-records">
       <PageHeader>
         <h1>{t(view === 'archived' ? 'sidebar.archived' : 'history.title')}</h1>
         <Button
@@ -475,13 +477,10 @@ function HistoryContent() {
             </Button>
           </div>
         ) : filteredSessions.length === 0 ? (
-          <div className="ui-blank break-words">
-            <MessageCircle size={23} />
-            <p>{emptyMessage}</p>
-          </div>
+          <EmptyState icon={<MessageCircle />}>{emptyMessage}</EmptyState>
         ) : (
           <>
-            <div className="divide-y divide-hairline">
+            <div className="ui-surface ui-list-group lf-session-list">
               {pagedSessions.map((session) => {
                 const isEditing = session.id === editingId;
                 const isRenaming = session.id === renamingSessionId;
@@ -538,7 +537,7 @@ function HistoryContent() {
                 return (
                   <div
                     key={session.id}
-                    className="flex w-full items-center gap-1"
+                    className="lf-record flex w-full items-center gap-1"
                   >
                     <div
                       role={isArchived ? undefined : 'button'}
@@ -556,25 +555,20 @@ function HistoryContent() {
                               }
                             }
                       }
-                      className={`flex flex-1 min-w-0 items-start gap-3 px-2 py-3 rounded-xl text-left transition-colors ${isArchived ? '' : 'cursor-pointer hover:bg-surface-soft'}`}
+                      className={`flex flex-1 min-w-0 items-center gap-3 py-3.5 rounded-xl text-left transition-colors ${isArchived ? '' : 'cursor-pointer hover:bg-surface-soft'}`}
                     >
-                      <div className="mt-0.5 shrink-0">
+                      <span className="ui-stone">
                         {isArchived ? (
-                          <Archive
-                            size={16}
-                            strokeWidth={1.8}
-                            className="text-muted/50"
-                            aria-hidden="true"
+                          <Archive size={17} />
+                        ) : session.temporary ? (
+                          <MessageCircleDashed
+                            aria-label={t('letfate.temporary')}
+                            size={18}
                           />
                         ) : (
-                          <MessageCircle
-                            size={16}
-                            strokeWidth={1.8}
-                            className="text-muted/50"
-                            aria-hidden="true"
-                          />
+                          <MessageCircle size={17} />
                         )}
-                      </div>
+                      </span>
 
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium leading-snug text-ink">
@@ -595,6 +589,12 @@ function HistoryContent() {
                                   t,
                                   formatDate,
                                 )}
+                            {!isArchived &&
+                              ' · ' +
+                                formatDate(session.updated_at, {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
                           </span>
                           {session.share_token ? (
                             <span className="inline-flex items-center gap-1 text-primary">

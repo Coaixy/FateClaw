@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { ChevronRight, ShieldCheck } from 'lucide-react';
 import { ActionRow, BottomSheet } from '@fateclaw/chat-ui/ui';
 import { AppShell } from '@/components/app-shell';
+import { LanguageSwitcher } from '@/components/language-switcher';
 import { TabAppearance } from '@/components/settings/tab-appearance';
 import { TabSecurity } from '@/components/settings/tab-security';
 import { useAuth } from '@/features/auth/hooks/use-auth';
@@ -37,33 +38,36 @@ export function ProfileWorkspace() {
           <h1>{t('letfate.settings')}</h1>
         </PageHeader>
         <TabAppearance />
-        {user && (
-          <div className="border-t border-hairline">
-            <ActionRow
-              icon={<ShieldCheck size={18} />}
-              trailing={
-                <>
-                  {user.phone_masked}
-                  <ChevronRight size={16} />
-                </>
-              }
-              onClick={() => setSecurity(true)}
-              aria-haspopup="dialog"
-            >
-              {t('letfate.security')}
-            </ActionRow>
-            {security && (
-              <BottomSheet
-                open
-                title={t('letfate.security')}
-                onClose={close}
-                closeLabel={t('letfate.close')}
+        <section className="ui-surface ui-list-group">
+          <LanguageSwitcher row />
+          {user && (
+            <>
+              <ActionRow
+                icon={<ShieldCheck size={18} />}
+                trailing={
+                  <>
+                    {user.phone_masked}
+                    <ChevronRight size={16} />
+                  </>
+                }
+                onClick={() => setSecurity(true)}
+                aria-haspopup="dialog"
               >
-                <TabSecurity />
-              </BottomSheet>
-            )}
-          </div>
-        )}
+                {t('letfate.security')}
+              </ActionRow>
+              {security && (
+                <BottomSheet
+                  open
+                  title={t('letfate.security')}
+                  onClose={close}
+                  closeLabel={t('letfate.close')}
+                >
+                  <TabSecurity />
+                </BottomSheet>
+              )}
+            </>
+          )}
+        </section>
       </div>
     </AppShell>
   );

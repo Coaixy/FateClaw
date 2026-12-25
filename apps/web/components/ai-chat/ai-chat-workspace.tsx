@@ -942,6 +942,7 @@ export function AiChatWorkspace({
         ) : undefined
       }
       selectedSession={selectedSession}
+      hasMessages={!showCenteredComposer}
       modelControl={modelControl}
       sendDisabled={
         modelSelection.blocked || Boolean(pendingPreview) || authLoading

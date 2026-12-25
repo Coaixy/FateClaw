@@ -11,11 +11,21 @@ vi.mock('@/lib/i18n', () => ({
 }));
 
 describe('chat composer', () => {
+  it('offers the first question in a new temporary session even though it already has an id', () => {
+    expect(
+      renderComposer({ sending: false, tools: <span />, hasMessages: false }),
+    ).toContain('placeholder="letfate.prompt"');
+    expect(
+      renderComposer({ sending: false, tools: <span />, hasMessages: true }),
+    ).toContain('placeholder="letfate.continue"');
+  });
   it('keeps the textarea editable while generating and the stop action available', () => {
     const html = renderComposer({ sending: true });
     const textarea = html.match(/<textarea[^>]*>/)?.[0] ?? '';
     const stop =
-      html.match(/<button[^>]*aria-label="aiChat\.composer\.stop"[^>]*>/)?.[0] ?? '';
+      html.match(
+        /<button[^>]*aria-label="aiChat\.composer\.stop"[^>]*>/,
+      )?.[0] ?? '';
 
     expect(textarea).not.toContain('disabled=');
     expect(textarea).toContain('aiChat.composer.nextDraftLabel');
@@ -67,6 +77,8 @@ describe('shouldSendOnEnter', () => {
 function renderComposer(options: {
   sending: boolean;
   stopping?: boolean;
+  tools?: React.ReactNode;
+  hasMessages?: boolean;
   disabled?: boolean;
 }): string {
   return renderToStaticMarkup(

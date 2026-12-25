@@ -3,7 +3,17 @@
 import { PageHeader } from '@/components/ui/mobile-layout';
 
 import { useState } from 'react';
-import { Check, Crown, ReceiptText, Wallet } from 'lucide-react';
+import {
+  CalendarDays,
+  Crown,
+  Gauge,
+  MessageCircle,
+  ReceiptText,
+  Sparkles,
+  Wallet,
+  Zap,
+  AlertCircle,
+} from 'lucide-react';
 import { Button } from '@fateclaw/chat-ui/ui';
 import { AppShell } from '@/components/app-shell';
 import { WorkspaceTabs } from '@/components/ui/workspace-tabs';
@@ -22,28 +32,6 @@ import type { BillingStatus } from '@/features/billing/api';
 
 type MembershipStatus = BillingStatus['membership'];
 type MembershipPlan = BillingStatus['membership_plans'][number];
-type TranslationFn = (
-  key: string,
-  params?: Record<string, string | number>,
-) => string;
-
-function formatMembershipDate(
-  value: string | null,
-  formatDate: (
-    value: string | number | Date,
-    options?: Intl.DateTimeFormatOptions,
-  ) => string,
-) {
-  if (!value) return '—';
-  return (
-    formatDate(value, {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }) || '—'
-  );
-}
-
 function resolvePlanDisplayName(plan: Pick<MembershipPlan, 'name'>) {
   return plan.name?.trim() || DEFAULT_MEMBERSHIP_NAME;
 }
@@ -53,96 +41,86 @@ function SubscriptionCard({
   membership,
   monthlyMessages,
   busy,
-  formatDate,
-  formatNumber,
-  locale,
   onSubscribe,
-  t,
 }: {
   plan: MembershipPlan;
-  membership: MembershipStatus | null | undefined;
-  monthlyMessages: number;
+  membership: MembershipStatus;
+  monthlyMessages?: number;
   busy: boolean;
-  formatDate: (
-    value: string | number | Date,
-    options?: Intl.DateTimeFormatOptions,
-  ) => string;
-  formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string;
-  locale: Parameters<typeof formatCoins>[1];
   onSubscribe: (plan: MembershipPlan) => void;
-  t: TranslationFn;
 }) {
-  const isActive = Boolean(membership?.active);
-  const planDisplayName = resolvePlanDisplayName(plan);
-  const price = formatCoins(plan.monthly_price_coins, locale);
-  const actionLabel = isActive
-    ? t('pages.membership.renewPlan', { plan: planDisplayName })
-    : t('pages.membership.subscribePlan', { plan: planDisplayName });
-  const buttonLabel = !plan.enabled
-    ? t('pages.membership.planDisabled')
-    : actionLabel;
-  const buttonDisabled = busy || !plan.enabled;
-  const dateValue = formatMembershipDate(
-    membership?.current_period_end ?? null,
-    formatDate,
-  );
-
+  const { formatNumber, formatDate, t, locale } = useI18n();
+  const price = plan.monthly_price_coins;
+  const active = membership.active;
+  const benefits = [
+    { icon: Sparkles, label: 'dailyLimit', value: 'noDebit' },
+    { icon: Zap, label: 'priority', value: 'queue' },
+    { icon: Gauge, label: 'usage', value: 'meterNote' },
+  ];
   return (
-    <section aria-label={t('pages.membership.detailAria')} className="ui-block">
-      <div className="flex justify-between items-baseline flex-wrap gap-2">
-        <h2 className="text-base font-medium">{planDisplayName}</h2>
-        <span className="ui-muted">
-          {t(
-            isActive
-              ? 'pages.membership.subscribed'
-              : 'pages.membership.notSubscribed',
+    <section className="lf-plan" aria-label={t('pages.membership.detailAria')}>
+      <header className="lf-plan-head">
+        <h2>{resolvePlanDisplayName(plan)}</h2>
+        <div className="lf-price">
+          {plan.display_price_coins > price && (
+            <del>{formatCoins(plan.display_price_coins, locale)}</del>
           )}
-        </span>
-      </div>
-      <div className="flex items-baseline gap-2 flex-wrap">
-        <strong className="font-semibold text-2xl tabular-nums">{price}</strong>
-        <span className="ui-muted">{t('pages.membership.perMonth')}</span>
-        {plan.display_price_coins > plan.monthly_price_coins && (
-          <del className="ui-muted">
-            {formatCoins(plan.display_price_coins, locale)}
-          </del>
-        )}
-      </div>
-      {isActive && (
-        <dl className="ui-muted flex flex-wrap gap-4">
+          <span>
+            <strong>{formatNumber(price, { maximumFractionDigits: 2 })}</strong>{' '}
+            {t('letfate.creditUnit')} {t('pages.membership.perMonth')}
+          </span>
+        </div>
+      </header>
+      <dl className="ui-facts">
+        {active && membership.current_period_end && (
           <div>
-            <dt>{t('pages.membership.expiresAt')}</dt>
-            <dd>{dateValue}</dd>
+            <dt>
+              <CalendarDays />
+              {t('pages.membership.expiresAt')}
+            </dt>
+            <dd>
+              {formatDate(membership.current_period_end, {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+              })}
+            </dd>
           </div>
+        )}
+        {active && monthlyMessages !== undefined && (
           <div>
-            <dt>{t('pages.membership.monthlyMessages')}</dt>
+            <dt>
+              <MessageCircle />
+              {t('pages.membership.monthlyMessages')}
+            </dt>
             <dd>{formatNumber(monthlyMessages)}</dd>
           </div>
-        </dl>
-      )}
-      <ul className="space-y-3 py-4 border-y border-hairline">
-        {[
-          'freeModelsDescription',
-          'paidModelsDescription',
-          'priorityAccessDescription',
-        ].map((key) => (
-          <li key={key} className="flex gap-3 items-center">
-            <Check size={16} aria-hidden="true" />
-            {t('pages.membership.' + key)}
-          </li>
+        )}
+        {benefits.map(({ icon: Icon, label, value }) => (
+          <div key={label}>
+            <dt>
+              <Icon />
+              {t('letfate.' + label)}
+            </dt>
+            <dd>{t('letfate.' + value)}</dd>
+          </div>
         ))}
-      </ul>
-      <p className="ui-muted">
-        {t('letfate.extraCost')}
-        {isActive ? ' · ' + t('pages.membership.renewHint') : ''}
-      </p>
+      </dl>
       <Button
         type="button"
+        className="lf-primary"
+        disabled={!plan.enabled}
         loading={busy}
-        disabled={buttonDisabled}
         onClick={() => onSubscribe(plan)}
+        icon={plan.enabled ? <Crown size={17} /> : undefined}
       >
-        {buttonLabel}
+        {t(
+          !plan.enabled
+            ? 'pages.membership.planDisabled'
+            : active
+              ? 'letfate.extend'
+              : 'letfate.join',
+        )}
       </Button>
     </section>
   );
@@ -152,7 +130,7 @@ function SubscriptionCard({
 export function MembershipWorkspace() {
   const { confirm } = useConfirm();
   const { toast } = useToast();
-  const { formatDate, formatNumber, locale, t } = useI18n();
+  const { locale, t } = useI18n();
   const {
     billingInfo,
     usage,
@@ -173,7 +151,7 @@ export function MembershipWorkspace() {
   const [membershipBusy, setMembershipBusy] = useState(false);
 
   const handleSubscribeMembership = async (plan: MembershipPlan) => {
-    const membership = billingInfo?.membership;
+    const membership = (walletBilling ?? billingInfo)?.membership;
     if (!membership || membershipBusy || !plan.enabled) return;
 
     const priceText = formatCoins(plan.monthly_price_coins, locale);
@@ -202,7 +180,7 @@ export function MembershipWorkspace() {
     setMembershipBusy(true);
     try {
       await billingApi.subscribeMembership({ plan_key: plan.plan_key });
-      // 订阅成功后会改变会员状态与额度，两个数据源都要刷新。
+      toast('success', t(isRenewal ? 'letfate.renewed' : 'letfate.joined'));
       await Promise.all([refreshMembership(), refreshWallet()]);
     } catch (err) {
       toast(
@@ -216,92 +194,121 @@ export function MembershipWorkspace() {
     }
   };
 
-  if (membershipLoading || walletLoading) {
-    return (
-      <AppShell>
-        <div className="space-y-4 pt-5 sm:pt-6 lg:pt-0">
-          <div className="ui-skeleton h-[220px]" />
-        </div>
-      </AppShell>
-    );
-  }
-
-  const monthlyMessages = usage?.monthly_messages ?? 0;
-  const membership = billingInfo?.membership;
-  const membershipPlans = billingInfo?.membership_plans ?? [];
-  const defaultPlan = membershipPlans[0] ?? null;
-
-  // 钱包余额拆解：剩余额度 = 充值额度 + 赠送额度（内部仍以 coins 计量）。
-  const availableCoins = walletBilling?.available_coins ?? 0;
-  const purchasedCoins = walletBilling?.purchased_coins ?? 0;
-  const bonusCoins = walletBilling?.bonus_coins ?? 0;
-
-  const combinedError = membershipError || walletError;
+  const billing = walletBilling ?? billingInfo;
+  const plan = billing?.membership_plans[0];
+  const loading = membershipLoading || walletLoading;
+  const error = walletError || membershipError;
+  const trouble = error ? (
+    <div className="lf-account-error" role="alert">
+      <AlertCircle size={18} />
+      <span>{error}</span>
+      <Button
+        variant="ghost"
+        type="button"
+        disabled={walletRefreshing || membershipBusy}
+        onClick={() => void Promise.all([refreshMembership(), refreshWallet()])}
+      >
+        {t('history.retry')}
+      </Button>
+    </div>
+  ) : null;
+  const pendingWallet = walletRefreshing ? (
+    <div
+      className="ui-skeleton h-20"
+      role="status"
+      aria-label={t('common.loading')}
+    />
+  ) : (
+    trouble
+  );
 
   return (
     <AppShell>
-      <div className="ui-page">
+      <div className="ui-page lf-account">
         <PageHeader>
           <h1>{t('letfate.allowance')}</h1>
         </PageHeader>
-        <WorkspaceTabs
-          label={t('pages.membership.title')}
-          tabs={[
-            {
-              id: 'subscription',
-              label: t('pages.membership.tabs.subscription'),
-              icon: Crown,
-              content: defaultPlan ? (
-                <SubscriptionCard
-                  plan={defaultPlan}
-                  membership={membership}
-                  monthlyMessages={monthlyMessages}
-                  busy={membershipBusy}
-                  formatDate={formatDate}
-                  formatNumber={formatNumber}
-                  locale={locale}
-                  onSubscribe={(plan) => void handleSubscribeMembership(plan)}
-                  t={t}
-                />
-              ) : (
-                <div className="rounded-2xl border border-hairline bg-surface-raised px-4 py-12 text-center text-[13px] text-muted">
-                  {t('pages.membership.noPlans')}
-                </div>
-              ),
-            },
-            {
-              id: 'recharge',
-              label: t('pages.membership.tabs.recharge'),
-              icon: Wallet,
-              content: (
-                <>
-                  <WalletBalanceCard
-                    availableCoins={availableCoins}
-                    purchasedCoins={purchasedCoins}
-                    bonusCoins={bonusCoins}
-                  />
-                  <WalletRechargePanel
-                    orders={rechargeOrders}
-                    stats={rechargeStats}
-                    refreshing={walletRefreshing}
-                    onChanged={refreshWallet}
-                  />
-                </>
-              ),
-            },
-            {
-              id: 'transactions',
-              label: t('pages.membership.tabs.transactions'),
-              icon: ReceiptText,
-              content: <WalletTransactionsPanel transactions={transactions} />,
-            },
-          ]}
-        />
-
-        {combinedError && (
-          <div className="rounded-xl border border-error/30 bg-error/8 px-4 py-3 text-[12px] text-error">
-            {combinedError}
+        {!billing && !loading && trouble}
+        {loading ? (
+          <div
+            className="lf-account-body"
+            role="status"
+            aria-label={t('common.loading')}
+          >
+            <div className="ui-skeleton lf-balance-skeleton" />
+            <div className="ui-skeleton lf-panel-skeleton" />
           </div>
+        ) : (
+          billing && (
+            <div className="lf-account-body">
+              <div className="lf-overview">
+                <WalletBalanceCard billing={billing} />
+                {walletBilling && trouble}
+                {billing.available_coins < 0 && (
+                  <p className="lf-account-error">
+                    <AlertCircle size={17} />
+                    {t('pages.wallet.arrearsHint')}
+                  </p>
+                )}
+              </div>
+              <WorkspaceTabs
+                label={t('pages.membership.title')}
+                tabs={[
+                  {
+                    id: 'subscription',
+                    label: t('letfate.modeAccount'),
+                    accessibleLabel: t('pages.membership.tabs.subscription'),
+                    icon: Crown,
+                    content: plan ? (
+                      <>
+                        {!walletBilling && walletError && trouble}
+                        <SubscriptionCard
+                          plan={plan}
+                          membership={billing.membership}
+                          monthlyMessages={usage?.monthly_messages}
+                          busy={membershipBusy}
+                          onSubscribe={(plan) =>
+                            void handleSubscribeMembership(plan)
+                          }
+                        />
+                      </>
+                    ) : (
+                      <p className="ui-blank">
+                        {t('pages.membership.noPlans')}
+                      </p>
+                    ),
+                  },
+                  {
+                    id: 'recharge',
+                    label: t('letfate.modeTopUp'),
+                    accessibleLabel: t('pages.membership.tabs.recharge'),
+                    icon: Wallet,
+                    content: walletBilling ? (
+                      <WalletRechargePanel
+                        orders={rechargeOrders}
+                        stats={rechargeStats}
+                        refreshing={walletRefreshing}
+                        onChanged={refreshWallet}
+                      />
+                    ) : (
+                      trouble
+                    ),
+                  },
+                  {
+                    id: 'transactions',
+                    label: t('letfate.modeBill'),
+                    accessibleLabel: t('pages.membership.tabs.transactions'),
+                    icon: ReceiptText,
+                    content: walletBilling ? (
+                      <WalletTransactionsPanel transactions={transactions} />
+                    ) : (
+                      trouble
+                    ),
+                  },
+                ]}
+              />
+            </div>
+          )
         )}
       </div>
     </AppShell>

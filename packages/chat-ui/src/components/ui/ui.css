@@ -1,3 +1,4 @@
+@import './surfaces.css';
 /* The page and body-level portals inherit this same set of semantic tokens. */
 :root {
   color-scheme: light;
@@ -960,28 +961,9 @@ body:has(> [data-ui-overlay] > .ui-sheet[data-full='false'])
   cursor: default;
 }
 
-.ui-settings-page {
-  gap: 0;
-}
-.ui-settings-page .ui-page-head {
-  margin-bottom: 16px;
-}
-.ui-settings-page .ui-preference > .ui-popover-trigger,
-.ui-settings-page > div > .ui-row {
-  min-height: 60px;
-  padding-inline: 6px;
-  font-size: 15px;
-}
-.ui-settings-page .ui-leading {
-  width: 18px;
-}
-.ui-settings-page .ui-preference-name,
-.ui-settings-page > div > .ui-row {
+.ui-settings-page .ui-preference-name {
   gap: 12px;
   font-weight: 400;
-}
-.ui-settings-page .ui-page-head h1 {
-  padding-inline: 6px;
 }
 .ui-page > * {
   min-width: 0;

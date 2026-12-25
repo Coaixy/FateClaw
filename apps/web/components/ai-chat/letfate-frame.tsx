@@ -1,6 +1,9 @@
 'use client';
 
 import {
+  BottomSheet,
+  Button,
+  SheetActions,
   usePanelDismiss,
   SearchField,
   ActionRow,
@@ -9,6 +12,9 @@ import {
 } from '@fateclaw/chat-ui/ui';
 import {
   MessageCircleDashed,
+  ChevronDown,
+  Bookmark,
+  SlidersHorizontal,
   History,
   Menu,
   Plus,
@@ -51,6 +57,7 @@ export function LetFateFrame({
   } = useChatSessions();
   const { toast } = useToast();
   const [creating, setCreating] = useState(false);
+  const [modeSession, setModeSession] = useState('');
   async function openTemporary() {
     if (creating) return;
     setCreating(true);
@@ -137,12 +144,25 @@ export function LetFateFrame({
           <Menu size={21} />
         </IconButton>
         <div className="lf-title" key={current?.id}>
-          {current?.title}
+          {current?.temporary ? (
+            <button
+              type="button"
+              className="lf-mode"
+              aria-haspopup="dialog"
+              aria-expanded={modeSession === current.id}
+              onClick={() => setModeSession(current.id)}
+            >
+              <MessageCircleDashed size={17} />
+              <span>{t('letfate.temporary')}</span>
+              <ChevronDown size={14} />
+            </button>
+          ) : (
+            current?.title
+          )}
         </div>
         {!page && chatAvailable && !selectedSession && (
           <IconButton
             label={t('letfate.temporary')}
-            title={t('letfate.privateHint')}
             disabled={creating}
             onClick={() => void openTemporary()}
           >
@@ -267,10 +287,52 @@ export function LetFateFrame({
           )}
         </div>
       </dialog>
-      {current?.temporary && (
-        <p className="text-center text-xs text-muted px-3 pb-1">
-          {t('letfate.privateHint')}
-        </p>
+      {current?.temporary && modeSession === current.id && (
+        <BottomSheet
+          open
+          size="sm"
+          title={t('letfate.temporary')}
+          closeLabel={t('letfate.close')}
+          onClose={() => setModeSession('')}
+          footer={
+            <SheetActions>
+              <Button
+                type="button"
+                onClick={() => {
+                  setModeSession('');
+                  choose('');
+                }}
+                icon={<SquarePen size={17} />}
+              >
+                {t('letfate.normalChat')}
+              </Button>
+            </SheetActions>
+          }
+        >
+          <dl className="ui-facts lf-mode-facts">
+            <div>
+              <dt>
+                <History />
+                {t('letfate.modeHistory')}
+              </dt>
+              <dd>{t('letfate.keepHistory')}</dd>
+            </div>
+            <div>
+              <dt>
+                <Bookmark />
+                {t('letfate.modeMemory')}
+              </dt>
+              <dd>{t('letfate.noMemory')}</dd>
+            </div>
+            <div>
+              <dt>
+                <SlidersHorizontal />
+                {t('letfate.modePreferences')}
+              </dt>
+              <dd>{t('letfate.noPreferences')}</dd>
+            </div>
+          </dl>
+        </BottomSheet>
       )}
       <main id="main-content">
         <ErrorBoundary>{children}</ErrorBoundary>

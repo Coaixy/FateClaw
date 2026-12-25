@@ -178,10 +178,6 @@ export function WalletRechargePanel({
     activeOrder && isFreshPendingOrder(activeOrder)
       ? activeOrder
       : (orders.find(isFreshPendingOrder) ?? null);
-  const collapsedOrders = orders.filter(
-    (order) => order.status !== 'pending' || isFreshPendingOrder(order),
-  );
-  const shownOrders = ordersOpen ? orders : collapsedOrders.slice(0, 3);
   const amountNumber = Number(amountCoins);
   const amountValid = Number.isFinite(amountNumber) && amountNumber > 0;
   const payTypeLabel =
@@ -239,105 +235,113 @@ export function WalletRechargePanel({
 
   return (
     <section className="ui-block">
-      {rechargeStep === 'amount' && (
-        <>
-          <ChoiceGroup
-            title={t('pages.wallet.chooseAmount')}
-            value={amountCoins}
-            options={AMOUNT_PRESETS.map((value) => ({
-              value,
-              label: formatCoins(Number(value), locale),
-            }))}
-            onChange={(amount) => formDispatch({ type: 'setAmount', amount })}
-          />
-          <label>
-            <span className="mb-2 block text-sm">
-              {t('pages.wallet.customAmount')}
-            </span>
-            <Input
+      <div key={rechargeStep} className="lf-pay-step ui-block">
+        {rechargeStep === 'amount' && (
+          <>
+            <ChoiceGroup
+              title={t('pages.wallet.chooseAmount')}
               value={amountCoins}
-              inputMode="decimal"
-              placeholder={t('pages.wallet.amountPlaceholder')}
-              onChange={(event) =>
-                formDispatch({ type: 'setAmount', amount: event.target.value })
+              options={AMOUNT_PRESETS.map((value) => ({
+                value,
+                label: formatCoins(Number(value), locale),
+              }))}
+              onChange={(amount) => formDispatch({ type: 'setAmount', amount })}
+            />
+            <label>
+              <span className="mb-2 block text-sm">
+                {t('pages.wallet.customAmount')}
+              </span>
+              <Input
+                value={amountCoins}
+                inputMode="decimal"
+                placeholder={t('pages.wallet.amountPlaceholder')}
+                onChange={(event) =>
+                  formDispatch({
+                    type: 'setAmount',
+                    amount: event.target.value,
+                  })
+                }
+              />
+            </label>
+            <Button type="button" onClick={goToPayment} disabled={!amountValid}>
+              {t('pages.wallet.choosePayment')}
+            </Button>
+          </>
+        )}
+        {rechargeStep !== 'amount' && (
+          <div className="flex justify-between gap-3">
+            <span className="ui-muted">{t('pages.wallet.rechargeAmount')}</span>
+            <span className="font-medium tabular-nums">
+              {formatRechargeCoins(amountCoins, locale)}
+            </span>
+          </div>
+        )}
+        {rechargeStep === 'payment' && (
+          <>
+            <ChoiceGroup
+              title={t('pages.wallet.payType')}
+              value={payType}
+              options={(['alipay', 'wechat'] as const).map((value) => ({
+                value,
+                label: t('pages.wallet.' + value),
+              }))}
+              onChange={(payType) =>
+                formDispatch({ type: 'setPayType', payType })
               }
             />
-          </label>
-          <Button type="button" onClick={goToPayment} disabled={!amountValid}>
-            {t('pages.wallet.choosePayment')}
-          </Button>
-        </>
-      )}
-      {rechargeStep !== 'amount' && (
-        <div className="flex justify-between gap-3">
-          <span className="ui-muted">{t('pages.wallet.rechargeAmount')}</span>
-          <span className="font-medium tabular-nums">
-            {formatRechargeCoins(amountCoins, locale)}
-          </span>
-        </div>
-      )}
-      {rechargeStep === 'payment' && (
-        <>
-          <ChoiceGroup
-            title={t('pages.wallet.payType')}
-            value={payType}
-            options={(['alipay', 'wechat'] as const).map((value) => ({
-              value,
-              label: t('pages.wallet.' + value),
-            }))}
-            onChange={(payType) =>
-              formDispatch({ type: 'setPayType', payType })
-            }
-          />
-          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() =>
+                  formDispatch({ type: 'setStep', step: 'amount' })
+                }
+              >
+                {t('letfate.previousStep')}
+              </Button>
+              <Button
+                className="flex-1"
+                type="button"
+                onClick={() =>
+                  formDispatch({ type: 'setStep', step: 'confirm' })
+                }
+              >
+                {t('pages.wallet.confirmRecharge')}
+              </Button>
+            </div>
+          </>
+        )}
+        {rechargeStep === 'confirm' && (
+          <>
+            <div className="flex justify-between gap-3">
+              <span className="ui-muted">{t('pages.wallet.payType')}</span>
+              <span className="font-medium">{payTypeLabel}</span>
+            </div>
             <Button
+              type="button"
+              loading={creating}
+              onClick={() => void createOrder()}
+            >
+              {t('pages.wallet.createOrder')}
+            </Button>
+            <Button
+              type="button"
               variant="ghost"
-              type="button"
-              onClick={() => formDispatch({ type: 'setStep', step: 'amount' })}
+              disabled={creating}
+              onClick={() => formDispatch({ type: 'setStep', step: 'payment' })}
             >
-              {t('letfate.previousStep')}
+              {t('pages.wallet.backToPayment')}
             </Button>
-            <Button
-              className="flex-1"
-              type="button"
-              onClick={() => formDispatch({ type: 'setStep', step: 'confirm' })}
-            >
-              {t('pages.wallet.confirmRecharge')}
-            </Button>
-          </div>
-        </>
-      )}
-      {rechargeStep === 'confirm' && (
-        <>
-          <div className="flex justify-between gap-3">
-            <span className="ui-muted">{t('pages.wallet.payType')}</span>
-            <span className="font-medium">{payTypeLabel}</span>
-          </div>
-          <p className="ui-muted">{t('pages.wallet.paymentHint')}</p>
-          <Button
-            type="button"
-            loading={creating}
-            onClick={() => void createOrder()}
-          >
-            {t('pages.wallet.createOrder')}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={creating}
-            onClick={() => formDispatch({ type: 'setStep', step: 'payment' })}
-          >
-            {t('pages.wallet.backToPayment')}
-          </Button>
-        </>
-      )}
+          </>
+        )}
+      </div>
       {error && (
         <p role="alert" className="text-sm text-error">
           {error}
         </p>
       )}
       {pendingOrder?.pay_url && (
-        <div className="mx-4 mb-4 flex flex-col gap-3 rounded-xl border border-primary/25 bg-primary/8 px-3 py-3 sm:mx-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface-soft p-3">
           <div className="min-w-0">
             <div className="text-sm font-semibold text-primary">
               {t('pages.wallet.pendingOrder')}
@@ -378,7 +382,7 @@ export function WalletRechargePanel({
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-4 border-t border-hairline pt-2">
+      <div className="lf-total flex items-center justify-between gap-4 border-t border-hairline pt-2">
         <span className="ui-muted">
           {t('letfate.totalRecharge')} ·{' '}
           {formatCoins(stats?.total_recharge_coins ?? 0, locale)}
@@ -396,7 +400,7 @@ export function WalletRechargePanel({
           <button
             type="button"
             onClick={() => setOrdersOpen((value) => !value)}
-            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-semibold text-ink transition-colors hover:bg-canvas/55 sm:px-5"
+            className="flex w-full items-center justify-between gap-3 py-3 text-left text-sm font-medium text-ink"
             aria-expanded={ordersOpen}
           >
             <span>{t('pages.wallet.historyOrders')}</span>
@@ -410,8 +414,11 @@ export function WalletRechargePanel({
               />
             </span>
           </button>
-          <div className="divide-y divide-hairline/50 px-4 pb-3 sm:px-5">
-            {shownOrders.map((order) => (
+          <div
+            hidden={!ordersOpen}
+            className="divide-y divide-hairline/50 pb-3"
+          >
+            {orders.map((order) => (
               <div
                 key={order.id}
                 className="flex items-center justify-between gap-3 py-2.5"
@@ -435,24 +442,13 @@ export function WalletRechargePanel({
                     type="button"
                     onClick={() => void syncOrder(order.trade_id)}
                     disabled={syncingTradeId === order.trade_id}
-                    className="shrink-0 rounded-lg border border-hairline px-2.5 py-1.5 text-sm text-muted hover:text-ink disabled:opacity-50"
+                    className="shrink-0 min-h-11 rounded-lg border border-hairline px-2.5 py-1.5 text-sm text-muted hover:text-ink disabled:opacity-50"
                   >
                     {t('pages.common.refresh')}
                   </button>
                 )}
               </div>
             ))}
-            {!ordersOpen && orders.length > shownOrders.length && (
-              <button
-                type="button"
-                onClick={() => setOrdersOpen(true)}
-                className="h-9 w-full rounded-lg text-sm font-medium text-primary transition-colors hover:bg-primary/8"
-              >
-                {t('pages.wallet.expandAllOrders', {
-                  count: formatNumber(orders.length),
-                })}
-              </button>
-            )}
           </div>
         </div>
       )}

@@ -3,7 +3,13 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, LockKeyhole, MessageSquare, Pencil } from 'lucide-react';
+import {
+  Globe2,
+  ArrowLeft,
+  LockKeyhole,
+  MessageSquare,
+  Pencil,
+} from 'lucide-react';
 import type { IssueDetailDto } from '@fateclaw/contracts';
 import { Button, Input, TextArea } from '@fateclaw/chat-ui/ui';
 import { useI18n } from '@/lib/i18n';
@@ -379,10 +385,17 @@ export function IssueDetailWorkspace() {
                     onChange={(event) => setBody(event.target.value)}
                   />
                   <div className="ui-submit">
-                    <p className="text-sm text-muted">
-                      {t('letfate.anonymous')}
-                    </p>
-                    <Button type="submit" disabled={busy || !body.trim()}>
+                    {body.trim() && (
+                      <p className="ui-disclosure" id="reply-scope">
+                        <Globe2 size={16} aria-hidden="true" />
+                        {t('letfate.anonymous')}
+                      </p>
+                    )}
+                    <Button
+                      aria-describedby={body.trim() ? 'reply-scope' : undefined}
+                      type="submit"
+                      disabled={busy || !body.trim()}
+                    >
                       {t('letfate.reply')}
                     </Button>
                   </div>

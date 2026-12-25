@@ -1,5 +1,7 @@
 'use client';
 
+import { ArrowDownLeft, ArrowUpRight, ReceiptText } from 'lucide-react';
+import { EmptyState } from '@fateclaw/chat-ui/ui';
 import { useState } from 'react';
 
 import type { WalletTransaction } from '@/features/billing/api';
@@ -36,7 +38,9 @@ export function WalletTransactionsPanel({
   return (
     <section className="min-w-0">
       {visibleTransactions.length === 0 ? (
-        <div className="ui-blank">{t('pages.wallet.noTransactions')}</div>
+        <EmptyState icon={<ReceiptText />}>
+          {t('pages.wallet.noTransactions')}
+        </EmptyState>
       ) : (
         <>
           <div className="divide-y divide-hairline/50">
@@ -63,21 +67,30 @@ export function WalletTransactionsPanel({
                       : '';
 
               return (
-                <div
-                  key={transaction.id}
-                  className="flex items-center justify-between gap-3 py-3"
-                >
+                <div key={transaction.id} className="lf-transaction">
+                  <span aria-hidden="true" className="ui-stone">
+                    {amountCoins > 0 ? (
+                      <ArrowDownLeft size={17} />
+                    ) : (
+                      <ArrowUpRight size={17} />
+                    )}
+                  </span>
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-medium truncate">
+                    <div className="lf-transaction-title">
+                      <span className="font-medium">
                         {transaction.note ||
                           (transaction.kind === 'recharge_topup'
                             ? t('pages.wallet.rechargeReceived')
-                            : transaction.kind)}
+                            : badgeLabel ||
+                              t('pages.membership.tabs.transactions'))}
                       </span>
-                      {badgeLabel && (
-                        <span className="shrink-0 ui-muted">{badgeLabel}</span>
-                      )}
+                      {badgeLabel &&
+                        transaction.note &&
+                        transaction.note !== badgeLabel && (
+                          <span className="shrink-0 ui-muted">
+                            {badgeLabel}
+                          </span>
+                        )}
                     </div>
                     <div className="ui-muted mt-0.5">
                       {formatDate(transaction.created_at, {
@@ -90,9 +103,8 @@ export function WalletTransactionsPanel({
                     </div>
                   </div>
                   <div
-                    className={`shrink-0 font-medium tabular-nums ${
-                      amountCoins > 0 ? 'text-success' : ''
-                    }`}
+                    className="lf-transaction-amount"
+                    data-income={amountCoins > 0}
                   >
                     {amountText}
                   </div>

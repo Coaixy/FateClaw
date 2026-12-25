@@ -106,6 +106,7 @@ export function AiChatComposer({
   disabled,
   disabledMessage,
   selectedSession,
+  hasMessages = Boolean(selectedSession),
   modelControl,
   tools,
   sendDisabled,
@@ -128,6 +129,7 @@ export function AiChatComposer({
   disabled?: boolean;
   disabledMessage?: string;
   selectedSession: string;
+  hasMessages?: boolean;
   modelControl?: ReactNode;
   tools?: ReactNode;
   sendDisabled?: boolean;
@@ -216,7 +218,7 @@ export function AiChatComposer({
             disabled
               ? t('aiChat.composer.disabledPlaceholder')
               : tools
-                ? t(selectedSession ? 'letfate.continue' : 'letfate.prompt')
+                ? t(hasMessages ? 'letfate.continue' : 'letfate.prompt')
                 : selectedSession
                   ? t('aiChat.composer.messagePlaceholder')
                   : t('aiChat.composer.initialPlaceholder')
