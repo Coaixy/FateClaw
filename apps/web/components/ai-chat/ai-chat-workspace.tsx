@@ -57,7 +57,7 @@ import {
   continueChart,
 } from '@/features/chat/chart-clarification';
 import { BoardPicker } from './board-picker';
-import { Landscape } from './letfate-landscape';
+import { Welcome } from './letfate-landscape';
 import { Button, IconButton } from '@fateclaw/chat-ui/ui';
 import { useLayoutEffect } from 'react';
 import { type ChatSession } from '@/features/chat/api';
@@ -921,7 +921,10 @@ export function AiChatWorkspace({
       disabledMessage={chatMessages.continuationBlockMessage}
       tools={
         modern ? (
-          <div className="lf-tools">
+          <div
+            className="lf-tools"
+            data-active={paipanSheetConfig.mode !== null || undefined}
+          >
             <IconButton
               label={t('letfate.tools')}
               aria-haspopup="dialog"
@@ -932,7 +935,8 @@ export function AiChatWorkspace({
                   : openPreChatPaipan()
               }
             >
-              <Plus size={21} strokeWidth={1.8} />
+              <Plus size={18} strokeWidth={1.8} />
+              <span>{t('letfate.toolLabel')}</span>
             </IconButton>
           </div>
         ) : undefined
@@ -1035,7 +1039,7 @@ export function AiChatWorkspace({
           : 'flex min-h-0 flex-1 flex-col pt-1.5 lg:pt-0'
       }
     >
-      {modern && showCenteredComposer && <Landscape />}
+      {modern && <Welcome active={showCenteredComposer} />}
       {!modern && selectedSession && (
         <SessionContextBar clientId={selectedSessionInfo?.client_id} />
       )}
@@ -1082,7 +1086,7 @@ export function AiChatWorkspace({
               </AiChatEmptyState>
             )
           ) : (
-            <Suspense fallback={<ChatLoadingState />}>
+            <Suspense fallback={<ChatLoadingState modern={modern} />}>
               <AiChatMessageList
                 modern={modern}
                 onSelectBoard={
@@ -1217,6 +1221,7 @@ export function AiChatWorkspace({
               <Button
                 variant="secondary"
                 type="button"
+                aria-label={t('common.cancel') + ' · ' + selectedBoard.title}
                 onClick={() => setBoard(undefined)}
               >
                 {t('letfate.saved')} · {selectedBoard.title} ×
@@ -1408,30 +1413,25 @@ function ComposerDock({
   home: boolean;
   children: ReactNode;
 }) {
-  const { t } = useI18n();
-  const [hour, setHour] = useState<number>();
   const ref = useRef<HTMLDivElement>(null);
   const last = useRef<number>(0);
-  useEffect(() => {
-    const update = () => setHour(new Date().getHours());
-    update();
-    document.addEventListener('visibilitychange', update);
-    return () => document.removeEventListener('visibilitychange', update);
-  }, [home]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const top = el.getBoundingClientRect().top;
     if (
       last.current &&
-      !matchMedia('(prefers-reduced-motion: reduce)').matches
+      matchMedia(
+        '(min-width: 768px) and (prefers-reduced-motion: no-preference)',
+      ).matches
     ) {
+      el.getAnimations?.().forEach((animation) => animation.cancel());
       el.animate?.(
         [
           { transform: 'translateY(' + (last.current - top) + 'px)' },
           { transform: 'none' },
         ],
-        { duration: 410, easing: 'cubic-bezier(.2,.8,.22,1)' },
+        { duration: 360, easing: 'cubic-bezier(.2,.8,.22,1)' },
       );
     }
     last.current = top;
@@ -1443,19 +1443,6 @@ function ComposerDock({
   }, [home]);
   return (
     <div className="lf-dock">
-      {home && (
-        <h1 className="lf-greeting">
-          {hour === undefined
-            ? ' '
-            : t(
-                hour < 5 || hour >= 18
-                  ? 'letfate.evening'
-                  : hour < 12
-                    ? 'letfate.morning'
-                    : 'letfate.afternoon',
-              )}
-        </h1>
-      )}
       <div ref={ref}>{children}</div>
     </div>
   );

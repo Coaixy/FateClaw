@@ -1,6 +1,12 @@
 'use client';
 
-import { Button, IconButton, Input, FieldLabel } from '@fateclaw/chat-ui/ui';
+import {
+  Button,
+  IconButton,
+  Input,
+  FieldLabel,
+  OptionPicker,
+} from '@fateclaw/chat-ui/ui';
 import { Coins, Plus, RotateCcw, X } from 'lucide-react';
 
 import { PaipanForm } from '../shared/paipan-form';
@@ -461,11 +467,12 @@ export function IchingFlow({
 
   return (
     <PaipanForm finalContent={finalContent}>
-      <ChoiceGrid
+      <OptionPicker
         title={t('aiChat.paipanFlows.iching.methodTitle')}
         value={method}
         options={methodOptions}
         onChange={(value) => {
+          if (!value) return;
           if (value === 'three' || value === 'array') {
             onManyChanges([
               { path: ['method'], value },

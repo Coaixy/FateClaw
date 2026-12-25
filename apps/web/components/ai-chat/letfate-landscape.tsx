@@ -1,10 +1,64 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '@/lib/i18n';
+
+// Keep the paper visible until the first message has come into view. The canvas
+// is released afterwards, so a long chat has no ambient animation or redraws.
+export function Welcome({ active }: { active: boolean }) {
+  const { t, locale } = useI18n();
+  const [hour, setHour] = useState<number>();
+  const [leaving, setLeaving] = useState(active);
+  useEffect(() => {
+    if (!active) {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setLeaving(false);
+        return;
+      }
+      const timer = window.setTimeout(() => setLeaving(false), 380);
+      return () => clearTimeout(timer);
+    }
+    setLeaving(true);
+    const update = () => setHour(new Date().getHours());
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, [active]);
+  if (!active && !leaving) return null;
+  const greeting =
+    hour === undefined
+      ? ''
+      : t(
+          hour < 5 || hour >= 18
+            ? 'letfate.evening'
+            : hour < 12
+              ? 'letfate.morning'
+              : 'letfate.afternoon',
+        );
+  return (
+    <div className="lf-intro" aria-hidden={!active}>
+      <h1 className="lf-greeting" aria-label={greeting}>
+        {locale === 'en'
+          ? greeting
+          : Array.from(greeting).map((char, i) => (
+              <span key={i} style={{ animationDelay: i * 35 + 'ms' }}>
+                {char}
+              </span>
+            ))}
+        {greeting && locale !== 'en' && (
+          <span className="lf-signature" aria-hidden="true">
+            {t('common.appName')}
+          </span>
+        )}
+      </h1>
+      <Landscape />
+    </div>
+  );
+}
 
 // Paint the ridges only on resize or a theme change. The boat and birds have
 // independent compositor animations, so typing never repaints the landscape.
-export function Landscape() {
+function Landscape() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -14,7 +68,12 @@ export function Landscape() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => paint(canvas));
     };
-    const size = new ResizeObserver(redraw);
+    // Avoid repeated high-DPI paint during keyboard and rotation transitions.
+    let timer: ReturnType<typeof setTimeout>;
+    const size = new ResizeObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(redraw, 100);
+    });
     const theme = new MutationObserver(redraw);
     size.observe(canvas);
     theme.observe(document.documentElement, {
@@ -23,6 +82,7 @@ export function Landscape() {
     });
     redraw();
     return () => {
+      clearTimeout(timer);
       size.disconnect();
       theme.disconnect();
       cancelAnimationFrame(frame);
@@ -31,8 +91,16 @@ export function Landscape() {
   return (
     <div className="lf-scene" aria-hidden="true">
       <canvas ref={ref} />
+      <div className="lf-cloud" />
       <svg className="lf-boat" viewBox="0 0 60 28" fill="currentColor">
-        <path d="M4 17Q14 21 56 17L51 21Q36 23 10 21Z" />
+        <path d="M4 16Q24 22 56 16L51 21Q36 23 10 21Z" />
+        <path d="M30 18Q31 8 38 9Q46 10 47 18Z" opacity=".86" />
+        <path
+          d="M33 18Q33 11 38 9Q41 13 40 18Z"
+          fill="var(--lf-mist)"
+          opacity=".7"
+        />
+        <path d="M16 6L21 3L27 6Z" />
         <circle cx="21" cy="7" r="2" />
         <path d="M19 9L23 9L25 19H18Z" />
         <path
@@ -40,6 +108,13 @@ export function Landscape() {
           fill="none"
           stroke="currentColor"
           strokeWidth=".9"
+        />
+        <path
+          className="lf-wake"
+          d="M33 24Q40 25 60 23M12 24L0 23"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth=".8"
         />
       </svg>
       <svg
@@ -104,9 +179,12 @@ function paint(canvas: HTMLCanvasElement) {
     base = 0.73 * h;
   const crest = (at: number, center: number, wide: number) =>
     Math.exp(-Math.pow((at - center) / wide, 2));
-  const dx = w * 0.784,
-    dy = h * 0.31,
-    r = Math.max(11, Math.min(19, w * 0.02));
+  const handset = w < 768;
+  const dx = w * (handset ? 0.726 : 0.784),
+    dy = h * (handset ? 0.285 : 0.31),
+    r = handset
+      ? Math.min(20, w * 0.043, h * 0.05)
+      : Math.max(12, Math.min(19, w * 0.02));
   point(dx, dy, r, 0.87, red);
   for (let n = 0; n < 380; n++) {
     const t = rand() * Math.PI * 2,
@@ -262,6 +340,15 @@ function paint(canvas: HTMLCanvasElement) {
     ink,
     true,
   );
+  // Short broken brush strokes soften into the foreground water.
+  if (handset) {
+    for (let i = 0; i < 120; i++) {
+      const depth = rand() ** 1.6,
+        y = base + depth * h * 0.2;
+      const x = dx + (rand() - 0.5) * (r * 2 + depth * 24);
+      stroke(x, y, x + rand() * 8, y, 0.14 * (1 - depth), rand() + 0.35, red);
+    }
+  }
   for (let i = 0; i < w * 0.7; i++) {
     const x = rand() * w,
       y = base + rand() * (h - base);

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { flushSync } from 'react-dom';
 import {
   memo,
   useContext,
@@ -23,7 +24,10 @@ import {
 
 import { AiChatEmptyState } from './ai-chat-start';
 import { ArtifactDebug } from '../chat/artifact-debug';
-import { ChartSummary } from './chart-summary';
+import { ChartSummary, chartSummary } from './chart-summary';
+import { BottomSheet } from '../ui/bottom-sheet';
+import { Button } from '../ui/button';
+import { SheetActions } from '../ui/controls';
 import { ArtifactRenderer } from '../chat/artifact-renderer';
 import { ChatLoadingState } from '../chat/chat-loading-state';
 import { CollapsibleMessage } from '../chat/collapsible-message';
@@ -192,11 +196,11 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   }
 
   if (loading && messages.length === 0 && !sending) {
-    return <ChatLoadingState count={3} />;
+    return <ChatLoadingState modern={modern} count={3} />;
   }
 
   if (switchingSession) {
-    return <ChatLoadingState count={4} />;
+    return <ChatLoadingState modern={modern} count={4} />;
   }
 
   // 回答正文还没开始流式输出时，把"挂起的过程时间线 + 思考中"作为流式态展示；
@@ -471,8 +475,16 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
       : formatChatCostLabels(messageMetadata, locale, t)
     : [];
   const toolContext = isBot ? parseToolContext(message.tool_context) : [];
-  const hasChart =
-    isBot && toolContext.some((entry) => PAIPAN_SKILLS.has(entry.skill));
+  const chart = toolContext.find((entry) => PAIPAN_SKILLS.has(entry.skill));
+  const [openChart, setOpenChart] = useState(false);
+  const info =
+    modern && chart
+      ? chartSummary(
+          chart.skill,
+          chart.artifactData,
+          chart.artifactTitle || t('letfate.charts'),
+        )
+      : null;
   const showWalletRecovery =
     !readOnly && isErrorMessage && shouldShowWalletRecovery(displayContent);
   // Final replies settle any tool status still marked as running.
@@ -485,35 +497,59 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
     : 'max-w-[88%] items-end sm:max-w-[74%]';
 
   if (
-    (hasChart || messageMetadata?.kind === 'visualization_result') &&
+    (chart || messageMetadata?.kind === 'visualization_result') &&
     !isFinalMessage
   ) {
     return (
       <div
         className="w-full max-w-6xl mx-auto px-2.5 sm:px-3 animate-message-in"
-        style={{ animationDelay: `${Math.min(animationIndex * 50, 200)}ms` }}
+        style={{
+          animationDelay: `${modern ? Math.min(animationIndex * 24, 96) : Math.min(animationIndex * 50, 200)}ms`,
+        }}
       >
         {renderMessageContext?.(message)}
         {trajectoryNode && <div className="mb-2">{trajectoryNode}</div>}
-        {modern && hasChart ? (
-          <section className="lf-chart">
-            <details>
-              <summary>
-                <ChartSummary
-                  skill={toolContext[0].skill}
-                  artifactData={toolContext[0].artifactData}
-                  title={toolContext[0].artifactTitle || toolContext[0].skill}
-                  onSelect={
-                    !readOnly && onSelectBoard
-                      ? (title) => onSelectBoard(message.id, title)
-                      : undefined
-                  }
-                />
-              </summary>
-              <ChartMarkers skill={toolContext[0].skill} />
-              <ArtifactRenderer entries={toolContext} />
-            </details>
-          </section>
+        {info && chart ? (
+          <>
+            <ChartSummary
+              skill={chart.skill}
+              info={info}
+              onOpen={() => setOpenChart(true)}
+            />
+            {openChart && (
+              <BottomSheet
+                open
+                title={info.title}
+                size="lg"
+                variant="fullscreen-sheet"
+                fillHeight
+                onClose={() => setOpenChart(false)}
+                closeLabel={t('letfate.close')}
+                footer={
+                  !readOnly && onSelectBoard ? (
+                    <SheetActions>
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          // Restore focus before selecting the chart so the input
+                          // can request the mobile keyboard in this tap.
+                          flushSync(() => setOpenChart(false));
+                          onSelectBoard(message.id, info.title);
+                        }}
+                      >
+                        {t('letfate.useBoard')}
+                      </Button>
+                    </SheetActions>
+                  ) : undefined
+                }
+              >
+                <div className="lf-board-view" data-original-chart>
+                  <ChartMarkers skill={chart.skill} />
+                  <ArtifactRenderer entries={toolContext} fitViewportHeight />
+                </div>
+              </BottomSheet>
+            )}
+          </>
         ) : (
           <>
             <ArtifactRenderer entries={toolContext} />
@@ -534,13 +570,34 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
       className={`mx-auto flex w-full max-w-3xl px-2.5 sm:px-3 animate-message-in ${
         isBot ? 'justify-start' : 'justify-end'
       }`}
-      style={{ animationDelay: `${Math.min(animationIndex * 50, 200)}ms` }}
+      style={{
+        animationDelay: `${modern ? Math.min(animationIndex * 24, 96) : Math.min(animationIndex * 50, 200)}ms`,
+      }}
     >
-      <div className={`flex min-w-0 flex-col ${messageColumnClass}`}>
+      <div
+        data-lf-role={modern ? (isBot ? 'assistant' : 'user') : undefined}
+        className={`flex min-w-0 flex-col ${messageColumnClass}`}
+      >
         {renderMessageContext?.(message)}
         {modern && isBot && !isErrorMessage && (
           <div className="lf-byline">
-            <span aria-hidden="true">☲</span>
+            <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24">
+              <rect
+                x="1"
+                y="1"
+                width="22"
+                height="22"
+                rx="6"
+                fill="currentColor"
+              />
+              <path
+                d="M6 7h12M6 12h4m4 0h4M6 17h12"
+                stroke="var(--lf-sheet)"
+                fill="none"
+                strokeLinecap="round"
+                strokeWidth="1.7"
+              />
+            </svg>
             {t('common.appName')}
           </div>
         )}
@@ -589,14 +646,19 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
           </div>
         )}
 
-        <MessageFooter
-          isBot={isBot}
-          durationLabel={durationLabel}
-          costLabels={costLabels}
-        />
-        {isBot && !isErrorMessage && !isStreaming && displayContent.trim() && (
-          <CopyAnswerButton content={displayContent} />
-        )}
+        <div className={modern ? 'lf-reply-meta' : 'contents'}>
+          <MessageFooter
+            isBot={isBot}
+            durationLabel={durationLabel}
+            costLabels={costLabels}
+          />
+          {isBot &&
+            !isErrorMessage &&
+            !isStreaming &&
+            displayContent.trim() && (
+              <CopyAnswerButton content={displayContent} />
+            )}
+        </div>
       </div>
     </div>
   );
@@ -642,11 +704,13 @@ function CopyAnswerButton({ content }: { content: string }) {
         ) : (
           <Copy size={12} aria-hidden="true" />
         )}
-        {t(
-          state === 'copied'
-            ? 'aiChat.messageList.answerCopied'
-            : 'aiChat.messageList.copyAnswer',
-        )}
+        <span className="copy-label">
+          {t(
+            state === 'copied'
+              ? 'aiChat.messageList.answerCopied'
+              : 'aiChat.messageList.copyAnswer',
+          )}
+        </span>
       </button>
       <span role="status" aria-live="polite" className="sr-only">
         {state === 'copied' ? t('aiChat.messageList.answerCopied') : ''}
@@ -1180,7 +1244,7 @@ function ChartMarkers({ skill }: { skill: string }) {
           key={name}
           aria-pressed={active === name}
           onClick={(event) => {
-            const root = event.currentTarget.closest('details');
+            const root = event.currentTarget.closest('[data-original-chart]');
             if (!root) return;
             root
               .querySelectorAll('[data-lf-highlight]')

@@ -3,7 +3,6 @@
 import {
   ReactNode,
   type RefObject,
-  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -11,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { usePanelDismiss, useSheetStep } from './panel-motion';
 import { IconButton } from './controls';
 import { ArrowLeft, X } from 'lucide-react';
 
@@ -44,9 +44,9 @@ export type BottomSheetVariant = 'sheet' | 'fullscreen-sheet';
 export type BottomSheetSize = 'sm' | 'md' | 'lg';
 
 const SIZE_CLASS: Record<BottomSheetSize, string> = {
-  sm: 'sm:max-w-[400px]',
-  md: 'sm:max-w-[560px]',
-  lg: 'sm:max-w-[800px]',
+  sm: 'md:max-w-[400px]',
+  md: 'md:max-w-[560px]',
+  lg: 'md:max-w-[800px]',
 };
 
 export interface BottomSheetProps {
@@ -61,6 +61,7 @@ export interface BottomSheetProps {
   closeLabel?: string;
   busy?: boolean;
   stepKey?: string;
+  stepDepth?: number;
   footer?: ReactNode;
   closeOnOverlay?: boolean;
   zIndex?: number;
@@ -83,6 +84,7 @@ export function BottomSheet({
   closeLabel = '关闭',
   busy = false,
   stepKey,
+  stepDepth,
   footer,
   closeOnOverlay = true,
   zIndex = 100,
@@ -97,50 +99,19 @@ export function BottomSheet({
   const titleRef = useRef<HTMLHeadingElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
-  const [dragY, setDragY] = useState(0);
   const [mounted, setMounted] = useState(false);
-  const dragStartY = useRef(0);
-  const isDragging = useRef(false);
-  const DISMISS_THRESHOLD = 0.3;
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const onTouchStart = useCallback((e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
-    dragStartY.current = e.touches[0].clientY;
-    isDragging.current = true;
-  }, []);
-
-  const onTouchMove = useCallback((e: React.TouchEvent) => {
-    if (!isDragging.current) return;
-    const dy = e.touches[0].clientY - dragStartY.current;
-    if (dy < 0) return;
-    setDragY(dy);
-  }, []);
-
-  const onTouchEnd = useCallback(() => {
-    if (!isDragging.current) return;
-    isDragging.current = false;
-    const panel = panelRef.current;
-    if (!panel) {
-      setDragY(0);
-      return;
-    }
-    const height = panel.offsetHeight;
-    if (dragY > height * DISMISS_THRESHOLD) {
-      setDragY(height);
-      setTimeout(onClose, 200);
-    } else {
-      setDragY(0);
-    }
-  }, [dragY, onClose]);
+  const { dismiss, gesture } = usePanelDismiss(
+    panelRef,
+    'bottom',
+    onClose,
+    mounted && open && !busy,
+  );
+  useSheetStep(panelRef, content, open && mounted, stepKey, stepDepth);
+  useEffect(() => setMounted(true), []);
 
   // body scroll lock
   useEffect(() => {
     if (!open) return;
-    setDragY(0);
     lockBody();
     return () => unlockBody();
   }, [open]);
@@ -161,7 +132,7 @@ export function BottomSheet({
         return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (!busy) onClose();
+        if (!busy) dismiss();
         return;
       }
       if (e.key === 'Tab') {
@@ -171,7 +142,7 @@ export function BottomSheet({
 
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose, busy]);
+  }, [open, dismiss, busy]);
 
   useLayoutEffect(() => {
     if (!open || !mounted) return;
@@ -216,7 +187,7 @@ export function BottomSheet({
     <div data-ui-overlay="" className="ui-overlay" style={{ zIndex }}>
       <div
         className="ui-scrim"
-        onClick={() => closeOnOverlay && !busy && onClose()}
+        onClick={() => closeOnOverlay && !busy && dismiss()}
       />
       <div
         ref={panelRef}
@@ -228,20 +199,10 @@ export function BottomSheet({
         className={`ui-sheet ${SIZE_CLASS[size]}`}
         data-full={isFullscreen}
         data-fill={fillHeight}
-        style={{
-          transform: `translateY(${dragY}px)`,
-          transition: isDragging.current ? 'none' : 'transform .22s ease-out',
-        }}
       >
-        <div
-          className="ui-grip"
-          aria-hidden="true"
-          onTouchStart={busy ? undefined : onTouchStart}
-          onTouchMove={onTouchMove}
-          onTouchEnd={onTouchEnd}
-        />
+        <div className="ui-grip" aria-hidden="true" {...gesture} />
         {(title || !hideCloseButton) && (
-          <header className="ui-sheet-header">
+          <header className="ui-sheet-header" {...gesture}>
             {onBack && (
               <IconButton label={backLabel} onClick={onBack} disabled={busy}>
                 <ArrowLeft size={19} />
@@ -252,7 +213,7 @@ export function BottomSheet({
             </h2>
             {titleExtra}
             {!hideCloseButton && (
-              <IconButton label={closeLabel} onClick={onClose} disabled={busy}>
+              <IconButton label={closeLabel} onClick={dismiss} disabled={busy}>
                 <X size={19} />
               </IconButton>
             )}

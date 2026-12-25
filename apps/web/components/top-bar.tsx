@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Button, IconButton } from '@fateclaw/chat-ui/ui';
+import { BottomSheet, Button, IconButton } from '@fateclaw/chat-ui/ui';
 import { User as UserIcon } from 'lucide-react';
 
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { UsagePanel } from '@/components/billing/usage-panel';
+import { getUserIdentityLabel } from '@/lib/user-identity';
 import { UserMenuDropdown } from '@/components/user-menu-dropdown';
 import { useBillingSnapshot } from '@/features/billing/hooks/use-billing-snapshot';
 import { buildLoginHref } from '@/lib/auth-redirect';
@@ -96,6 +97,7 @@ export function TopBar({
   } = useBillingSnapshot();
   const [menuOpen, setMenuOpen] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
+  const [accountSheet, setAccountSheet] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -157,6 +159,23 @@ export function TopBar({
       : t('topBar.dropdownBalanceAvailable', {
           balance: formatCoins(balanceCoins, locale),
         });
+  const account = (menuOpen || accountSheet) && (
+    <UserMenuDropdown
+      sheet={accountSheet}
+      user={{ phone: user.phone_masked ?? user.phone }}
+      balanceLabel={dropdownBalanceLabel}
+      avatar={<AvatarBadge />}
+      onNavigate={() => {
+        setMenuOpen(false);
+        setAccountSheet(false);
+      }}
+      onLogout={() => {
+        setMenuOpen(false);
+        setAccountSheet(false);
+        onLogout();
+      }}
+    />
+  );
   return (
     <div ref={containerRef} className="flex min-w-0 items-center gap-2">
       {/* 用量/余额胶囊;会员入口已下沉到用户菜单。 */}
@@ -212,26 +231,36 @@ export function TopBar({
       <div className="relative">
         <IconButton
           label={t('topBar.personalMenu')}
-          aria-expanded={menuOpen}
+          aria-expanded={menuOpen || accountSheet}
           onClick={() => {
-            setMenuOpen((v) => !v);
+            if (personal && window.matchMedia('(max-width: 767px)').matches)
+              setAccountSheet(true);
+            else setMenuOpen((v) => !v);
             setUsageOpen(false);
           }}
         >
           <AvatarBadge compact={compact} />
         </IconButton>
 
-        {menuOpen && (
-          <UserMenuDropdown
-            user={{ phone: user.phone_masked ?? user.phone }}
-            balanceLabel={dropdownBalanceLabel}
-            avatar={<AvatarBadge />}
-            onNavigate={() => setMenuOpen(false)}
-            onLogout={() => {
-              setMenuOpen(false);
-              onLogout();
-            }}
-          />
+        {menuOpen && account}
+        {accountSheet && (
+          <BottomSheet
+            open
+            aria-label={t('topBar.personalMenu')}
+            title={
+              <span className="ui-account-title">
+                <AvatarBadge />
+                {getUserIdentityLabel(
+                  { phone: user.phone_masked ?? user.phone },
+                  locale,
+                )}
+              </span>
+            }
+            closeLabel={t('letfate.close')}
+            onClose={() => setAccountSheet(false)}
+          >
+            {account}
+          </BottomSheet>
         )}
       </div>
     </div>

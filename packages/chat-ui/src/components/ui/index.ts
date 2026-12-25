@@ -18,3 +18,6 @@ export {
 export { BottomSheet, type BottomSheetProps } from './bottom-sheet';
 
 export { Popover } from './popover';
+
+export { usePanelDismiss } from './panel-motion';
+export { ChartGlyph } from './chart-glyph';

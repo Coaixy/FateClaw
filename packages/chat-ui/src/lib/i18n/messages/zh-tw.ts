@@ -882,6 +882,9 @@ export const zhTWMessages = {
     submitLogin: '登入',
   },
   letfate: {
+    toolLabel: '工具',
+    undo: '復原',
+    previousStep: '上一步',
     writeReply: '寫下回覆…',
     totalRecharge: '累計儲值',
     extraCost: '按量計費的對話另扣積分。',

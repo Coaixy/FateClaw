@@ -1,5 +1,7 @@
 'use client';
 
+import { PageHeader } from '@/components/ui/mobile-layout';
+
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   Archive,
@@ -24,7 +26,10 @@ import { AppShell } from '@/components/app-shell';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useChatSessions } from '@/features/chat/hooks/use-chat-sessions';
 import { chatSessionsApi, type ChatSession } from '@/features/chat/api';
-import { getAuthTokenSnapshot } from '@/lib/auth-scoped-cache';
+import {
+  getAuthTokenSnapshot,
+  isAuthTokenSnapshotCurrent,
+} from '@/lib/auth-scoped-cache';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/use-toast';
 
@@ -324,10 +329,25 @@ function HistoryContent() {
     }
   };
 
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const handleArchive = async (sessionId: string) => {
+    const owner = getAuthTokenSnapshot();
     try {
       if (await archiveSession(sessionId)) {
-        toast('success', t('sidebar.archivedToast'));
+        if (!here.current || !isAuthTokenSnapshotCurrent(owner)) return;
+        toast('success', t('sidebar.archivedToast'), 5200, {
+          label: t('letfate.undo'),
+          run: () => {
+            if (here.current && isAuthTokenSnapshotCurrent(owner))
+              void handleRestore(sessionId);
+          },
+        });
       }
     } catch (error) {
       toast(
@@ -382,7 +402,7 @@ function HistoryContent() {
 
   return (
     <div className="ui-page">
-      <header className="ui-page-head">
+      <PageHeader>
         <h1>{t(view === 'archived' ? 'sidebar.archived' : 'history.title')}</h1>
         <Button
           variant="ghost"
@@ -404,7 +424,7 @@ function HistoryContent() {
         >
           {t(view === 'archived' ? 'history.active' : 'sidebar.archived')}
         </Button>
-      </header>
+      </PageHeader>
       <section className="ui-block">
         {(visibleSessions.length > 0 || !!search || dateFilter !== 'all') && (
           <div className="flex items-center gap-2">
@@ -672,10 +692,10 @@ function HistorySkeleton() {
           key={index}
           className="flex items-start gap-3 rounded-xl border border-hairline bg-surface-raised px-4 py-3"
         >
-          <div className="h-6 w-6 shrink-0 animate-pulse rounded-lg bg-muted/10" />
+          <div className="h-6 w-6 shrink-0 ui-skeleton" />
           <div className="min-w-0 flex-1 space-y-2">
-            <div className="h-3.5 w-48 animate-pulse rounded-full bg-muted/12" />
-            <div className="h-2.5 w-20 animate-pulse rounded-full bg-muted/10" />
+            <div className="h-3.5 w-48 ui-skeleton" />
+            <div className="h-2.5 w-20 ui-skeleton" />
           </div>
         </div>
       ))}

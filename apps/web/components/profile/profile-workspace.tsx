@@ -1,5 +1,7 @@
 'use client';
 
+import { PageHeader } from '@/components/ui/mobile-layout';
+
 import { useEffect, useState } from 'react';
 import { ChevronRight, ShieldCheck } from 'lucide-react';
 import { ActionRow, BottomSheet } from '@fateclaw/chat-ui/ui';
@@ -31,9 +33,9 @@ export function ProfileWorkspace() {
   return (
     <AppShell requireAuth={false}>
       <div className="ui-page ui-settings-page">
-        <header className="ui-page-head">
+        <PageHeader>
           <h1>{t('letfate.settings')}</h1>
-        </header>
+        </PageHeader>
         <TabAppearance />
         {user && (
           <div className="border-t border-hairline">

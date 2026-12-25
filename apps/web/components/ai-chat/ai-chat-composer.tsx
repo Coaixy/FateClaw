@@ -172,6 +172,14 @@ export function AiChatComposer({
       )}
 
       <div
+        onClick={
+          tools
+            ? (event) => {
+                if (event.target === event.currentTarget)
+                  inputRef.current?.focus();
+              }
+            : undefined
+        }
         className={
           tools
             ? 'lf-composer' + (sending ? ' is-writing' : '')

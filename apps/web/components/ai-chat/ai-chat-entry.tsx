@@ -169,7 +169,7 @@ function LetFateEntry() {
       <Suspense
         fallback={
           <div
-            className="lf-loading"
+            className="lf-loading ui-skeleton"
             role="status"
             aria-label={t('common.loading')}
           />

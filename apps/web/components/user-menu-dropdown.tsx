@@ -17,23 +17,27 @@ export function UserMenuDropdown({
   onNavigate,
   onLogout,
   avatar,
+  sheet = false,
 }: {
   user: { phone: string | null };
   balanceLabel: string;
   onNavigate: () => void;
   onLogout: () => void;
   avatar: React.ReactNode;
+  sheet?: boolean;
 }) {
   const { locale, t } = useI18n();
   return (
     <nav
-      className="ui-popover ui-user-menu"
+      className={sheet ? 'ui-account-sheet' : 'ui-popover ui-user-menu'}
       aria-label={t('topBar.personalMenu')}
     >
-      <div className="flex items-center gap-3 px-3 py-3 text-sm font-medium border-b border-hairline mb-1">
-        {avatar}
-        <span className="truncate">{getUserIdentityLabel(user, locale)}</span>
-      </div>
+      {!sheet && (
+        <div className="flex items-center gap-3 px-3 py-3 text-sm font-medium border-b border-hairline mb-1">
+          {avatar}
+          <span className="truncate">{getUserIdentityLabel(user, locale)}</span>
+        </div>
+      )}
       <div className="min-h-0 overflow-y-auto">
         <LinkRow
           href="/memory"

@@ -10,7 +10,7 @@
 | 单个图标 | [IconButton](controls.tsx) | label 必填，常规触控区域为 44 × 44 像素 |
 | 执行动作、跳转 | [ActionRow 和 LinkRow](controls.tsx) | 图标、文字、右侧状态共用对齐方式。链接保留浏览器原生跳转行为 |
 | 搜索、状态筛选 | [SearchField 和 FilterGroup](controls.tsx) | 用于历史和反馈记录。筛选状态由所在页面维护 |
-| 少量互斥选项 | [ChoiceGroup](controls.tsx) | 用原生 radio 支持方向键，按可用宽度排布。标题使用 legend |
+| 少量互斥选项 | [ChoiceGroup](controls.tsx) | 两个或三个选项共用滑动指示块，更多选项自动换行。原生 radio 拥有整个点击区，标题使用 legend |
 | 长选项列表 | [OptionPicker](controls.tsx) | 在表单内展开。Escape 收起并归还焦点，外层弹窗继续打开 |
 | 语言、主题 | [PreferenceRow](controls.tsx) | 整行可点击，紧邻入口弹出列表。对勾指示当前值，选择或按 Escape 后焦点回到入口，页面高度不变 |
 | 表单输入 | [FieldLabel、Input 和 TextArea](controls.tsx) | 标签单独可读，使用 label 或 aria-label。日期和时间保留设备输入能力 |
@@ -40,6 +40,14 @@ import { BottomSheet, Button, ChoiceGroup, SheetActions } from '@fateclaw/chat-u
   <ChoiceGroup title={fieldName} options={options} value={value} onChange={setValue} />
 </BottomSheet>
 ```
+
+## 移动布局和动效
+
+- [MobileLayout 和 PageHeader](../../../../../apps/web/components/ui/mobile-layout.tsx)根据键盘后的可见高度调整对话与浮层。手机二级页保留返回、标题和当前动作，桌面保留全局导航。
+- [面板手势](panel-motion.ts)按距离和速度判断是否关闭，纵向滚动与横向收起分开。前进、返回通过 stepKey 和 stepDepth 区分，调整容器高度时保持文字比例。
+- [ChartGlyph](chart-glyph.tsx)用于工具和原盘摘要。每个图形都配文字，六爻结果使用实际爻值。
+- 样式使用 `--ui-press`、`--ui-glide`、`--ui-enter` 和 `--ui-exit` 表达由短到长的操作反馈及退场。表层使用 `--ui-glass` 和 `--ui-glass-filter`，正文与原盘使用实色。组件应同时检查减少动态效果、减少透明度和高对比度模式。
+- [键盘与手势测试](../../../../../apps/web/tests/components/ai-chat/mobile-layout.test.tsx)复现 Safari 在展示键盘时平移页面的情况。[历史测试](../../../../../apps/web/tests/app/history.test.tsx)覆盖归档、恢复和离开页面后撤销失效。
 
 ## 维护与检查
 

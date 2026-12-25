@@ -921,6 +921,9 @@ export const enMessages = {
     submitLogin: 'Log in',
   },
   letfate: {
+    toolLabel: 'Tools',
+    undo: 'Undo',
+    previousStep: 'Previous step',
     writeReply: 'Write a reply…',
     totalRecharge: 'Total top-ups',
     extraCost: 'Metered chats use credits separately.',

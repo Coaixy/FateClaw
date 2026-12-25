@@ -1,4 +1,19 @@
-export function ChatLoadingState({ count = 4 }: { count?: number }) {
+export function ChatLoadingState({
+  count = 4,
+  modern = false,
+}: {
+  count?: number;
+  modern?: boolean;
+}) {
+  if (modern)
+    return (
+      <div className="ui-reading-placeholder" role="status" aria-busy="true">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
+    );
   return (
     <div className="space-y-4 max-w-3xl mx-auto px-3 py-4">
       {Array.from({ length: count }, (_, index) => (

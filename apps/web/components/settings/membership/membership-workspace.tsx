@@ -1,5 +1,7 @@
 'use client';
 
+import { PageHeader } from '@/components/ui/mobile-layout';
+
 import { useState } from 'react';
 import { Check, Crown, ReceiptText, Wallet } from 'lucide-react';
 import { Button } from '@fateclaw/chat-ui/ui';
@@ -218,7 +220,7 @@ export function MembershipWorkspace() {
     return (
       <AppShell>
         <div className="space-y-4 pt-5 sm:pt-6 lg:pt-0">
-          <div className="h-[220px] rounded-2xl border border-hairline bg-surface-card animate-pulse" />
+          <div className="ui-skeleton h-[220px]" />
         </div>
       </AppShell>
     );
@@ -239,9 +241,9 @@ export function MembershipWorkspace() {
   return (
     <AppShell>
       <div className="ui-page">
-        <header className="ui-page-head">
+        <PageHeader>
           <h1>{t('letfate.allowance')}</h1>
-        </header>
+        </PageHeader>
         <WorkspaceTabs
           label={t('pages.membership.title')}
           tabs={[

@@ -4,7 +4,13 @@ import { createContext, useContext } from 'react';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 export interface ToastItem {
+  action?: ToastAction;
   id: number;
   type: ToastType;
   message: string;
@@ -12,7 +18,12 @@ export interface ToastItem {
 }
 
 export interface ToastContextValue {
-  toast: (type: ToastType, message: string, duration?: number) => void;
+  toast: (
+    type: ToastType,
+    message: string,
+    duration?: number,
+    action?: ToastAction,
+  ) => void;
 }
 
 export const ToastContext = createContext<ToastContextValue | null>(null);

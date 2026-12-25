@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { useI18n } from '../../lib/i18n';
+import { ChartGlyph } from '../ui/chart-glyph';
 
 type Fields = Record<string, unknown>;
 const record = (x: unknown): Fields =>
@@ -72,20 +72,21 @@ export function chartSummary(skill: string, raw: unknown, title: string) {
 
 export function ChartSummary({
   skill,
-  artifactData,
-  title,
-  onSelect,
+  info,
+  onOpen,
 }: {
   skill: string;
-  artifactData: unknown;
-  title: string;
-  onSelect?: (title: string) => void;
+  info: ReturnType<typeof chartSummary>;
+  onOpen: () => void;
 }) {
-  const info = chartSummary(skill, artifactData, title);
-  const { t } = useI18n();
   return (
-    <>
-      <div className="lf-symbol" aria-hidden="true">
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={onOpen}
+      className="lf-chart"
+    >
+      <span className="lf-symbol" aria-hidden="true">
         {info.yao ? (
           Array.from(info.yao)
             .reverse()
@@ -94,30 +95,18 @@ export function ChartSummary({
                 key={index}
                 data-yin={Number(value) % 2 === 0}
                 data-moving={value === '6' || value === '9'}
-                style={{ animationDelay: index * 50 + 'ms' }}
+                style={{ animationDelay: index * 22 + 'ms' }}
               />
             ))
         ) : (
-          <span>◇</span>
+          <ChartGlyph skill={skill} />
         )}
-      </div>
-      <div className="lf-chart-heading">
+      </span>
+      <span className="lf-chart-heading">
         <strong>{info.title}</strong>
         {info.detail && <small>{info.detail}</small>}
-      </div>
-      {onSelect && (
-        <button
-          className="lf-chart-select"
-          type="button"
-          onClick={(event) => {
-            event.preventDefault();
-            onSelect(info.title);
-          }}
-        >
-          {t('letfate.useBoard')}
-        </button>
-      )}
-      <ChevronRight size={17} />
-    </>
+      </span>
+      <ChevronRight size={18} strokeWidth={1.65} aria-hidden="true" />
+    </button>
   );
 }

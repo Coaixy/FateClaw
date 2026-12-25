@@ -858,6 +858,7 @@ export function PaipanSheet({
       size={preview ? 'lg' : 'md'}
       title={selectedCatalogItem ? selected : t('letfate.tools')}
       stepKey={step}
+      stepDepth={preview ? 2 : selectedCatalogItem ? 1 : 0}
       closeLabel={t('letfate.close')}
       backLabel={t('letfate.back')}
       onBack={

@@ -882,6 +882,9 @@ export const zhCNMessages = {
     submitLogin: '登录',
   },
   letfate: {
+    toolLabel: '工具',
+    undo: '撤销',
+    previousStep: '上一步',
     writeReply: '写下回复…',
     totalRecharge: '累计充值',
     extraCost: '按量计费的对话另扣积分。',

@@ -1,5 +1,7 @@
 'use client';
 
+import { PageHeader } from '@/components/ui/mobile-layout';
+
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -43,7 +45,7 @@ export function IssuesWorkspace() {
   return (
     <AppShell requireAuth={false}>
       <div className="ui-page">
-        <header className="ui-page-head">
+        <PageHeader>
           <h1>{t(list ? 'letfate.posts' : 'letfate.feedback')}</h1>
           {!loading &&
             (user ? (
@@ -67,7 +69,7 @@ export function IssuesWorkspace() {
                 {t('letfate.signedOut')}
               </Link>
             ))}
-        </header>
+        </PageHeader>
         {user && (
           <div hidden={list}>
             <FeedbackForm key={user.id} />

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { MobileLayout } from '@/components/ui/mobile-layout';
 import { AuthProvider } from '@/features/auth/providers/auth-provider';
 import { ToastProvider } from '@/components/ui/toast';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
@@ -38,7 +39,7 @@ export default function RootLayout({
           <AuthProvider>
             <ToastProvider>
               <ConfirmProvider>
-                {children}
+                <MobileLayout>{children}</MobileLayout>
                 <SiteNotices />
               </ConfirmProvider>
             </ToastProvider>

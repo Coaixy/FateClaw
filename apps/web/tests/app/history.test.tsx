@@ -130,6 +130,25 @@ afterEach(async () => {
 });
 
 describe('conversation archive management', () => {
+  it('lets the user immediately undo a successful archive without opening the archive', async () => {
+    vi.mocked(chatSessionsApi.restore).mockResolvedValueOnce(unlinked);
+    await mount();
+    await click('归档对话');
+    const action = toast.mock.calls.at(-1)?.[3];
+    expect(action?.label).toBe('撤销');
+    await act(async () => action.run());
+    expect(chatSessionsApi.restore).toHaveBeenCalledWith(unlinked.id);
+    expect(container.textContent).toContain(unlinked.title);
+    expect(chatSessionsApi.archived).not.toHaveBeenCalled();
+  });
+  it('does not reuse an undo action after leaving the history screen', async () => {
+    await mount();
+    await click('归档对话');
+    const action = toast.mock.calls.at(-1)?.[3];
+    await act(async () => root.render(null));
+    await act(async () => action.run());
+    expect(chatSessionsApi.restore).not.toHaveBeenCalled();
+  });
   it('hides rows during concurrent requests and restores only the failed row in place', async () => {
     const firstArchive = deferred<{ success: true }>();
     const secondArchive = deferred<{ success: true }>();

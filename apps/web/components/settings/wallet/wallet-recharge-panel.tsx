@@ -295,7 +295,7 @@ export function WalletRechargePanel({
               type="button"
               onClick={() => formDispatch({ type: 'setStep', step: 'amount' })}
             >
-              {t('pages.wallet.back')}
+              {t('letfate.previousStep')}
             </Button>
             <Button
               className="flex-1"

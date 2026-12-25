@@ -126,12 +126,24 @@ export function ChoiceGroup<T extends string>({
   hideTitle,
 }: ChoiceProps<T>) {
   const name = useId();
+  const index = options.findIndex((option) => option.value === value);
+  const segmented = options.length >= 2 && options.length <= 3;
   return (
     <fieldset className="ui-field">
       <legend className={hideTitle ? 'sr-only' : undefined}>
         <FieldLabel title={title} required={required} />
       </legend>
-      <div className="ui-choices" data-count={options.length}>
+      <div
+        className={segmented ? 'ui-choices ui-segmented' : 'ui-choices'}
+        data-count={options.length}
+      >
+        {segmented && index >= 0 && (
+          <i
+            className="ui-indicator"
+            aria-hidden="true"
+            style={{ transform: 'translateX(' + index * 100 + '%)' }}
+          />
+        )}
         {options.map((option) => (
           <label key={option.value} title={option.hint} className="ui-option">
             <input

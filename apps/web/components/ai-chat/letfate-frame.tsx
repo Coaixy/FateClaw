@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  usePanelDismiss,
   SearchField,
   ActionRow,
   IconButton,
@@ -18,7 +19,7 @@ import {
   MessagesSquare,
   Settings2,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useChatSessions } from '@/features/chat/hooks/use-chat-sessions';
 import { useToast } from '@/lib/use-toast';
 import { useI18n } from '@/lib/i18n';
@@ -65,7 +66,33 @@ export function LetFateFrame({
     }
   }
   const drawer = useRef<HTMLDialogElement>(null);
+  const startAfterClose = useRef(false);
+  const focusInput = () =>
+    document
+      .querySelector<HTMLTextAreaElement>('.lf-input')
+      ?.focus({ preventScroll: true });
   const [search, setSearch] = useState('');
+  const { dismiss, gesture } = usePanelDismiss(drawer, 'left', () =>
+    drawer.current?.close(),
+  );
+  const [day, setDay] = useState(0);
+  const openDrawer = () => {
+    const midnight = new Date();
+    midnight.setHours(0, 0, 0, 0);
+    setDay(midnight.getTime());
+    drawer.current?.showModal();
+    drawer.current?.querySelector('h2')?.focus({ preventScroll: true });
+  };
+  const yesterday = new Date(day);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const period = (date: string) => {
+    const ms = Date.parse(date);
+    return ms >= day
+      ? 'sidebar.today'
+      : ms >= yesterday.getTime()
+        ? 'sidebar.yesterday'
+        : 'sidebar.filters.older';
+  };
   const current = !page
     ? sessions.find((s) => s.id === selectedSession)
     : undefined;
@@ -73,12 +100,11 @@ export function LetFateFrame({
     s.title.toLowerCase().includes(search.trim().toLowerCase()),
   );
   const choose = (id: string) => {
-    drawer.current?.close();
     setSelectedSession(id);
-    if (!id)
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLTextAreaElement>('.lf-input')?.focus(),
-      );
+    if (drawer.current?.open) {
+      startAfterClose.current = !id;
+      dismiss();
+    } else if (!id) focusInput();
   };
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
@@ -88,7 +114,7 @@ export function LetFateFrame({
         !document.querySelector('dialog[open],[role=dialog]')
       ) {
         event.preventDefault();
-        drawer.current?.showModal();
+        openDrawer();
       }
     };
     window.addEventListener('keydown', handle);
@@ -106,11 +132,13 @@ export function LetFateFrame({
         <IconButton
           label={t('history.title')}
           aria-haspopup="dialog"
-          onClick={() => drawer.current?.showModal()}
+          onClick={openDrawer}
         >
           <Menu size={21} />
         </IconButton>
-        <div className="lf-title">{current?.title}</div>
+        <div className="lf-title" key={current?.id}>
+          {current?.title}
+        </div>
         {!page && chatAvailable && !selectedSession && (
           <IconButton
             label={t('letfate.temporary')}
@@ -138,27 +166,35 @@ export function LetFateFrame({
       </header>
       <dialog
         ref={drawer}
+        {...gesture}
+        onCancel={(event) => {
+          event.preventDefault();
+          dismiss();
+        }}
         onClickCapture={(event) => {
           if ((event.target as HTMLElement).closest('a[href]'))
             drawer.current?.close();
         }}
         className="lf-drawer"
         aria-label={t('history.title')}
-        onClose={() => setSearch('')}
+        onClose={() => {
+          setSearch('');
+          if (startAfterClose.current) focusInput();
+          startAfterClose.current = false;
+        }}
         onClick={(event) => {
           if (
             event.target === drawer.current &&
             event.clientX > event.currentTarget.getBoundingClientRect().right
           )
-            drawer.current?.close();
+            dismiss();
         }}
       >
         <div className="flex items-center justify-between pl-2">
-          <span className="text-lg font-semibold">{t('history.title')}</span>
-          <IconButton
-            onClick={() => drawer.current?.close()}
-            label={t('sidebar.closeMenu')}
-          >
+          <h2 tabIndex={-1} className="text-lg font-semibold outline-none">
+            {t('history.title')}
+          </h2>
+          <IconButton onClick={dismiss} label={t('sidebar.closeMenu')}>
             <X size={18} />
           </IconButton>
         </div>
@@ -169,19 +205,32 @@ export function LetFateFrame({
             onChange={setSearch}
           />
         )}
-        <ActionRow icon={<Plus size={18} />} onClick={() => choose('')}>
+        <ActionRow
+          className="lf-start"
+          icon={<Plus size={18} />}
+          onClick={() => choose('')}
+        >
           {t('hub.newChat')}
         </ActionRow>
         <nav className="lf-history" aria-label={t('hub.recentChats')}>
-          {visible.map((item) => (
-            <ActionRow
-              key={item.id}
-              aria-current={item.id === selectedSession ? 'page' : undefined}
-              icon={item.temporary ? <MessageCircleDashed size={16} /> : null}
-              onClick={() => choose(item.id)}
-            >
-              {item.title}
-            </ActionRow>
+          {visible.map((item, i) => (
+            <Fragment key={item.id}>
+              {!search.trim() &&
+                day > 0 &&
+                (i === 0 ||
+                  period(item.updated_at) !==
+                    period(visible[i - 1].updated_at)) && (
+                  <h3>{t(period(item.updated_at))}</h3>
+                )}
+              <ActionRow
+                style={i < 6 ? { animationDelay: i * 18 + 'ms' } : undefined}
+                aria-current={item.id === selectedSession ? 'page' : undefined}
+                icon={item.temporary ? <MessageCircleDashed size={16} /> : null}
+                onClick={() => choose(item.id)}
+              >
+                {item.title}
+              </ActionRow>
+            </Fragment>
           ))}
           {!visible.length && (
             <p className="p-3 text-sm text-muted">

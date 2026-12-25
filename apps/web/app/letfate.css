@@ -1,12 +1,27 @@
+/* Nine characters for the time greeting and signature. The rest of the
+   interface uses the system text family. See public/fonts/OFL.txt. */
+@font-face {
+  font-family: 'LetFate Greeting';
+  src: url('/fonts/greeting.woff2') format('woff2');
+  font-display: swap;
+  font-weight: 500;
+  unicode-range:
+    U+4E0A-4E0B, U+4E49, U+5348, U+597D, U+5B88, U+65E9, U+665A, U+7FA9;
+}
 .lf {
   font: 400 15px/1.6 var(--lf-text);
   color: var(--lf-ink);
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  height: var(--ui-viewport, 100dvh);
   overflow: hidden;
   isolation: isolate;
-  background: var(--color-canvas);
+  background: var(--lf-paper);
+}
+.lf:not(.lf-page) {
+  position: fixed;
+  top: var(--ui-viewport-top, 0px);
+  inset-inline: 0;
 }
 .lf #main-content,
 .lf-workspace {
@@ -20,10 +35,14 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: calc(14px + env(safe-area-inset-top)) clamp(14px, 2.5vw, 40px) 12px;
+  gap: 4px;
+  padding: calc(6px + env(safe-area-inset-top)) calc(var(--ui-gutter) - 10px)
+    6px;
   position: relative;
   z-index: 31;
+}
+.lf-nav .ui-icon {
+  color: var(--lf-ink);
 }
 .lf-title {
   flex: 1;
@@ -31,9 +50,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  text-align: center;
-  font-size: 14px;
-  color: var(--lf-dim);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.lf-nav .ui-icon svg {
+  stroke-width: 1.7;
+}
+.lf-nav .ui-avatar {
+  background: color-mix(in srgb, var(--lf-paint) 8%, var(--lf-paper));
+  color: var(--lf-paint);
+  width: 34px;
+  height: 34px;
 }
 .lf button:enabled,
 .lf summary {
@@ -45,49 +73,201 @@
 }
 .lf-drawer {
   margin: 0;
-  height: 100dvh;
+  height: var(--ui-viewport, 100dvh);
+  top: var(--ui-viewport-top, 0px);
   max-height: none;
-  width: min(350px, 90vw);
-  padding: calc(14px + env(safe-area-inset-top)) 14px
-    calc(14px + env(safe-area-inset-bottom));
+  width: min(354px, 87vw);
+  padding: calc(8px + env(safe-area-inset-top)) 14px
+    calc(12px + env(safe-area-inset-bottom));
   color: inherit;
-  background: var(--lf-sheet);
+  background: color-mix(in srgb, var(--ui-glass) 42%, var(--lf-sheet));
+  -webkit-backdrop-filter: var(--ui-glass-filter);
+  backdrop-filter: var(--ui-glass-filter);
+  box-shadow: var(--ui-glass-highlight), var(--ui-shadow);
   border: 0;
+  border-radius: 0 24px 24px 0;
+  touch-action: pan-y pinch-zoom;
+  overscroll-behavior: contain;
+  overflow-y: auto;
+}
+.lf-drawer h2:focus {
+  outline: none;
 }
 .lf-drawer[open] {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  animation: lf-drawer 0.31s cubic-bezier(0.18, 0.88, 0.2, 1);
+  gap: 12px;
+  animation: lf-drawer var(--ui-enter) var(--ui-ease);
 }
 .lf-drawer::backdrop {
-  background: #111e1b36;
-  backdrop-filter: blur(4px);
-  animation: lf-veil 0.2s both;
+  background: var(--ui-overlay);
+  animation: lf-veil var(--ui-enter) backwards;
+  transition: background var(--ui-exit) ease-out;
+}
+.lf-drawer[data-closing]::backdrop {
+  background: transparent;
+}
+.lf-drawer .ui-row {
+  font-size: 15px;
+  min-height: 48px;
+}
+.lf-drawer .lf-start {
+  background: var(--lf-wash);
+  color: var(--lf-ink);
+  font-weight: 500;
+}
+.lf-drawer .lf-start .ui-leading {
+  color: var(--lf-ink);
 }
 .lf-history {
   flex: 1;
-  min-height: 0;
+  min-height: 70px;
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.lf-history .ui-row {
+  animation: lf-rise var(--ui-glide) var(--ui-spring) backwards;
+}
+.lf-history h3 {
+  padding: 16px 12px 6px;
+  font: 500 13px/1.5 var(--lf-text);
+  color: var(--lf-dim);
 }
 .lf-drawer-end {
+  display: grid;
   border-top: 1px solid var(--lf-edge);
   padding-top: 8px;
+  flex: none;
+}
+.lf-drawer-end .ui-row-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* The empty conversation uses the same bottom inset as a reply. Only the
+   painting yields space to the keyboard. */
+.lf-intro {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  pointer-events: none;
+  overflow: visible;
+  container: welcome / size;
+}
+.lf-intro[aria-hidden='true'] {
+  position: absolute;
+  inset: 0 0 144px;
+  animation: lf-depart 0.36s var(--ui-ease) both;
+}
+.lf-intro[aria-hidden='true'] * {
+  pointer-events: none;
+}
+.lf-greeting {
+  position: absolute;
+  width: 100%;
+  top: 30%;
+  transform: translateY(-50%);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font:
+    500 clamp(30px, 8.6vw, 38px)/1.4 'LetFate Greeting',
+    var(--lf-serif);
+  letter-spacing: 0.08em;
+  animation: lf-veil var(--ui-glide) backwards;
+}
+:lang(en).lf-greeting {
+  letter-spacing: -0.025em;
+  font-size: clamp(27px, 8vw, 36px);
+}
+.lf-greeting span {
+  animation: lf-letter var(--ui-glide) var(--ui-ease) backwards;
+}
+.lf-greeting .lf-signature {
+  position: relative;
+  align-self: center;
+  margin-left: 7px;
+  writing-mode: vertical-rl;
+  font:
+    500 11px/1.15 'LetFate Greeting',
+    var(--lf-serif);
+  letter-spacing: 0.06em;
+  border-radius: 3px 4px 3px 4px;
+  padding: 4px 2px 3px;
+  background: var(--lf-seal);
+  color: #fff9ec;
+  box-shadow: inset 0 0 0 1px #97361e42;
+  transform: rotate(2.5deg);
+  animation: lf-stamp var(--ui-glide) 100ms var(--ui-spring) backwards;
 }
 .lf-scene {
   position: absolute;
   inset: auto 0 0;
-  height: min(32dvh, 345px);
+  height: 78%;
+  bottom: -13%;
   color: var(--lf-paint);
   pointer-events: none;
   overflow: hidden;
-  animation: lf-arrive 1.1s cubic-bezier(0.23, 0.72, 0.22, 1) both;
-  transition: opacity 0.35s;
+  animation: lf-arrive var(--ui-enter) var(--ui-ease) both;
+  mask-image: linear-gradient(black 0 72%, transparent 93%);
 }
 .lf-scene canvas {
   width: 100%;
   height: 100%;
+  display: block;
+}
+.lf-cloud {
+  position: absolute;
+  top: 50%;
+  height: 32%;
+  width: 100%;
+  background: radial-gradient(
+    ellipse at 35% 50%,
+    color-mix(in srgb, var(--lf-paper) 44%, transparent),
+    transparent 58%
+  );
+  animation: lf-mist 15s ease-in-out infinite alternate;
+}
+.lf-wake {
+  transform-origin: center;
+  animation: lf-wake 2.7s ease-in-out infinite alternate;
+}
+@keyframes lf-wake {
+  from {
+    opacity: 0.2;
+    transform: scaleX(0.73);
+  }
+  to {
+    opacity: 0.9;
+    transform: scaleX(1.15);
+  }
+}
+@keyframes lf-mist {
+  from {
+    transform: translateX(-30%);
+  }
+  to {
+    transform: translateX(42%);
+  }
+}
+@keyframes lf-letter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes lf-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-6deg) scale(1.35);
+  }
+}
+@keyframes lf-depart {
+  to {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
 }
 .lf-boat,
 .lf-flight {
@@ -95,17 +275,17 @@
   transform: translate(-50%, -50%);
 }
 .lf-boat {
-  top: 89%;
+  top: 78%;
   left: 58.5%;
-  width: clamp(37px, 6vw, 53px);
-  animation: lf-sail 42s ease-in-out infinite alternate;
+  width: clamp(42px, 7vw, 58px);
+  animation: lf-sail 35s ease-in-out infinite alternate;
 }
 .lf-flight {
   top: 27%;
   left: 24%;
   width: clamp(72px, 9vw, 126px);
   opacity: 0.74;
-  animation: lf-flight 38s ease-in-out infinite alternate;
+  animation: lf-flight 24s ease-in-out infinite alternate;
 }
 .lf-flight path {
   transform-box: fill-box;
@@ -118,44 +298,65 @@
 .lf-flight path:nth-child(3) {
   animation-delay: -0.55s;
 }
-.is-home {
+@container welcome (max-height: 380px) {
+  .lf-greeting {
+    font-size: 27px;
+    top: 25%;
+  }
+  .lf-scene {
+    bottom: -5%;
+    height: 68%;
+    opacity: 0.74;
+  }
+}
+@container welcome (max-height: 210px) {
+  .lf-greeting {
+    top: 45%;
+    font-size: 24px;
+  }
+  .lf-scene {
+    display: none;
+  }
+}
+@container welcome (max-height: 64px) {
+  .lf-greeting {
+    display: none;
+  }
+}
+.lf-workspace.is-home {
   overflow-y: auto;
-}
-.is-home::before,
-.is-home::after {
-  content: '';
-  flex: 1 0 10px;
-  pointer-events: none;
-}
-.is-home::after {
-  flex-grow: 1.65;
-  flex-basis: 65px;
+  overscroll-behavior: contain;
 }
 .lf-dock {
-  width: min(738px, calc(100% - 32px));
-  flex: none;
+  width: min(730px, calc(100% - 2 * var(--ui-dock-inset)));
   margin: 0 auto;
+  flex: none;
   position: relative;
   z-index: 2;
-  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  padding-bottom: max(23px, calc(env(safe-area-inset-bottom) + 12px));
 }
-.is-home .lf-dock {
-  width: min(680px, calc(100% - 36px));
-  padding: 0;
-}
-.lf-greeting {
-  font: 500 clamp(28px, 3.6vw, 37px)/1.42 var(--lf-serif);
+.lf-disclaimer {
+  position: absolute;
+  width: 100%;
   text-align: center;
-  margin: 0 0 30px;
-  letter-spacing: 0.075em;
-  animation: lf-rise 0.52s both;
+  bottom: max(3px, env(safe-area-inset-bottom));
+  color: var(--lf-dim);
+  font: 400 11px/1.5 var(--lf-text);
+  pointer-events: none;
+}
+:root[data-keyboard] .lf-dock {
+  padding-bottom: 8px;
+}
+:root[data-keyboard] .lf-disclaimer {
+  display: none;
 }
 .lf-loading {
-  margin: auto;
+  margin: auto auto 24px;
   width: min(680px, 90%);
-  height: 128px;
+  height: 106px;
   background: var(--lf-sheet);
   border-radius: 26px;
+  animation: lf-veil var(--ui-glide) 0.1s backwards;
 }
 .lf-composer {
   display: grid;
@@ -163,85 +364,135 @@
   grid-template-areas: 'input input input' 'tools model send';
   align-items: center;
   position: relative;
-  background: var(--lf-sheet);
-  border: 1px solid var(--lf-edge);
+  background: var(--ui-glass);
+  -webkit-backdrop-filter: var(--ui-glass-filter);
+  backdrop-filter: var(--ui-glass-filter);
+  border: 1px solid color-mix(in srgb, var(--lf-ink) 11%, var(--lf-sheet));
   border-radius: 26px;
-  padding: 11px 12px 10px;
-  box-shadow:
-    0 1px 4px #0c201709,
-    0 10px 34px -14px #26332420;
+  padding: 8px 10px 9px;
+  box-shadow: var(--ui-glass-highlight), var(--ui-quiet-shadow);
   transition:
-    box-shadow 0.35s,
-    border-color 0.25s;
-}
-.is-home .lf-composer {
-  padding: 14px 15px 12px;
-  animation: lf-rise 0.48s 0.04s backwards;
+    box-shadow var(--ui-enter),
+    border-color var(--ui-press);
+  cursor: text;
+  animation: lf-rise var(--ui-enter) var(--ui-spring) backwards;
 }
 .lf-composer:focus-within {
-  border-color: color-mix(in srgb, var(--lf-paint) 42%, var(--lf-edge));
+  border-color: color-mix(in srgb, var(--lf-paint) 42%, var(--lf-sheet));
   box-shadow:
-    0 2px 6px #11241809,
-    0 16px 44px -14px #26332427;
+    var(--ui-glass-highlight),
+    var(--ui-halo),
+    0 12px 36px -10px #26332422;
 }
 .lf-input {
   grid-area: input;
   display: block;
+  width: 100%;
   min-width: 0;
   border: 0;
   outline: none !important;
   background: transparent;
   resize: none;
   font: 400 16px/25px var(--lf-text);
-  padding: 5px 10px;
-  min-height: 42px;
-  max-height: 128px;
-  margin-bottom: 5px;
+  padding: 7px 9px;
+  min-height: 44px;
+  max-height: min(128px, 26dvh);
+  margin-bottom: 3px;
 }
 .lf-input::placeholder {
   color: var(--lf-dim);
-  opacity: 0.82;
-}
-.is-home .lf-input {
-  min-height: 65px;
-  padding: 8px 10px;
-  font-size: 17px;
+  opacity: 1;
 }
 .lf-tools {
   grid-area: tools;
   display: flex;
-  gap: 1px;
+}
+.lf-tools .ui-icon,
+.lf-send {
+  position: relative;
+  border-radius: 50%;
+  color: var(--lf-ink);
+  width: 44px;
+  height: 44px;
+  isolation: isolate;
+  cursor: pointer;
+}
+.lf-tools .ui-icon::before,
+.lf-send::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--lf-wash);
+  transition:
+    background 0.24s var(--ui-ease),
+    transform 0.28s var(--ui-spring);
+}
+.lf-tools .ui-icon svg {
+  transition: transform var(--ui-enter) var(--ui-spring);
+}
+.lf-tools[data-active] .ui-icon svg {
+  transform: rotate(45deg);
 }
 .lf-model {
   grid-area: model;
-  justify-self: end;
-  margin-right: 10px;
   min-width: 0;
+  max-width: 100%;
+  margin-left: 3px;
+  justify-self: end;
+}
+.lf-model .ui-popover-trigger {
+  font-size: 14px;
+  gap: 4px;
+}
+.lf-model .ui-popover-trigger > svg:last-child {
+  transition: transform var(--ui-press);
+}
+.lf-model .ui-popover-trigger[aria-expanded='true'] > svg:last-child {
+  transform: rotate(180deg);
+}
+.lf-model:has(div[aria-live]:not(:empty)) {
+  grid-column: 1/-1;
+  grid-row: 3;
 }
 .lf-send {
   grid-area: send;
   display: grid;
   place-items: center;
-  transition:
-    transform 0.18s,
-    background 0.18s;
-  width: 44px;
-  min-height: 44px;
   padding: 0;
-  border-radius: 50%;
-  background: var(--lf-ink);
   color: var(--lf-sheet);
+  transition:
+    color 0.2s,
+    transform var(--ui-press);
+}
+.lf-send::before {
+  background: var(--lf-ink);
+}
+.lf-send svg {
+  width: 21px;
 }
 .lf-send:disabled {
-  background: var(--lf-wash);
-  color: color-mix(in srgb, var(--lf-dim) 66%, transparent);
+  color: color-mix(in srgb, var(--lf-dim) 68%, transparent);
+  cursor: default;
 }
-.lf-send:enabled:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px #17281f29;
+.lf-send:disabled::before {
+  background: var(--lf-wash);
 }
 .lf-send:enabled svg {
-  animation: lf-arrow 0.34s cubic-bezier(0.15, 0.9, 0.25, 1.25);
+  animation: lf-arrow 0.35s var(--ui-spring);
+}
+.lf-send:enabled:active::before,
+.lf-tools .ui-icon:active::before {
+  transform: scale(0.86);
+}
+@media (hover: hover) {
+  .lf-send:enabled:hover::before {
+    transform: scale(1.07);
+  }
+  .lf-tools .ui-icon:hover::before {
+    background: var(--color-surface-cream-strong);
+  }
 }
 .is-writing .lf-send {
   position: relative;
@@ -261,67 +512,101 @@
   gap: 6px;
   margin-bottom: 8px;
 }
-.lf-disclaimer {
-  font-size: 11px;
-  text-align: center;
-  color: var(--lf-dim);
-  margin-top: 6px;
-}
 .lf-byline {
-  font-size: 13px;
+  font: 550 15px/1.5 var(--lf-text);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   margin-bottom: 10px;
-  font-weight: 550;
 }
-.lf-byline span {
-  background: var(--lf-seal);
-  color: white;
-  border-radius: 50%;
-  width: 22px;
-  text-align: center;
-  font: 15px/22px sans-serif;
+.lf-byline svg {
+  color: var(--lf-seal);
+  transform: rotate(-3deg);
 }
 .lf .chat-content > div {
   max-width: 744px;
+  padding-inline: var(--ui-gutter);
 }
 .lf .chat-content .group > [class*='overflow-wrap'] {
   font-size: 16px;
-  line-height: 1.85;
+  line-height: 1.78;
+  letter-spacing: 0.01em;
 }
-.lf-chart {
-  border: 1px solid var(--lf-edge);
-  border-radius: 18px;
-  background: var(--lf-sheet);
-  overflow: hidden;
+.lf .chat-content [data-lf-role='user'] .group > [class*='overflow-wrap'] {
+  border-radius: 21px 21px 6px 21px;
+  padding: 10px 16px;
+  line-height: 1.62;
 }
-.lf-chart > details > summary {
+.lf .chat-content [data-lf-role='assistant'] {
+  animation: lf-respond var(--ui-glide) var(--ui-ease) backwards;
+}
+@keyframes lf-respond {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.lf-reply-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 16px 20px;
-  font: 600 18px/1.5 var(--lf-serif);
-  list-style: none;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 4px;
 }
-.lf-chart > details > summary::-webkit-details-marker {
+.lf-reply-meta:empty {
   display: none;
 }
-.lf-chart > details > summary > svg {
-  transition: transform 0.25s;
-}
-.lf-chart > details[open] > summary > svg {
-  transform: rotate(90deg);
-}
-.lf-chart details[open] > div {
-  animation: lf-rise 0.25s both;
-}
-.lf-chart-select {
-  min-height: 40px;
-  color: var(--color-primary);
+.lf-reply-meta > div {
+  margin: 0;
+  padding: 0;
   font-size: 13px;
-  padding: 0 20px;
+}
+.lf-reply-meta > div:last-child:has(button) {
+  margin-left: auto;
+  margin-right: -10px;
+}
+.lf-reply-meta button {
+  width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+.lf-reply-meta .copy-label {
+  display: none;
+}
+.lf-reply-meta button svg {
+  width: 16px;
+  height: 16px;
+}
+.lf-chart {
+  border: 1px solid var(--lf-edge);
+  border-radius: 20px;
+  padding: 16px;
+  background: var(--lf-sheet);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  box-shadow:
+    var(--ui-glass-highlight),
+    0 3px 10px #051d150a;
+  transition:
+    transform var(--ui-press),
+    box-shadow var(--ui-glide),
+    border-color var(--ui-press);
+}
+.lf-chart:active {
+  transform: scale(0.978);
+}
+.lf-chart > svg {
+  flex: none;
+  color: var(--lf-dim);
+}
+@media (hover: hover) {
+  .lf-chart:hover {
+    border-color: var(--lf-dim);
+  }
 }
 @keyframes lf-veil {
   from {
@@ -372,45 +657,73 @@
     transform: rotate(360deg);
   }
 }
-@media (max-width: 640px) {
+@media (min-width: 768px) {
   .lf .lf-nav {
-    gap: 3px;
-    padding: calc(6px + env(safe-area-inset-top)) 14px 6px 6px;
+    gap: 8px;
+    padding: 14px clamp(22px, 2.5vw, 40px) 12px;
   }
   .lf-title {
-    font-size: 14px;
-    padding-inline: 4px;
+    text-align: center;
+  }
+  .is-home::before,
+  .is-home::after {
+    content: '';
+    flex: 1 0 12px;
+    pointer-events: none;
+  }
+  .is-home::after {
+    flex-grow: 1.5;
+    flex-basis: 55px;
+  }
+  .lf-intro:not([aria-hidden='true']) {
+    display: contents;
+  }
+  .lf-intro[aria-hidden='true'] {
+    inset: 0;
+  }
+  .lf-intro[aria-hidden='true'] .lf-greeting {
+    display: none;
   }
   .lf-greeting {
-    margin-bottom: 23px;
+    position: static;
+    transform: none;
+    margin: 0 0 28px;
+    font-size: 36px;
   }
   .lf-scene {
-    height: 26dvh;
+    bottom: 0;
+    height: min(32dvh, 350px);
+    mask-image: none;
   }
-  .lf .lf-dock,
+  .lf-loading {
+    margin: auto;
+  }
   .lf .is-home .lf-dock {
-    width: calc(100% - 26px);
-  }
-  .lf .lf-composer {
-    padding: 9px;
-    border-radius: 22px;
-  }
-  .lf .chat-content > div {
-    padding-inline: 16px;
-  }
-  .lf-nav .absolute.w-72 {
-    max-width: calc(100vw - 28px);
-  }
-}
-@media (max-height: 620px) {
-  .lf .lf-scene {
-    opacity: 0.3;
-  }
-  .lf .is-home::after {
-    flex-basis: 12px;
+    max-width: 680px;
+    padding-bottom: 0;
   }
   .lf .is-home .lf-input {
+    min-height: 65px;
+    font-size: 17px;
+  }
+  .lf-composer {
+    padding: 12px 14px;
+  }
+}
+@media (max-height: 480px) {
+  .lf .lf-nav {
+    padding-block: 1px;
+  }
+  .lf-input {
     min-height: 36px;
+    margin-bottom: 0;
+  }
+  .lf-composer {
+    padding-block: 4px;
+  }
+  .lf-dock {
+    max-height: calc(var(--ui-viewport, 100dvh) - 48px);
+    overflow-y: auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -435,26 +748,27 @@
   gap: 3px;
 }
 .lf-chart-heading strong {
-  font-weight: 600;
+  font: 550 16px/1.55 var(--lf-text);
   overflow-wrap: anywhere;
 }
 .lf-chart-heading small {
   color: var(--lf-dim);
-  font: 400 12px/1.6 var(--lf-text);
-  letter-spacing: 0.02em;
+  font: 400 13px/1.5 var(--lf-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .lf-symbol {
   display: grid;
-  width: 34px;
-  gap: 3px;
-  margin-right: 7px;
+  width: 27px;
+  gap: 2px;
   flex: none;
 }
 .lf-symbol i {
   background: currentColor;
   border-radius: 1px;
-  height: 3px;
-  animation: lf-line 0.38s backwards;
+  height: 2.5px;
+  animation: lf-line var(--ui-glide) backwards;
 }
 .lf-symbol i[data-yin='true'] {
   background: linear-gradient(
@@ -467,50 +781,13 @@
 .lf-symbol i[data-moving='true'] {
   color: var(--lf-seal);
 }
-.lf-symbol span {
-  font: 30px/1 var(--lf-text);
-  text-align: center;
-}
-.lf-chart .lf-chart-select {
-  font-weight: 400;
-  background: var(--lf-wash);
-  color: var(--lf-ink);
-  padding: 0 12px;
-  border-radius: 100px;
-}
-.lf-chart .lf-chart-select:hover {
-  background: var(--lf-ink);
-  color: var(--lf-sheet);
-}
-.lf-chart > details > summary > svg {
-  flex: none;
+.lf-symbol svg {
+  color: var(--lf-paint);
 }
 @keyframes lf-line {
   from {
     transform: scaleX(0.1);
     opacity: 0.1;
-  }
-}
-@media (max-width: 520px) {
-  .lf-chart > details > summary {
-    padding: 13px 12px;
-    gap: 7px;
-    font-size: 16px;
-  }
-  .lf-symbol {
-    width: 23px;
-    gap: 2px;
-    margin-right: 3px;
-  }
-  .lf-symbol i {
-    height: 2.5px;
-  }
-  .lf-chart .lf-chart-select {
-    padding-inline: 9px;
-    font-size: 12px;
-  }
-  .lf-chart-heading small {
-    font-size: 11px;
   }
 }
 .lf-clarify {
@@ -548,7 +825,7 @@
   min-height: 44px;
   color: var(--lf-dim);
   font-size: 14px;
-  animation: lf-veil 0.34s 0.25s both;
+  animation: lf-veil var(--ui-glide) 80ms backwards;
 }
 .lf-thinking svg {
   color: var(--lf-seal);
@@ -562,7 +839,7 @@
   transform-origin: center;
 }
 .lf-thinking span {
-  animation: lf-veil 0.28s 0.8s both;
+  animation: lf-veil 0.28s 0.16s both;
 }
 @keyframes lf-ink-pulse {
   50% {
@@ -578,19 +855,20 @@
 .lf-markers button {
   border: 1px solid var(--lf-edge);
   border-radius: 50px;
-  font-size: 13px;
+  font-size: 14px;
+  min-height: 44px;
   padding: 8px 17px;
 }
 .lf-markers button[aria-pressed='true'] {
   background: var(--lf-ink);
   color: var(--lf-sheet);
 }
-.lf-chart [data-lf-highlight] {
+.lf-board-view [data-lf-highlight] {
   outline: 2px solid var(--lf-seal);
   outline-offset: -2px;
   position: relative;
   border-radius: 7px;
-  animation: lf-find 0.6s ease-out both;
+  animation: lf-find 0.35s ease-out both;
 }
 @keyframes lf-find {
   from {
@@ -603,20 +881,6 @@
 .lf [data-artifact-viewport] {
   scroll-padding-bottom: 72px;
 }
-.lf-workspace:has(.lf-chart details[open]) [data-lf-latest] {
-  margin-left: auto;
-  font-size: 0;
-  gap: 0;
-  width: 42px;
-  height: 42px;
-  justify-content: center;
-  background: var(--lf-sheet);
-}
-.lf-workspace:has(.lf-chart details[open]) [data-lf-latest] svg {
-  width: 18px;
-  height: 18px;
-}
-
 .lf-page {
   height: auto;
   min-height: 100dvh;
@@ -628,36 +892,10 @@
   min-width: 0;
   max-width: 820px;
   margin-inline: auto;
-  padding: 20px clamp(16px, 4vw, 36px) 42px;
+  padding: 20px var(--ui-gutter) calc(42px + env(safe-area-inset-bottom));
 }
 .lf-page.is-wide #main-content {
   max-width: 1400px;
-}
-.lf-tools .ui-icon {
-  background: var(--lf-wash);
-  color: var(--lf-ink);
-}
-.lf-tools .ui-icon:enabled:hover {
-  background: var(--color-surface-cream-strong);
-  transform: rotate(90deg);
-}
-.lf-drawer-end {
-  display: grid;
-  gap: 2px;
-  flex: none;
-}
-.lf-drawer-end .ui-row {
-  font-size: 14px;
-}
-.lf-drawer-end .ui-row-label {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.lf-drawer {
-  overflow-y: auto;
-}
-.lf-history {
-  min-height: 64px;
 }
 .lf-recover .ui-button {
   max-width: 100%;
@@ -665,14 +903,6 @@
 }
 .lf-clarify > div:first-child {
   justify-content: space-between;
-}
-.lf-model {
-  max-width: 100%;
-}
-.lf-model:has(div[aria-live]:not(:empty)) {
-  grid-column: 1/-1;
-  grid-row: 3;
-  justify-self: start;
 }
 .lf-steps {
   display: grid;
@@ -682,26 +912,54 @@
 }
 .lf-catalog {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 6px var(--ui-pad) var(--ui-pad);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 4px;
+  padding: 2px calc(var(--ui-pad) - 10px) 26px;
 }
-.lf-catalog .ui-row {
-  border: 1px solid var(--lf-edge);
-  min-height: 64px;
-  padding: 12px 14px;
-  gap: 12px;
+.lf-catalog .ui-row:not(.lf-existing) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 0;
+  gap: 10px;
+  text-align: center;
+  background: transparent;
+  animation: lf-rise var(--ui-glide) var(--ui-spring) backwards;
 }
 .lf-catalog .ui-row-label {
+  display: block;
+  font: 400 14px/1.35 var(--lf-text);
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.lf-catalog .ui-leading {
+.lf-catalog .ui-row:not(.lf-existing) .ui-leading {
+  width: clamp(48px, 14vw, 58px);
+  height: clamp(48px, 14vw, 58px);
   color: var(--lf-paint);
-  width: 24px;
+  background: var(--lf-wash);
+  border-radius: 20px;
+  transition:
+    background var(--ui-press),
+    transform 0.26s var(--ui-spring);
 }
-.lf-catalog .ui-row:last-child:nth-child(odd) {
+.lf-catalog .ui-row:not(.lf-existing):active .ui-leading {
+  transform: scale(0.88);
+  color: var(--lf-sheet);
+  background: var(--lf-paint);
+}
+@media (hover: hover) {
+  .lf-catalog .ui-row:not(.lf-existing):hover .ui-leading {
+    transform: translateY(-3px);
+    background: var(--color-surface-cream-strong);
+  }
+}
+.lf-catalog .lf-existing {
   grid-column: 1/-1;
+  padding: 16px 10px 0;
+  margin: 4px 10px 0;
+  width: calc(100% - 20px);
+  border-radius: 0;
+  border-top: 1px solid var(--lf-edge);
 }
 .lf-method-form {
   display: grid;
@@ -728,9 +986,6 @@
   gap: 12px;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
 }
-.lf-sheet-step {
-  animation: lf-rise 0.2s var(--ui-ease) backwards;
-}
 .lf-board-view {
   padding-inline: clamp(6px, 2vw, 20px);
   padding-bottom: 16px;
@@ -739,11 +994,6 @@
   align-items: center;
 }
 @media (max-width: 375px) {
-  .lf-catalog .ui-row {
-    gap: 8px;
-    padding: 9px;
-    font-size: 13px;
-  }
   .lf-time-row {
     grid-template-columns: 1fr;
   }
@@ -765,21 +1015,194 @@
 .lf-board-view .ui-button {
   font-size: 13px;
 }
-.lf-chart-select {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    background 0.18s,
-    color 0.18s;
-  cursor: pointer;
-}
-
 @media (max-height: 600px) {
   .lf-method-form {
     gap: 14px;
   }
   .lf-steps {
     padding-block: 4px 14px;
+  }
+}
+
+@media (max-width: 767px) {
+  .lf-page:has(.ui-page > header.ui-page-head) > .lf-nav {
+    display: none;
+  }
+  .lf-page:has(.ui-page > header.ui-page-head) #main-content {
+    padding-top: env(safe-area-inset-top);
+  }
+  .lf-page .ui-page > header.ui-page-head {
+    position: sticky;
+    z-index: 10;
+    top: 0;
+    background: var(--ui-glass-page);
+    -webkit-backdrop-filter: var(--ui-glass-filter);
+    backdrop-filter: var(--ui-glass-filter);
+    margin: 0;
+    min-height: 60px;
+    padding: 8px 0;
+    gap: 4px;
+    flex-wrap: nowrap;
+    justify-content: start;
+  }
+  .lf-page .ui-page-head .ui-page-back {
+    margin-left: -14px;
+    display: inline-flex;
+    color: var(--lf-ink);
+  }
+  .lf-page .ui-page > header.ui-page-head h1 {
+    font-size: 18px;
+    font-weight: 550;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+  .lf-page .ui-page-head .ui-button {
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 14px;
+    max-width: 52%;
+  }
+  .lf-page .ui-page > :not(.ui-page-head) {
+    animation: lf-step-in var(--ui-enter) var(--ui-ease) backwards;
+  }
+  .lf-page .ui-settings-page {
+    gap: 0;
+  }
+  .lf-page .ui-settings-page > header.ui-page-head {
+    margin-bottom: 12px;
+  }
+}
+@keyframes lf-step-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+/* Section surfaces borrow a little of the paper underneath. Keep all
+   reading text opaque, including during long conversations. */
+.lf-title:not(:empty) {
+  animation: lf-rise var(--ui-glide) var(--ui-ease) backwards;
+}
+.lf-tools .ui-icon {
+  width: auto;
+  padding: 0 12px;
+  border-radius: 24px;
+  gap: 3px;
+  font-size: 14px;
+}
+.lf-tools .ui-icon::before {
+  border-radius: inherit;
+  inset: 3px 0;
+}
+.lf-tools .ui-icon:hover {
+  background: transparent;
+}
+.lf-dock .lf-model {
+  margin-right: 6px;
+}
+.lf-chart:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 3px;
+  box-shadow: var(--ui-halo);
+}
+.lf-chart > svg {
+  transition: transform var(--ui-glide) var(--ui-spring);
+}
+@media (hover: hover) {
+  .lf-chart:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--ui-quiet-shadow);
+  }
+  .lf-chart:hover > svg {
+    transform: translateX(3px);
+  }
+  .lf-chart:active {
+    transform: scale(0.98);
+  }
+}
+.lf-recover {
+  animation: lf-rise var(--ui-glide) var(--ui-spring) backwards;
+}
+.lf .lf-workspace:not(.is-home) .lf-dock::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: -20px 0 100%;
+  background: linear-gradient(transparent, var(--lf-paper));
+}
+@media (max-width: 767px) {
+  .lf .lf-nav {
+    background: var(--ui-glass-page);
+    -webkit-backdrop-filter: var(--ui-glass-filter);
+    backdrop-filter: var(--ui-glass-filter);
+  }
+  .lf .lf-nav .ui-icon {
+    flex-shrink: 0;
+  }
+  .lf .lf-nav:has(.lf-title:not(:empty)) {
+    box-shadow: inset 0 -1px color-mix(in srgb, var(--lf-edge) 54%, transparent);
+  }
+}
+@media (max-width: 359px) {
+  .lf-tools .ui-icon {
+    padding-inline: 9px;
+  }
+  .lf-dock .lf-model {
+    margin-right: 0;
+  }
+  .lf-model .ui-popover-trigger {
+    font-size: 13px;
+    padding-inline: 6px;
+  }
+}
+/* The list is already readable before it moves into the viewport. No scroll
+   listener or animation queue is needed. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .lf-history .ui-row:nth-of-type(n + 8),
+    .ui-page li:nth-of-type(n + 6) > a {
+      animation: lf-scan linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+  }
+}
+@keyframes lf-scan {
+  from {
+    opacity: 0.82;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lf-drawer[data-closing] {
+  pointer-events: none;
+}
+.lf:not(.lf-page):has(.lf-drawer[open]) .lf-scene *,
+.lf[inert] .lf-scene *,
+.lf-workspace:focus-within .lf-scene * {
+  animation-play-state: paused;
+}
+.lf-markers button {
+  transition:
+    background var(--ui-press),
+    color var(--ui-press),
+    transform var(--ui-press);
+  min-width: 64px;
+}
+.lf-markers button:active {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lf-board-view *,
+  .lf-catalog * {
+    animation: none !important;
+    transition: none !important;
   }
 }

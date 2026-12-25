@@ -1,5 +1,7 @@
 'use client';
 
+import { PageHeader } from '@/components/ui/mobile-layout';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Ellipsis, Plus, Bookmark, Loader2 } from 'lucide-react';
 import { ActionRow, Popover, SearchField } from '@fateclaw/chat-ui/ui';
@@ -352,7 +354,7 @@ function MemoryContent() {
   const enabled = !!settings?.learning_enabled;
   return (
     <div className="ui-page">
-      <header className="ui-page-head">
+      <PageHeader>
         <h1>{t('memory.navigation')}</h1>
         <Button
           type="button"
@@ -366,7 +368,7 @@ function MemoryContent() {
         >
           {t('memory.create')}
         </Button>
-      </header>
+      </PageHeader>
       <section className="flex items-center justify-between gap-4 border-b border-hairline pb-5">
         <div className="min-w-0">
           <h2 className="font-medium">
