@@ -15,9 +15,10 @@ function write(filename, contents) {
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'fateclaw-pack-test-'));
-  write('package.json', JSON.stringify({ name: 'fateclaw', version: '1.0.0' }));
+  write('package.json', JSON.stringify({ name: 'fateclaw', version: '1.0.0', scripts: { start: 'node apps/api/dist/app/index.js' } }));
   write('pnpm-workspace.yaml', 'packages: []\n');
   write('patches/example.patch', 'fixture');
+  write('scripts/apply-openai-sse-patch.mjs', '// fixture');
   write('scripts/pack.sh', fs.readFileSync(new URL('../scripts/pack.sh', import.meta.url)));
   write('scripts/write-release-notices.mjs', `
     import fs from 'node:fs';

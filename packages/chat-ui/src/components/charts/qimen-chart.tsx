@@ -352,7 +352,11 @@ function PalaceCell({
   ];
 
   return (
-    <div className="relative grid aspect-square [container-type:inline-size] grid-rows-[auto_minmax(0,1fr)_auto] gap-y-[clamp(0.125rem,1cqw,0.375rem)] overflow-hidden rounded-md border border-hairline bg-surface-card [padding:clamp(0.25rem,2cqw,0.625rem)] shadow-sm">
+    <div
+      data-lf-star={hasZhifuMark || undefined}
+      data-lf-door={hasZhishiMark || undefined}
+      className="relative grid aspect-square [container-type:inline-size] grid-rows-[auto_minmax(0,1fr)_auto] gap-y-[clamp(0.125rem,1cqw,0.375rem)] overflow-hidden rounded-md border border-hairline bg-surface-card [padding:clamp(0.25rem,2cqw,0.625rem)] shadow-sm"
+    >
       {/* 顶部：轻量标记 + 宫号 */}
       <div className="flex justify-between items-start gap-0.5">
         <div className="flex gap-0.5 flex-wrap">

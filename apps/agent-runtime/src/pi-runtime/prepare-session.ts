@@ -1,3 +1,6 @@
+import { soulToolsAvailable } from '#agent/pi-runtime/tools/soul-tool';
+import { parseChartIntent } from '@fateclaw/contracts/chat';
+import { recordBenefitToolCall } from '#agent/benefit-execution';
 import { randomUUID } from 'node:crypto';
 import { getContext } from '#agent/context';
 import { createHostToolCaller } from '#agent/host-tool-client';
@@ -44,7 +47,7 @@ export async function preparePiSession({
   const requestId = getRequestId(requestScope);
   const routingSessionId =
     containerInput.sessionId?.trim() || requestId || randomUUID();
-  const paipan =
+  let paipan =
     requestId && containerInput.executionId && containerInput.sessionId
       ? createPaipanCaller({
           accountId: containerInput.accountId,
@@ -52,6 +55,38 @@ export async function preparePiSession({
           executionId: containerInput.executionId,
         })
       : undefined;
+  // An explicit chart command has a deterministic path. Pass the saved board
+  // to both the context builder and get_session_board, and retire creation
+  // for this turn so a model retry cannot cast again.
+  const intent = parseChartIntent(containerInput.userMessage);
+  if (
+    containerInput.inputKind === 'user_pasted_board' ||
+    containerInput.sessionBoardContexts?.some((board) => board.selectedByUser)
+  )
+    paipan = undefined;
+  if (
+    paipan &&
+    containerInput.inputKind === 'normal' &&
+    intent.kind === 'create'
+  ) {
+    await recordBenefitToolCall(containerInput.llmRuntime);
+    const result = await paipan({
+      mode: 'create',
+      skill: intent.skill,
+      input: intent.input,
+      toolCallId: 'confirmed-chart',
+    });
+    if (!result.ok || result.mode !== 'create')
+      throw new Error('排盘未完成，请核对本次对话中的盘面。');
+    const existing = (containerInput.sessionBoardContexts ?? []).filter(
+      (item) => item.sourceMessageId !== result.board.sourceMessageId,
+    );
+    containerInput.sessionBoardContexts = [
+      ...existing.map((item) => ({ ...item, isCurrent: false })),
+      result.board,
+    ];
+    paipan = undefined;
+  }
   const visualization =
     requestId &&
     containerInput.executionId &&
@@ -63,18 +98,20 @@ export async function preparePiSession({
           executionId: containerInput.executionId,
         })
       : undefined;
-  const contextPromise = runtime.deps.soulStore
-    .canEdit(containerInput.accountId)
-    .then(async (soulEditEnabled) => ({
-      ...(await createPiSessionContext({
-        containerInput,
-        runtime,
-        requestScope,
-        soulEditEnabled,
-        paipanEnabled: Boolean(paipan),
-      })),
+  const contextPromise = (
+    soulToolsAvailable(containerInput)
+      ? runtime.deps.soulStore.canEdit(containerInput.accountId)
+      : Promise.resolve(false)
+  ).then(async (soulEditEnabled) => ({
+    ...(await createPiSessionContext({
+      containerInput,
+      runtime,
+      requestScope,
       soulEditEnabled,
-    }));
+      paipanEnabled: Boolean(paipan),
+    })),
+    soulEditEnabled,
+  }));
   const [provider, context, resources] = await Promise.allSettled([
     createPiProviderRuntime(containerInput.llmRuntime, routingSessionId),
     contextPromise,

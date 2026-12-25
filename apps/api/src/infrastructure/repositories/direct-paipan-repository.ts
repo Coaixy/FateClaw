@@ -49,16 +49,18 @@ export async function findDirectPaipanCommit(
   previewId: string,
   userId: string,
   db: DbQueryable = getDbPool(),
+  destination?: string,
 ): Promise<DirectPaipanWriteResult | undefined> {
   const {
     rows: [receipt],
   } = await db.query<{
     user_id: string | null;
+    appended: boolean;
     session: ChatSession | null;
     request_message: NewMessage | null;
     result_message: NewMessage | null;
   }>(
-    `SELECT receipt.user_id, row_to_json(session) AS session,
+    `SELECT receipt.user_id, receipt.appended, row_to_json(session) AS session,
             row_to_json(request) AS request_message,
             row_to_json(result) AS result_message
      FROM direct_paipan_commits receipt
@@ -86,6 +88,11 @@ export async function findDirectPaipanCommit(
     request_message: requestMessage,
     result_message: resultMessage,
   } = receipt;
+  if (
+    receipt.appended !== Boolean(destination) ||
+    (destination && session?.id !== destination)
+  )
+    return { status: 'missing' };
   if (!session || !requestMessage || !resultMessage)
     return { status: 'missing' };
   return { status: 'saved', data: { session, requestMessage, resultMessage } };
@@ -142,6 +149,7 @@ export async function createDirectPaipanFromPreview(input: {
 }
 
 export async function appendDirectPaipanToSession(input: {
+  previewId?: string;
   sessionId: string;
   userId: string;
   accountId: string;
@@ -168,6 +176,29 @@ export async function appendDirectPaipanToSession(input: {
       session.account_id !== input.accountId
     )
       return { status: 'forbidden' };
+    if (input.previewId) {
+      const claimed = await db.query(
+        `INSERT INTO direct_paipan_commits
+          (preview_id,user_id,session_id,request_message_id,result_message_id,appended)
+         VALUES ($1,$2,$3,$4,$5,true) ON CONFLICT(preview_id) DO NOTHING`,
+        [
+          input.previewId,
+          input.userId,
+          input.sessionId,
+          input.messages.requestMessage.id,
+          input.messages.resultMessage.id,
+        ],
+      );
+      if (!claimed.rowCount)
+        return (
+          (await findDirectPaipanCommit(
+            input.previewId,
+            input.userId,
+            db,
+            input.sessionId,
+          )) ?? { status: 'missing' }
+        );
+    }
     return saveBoardMessages(session, input.messages, db);
   });
 }

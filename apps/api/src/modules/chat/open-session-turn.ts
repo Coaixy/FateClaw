@@ -44,6 +44,7 @@ function buildSessionBoardContexts(
 export async function runOpenSessionTurn(input: {
   userId: string;
   sessionId: string;
+  apiKeyId?: string;
   content: string;
 }) {
   const { userId, sessionId, content } = input;
@@ -87,6 +88,8 @@ export async function runOpenSessionTurn(input: {
 
     const result = await dispatchAiChatPrompt({
       accountId,
+      memoryMode: 'disabled',
+      memoryActorId: input.apiKeyId ?? sessionId,
       userMessage: content,
       history: [],
       sessionBoardContexts,

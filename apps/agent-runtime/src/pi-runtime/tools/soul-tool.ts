@@ -7,6 +7,7 @@ import {
 } from '@earendil-works/pi-coding-agent';
 import { Type, type Static } from 'typebox';
 
+import type { MemoryRequestScope } from '@fateclaw/contracts/memory';
 import type { SoulStore } from '#agent/deps';
 import {
   completePiToolExecution,
@@ -68,6 +69,16 @@ export interface CreatePiSoulToolOptions extends PiToolRuntimeOptions {
   accountId: string;
   soulStore: SoulStore;
   soulEditEnabled?: boolean;
+}
+
+/**
+ * Soul tools read and rewrite the owner's persona, so an admitted request offers them only when
+ * the host bound the actual speaker to the owner. Requests without a scope keep the old contract.
+ */
+export function soulToolsAvailable(input: {
+  memoryScope?: MemoryRequestScope;
+}): boolean {
+  return !input.memoryScope || input.memoryScope.ownerAudience === true;
 }
 
 function hashSoul(content: string): string {
@@ -135,9 +146,12 @@ export function createPiSoulReadTool(
     async execute(
       toolCallId,
       params,
+      signal,
     ): Promise<AgentToolResult<PiSoulReadDetails>> {
       const startedAt = Date.now();
+      signal?.throwIfAborted();
       const content = await options.soulStore.read(options.accountId);
+      signal?.throwIfAborted();
       const details: PiSoulReadDetails = {
         output: '',
         isError: false,
@@ -201,9 +215,12 @@ export function createPiSoulEditTool(
     async execute(
       toolCallId,
       params,
+      signal,
     ): Promise<AgentToolResult<PiSoulEditDetails>> {
       const startedAt = Date.now();
+      signal?.throwIfAborted();
       const currentContent = await options.soulStore.read(options.accountId);
+      signal?.throwIfAborted();
       const currentHash = hashSoul(currentContent);
       const normalizedNewContent = params.newContent.trimEnd();
 
@@ -235,6 +252,7 @@ export function createPiSoulEditTool(
           error: `拒绝编辑 Soul：内容长度 ${normalizedNewContent.length} 超过上限 ${MAX_SOUL_CONTENT_CHARS}。`,
         };
       } else {
+        signal?.throwIfAborted();
         const updated = await options.soulStore.update(
           options.accountId,
           normalizedNewContent,

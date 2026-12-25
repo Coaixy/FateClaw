@@ -225,6 +225,7 @@ export function submitAiChatRequest(
           history: input.history,
           sessionBoardContexts: input.sessionBoardContexts,
           piSessionBase: input.piSessionBase,
+          memoryScope: input.memoryScope,
           acceptedAtMs: startedAtMs,
           sessionId: input.sessionId,
           userMessageId: input.userMessageId,

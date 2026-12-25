@@ -13,6 +13,7 @@ export interface SessionBoardContextDto {
   promptText: string;
   artifactData?: unknown;
   createdAt?: string;
+  selectedByUser?: boolean;
   isCurrent?: boolean;
 }
 

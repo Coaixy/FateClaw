@@ -47,7 +47,7 @@ export function createPiPaipanTool(
     name: 'create_paipan',
     label: 'create_paipan',
     description:
-      '查询可用排盘方法与参数，或调用 FateClaw 排盘引擎生成真实盘面并保存到当前会话。支持八字、六爻、经占、梅花易数、奇门、大六壬和紫微；实际可用盘种以 catalog 为准。',
+      '查询可用排盘方法与参数，或调用 LetFate 排盘引擎生成真实盘面并保存到当前会话。支持八字、六爻、经占、梅花易数、奇门、大六壬和紫微；实际可用盘种以 catalog 为准。',
     promptSnippet:
       'Use create_paipan to discover chart parameters and create a saved chart directly in this conversation.',
     promptGuidelines: [

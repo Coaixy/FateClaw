@@ -9,6 +9,8 @@ import {
   toChatSessionDto,
   toSharedChatSessionDto,
 } from '#contracts-adapter/chat-contract';
+import { readMemoryPiContext } from '#modules/memory/pi-contexts';
+import { ownerContextAudience } from './chat-session-continuation.js';
 import {
   archiveChatSession,
   createChatSession,
@@ -84,11 +86,43 @@ export async function listChatSessionsByClientForOwnedUser(
   return ok(sessions.map(toChatSessionDto));
 }
 
+export function sessionIdForSubmission(
+  userId: string,
+  submissionId: string,
+  temporary: boolean,
+) {
+  const nonce = crypto
+    .createHash('sha256')
+    .update(JSON.stringify([userId, submissionId.toLowerCase()]))
+    .digest('hex');
+  return (temporary ? 'session-temp-' : 'session-') + nonce;
+}
+
+export async function findCreatedSession(
+  userId: string,
+  submissionId: string,
+  temporary: boolean,
+) {
+  const found = await getOwnedSession(
+    userId,
+    sessionIdForSubmission(userId, submissionId, temporary),
+  );
+  return found.ok ? ok(toChatSessionDto(found.data)) : found;
+}
+
 export async function createChatSessionForOwnedUser(
   userId: string,
   title: string,
+  creatorActorKey?: string,
+  options: { temporary?: boolean; submissionId?: string } = {},
 ): Promise<ServiceResult<ChatSessionDto>> {
-  const id = `session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const id = options.submissionId
+    ? sessionIdForSubmission(
+        userId,
+        options.submissionId,
+        Boolean(options.temporary),
+      )
+    : (options.temporary ? 'session-temp-' : 'session-') + crypto.randomUUID();
   const normalizedTitle = normalizeOwnedChatSessionTitle(title);
   const session = await createChatSession({
     modelPoolKey: await getPreferredModelPool(userId),
@@ -96,7 +130,10 @@ export async function createChatSessionForOwnedUser(
     accountId: getWebChatRuntimeId(userId),
     userId,
     title: normalizedTitle,
+    creatorActorKey,
+    reuse: Boolean(options.submissionId),
   });
+  if (!session) return fail(409, '该对话已经归档');
   return ok(toChatSessionDto(session));
 }
 
@@ -132,6 +169,14 @@ export async function archiveOwnedChatSession(
 
   const piSessionArchive = await readPiSessionArchiveForSession(
     sessionResult.data.id,
+    (
+      await readMemoryPiContext(
+        sessionResult.data.id,
+        userId,
+        ownerContextAudience(sessionResult.data),
+      )
+    ).contextGeneration,
+    ownerContextAudience(sessionResult.data),
   );
   await archiveChatSession(sessionResult.data.id);
   await markChatSessionPiSessionArchived({

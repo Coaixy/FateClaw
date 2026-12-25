@@ -1,6 +1,7 @@
 'use client';
 
-import { type ReactNode, useEffect, useMemo, useReducer } from 'react';
+import type { ChartSeed } from './letfate-tools';
+import { type ReactNode, useRef, useEffect, useMemo, useReducer } from 'react';
 import {
   ChevronDown,
   Loader2,
@@ -54,7 +55,8 @@ interface PaipanSheetProps {
   lockSkill?: boolean;
   canCommit?: boolean;
   onClose: () => void;
-  onAuthRequired?: () => void;
+  seed?: ChartSeed;
+  onAuthRequired?: (preview?: PaipanPreviewResponse) => void;
   onCommitted: (result: PaipanCommitResponse) => Promise<void> | void;
 }
 
@@ -375,9 +377,7 @@ function SelectField({
         aria-label={title}
         required={required}
         value={value ?? ''}
-        onChange={(event) =>
-          onChange(event.currentTarget.value || undefined)
-        }
+        onChange={(event) => onChange(event.currentTarget.value || undefined)}
         className="h-11 w-full min-w-0 rounded-xl border border-hairline bg-canvas px-3 text-[16px] text-ink focus:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 sm:text-[14px]"
       >
         {placeholder ? <option value="">{placeholder}</option> : null}
@@ -802,6 +802,7 @@ export function PaipanSheet({
   lockSkill = false,
   canCommit = true,
   onClose,
+  seed,
   onAuthRequired,
   onCommitted,
 }: PaipanSheetProps) {
@@ -812,6 +813,7 @@ export function PaipanSheet({
     INITIAL_PAIPAN_SHEET_STATE,
   );
 
+  const seedRef = useRef(seed);
   const selectedCatalogItem = useMemo(
     () => catalog.find((item) => item.skill === sheet.selectedSkill) ?? null,
     [catalog, sheet.selectedSkill],
@@ -850,15 +852,28 @@ export function PaipanSheet({
       return;
     }
     // 每次切换术数时重建一份更适合普通用户的初始表单状态，并复位预览/高级区。
+    const initial =
+      seedRef.current?.skill === selectedCatalogItem.skill
+        ? seedRef.current
+        : null;
     dispatchSheet({
       type: 'applySkill',
-      draft: buildInitialDraftForSkill(
-        selectedCatalogItem.skill,
-        selectedCatalogItem.parameters,
-      ),
+      draft:
+        initial?.draft ??
+        buildInitialDraftForSkill(
+          selectedCatalogItem.skill,
+          selectedCatalogItem.parameters,
+        ),
       // 切换到不支持客户预填的术数时清除客户关联，避免错把客户绑到无关会话。
       clearClient: !CLIENT_PREFILL_SKILLS.has(selectedCatalogItem.skill),
     });
+    if (initial?.preview)
+      dispatchSheet({
+        type: 'previewSuccess',
+        result: initial.preview,
+        skillName: selectedCatalogItem.name,
+      });
+    if (initial) seedRef.current = undefined;
   }, [selectedCatalogItem]);
 
   useEffect(() => {
@@ -939,6 +954,7 @@ export function PaipanSheet({
       const result = await paipanApi.preview({
         skill: selectedCatalogItem.skill,
         input: submitInput,
+        client_id: sheet.selectedClientId,
       });
       dispatchSheet({
         type: 'previewSuccess',
@@ -959,7 +975,7 @@ export function PaipanSheet({
 
   const handleCommitIntoCurrentSession = async () => {
     if (!canCommit) {
-      onAuthRequired?.();
+      onAuthRequired?.(sheet.previewResult ?? undefined);
       return;
     }
 
@@ -968,19 +984,13 @@ export function PaipanSheet({
       return;
     }
 
-    const submitInput = buildCurrentSubmitInput();
-    if (!submitInput) {
-      return;
-    }
-
+    if (!sheet.previewResult) return;
     dispatchSheet({ type: 'setSubmitting', value: true });
     try {
       const result = await paipanApi.commit({
         target: 'current_session',
         sessionId,
-        skill: selectedCatalogItem.skill,
-        input: submitInput,
-        client_id: sheet.selectedClientId,
+        previewId: sheet.previewResult.previewId,
       });
       await onCommitted(result);
       onClose();
@@ -998,7 +1008,7 @@ export function PaipanSheet({
 
   const handleStartChatFromPreview = async () => {
     if (!canCommit) {
-      onAuthRequired?.();
+      onAuthRequired?.(sheet.previewResult ?? undefined);
       return;
     }
 

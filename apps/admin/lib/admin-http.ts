@@ -13,6 +13,10 @@ export class AdminApiError extends Error {
   }
 }
 
+export function isAdminConflictError(error: unknown) {
+  return error instanceof AdminApiError && error.status === 409;
+}
+
 function readAdminKeyFrom(storage?: Storage | null): string | null {
   if (!storage) return null;
   try {

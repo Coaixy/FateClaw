@@ -1,3 +1,10 @@
+import { parseChartIntent } from '@fateclaw/contracts/chat';
+import type { MemoryRequestScope } from '@fateclaw/contracts/memory';
+import { prepareMemoryAdmissionScope } from '#modules/memory/repository';
+import { readMemoryPiContext } from '#modules/memory/pi-contexts';
+import { MemoryError } from '#modules/memory/domain';
+import { filterSessionContextMessages } from './session-context-access.js';
+
 import crypto from 'node:crypto';
 import type {
   ChatSessionSendResponseDto,
@@ -72,6 +79,7 @@ export interface ChatSessionTurnSourceMetadata {
  * @remarks 微信入口会传入确定性消息 ID，避免 iLink 重试导致重复触发模型。
  */
 export interface OwnedChatSessionTurnOptions {
+  reservedRequestId?: string;
   userMessageId?: string;
   sourceMetadata?: ChatSessionTurnSourceMetadata;
   /** 会话忙碌锁抢占成功后执行；微信入口用它发送非会话 ACK。 */
@@ -99,6 +107,7 @@ interface PreparedOwnedChatSessionTurn {
   structured: StructuredInput;
   sessionBoardContexts: SessionBoardContextDto[];
   entitlementSnapshot: RuntimeEntitlementSnapshot;
+  memoryScope: MemoryRequestScope;
 }
 
 function isPaymentRequiredError(errorMessage: string): boolean {
@@ -156,6 +165,16 @@ async function buildRuntimeUserMessageForBoardFirstQuestion(args: {
   sessionBoardContexts: SessionBoardContextDto[];
 }): Promise<string> {
   if (args.input.inputKind !== 'normal') return args.input.content;
+  if (
+    !args.input.selectedBoardMessageId &&
+    parseChartIntent(args.input.content).kind === 'create'
+  )
+    return args.input.content;
+  if (args.input.selectedBoardMessageId)
+    return (
+      '用户已明确指定本轮使用 current=true 的原盘，请勿重新起盘。\n\n【用户发送的问题】\n' +
+      args.input.content
+    );
   const currentBoard = args.sessionBoardContexts.find(
     (board) => board.isCurrent,
   );
@@ -305,7 +324,25 @@ async function prepareOwnedChatSessionTurn(
   }
 
   const session = sessionResult.data;
-  const continuation = await resolveSessionContinuationState(session);
+  let memoryScope: MemoryRequestScope;
+  let continuation: Awaited<ReturnType<typeof resolveSessionContinuationState>>;
+  try {
+    memoryScope = await prepareMemoryAdmissionScope({
+      ownerUserId: userId,
+      sessionId: session.id,
+      metadata: options.sourceMetadata as Record<string, unknown> | undefined,
+    });
+    const context = await readMemoryPiContext(
+      session.id,
+      userId,
+      memoryScope.contextAudience ?? '',
+    );
+    continuation = await resolveSessionContinuationState(session, context);
+  } catch (error) {
+    if (error instanceof MemoryError)
+      return fail(error.statusCode, error.message);
+    throw error;
+  }
   if (continuation.blocked) {
     return fail(
       410,
@@ -352,7 +389,7 @@ async function prepareOwnedChatSessionTurn(
     return selectedBoardContext;
   }
 
-  const requestId = createAiChatRequestId();
+  const requestId = options.reservedRequestId ?? createAiChatRequestId();
   const processingClaimed = await claimChatSessionProcessing(
     session.id,
     requestId,
@@ -374,6 +411,12 @@ async function prepareOwnedChatSessionTurn(
     const currentSession = await getChatSession(session.id);
     if (!currentSession || currentSession.user_id !== userId)
       throw new Error('会话不存在或无权访问');
+    if (
+      input.expectedPool &&
+      input.expectedPool !== (currentSession.model_pool_key ?? 'official')
+    ) {
+      throw new ModelSelectionError('费用来源已变化，请核对后再发送');
+    }
     const llmRuntime = await resolveUserLlmRuntime(
       userId,
       currentSession.model_pool_key ?? 'official',
@@ -401,10 +444,16 @@ async function prepareOwnedChatSessionTurn(
       is_bot_message: false,
       session_id: session.id,
     };
-    const boardMessages = await getSessionMessagesWithToolContext(
-      session.account_id,
-      session.id,
-    );
+    const boardMessages = await filterSessionContextMessages({
+      scope: memoryScope,
+      accountId: session.account_id,
+      sessionId: session.id,
+      messages: await getSessionMessagesWithToolContext(
+        session.account_id,
+        session.id,
+      ),
+      selectedBoardMessageId,
+    });
     const sessionBoardContexts = buildSessionBoardContexts(boardMessages, {
       selectedBoardMessageId,
       currentPastedBoard:
@@ -416,6 +465,12 @@ async function prepareOwnedChatSessionTurn(
             }
           : undefined,
     });
+    if (selectedBoardMessageId) {
+      const selected = sessionBoardContexts.find(
+        (b) => b.sourceMessageId === selectedBoardMessageId,
+      );
+      if (selected) selected.selectedByUser = true;
+    }
     const runtimeUserMessage =
       await buildRuntimeUserMessageForBoardFirstQuestion({
         input,
@@ -429,7 +484,7 @@ async function prepareOwnedChatSessionTurn(
         runtimeId: session.account_id,
         userName: WEB_CHAT_USER_NAME,
         assistantName: WEB_CHAT_ASSISTANT_NAME,
-        soulUserId: userId,
+        soulUserId: session.id.startsWith('session-temp-') ? undefined : userId,
       },
       runtimeUserMessage,
       session.id,
@@ -448,6 +503,7 @@ async function prepareOwnedChatSessionTurn(
       structured,
       sessionBoardContexts,
       entitlementSnapshot: entitlement,
+      memoryScope,
     });
   } catch (err) {
     const errorMessage = err instanceof Error ? err.message : String(err);
@@ -457,6 +513,7 @@ async function prepareOwnedChatSessionTurn(
       'AI 对话: 请求准备失败',
     );
 
+    if (err instanceof MemoryError) return fail(err.statusCode, errorMessage);
     if (err instanceof ModelSelectionError) return fail(409, errorMessage);
     if (err instanceof BenefitAdmissionError)
       return fail(err.statusCode, errorMessage);
@@ -494,7 +551,12 @@ async function dispatchPreparedChatTurn(
     history: [],
     sessionBoardContexts: prepared.sessionBoardContexts,
     piSessionBase:
-      (await getPiSessionBase(session.id, session.account_id)) ?? null,
+      (await getPiSessionBase(
+        session.id,
+        session.account_id,
+        prepared.memoryScope.contextAudience ?? '',
+      )) ?? null,
+    memoryScope: prepared.memoryScope,
     userName: structured.userName,
     assistantName: structured.assistantName,
     personaPrompt: structured.personaPrompt,
@@ -540,6 +602,7 @@ async function enqueuePreparedOwnedChatSessionTurn(
       'AI 对话: 请求入队失败',
     );
 
+    if (err instanceof MemoryError) return fail(err.statusCode, errorMessage);
     if (err instanceof ModelSelectionError) return fail(409, errorMessage);
     if (err instanceof BenefitAdmissionError)
       return fail(err.statusCode, errorMessage);
@@ -628,6 +691,7 @@ async function completeOwnedChatSessionTurn(
       'AI 对话: agent 调用失败',
     );
 
+    if (err instanceof MemoryError) return fail(err.statusCode, errorMessage);
     if (err instanceof ModelSelectionError) return fail(409, errorMessage);
     if (err instanceof BenefitAdmissionError)
       return fail(err.statusCode, errorMessage);

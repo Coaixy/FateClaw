@@ -20,11 +20,7 @@ export interface User {
 }
 
 export type BalanceGrantSource =
-  | 'new_user_gift'
-  | 'sign_in'
-  | 'gift_code'
-  | 'admin_grant'
-  | 'promotion';
+  'new_user_gift' | 'sign_in' | 'gift_code' | 'admin_grant' | 'promotion';
 
 export type BalanceGrantStatus = 'active' | 'exhausted' | 'expired' | 'revoked';
 
@@ -199,6 +195,7 @@ export interface NewMessage {
 }
 
 export interface ChatSession {
+  memory_context_generation?: number;
   model_pool_key?: 'official' | 'benefit';
   id: string;
   /** 站内 AI Chat 会话归属用户。 */

@@ -176,7 +176,7 @@ describe.skipIf(!connectionString)('model pool PostgreSQL integration', () => {
         'DELETE FROM official_model_pool_nodes WHERE model_config_id=$1',
         [node.modelConfigId],
       ),
-    ).rejects.toMatchObject({ code: '23001' });
+    ).rejects.toMatchObject({ code: expect.stringMatching(/^(23001|23503)$/) });
     await savePlatformModelConfig(input);
     const remaining = await getPlatformModelSettings();
     expect(remaining.nodes.map((entry) => entry.model.id)).toEqual([

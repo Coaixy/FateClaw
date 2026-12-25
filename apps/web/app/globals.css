@@ -1,3 +1,4 @@
+@import './letfate.css';
 @import 'tailwindcss';
 @import 'highlight.js/styles/github-dark.css';
 @import '@fateclaw/chat-ui/chat.css';
@@ -5,9 +6,8 @@
 @source '../../../packages/chat-ui/src';
 
 @theme {
-  /* ==== 暖白陶土主题：清爽现代，正文与标题统一楷体 ====
-     画布回归暖白、文字回到高对比灰黑、accent 用柔和陶土橙；
-     标题与正文均走系统楷体，强化国风书卷气。 */
+  /* ==== 暖白陶土主题 ====
+     画布暖白，正文使用系统无衬线，标题使用宋体。 */
 
   /* Brand：陶土橙 */
   --color-primary: #cc785c;
@@ -65,11 +65,9 @@
   --color-chart-highlight: rgba(204, 120, 92, 0.1);
   --color-chart-badge: rgba(232, 165, 90, 0.14);
 
-  /* Typography：标题与正文统一走系统楷体；回退到系统无衬线保证极端情况可读。
-     楷体在不同系统下的名称不同：Kaiti SC(macOS)、STKaiti(macOS/iOS 传统名)、
-     KaiTi(Windows)、BiauKai(部分 Linux/BSD)，依次尝试。 */
-  --font-sans: 'Kaiti SC', 'STKaiti', 'KaiTi', 'BiauKai', -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
-  --font-display: 'Kaiti SC', 'STKaiti', 'KaiTi', 'BiauKai', 'Noto Serif SC', 'Songti SC', 'Noto Serif CJK SC', 'STSong', 'SimSun', ui-serif, serif;
+  /* 系统字体，避免远程字体延迟。 */
+  --font-sans: -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-display: 'Noto Serif SC', 'Songti SC', 'Noto Serif CJK SC', 'STSong', 'SimSun', ui-serif, serif;
   --font-body: var(--font-sans);
   --font-mono: 'SFMono-Regular', 'Menlo', 'Consolas', ui-monospace, monospace;
 
@@ -94,10 +92,10 @@
   --radius-full: 9999px;
 }
 
-/* 全站以楷体为主，回退到系统无衬线保证极端情况可读。 */
+
 :root {
-  --font-sans: 'Kaiti SC', 'STKaiti', 'KaiTi', 'BiauKai', -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
-  --font-display: 'Kaiti SC', 'STKaiti', 'KaiTi', 'BiauKai', 'Noto Serif SC', 'Songti SC', 'Noto Serif CJK SC', 'STSong', 'SimSun', ui-serif, serif;
+  --font-sans: -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-display: 'Noto Serif SC', 'Songti SC', 'Noto Serif CJK SC', 'STSong', 'SimSun', ui-serif, serif;
   --font-body: var(--font-sans);
 }
 

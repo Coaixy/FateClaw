@@ -128,7 +128,7 @@ export function useModelSelection(args: {
     change,
     blocked: Boolean(
       args.userId &&
-      (busy || !overview || unavailable || (args.sessionId && !args.session)),
+      (busy || !overview || (poolKey==='official'&&!overview.model) || unavailable || (args.sessionId && !args.session)),
     ),
   };
 }

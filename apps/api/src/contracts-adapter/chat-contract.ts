@@ -70,6 +70,7 @@ export function toMessageDto(message: NewMessage): MessageDto {
 
 export function toChatSessionDto(session: ChatSession): ChatSessionDto {
   return {
+    ...(session.id.startsWith('session-temp-') ? { temporary: true } : {}),
     ...(session.model_pool_key
       ? { model_pool_key: session.model_pool_key }
       : {}),

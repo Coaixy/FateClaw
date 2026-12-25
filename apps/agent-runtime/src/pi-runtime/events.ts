@@ -16,6 +16,7 @@ import {
   buildThinkingProgressMessage,
   buildToolProgressMessage,
 } from './progress-messages.js';
+import { memoryToolTraceArgs } from '#agent/pi-runtime/tools/memory-tool';
 
 function textFromContent(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -270,13 +271,16 @@ export function createPiEventCollector(args: {
         }
         break;
       case 'tool_execution_start':
-        toolArgsById.set(event.toolCallId, event.args);
+        toolArgsById.set(
+          event.toolCallId,
+          memoryToolTraceArgs(event.toolName, event.args),
+        );
         traceEvent(
           {
             type: 'pi_tool_execution_start',
             toolCallId: event.toolCallId,
             toolName: event.toolName,
-            args: event.args,
+            args: memoryToolTraceArgs(event.toolName, event.args),
           },
           args.requestScope,
         );
@@ -284,7 +288,7 @@ export function createPiEventCollector(args: {
           type: 'tool_start',
           toolCallId: event.toolCallId,
           toolName: event.toolName,
-          args: event.args,
+          args: memoryToolTraceArgs(event.toolName, event.args),
         });
         args.pushOutboxProgress?.(
           buildToolProgressMessage({
@@ -292,23 +296,32 @@ export function createPiEventCollector(args: {
             requestId: args.requestId,
             toolCallId: event.toolCallId,
             toolName: event.toolName,
-            toolArgs: event.args,
+            toolArgs: memoryToolTraceArgs(event.toolName, event.args),
             status: 'running',
           }),
         );
         break;
       case 'tool_execution_update':
-        toolArgsById.set(event.toolCallId, event.args);
+        toolArgsById.set(
+          event.toolCallId,
+          memoryToolTraceArgs(event.toolName, event.args),
+        );
         publish({
           type: 'tool_update',
           toolCallId: event.toolCallId,
           toolName: event.toolName,
-          args: event.args,
+          args: memoryToolTraceArgs(event.toolName, event.args),
           partialResult: event.partialResult,
         });
         break;
       case 'tool_execution_end':
         {
+          // The SDK reports a successful return even if the host refused
+          // the operation. Preserve the business result for traces and UI.
+          const details = (
+            event.result as { details?: { isError?: unknown } } | null
+          )?.details;
+          const failed = event.isError || details?.isError === true;
           const toolArgs = toolArgsById.get(event.toolCallId);
           toolArgsById.delete(event.toolCallId);
           traceEvent(
@@ -316,7 +329,7 @@ export function createPiEventCollector(args: {
               type: 'pi_tool_execution_end',
               toolCallId: event.toolCallId,
               toolName: event.toolName,
-              isError: event.isError,
+              isError: failed,
             },
             args.requestScope,
           );
@@ -325,7 +338,7 @@ export function createPiEventCollector(args: {
             toolCallId: event.toolCallId,
             toolName: event.toolName,
             result: event.result,
-            isError: event.isError,
+            isError: failed,
           });
           args.pushOutboxProgress?.(
             buildToolProgressMessage({
@@ -335,7 +348,7 @@ export function createPiEventCollector(args: {
               toolName: event.toolName,
               toolArgs,
               toolResult: event.result,
-              status: event.isError ? 'failed' : 'completed',
+              status: failed ? 'failed' : 'completed',
             }),
           );
         }

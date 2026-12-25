@@ -89,7 +89,7 @@ export function DeveloperShell({
         {children}
 
         <footer className="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-5 text-[11px] text-muted">
-          <span>FateClaw 开放 API · 为你的应用连接排盘与 AI 解读</span>
+          <span>LetFate 开放 API · 为你的应用连接排盘与 AI 解读</span>
           <a
             href={active === 'docs' ? '#ref-errors' : '/docs/api#ref-errors'}
             className="inline-flex min-h-8 items-center gap-1.5 hover:text-primary"

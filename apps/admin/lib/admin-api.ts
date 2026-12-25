@@ -29,6 +29,7 @@ import { adminSkillsApi } from './admin-skills-api';
 import { adminRequest } from './admin-http';
 export {
   AdminApiError,
+  isAdminConflictError,
   adminRequest,
   getAdminKey,
   hasPersistentAdminKey,

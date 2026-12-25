@@ -359,6 +359,7 @@ function YaoRow({
 
   return (
     <div
+      data-lf-line={getShiYingLabel(benYao.shiYing)}
       className={cn(
         YAO_BOARD_GRID_CLASS,
         'items-center border-b border-hairline-soft py-[clamp(0.24rem,0.72cqw,0.38rem)] last:border-0 hover:bg-chart-highlight',
@@ -414,7 +415,10 @@ function MobileYaoRow({
   const mainFuShenRows = fuShenRows.filter((item) => item.kind === '伏');
 
   return (
-    <div className="border-b border-hairline-soft px-1.5 py-1 last:border-0 @max-[380px]/artifact:px-1 @max-[380px]/artifact:py-0.5">
+    <div
+      data-lf-line={getShiYingLabel(benYao.shiYing)}
+      className="border-b border-hairline-soft px-1.5 py-1 last:border-0 @max-[380px]/artifact:px-1 @max-[380px]/artifact:py-0.5"
+    >
       <div className="grid min-w-0 grid-cols-2 gap-1.5 @max-[380px]/artifact:gap-1">
         <div className="min-w-0 rounded-md border border-hairline-soft bg-canvas/60 px-1.5 py-1 @max-[380px]/artifact:rounded-[4px] @max-[380px]/artifact:px-1 @max-[380px]/artifact:py-0.5">
           <GuaYaoCell

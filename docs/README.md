@@ -2,6 +2,7 @@
 
 | Need | Document | Scope |
 | --- | --- | --- |
+| Review LetFate 2.0 | [Development build](letfate/implementation.md) · [Memory](memory.md) | UI, safeguards, local checks and pending rollout work |
 | Install, configure, run, or validate locally | [Local development](development.md) | Prerequisites, startup, model setup, and checks |
 | Deploy and isolate resident runtimes | [Runtime security](runtime-security.md) | Version compatibility, secret rotation and host isolation |
 | Change or consume internal HTTP APIs | [API reference](api-reference.md) | Routes, authentication, request and response contracts |

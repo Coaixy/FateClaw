@@ -106,6 +106,8 @@ export function AiChatComposer({
   disabledMessage,
   selectedSession,
   modelControl,
+  tools,
+  expanded,
   sendDisabled,
   paipanAction,
   pasteChoiceOpen,
@@ -127,6 +129,8 @@ export function AiChatComposer({
   disabledMessage?: string;
   selectedSession: string;
   modelControl?: ReactNode;
+  tools?: ReactNode;
+  expanded?: boolean;
   sendDisabled?: boolean;
   paipanAction?: ComposerPaipanAction;
   pasteChoiceOpen: boolean;
@@ -169,12 +173,19 @@ export function AiChatComposer({
       )}
 
       <div
-        className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-x-1.5 rounded-[24px] border bg-surface-raised p-2 transition-all duration-200 touch-manipulation ${
-          sending
-            ? 'border-primary/40 shadow-sm'
-            : 'border-hairline shadow-sm focus-within:border-primary/40 focus-within:shadow-md focus-within:shadow-primary/5'
-        }`}
+        className={
+          tools
+            ? 'lf-composer' +
+              (sending ? ' is-writing' : '') +
+              (expanded ? ' is-open' : '')
+            : `grid grid-cols-[auto_minmax(0,1fr)_auto] items-end gap-x-1.5 rounded-[24px] border bg-surface-raised p-2 transition-all duration-200 touch-manipulation ${
+                sending
+                  ? 'border-primary/40 shadow-sm'
+                  : 'border-hairline shadow-sm focus-within:border-primary/40 focus-within:shadow-md focus-within:shadow-primary/5'
+              }`
+        }
       >
+        {tools}
         <textarea
           ref={inputRef}
           value={input}
@@ -199,9 +210,11 @@ export function AiChatComposer({
           placeholder={
             disabled
               ? t('aiChat.composer.disabledPlaceholder')
-              : selectedSession
-                ? t('aiChat.composer.messagePlaceholder')
-                : t('aiChat.composer.initialPlaceholder')
+              : tools
+                ? t(selectedSession ? 'letfate.continue' : 'letfate.prompt')
+                : selectedSession
+                  ? t('aiChat.composer.messagePlaceholder')
+                  : t('aiChat.composer.initialPlaceholder')
           }
           aria-label={
             sending
@@ -210,7 +223,11 @@ export function AiChatComposer({
           }
           disabled={composerDisabled}
           rows={1}
-          className="col-start-2 row-start-1 block min-h-7 max-h-32 w-full resize-none overflow-y-auto bg-transparent px-1 py-0.5 text-base leading-6 placeholder:text-muted/60 focus:outline-none! disabled:opacity-50"
+          className={
+            tools
+              ? 'lf-input'
+              : 'col-start-2 row-start-1 block min-h-7 max-h-32 w-full resize-none overflow-y-auto bg-transparent px-1 py-0.5 text-base leading-6 placeholder:text-muted/60 focus:outline-none! disabled:opacity-50'
+          }
         />
         {paipanAction && (
           <button
@@ -229,13 +246,21 @@ export function AiChatComposer({
           </button>
         )}
         {modelControl && (
-          <div className="col-start-2 row-start-2 min-w-0">{modelControl}</div>
+          <div
+            className={tools ? 'lf-model' : 'col-start-2 row-start-2 min-w-0'}
+          >
+            {modelControl}
+          </div>
         )}
         <button
           type="button"
           onClick={sending ? onStop : onSend}
-          disabled={actionDisabled}
-          className="col-start-3 row-start-1 row-span-2 flex h-10 w-10 shrink-0 self-center cursor-pointer items-center justify-center rounded-full bg-primary text-on-primary transition-colors hover:bg-primary-active active:scale-95 disabled:cursor-not-allowed disabled:bg-primary/35"
+          disabled={actionDisabled || Boolean(expanded && !sending)}
+          className={
+            tools
+              ? 'lf-send'
+              : 'col-start-3 row-start-1 row-span-2 flex h-10 w-10 shrink-0 self-center cursor-pointer items-center justify-center rounded-full bg-primary text-on-primary transition-colors hover:bg-primary-active active:scale-95 disabled:cursor-not-allowed disabled:bg-primary/35'
+          }
           aria-label={
             stopping
               ? t('aiChat.composer.stopping')

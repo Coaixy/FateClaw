@@ -332,7 +332,7 @@ export function ApiKeysWorkspace() {
               </h3>
               <p className="mx-auto mt-2 max-w-sm text-xs leading-6 text-muted">
                 生成密钥后，就可以从你的应用或脚本调用
-                FateClaw。仅会员可生成密钥。
+                LetFate。仅会员可生成密钥。
               </p>
               <Button
                 size="sm"

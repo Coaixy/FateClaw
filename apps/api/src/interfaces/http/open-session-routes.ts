@@ -122,6 +122,7 @@ export async function openSessionRoutes(app: FastifyInstance): Promise<void> {
       );
     }
     const turn = await runOpenSessionTurn({
+      apiKeyId: principal.apiKeyId,
       userId: principal.userId,
       sessionId: sid,
       content: parsed.data.content,

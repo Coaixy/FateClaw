@@ -1,3 +1,4 @@
+import { submitTurnOnce, isSubmissionId } from '#modules/chat/chat-submission';
 import { FastifyInstance } from 'fastify';
 import type {
   ChatSessionSendRequestDto,
@@ -6,6 +7,7 @@ import type {
 
 import {
   archiveOwnedChatSession,
+  findCreatedSession,
   createChatSessionForOwnedUser,
   cancelOwnedChatSessionMessage,
   getOwnedChatSessionMessages,
@@ -136,24 +138,55 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
   app.get<{
     Params: { token: string };
   }>('/shared/:token', async (request, reply) => {
-    const result = await getSharedChatSessionByShareToken(
-      request.params.token,
-    );
+    const result = await getSharedChatSessionByShareToken(request.params.token);
     if (!result.ok) {
       return reply.code(result.statusCode).send({ error: result.error });
     }
     return result.data;
   });
 
+  // A lost creation response is recovered by an owner-scoped read only.
+  app.get<{ Params: { id: string }; Querystring: { temporary?: string } }>(
+    '/created/:id',
+    async (request, reply) => {
+      await request.requireAuth();
+      if (!isSubmissionId(request.params.id))
+        return reply.code(400).send({ error: '无效的提交编号' });
+      const found = await findCreatedSession(
+        request.user.userId,
+        request.params.id,
+        request.query.temporary === 'true',
+      );
+      if (!found.ok)
+        return reply.code(found.statusCode).send({ error: found.error });
+      return found.data;
+    },
+  );
+
   // POST /api/chat-sessions — 创建当前用户的站内 AI Chat 会话
   app.post<{
-    Body: { title?: string };
+    Body: { title?: string; temporary?: boolean; submission_id?: string };
   }>('/', async (request, reply) => {
     await request.requireAuth();
+    if (
+      request.body?.submission_id !== undefined &&
+      !isSubmissionId(request.body.submission_id)
+    )
+      return reply.code(400).send({ error: '无效的提交编号' });
+    if (
+      request.body?.temporary !== undefined &&
+      typeof request.body.temporary !== 'boolean'
+    )
+      return reply.code(400).send({ error: '无效的会话设置' });
     const title = (request.body?.title || '').trim();
     const result = await createChatSessionForOwnedUser(
       request.user.userId,
       title,
+      undefined,
+      {
+        temporary: request.body?.temporary,
+        submissionId: request.body?.submission_id,
+      },
     );
     if (!result.ok) {
       return reply.code(result.statusCode).send({ error: result.error });
@@ -316,11 +349,26 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
           .code(normalized.statusCode)
           .send({ error: normalized.error });
       }
-      const result = await sendOwnedChatSessionMessage(
-        request.user.userId,
-        request.params.sessionId,
-        normalized.data,
-      );
+      const userId = request.user.userId;
+      const sessionId = request.params.sessionId;
+      const submissionId = request.body.submission_id;
+      const result =
+        submissionId === undefined
+          ? await sendOwnedChatSessionMessage(
+              userId,
+              sessionId,
+              normalized.data,
+            )
+          : await submitTurnOnce(
+              { userId, sessionId, submissionId, input: normalized.data },
+              (reservedRequestId) =>
+                sendOwnedChatSessionMessage(
+                  userId,
+                  sessionId,
+                  normalized.data,
+                  { reservedRequestId },
+                ),
+            );
       if (!result.ok) {
         return reply.code(result.statusCode).send({ error: result.error });
       }

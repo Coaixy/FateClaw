@@ -218,6 +218,10 @@ export function pushEncryptedOutbox(queue: string, payload: string) {
   return getRedis().lpush(queue, encodeAgentIpc(queue, payload));
 }
 
+class MissingMemoryScopeError extends Error {
+  readonly publicErrorText = '这条历史请求缺少身份信息，请重新发送消息。';
+}
+
 export async function processInboxMessage(
   accountId: string,
   raw: string,
@@ -242,6 +246,8 @@ export async function processInboxMessage(
 
     if (!(await claimDurableExecution(request))) return;
     ownsExecution = true;
+    if (!request.memoryScope)
+      throw new MissingMemoryScopeError('Missing admitted memory identity');
     const { requestId } = request;
     stopLease = startDurableExecutionHeartbeat(request, () => {
       const controls = activeSessions.get(requestId);
@@ -274,6 +280,7 @@ export async function processInboxMessage(
             inputKind: request.inputKind,
             pastedBoard: request.pastedBoard,
             sessionBoardContexts: request.sessionBoardContexts,
+            memoryScope: request.memoryScope,
             piSessionBase: request.piSessionBase,
             acceptedAtMs: request.acceptedAtMs,
             history: request.history ?? [],
@@ -375,7 +382,9 @@ export async function processInboxMessage(
           error instanceof AgentRequestTimeoutError ? error : undefined;
         const publicErrorText =
           timeoutError?.publicErrorText ??
-          '这次没有完成，原因：处理收件箱请求失败。';
+          (error instanceof MissingMemoryScopeError
+            ? error.publicErrorText
+            : '这次没有完成，原因：处理收件箱请求失败。');
         const errorResponse: OutboxResponse = {
           type: 'response',
           requestId: request.requestId,

@@ -308,6 +308,32 @@ Bind an existing WeChat account to the current user. Authentication required.
 
 ---
 
+## Memory
+
+User routes require JWT authentication and operate on the current account's memory. Direct management remains available when automatic learning or model recall is off. See [Memory architecture](memory.md) and `@fateclaw/contracts/memory` for DTOs and lifecycle semantics.
+
+| Method      | Path                                      | Behavior                                                                                              |
+| ----------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| GET         | `/api/memory`                             | Cursor-paged items; filters `q`, `subject_id`, source `scope_id`, `kind`, `status`, `limit`           |
+| GET / PATCH | `/api/memory/settings`                    | Read/update learning, recall and chat editing switches; PATCH requires `revision`                     |
+| POST        | `/api/memory`                             | Add `{content, kind?, subject_id?}`                                                                   |
+| PATCH       | `/api/memory/:id`                         | Edit `{content, revision}`                                                                            |
+| DELETE      | `/api/memory/:id?revision=...`            | Forget an item family and mask its supporting quotes                                                  |
+| GET         | `/api/memory/:id/evidence`                | Original quotes with source availability and attribution                                              |
+| POST        | `/api/memory/sources/:id/exclude`         | Exclude the complete source from memory processing and retrieval                                      |
+| POST        | `/api/memory/clear`                       | `{reset_context?}`, default false; never changes Soul                                                 |
+| GET         | `/api/memory/status`                      | Counts and recent jobs, prioritizing active imports                                                   |
+| POST        | `/api/memory/backfill`                    | Explicit history learning with optional `session_ids`, `scope_ids`, `client_id`, `from`, `to` filters |
+| POST        | `/api/memory/jobs/:id/pause` or `/resume` | Pause/resume an authorized history import                                                             |
+| GET         | `/api/memory/scopes`                      | Actor metadata and active bindable subjects                                                           |
+| PATCH       | `/api/memory/scopes/:id/binding`          | `{speaker_subject_id, share_subject_memory, display_name?, revision}`                                 |
+| GET         | `/api/memory/sessions`                    | Cursor-paged conversation learning settings                                                           |
+| PATCH       | `/api/memory/sessions/:id`                | `{learning_enabled, revision}`; turning it off cancels the conversation's pending extraction          |
+
+`indexed_items` in status responses counts items with searchable text.
+
+The owner-only admin routes are `GET /api/admin/memory`, `PUT /api/admin/memory/policy` (complete policy plus its current revision), and `POST /api/admin/memory/jobs/:id/retry`. Policy validation requires one extraction reservation (input plus output tokens) to fit in the daily budget. Query text and original memory bodies are excluded from operational request logs. Conflicting item/settings/binding/policy edits return `409`.
+
 ## Message history
 
 ### GET /api/messages/:accountId
@@ -353,6 +379,12 @@ Get conversation history for an account. Authentication required; users can view
 ---
 
 ## AI Chat sessions
+
+LetFate accepts optional UUIDv4 `submission_id` values for both session creation and message submission. Generate one per user action and reuse it only for retries of that action. A message key is bound to its owner, session and normalized input. Repeating an accepted submission returns its request ID. A conflict or uncertain admission returns 409. Read the session history before taking further action. An optional `expected_pool` of `official` or `benefit` must match the session at admission.
+
+Creation accepts `temporary: true` for a separate conversation that stays in ordinary history without long-term memory, persona tools or history import. Recover a creation response through `GET /api/chat-sessions/created/:id?temporary=true` with the original submission ID and mode. The server resolves it within the signed-in account.
+
+A direct `/api/paipan/commit` with `target: "current_session"` and `sessionId` accepts either a saved `previewId` or a fresh `skill` and `input` pair. The former preserves the exact preview and its receipt. The latter runs a fresh calculation.
 
 All endpoints below except share previews require authentication and allow access only to the current user's own sessions.
 

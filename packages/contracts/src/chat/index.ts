@@ -100,6 +100,7 @@ export interface SessionBoardListResponseDto {
 }
 
 export interface ChatSessionDto {
+  temporary?: boolean;
   model_pool_key?: 'official' | 'benefit';
   id: string;
   account_id: string;
@@ -199,12 +200,16 @@ export interface UserPastedBoardInputDto {
 }
 
 export interface NormalChatSessionSendRequestDto {
+  submission_id?: string;
+  expected_pool?: 'benefit' | 'official';
   content: string;
   selected_board_message_id?: string;
   input_kind?: 'normal';
 }
 
 export interface UserPastedBoardChatSessionSendRequestDto {
+  submission_id?: string;
+  expected_pool?: 'benefit' | 'official';
   content?: string;
   selected_board_message_id?: string;
   input_kind: 'user_pasted_board';
@@ -323,6 +328,7 @@ export interface PaipanGanzhiReverseResponseDto {
 }
 
 export interface PaipanCommitRequestDto {
+  client_id?: string | null;
   target: 'new_session_from_preview' | 'current_session';
   previewId?: string;
   sessionId?: string;
@@ -373,3 +379,5 @@ export type {
   ChatSessionStreamEvent,
   ChatSessionStreamTicket,
 } from './stream.js';
+
+export { parseChartIntent, type ChartIntent } from './chart-intent.js';

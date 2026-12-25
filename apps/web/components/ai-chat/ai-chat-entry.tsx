@@ -28,7 +28,16 @@ const OnboardingGuideDialog = lazy(() =>
   })),
 );
 
+const classic = process.env.NEXT_PUBLIC_CHAT_LAYOUT === 'classic';
+
 export function AiChatEntry() {
+  if (!classic)
+    return (
+      <AppShell letFate wide noPadding requireAuth={false}>
+        <LetFateEntry />
+      </AppShell>
+    );
+
   return (
     <AppShell wide noPadding requireAuth={false}>
       <AiChatEntryContent />
@@ -62,7 +71,10 @@ function AiChatEntryContent() {
   }, [selectedSession, clientId]);
 
   useEffect(() => {
-    if (chatAvailable && window.sessionStorage.getItem(PENDING_CHAT_INPUT_KEY)) {
+    if (
+      chatAvailable &&
+      window.sessionStorage.getItem(PENDING_CHAT_INPUT_KEY)
+    ) {
       setWorkspaceOpened(true);
     }
   }, [chatAvailable]);
@@ -140,8 +152,41 @@ function AiChatEntryContent() {
   );
 }
 
-function ChatClientParam({ onChange }: { onChange: (id: string | null) => void }) {
+function ChatClientParam({
+  onChange,
+}: {
+  onChange: (id: string | null) => void;
+}) {
   const clientId = useSearchParams().get('client');
   useEffect(() => onChange(clientId), [clientId, onChange]);
   return null;
 }
+
+function LetFateEntry() {
+  const [clientId, setClientId] = useState<string | null>(null);
+  const { t } = useI18n();
+  return (
+    <>
+      <Suspense fallback={null}>
+        <ChatClientParam onChange={setClientId} />
+      </Suspense>
+      <Suspense
+        fallback={
+          <div
+            className="lf-loading"
+            role="status"
+            aria-label={t('common.loading')}
+          />
+        }
+      >
+        <AiChatWorkspace
+          modern
+          startMode="plain"
+          setStartMode={ignoreMode}
+          clientId={clientId}
+        />
+      </Suspense>
+    </>
+  );
+}
+function ignoreMode() {}

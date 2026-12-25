@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 
+import { bindLoginDraft, clearLoginDraft } from '@/features/chat/login-handoff';
 import { authApi, User } from '@/features/auth/api';
 import { removeAuthToken, setAuthToken } from '@/lib/auth-scoped-cache';
 
@@ -19,6 +20,7 @@ export function useAuthActions(setUser: (user: User | null) => void) {
         captchaToken,
         captchaAnswer,
       );
+      bindLoginDraft(res.user.id);
       setAuthToken(res.token);
       setUser(res.user);
     },
@@ -38,6 +40,7 @@ export function useAuthActions(setUser: (user: User | null) => void) {
         smsCaptchaCode,
         inviteCode,
       );
+      bindLoginDraft(res.user.id);
       setAuthToken(res.token);
       setUser(res.user);
     },
@@ -45,6 +48,7 @@ export function useAuthActions(setUser: (user: User | null) => void) {
   );
 
   const logout = useCallback(() => {
+    clearLoginDraft();
     removeAuthToken();
     setUser(null);
   }, [setUser]);

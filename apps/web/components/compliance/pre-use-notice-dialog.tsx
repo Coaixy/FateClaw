@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { usePathname } from 'next/navigation';
-import { CheckCircle2, ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const NOTICE_SNOOZE_KEY = 'fateclaw-pre-use-notice-snoozed-date';
@@ -27,6 +27,7 @@ const noticeSections = [
   {
     title: '隐私与数据',
     items: [
+      '自动记忆默认关闭。开启后，守义会整理和引用新对话中的偏好与近况。你可以随时关闭、修改或删除记忆。',
       '为完成登录、会话、设备绑定、模型转发、故障排查与安全审计，本站可能保存必要的账号信息、会话记录、调用日志和设备状态。',
       '你提交的对话内容、提示词、文件片段或上下文可能会被转发至所选模型服务商处理；请勿提交身份证号、银行卡号、病历、精确住址、未成年人隐私、商业秘密等敏感信息。',
       '本站不会主动售卖个人信息，也不会收集与功能无关的数据；必要日志仅用于服务运行、安全合规、问题定位与滥用防控。',
@@ -49,12 +50,15 @@ function getLocalDateKey(date = new Date()) {
  */
 export function PreUseNoticeDialog({ onReady }: { onReady?: () => void }) {
   const pathname = usePathname();
+  const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [checkedToday, setCheckedToday] = useState(true);
 
   useEffect(() => {
     try {
-      if (window.localStorage.getItem(NOTICE_SNOOZE_KEY) === getLocalDateKey()) {
+      if (
+        window.localStorage.getItem(NOTICE_SNOOZE_KEY) === getLocalDateKey()
+      ) {
         onReady?.();
         return;
       }
@@ -64,6 +68,14 @@ export function PreUseNoticeDialog({ onReady }: { onReady?: () => void }) {
 
     setOpen(true);
   }, [onReady]);
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (open && element) {
+      element.showModal();
+      return () => element.close();
+    }
+  }, [open, pathname]);
 
   const handleAccept = () => {
     if (checkedToday) {
@@ -83,72 +95,82 @@ export function PreUseNoticeDialog({ onReady }: { onReady?: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[200] flex min-h-dvh items-center justify-center bg-ink/35 px-3 py-3 text-ink backdrop-blur-sm sm:px-6 sm:py-6">
-      <section
-        aria-labelledby="pre-use-notice-title"
-        aria-modal="true"
-        role="dialog"
-        className="flex max-h-[calc(100dvh-24px)] w-full max-w-3xl sm:max-h-[calc(100dvh-48px)]"
-      >
-        <div className="flex w-full flex-col overflow-hidden rounded-2xl border border-hairline bg-surface-raised shadow-2xl shadow-ink/20">
-          <div className="shrink-0 border-b border-hairline px-4 py-4 sm:px-7 sm:py-5">
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary sm:size-10">
-                <ShieldCheck size={20} aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-xs font-medium uppercase tracking-[0.16em] text-muted">FateClaw Notice</p>
-                <h1 id="pre-use-notice-title" className="mt-1 text-xl font-semibold text-ink sm:text-3xl">
-                  用前须知与隐私说明
-                </h1>
-                <p className="mt-1.5 max-w-2xl text-xs leading-5 text-body sm:mt-2 sm:text-sm sm:leading-6">
-                  请在继续使用前完整阅读以下内容。确认后今天不再重复提醒。
-                </p>
-              </div>
+    <dialog
+      ref={dialog}
+      onCancel={(event) => event.preventDefault()}
+      aria-labelledby="pre-use-notice-title"
+      className="m-auto w-[calc(100%-28px)] max-w-[620px] rounded-3xl border-0 bg-transparent p-0 text-ink backdrop:bg-ink/25 backdrop:backdrop-blur-md"
+    >
+      <div className="flex max-h-[min(84dvh,710px)] w-full flex-col overflow-hidden rounded-3xl border border-hairline bg-surface-raised shadow-2xl shadow-ink/20">
+        <div className="shrink-0 border-b border-hairline px-4 py-4 sm:px-7 sm:py-5">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary sm:size-10">
+              <ShieldCheck size={20} aria-hidden="true" />
             </div>
-          </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-7 sm:py-5">
-            <div className="space-y-4 sm:space-y-5">
-              {noticeSections.map((section) => (
-                <section key={section.title} className="rounded-md border border-hairline-soft bg-surface-soft p-3.5 sm:p-4">
-                  <h2 className="text-sm font-semibold text-body-strong sm:text-base">{section.title}</h2>
-                  <ul className="mt-2.5 space-y-2 sm:mt-3 sm:space-y-2.5">
-                    {section.items.map((item) => (
-                      <li key={item} className="flex gap-2 text-xs leading-5 text-body sm:text-sm sm:leading-6">
-                        <CheckCircle2 className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          </div>
-
-          <div className="shrink-0 border-t border-hairline bg-surface-soft px-4 py-3 safe-bottom sm:px-7 sm:py-4">
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-              <p className="text-xs leading-5 text-muted">
-                不同意以上内容时，请关闭本页面；同意后方可继续使用当前页面。
+            <div>
+              <h1
+                id="pre-use-notice-title"
+                className="text-lg font-semibold text-ink sm:text-xl"
+              >
+                用前须知与隐私说明
+              </h1>
+              <p className="mt-1.5 max-w-2xl text-xs leading-5 text-body sm:mt-2 sm:text-sm sm:leading-6">
+                请在使用 LetFate 前阅读以下内容。
               </p>
-              <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:items-end">
-                <label className="flex min-h-5 cursor-pointer items-center gap-2 text-xs text-muted">
-                  <input
-                    type="checkbox"
-                    checked={checkedToday}
-                    onChange={(event) => setCheckedToday(event.currentTarget.checked)}
-                    className="size-4 shrink-0 accent-primary"
-                  />
-                  今日不再提醒
-                </label>
-                <Button size="md" className="w-full sm:h-12 sm:w-auto sm:px-6 sm:text-[15px]" onClick={handleAccept}>
-                  我已阅读并同意
-                </Button>
-              </div>
             </div>
           </div>
         </div>
-      </section>
-    </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-7 sm:py-5">
+          <div className="space-y-4 sm:space-y-5">
+            {noticeSections.map((section) => (
+              <section
+                key={section.title}
+                className="border-b border-hairline pb-5 last:border-b-0 last:pb-0"
+              >
+                <h2 className="text-sm font-semibold text-body-strong sm:text-base">
+                  {section.title}
+                </h2>
+                <ul className="mt-2.5 space-y-2 sm:mt-3 sm:space-y-2.5">
+                  {section.items.map((item) => (
+                    <li key={item} className="text-sm leading-6 text-body">
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </div>
+
+        <div className="shrink-0 border-t border-hairline bg-surface-soft px-4 py-3 safe-bottom sm:px-7 sm:py-4">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+            <p className="text-xs leading-5 text-muted">
+              如不同意，请关闭页面。
+            </p>
+            <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:items-end">
+              <label className="flex min-h-5 cursor-pointer items-center gap-2 text-xs text-muted">
+                <input
+                  type="checkbox"
+                  checked={checkedToday}
+                  onChange={(event) =>
+                    setCheckedToday(event.currentTarget.checked)
+                  }
+                  className="size-4 shrink-0 accent-primary"
+                />
+                今日不再提醒
+              </label>
+              <Button
+                size="md"
+                className="w-full bg-ink! text-canvas! rounded-full! sm:h-12 sm:w-auto sm:px-6 sm:text-[15px]"
+                onClick={handleAccept}
+              >
+                我已阅读并同意
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </dialog>
   );
 }

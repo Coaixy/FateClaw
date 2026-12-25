@@ -23,6 +23,7 @@ import {
 
 import { AiChatEmptyState } from './ai-chat-start';
 import { ArtifactDebug } from '../chat/artifact-debug';
+import { ChartSummary } from './chart-summary';
 import { ArtifactRenderer } from '../chat/artifact-renderer';
 import { ChatLoadingState } from '../chat/chat-loading-state';
 import { CollapsibleMessage } from '../chat/collapsible-message';
@@ -81,6 +82,8 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   emptyStateFrameClassName,
   emptyStateMaxWidthClassName,
   readOnly = false,
+  modern,
+  onSelectBoard,
   renderMessageContext,
 }: {
   messages: Message[];
@@ -102,6 +105,8 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   emptyStateFrameClassName?: string;
   emptyStateMaxWidthClassName?: string;
   readOnly?: boolean;
+  modern?: boolean;
+  onSelectBoard?: (id: string, title: string) => void;
   renderMessageContext?: (message: Message) => React.ReactNode;
 }) {
   const { t } = useI18n();
@@ -217,9 +222,10 @@ export const AiChatMessageList = memo(function AiChatMessageList({
               className="mx-auto flex w-full max-w-3xl justify-start px-2.5 sm:px-3 animate-message-in"
             >
               <div className="flex min-w-0 w-full flex-col items-start">
-                {renderMessageContext && row.trajectory.map((message) => (
-                  <div key={message.id}>{renderMessageContext(message)}</div>
-                ))}
+                {renderMessageContext &&
+                  row.trajectory.map((message) => (
+                    <div key={message.id}>{renderMessageContext(message)}</div>
+                  ))}
                 <TrajectoryTimeline blocks={row.trajectory} completed />
               </div>
             </div>
@@ -230,6 +236,8 @@ export const AiChatMessageList = memo(function AiChatMessageList({
               trajectory={row.trajectory}
               animationIndex={Math.min(index, 4)}
               readOnly={readOnly}
+              modern={modern}
+              onSelectBoard={onSelectBoard}
               renderMessageContext={renderMessageContext}
             />
           ),
@@ -239,12 +247,39 @@ export const AiChatMessageList = memo(function AiChatMessageList({
           <LatestMessageBillingNotice containerRef={latestMessageNoticeRef} />
         )}
 
-        {showStreamingTrajectory && (
-          <StreamingTrajectory
-            progressLabel={progressLabel}
-            pendingTrajectory={pendingTrajectory}
-          />
-        )}
+        {showStreamingTrajectory &&
+          (modern ? (
+            <div className="lf-thinking mx-auto px-4" role="status">
+              <svg
+                aria-hidden="true"
+                width="28"
+                height="28"
+                viewBox="0 0 32 32"
+              >
+                <circle
+                  cx="16"
+                  cy="16"
+                  r="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeDasharray="66 22"
+                  strokeWidth="1.6"
+                />
+                <path
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeWidth="2.2"
+                  d="M9 11h14M8 16h5m6 0h5M9 21h14"
+                />
+              </svg>
+              <span>{progressLabel || t('aiChat.messageList.aiReplying')}</span>
+            </div>
+          ) : (
+            <StreamingTrajectory
+              progressLabel={progressLabel}
+              pendingTrajectory={pendingTrajectory}
+            />
+          ))}
 
         {generatingVisualization && (
           <div className="mx-auto w-full max-w-3xl px-2.5 sm:px-3">
@@ -375,6 +410,8 @@ interface AiChatMessageRowProps {
   trajectory: Message[];
   animationIndex: number;
   readOnly: boolean;
+  modern?: boolean;
+  onSelectBoard?: (id: string, title: string) => void;
   renderMessageContext?: (message: Message) => React.ReactNode;
 }
 
@@ -386,6 +423,8 @@ function areMessageRowsEqual(
     previous.message === next.message &&
     previous.animationIndex === next.animationIndex &&
     previous.readOnly === next.readOnly &&
+    previous.modern === next.modern &&
+    previous.onSelectBoard === next.onSelectBoard &&
     previous.renderMessageContext === next.renderMessageContext &&
     previous.trajectory.length === next.trajectory.length &&
     previous.trajectory.every(
@@ -399,6 +438,8 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
   trajectory,
   animationIndex,
   readOnly,
+  modern,
+  onSelectBoard,
   renderMessageContext,
 }: AiChatMessageRowProps) {
   const { locale, t } = useI18n();
@@ -454,8 +495,31 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
       >
         {renderMessageContext?.(message)}
         {trajectoryNode && <div className="mb-2">{trajectoryNode}</div>}
-        <ArtifactRenderer entries={toolContext} />
-        <ArtifactDebug entries={toolContext} />
+        {modern && hasChart ? (
+          <section className="lf-chart">
+            <details>
+              <summary>
+                <ChartSummary
+                  skill={toolContext[0].skill}
+                  artifactData={toolContext[0].artifactData}
+                  title={toolContext[0].artifactTitle || toolContext[0].skill}
+                  onSelect={
+                    !readOnly && onSelectBoard
+                      ? (title) => onSelectBoard(message.id, title)
+                      : undefined
+                  }
+                />
+              </summary>
+              <ChartMarkers skill={toolContext[0].skill} />
+              <ArtifactRenderer entries={toolContext} />
+            </details>
+          </section>
+        ) : (
+          <>
+            <ArtifactRenderer entries={toolContext} />
+            <ArtifactDebug entries={toolContext} />
+          </>
+        )}
         <MessageFooter
           isBot={isBot}
           durationLabel={durationLabel}
@@ -474,6 +538,12 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
     >
       <div className={`flex min-w-0 flex-col ${messageColumnClass}`}>
         {renderMessageContext?.(message)}
+        {modern && isBot && !isErrorMessage && (
+          <div className="lf-byline">
+            <span aria-hidden="true">☲</span>
+            {t('common.appName')}
+          </div>
+        )}
         {trajectoryNode && <div className="mb-2 w-full">{trajectoryNode}</div>}
 
         <div
@@ -860,6 +930,11 @@ const FRIENDLY_TOOL_NAMES = new Set([
   'read',
   'read_soul',
   'edit_soul',
+  'search_memory',
+  'get_memory_source',
+  'remember_memory',
+  'update_memory',
+  'forget_memory',
   'reverse_ganzhi',
   'get_ganzhi_by_datetime',
   'get_current_time',
@@ -1062,7 +1137,7 @@ function ReplySlowNotice({ onRetry }: { onRetry: () => void }) {
             />
             <div className="min-w-0">
               <p className="text-[12px] leading-5 text-ink/70">
-                {t('aiChat.messageList.replySlowNotice')}
+                {t('letfate.waiting')}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
@@ -1070,13 +1145,69 @@ function ReplySlowNotice({ onRetry }: { onRetry: () => void }) {
                   onClick={onRetry}
                   className="inline-flex h-8 items-center justify-center rounded-lg bg-primary px-3 text-[12px] font-medium text-on-primary shadow-sm transition-colors hover:bg-primary-active"
                 >
-                  {t('aiChat.messageList.resend')}
+                  {t('letfate.sync')}
                 </button>
               </div>
             </div>
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ChartMarkers({ skill }: { skill: string }) {
+  const { t } = useI18n();
+  const [active, setActive] = useState('');
+  const actions =
+    skill === 'iching-paipan'
+      ? [
+          ['shi', '[data-lf-line="世"]'],
+          ['ying', '[data-lf-line="应"]'],
+        ]
+      : skill === 'qimen-paipan'
+        ? [
+            ['star', '[data-lf-star]'],
+            ['door', '[data-lf-door]'],
+          ]
+        : [];
+  if (!actions.length) return null;
+  return (
+    <div className="lf-markers">
+      {actions.map(([name, selector]) => (
+        <button
+          type="button"
+          key={name}
+          aria-pressed={active === name}
+          onClick={(event) => {
+            const root = event.currentTarget.closest('details');
+            if (!root) return;
+            root
+              .querySelectorAll('[data-lf-highlight]')
+              .forEach((el) => el.removeAttribute('data-lf-highlight'));
+            if (active === name) {
+              setActive('');
+              return;
+            }
+            const matches = Array.from(
+              root.querySelectorAll<HTMLElement>(selector),
+            );
+            matches.forEach((el) => (el.dataset.lfHighlight = 'true'));
+            const target = matches.find((el) => el.getClientRects().length);
+            if (target) {
+              setActive(name);
+              target.scrollIntoView({
+                block: 'center',
+                behavior: matchMedia('(prefers-reduced-motion:reduce)').matches
+                  ? 'instant'
+                  : 'smooth',
+              });
+            }
+          }}
+        >
+          {t('letfate.' + name)}
+        </button>
+      ))}
     </div>
   );
 }

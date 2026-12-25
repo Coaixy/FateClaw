@@ -285,18 +285,24 @@ async function commitStoredPreview(
   userId: string,
   previewId: string,
   clientId: string | undefined,
+  destination?: string,
 ): Promise<ServiceResult<PaipanCommitResponseDto>> {
   if (!PREVIEW_ID_PATTERN.test(previewId))
     return fail(410, PREVIEW_EXPIRED_MESSAGE);
 
-  const existing = await findDirectPaipanCommit(previewId, userId);
+  const existing = await findDirectPaipanCommit(
+    previewId,
+    userId,
+    undefined,
+    destination,
+  );
   if (existing) return previewCommitResponse(existing);
 
   const preview = await loadDirectPaipanPreviewRecord(previewId);
   if (!preview) {
     // A concurrent submit can commit and evict Redis after the first receipt read.
     return previewCommitResponse(
-      await findDirectPaipanCommit(previewId, userId),
+      await findDirectPaipanCommit(previewId, userId, undefined, destination),
     );
   }
   if (preview.userId && preview.userId !== userId)
@@ -305,25 +311,34 @@ async function commitStoredPreview(
   const accountId = preview.userId
     ? preview.runtimeId
     : getWebChatRuntimeId(userId);
-  const sessionId = `session-${randomUUID()}`;
-  const result = await createDirectPaipanFromPreview({
-    previewId,
-    session: {
-      id: sessionId,
-      accountId,
-      userId,
-      title: preview.sessionTitle,
-      clientId: preview.clientId ?? clientId,
-      modelPoolKey: await getPreferredModelPool(userId),
-    },
-    messages: buildDirectPaipanMessages({
-      userId,
-      runtimeId: accountId,
-      sessionId,
-      requestSummary: preview.requestSummary,
-      skillContextEntry: preview.skillContextEntry,
-    }),
+  const sessionId = destination ?? `session-${randomUUID()}`;
+  const messages = buildDirectPaipanMessages({
+    userId,
+    runtimeId: accountId,
+    sessionId,
+    requestSummary: preview.requestSummary,
+    skillContextEntry: preview.skillContextEntry,
   });
+  const result = destination
+    ? await appendDirectPaipanToSession({
+        previewId,
+        sessionId,
+        accountId,
+        userId,
+        messages,
+      })
+    : await createDirectPaipanFromPreview({
+        previewId,
+        session: {
+          id: sessionId,
+          accountId,
+          userId,
+          title: preview.sessionTitle,
+          clientId: preview.clientId ?? clientId,
+          modelPoolKey: await getPreferredModelPool(userId),
+        },
+        messages,
+      });
   if (result.status !== 'saved') return previewCommitResponse(result);
 
   try {
@@ -339,7 +354,7 @@ async function commitStoredPreview(
       skill: preview.skill,
       workflow: 'direct_paipan_commit',
     },
-    '纯排盘预览已提交为新会话',
+    '纯排盘预览已写入会话',
   );
   return ok(toCommitResponse(result.data));
 }
@@ -374,6 +389,25 @@ export async function commitDirectPaipanForOwnedUser(
 
   if (!request.sessionId) {
     return fail(400, '缺少 sessionId');
+  }
+  if (request.previewId !== undefined) {
+    if (
+      typeof request.previewId !== 'string' ||
+      !request.previewId ||
+      request.input !== undefined ||
+      request.skill !== undefined
+    )
+      return fail(400, '预览与重新排盘参数不能同时提交');
+    try {
+      return await commitStoredPreview(
+        userId,
+        request.previewId,
+        undefined,
+        request.sessionId,
+      );
+    } catch (error) {
+      return mapDirectPaipanError(error);
+    }
   }
   if (!request.skill) {
     return fail(400, '缺少 skill');

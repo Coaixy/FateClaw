@@ -83,12 +83,15 @@ describe('conversation and client list snapshots', () => {
 
 describe('chatSessionsApi.send', () => {
   beforeEach(() => {
+    vi.spyOn(globalThis.crypto,'randomUUID').mockReturnValue('d8e3b89d-a005-45fc-80cb-52eb82e36420');
     requestJsonMock.mockReset();
     requestJsonMock.mockResolvedValue({
       text: 'ok',
       session_title: '事业',
     });
   });
+
+  afterEach(()=>vi.restoreAllMocks());
 
   it('serializes user pasted-board send options', async () => {
     await chatSessionsApi.send('s 1', '看看事业', {
@@ -104,6 +107,7 @@ describe('chatSessionsApi.send', () => {
           content: '看看事业',
           input_kind: 'user_pasted_board',
           pasted_board: pastedBoard,
+          submission_id:'d8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
         timeoutMs: 90_000,
@@ -126,6 +130,7 @@ describe('chatSessionsApi.send', () => {
         body: JSON.stringify({
           content: '看这个盘',
           selected_board_message_id: 'board-1',
+          submission_id:'d8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
         timeoutMs: 90_000,
@@ -146,6 +151,7 @@ describe('chatSessionsApi.send', () => {
         body: JSON.stringify({
           content: '普通问题',
           input_kind: 'normal',
+          submission_id:'d8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
         timeoutMs: 90_000,
@@ -169,6 +175,7 @@ describe('chatSessionsApi.send', () => {
         method: 'POST',
         body: JSON.stringify({
           content: '普通问题',
+          submission_id:'d8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
         timeoutMs: 90_000,

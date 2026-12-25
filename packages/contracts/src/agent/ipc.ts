@@ -8,6 +8,7 @@ import type {
 } from './index.js';
 
 export interface AgentInboxRequest {
+  memoryScope?: import('../memory/index.js').MemoryRequestScope;
   piSessionBase?: PiSessionBase | null;
   acceptedAtMs?: number;
   executionId?: string;

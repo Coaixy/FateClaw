@@ -1,3 +1,4 @@
+import { authorizedChartInput } from './authorized-chart.js';
 import { createHash } from 'node:crypto';
 import type {
   PaipanIpcRequest,
@@ -67,15 +68,37 @@ export async function executeConversationPaipan(
         };
       }
 
+      // The request row is already locked. Use the durable user input and
+      // acceptance time, never an approval or clock supplied by the model.
+      const controlled =
+        operation.skill === 'iching-paipan' ||
+        operation.skill === 'qimen-paipan';
+      let proposed = operation.input;
+      if (controlled) {
+        const {
+          rows: [source],
+        } = await db.query<{ question: string; created_at: Date }>(
+          `SELECT input->>'userMessage' AS question,created_at FROM agent_requests WHERE request_id=$1 AND execution_id=$2`,
+          [request.requestId, request.executionId],
+        );
+        proposed = authorizedChartInput(
+          operation.skill,
+          operation.input,
+          source.question ?? '',
+          source.created_at,
+        );
+      }
       const messageId = `paipan-tool-${createHash('sha256')
         .update(
-          JSON.stringify([accountId, request.requestId, operation.toolCallId]),
+          JSON.stringify([
+            accountId,
+            request.requestId,
+            controlled ? { skill: operation.skill } : operation.toolCallId,
+          ]),
         )
         .digest('hex')}`;
       const inputHash = createHash('sha256')
-        .update(
-          JSON.stringify([operation.skill, canonicalInput(operation.input)]),
-        )
+        .update(JSON.stringify([operation.skill, canonicalInput(proposed)]))
         .digest('hex');
       const existing = await db.query<{
         tool_context: string;
@@ -113,10 +136,10 @@ export async function executeConversationPaipan(
         ? await applyClientProfilePrefill(
             owner.userId,
             owner.clientId,
-            operation.input,
+            proposed,
             db,
           )
-        : operation.input;
+        : proposed;
       const { skillContextEntry } = await executeDirectPaipan({
         accountId,
         userId: owner.userId,

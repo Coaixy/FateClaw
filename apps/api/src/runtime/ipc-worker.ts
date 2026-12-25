@@ -8,6 +8,8 @@ import { paipanRequestQueue } from '@fateclaw/contracts/agent/paipan';
 import { processPaipanToolPayload } from './paipan-tool-handler.js';
 import { visualizationRequestQueue } from '@fateclaw/contracts/agent/visualization';
 import { processVisualizationToolPayload } from './visualization-tool-handler.js';
+import { memoryRequestQueue } from '@fateclaw/contracts/agent/memory';
+import { processMemoryToolPayload } from './memory-tool-handler.js';
 import {
   releaseGlobalAgentSlot,
   resetAgentScheduler,
@@ -60,7 +62,7 @@ const pendingInboxRequests = new Map<string, PendingInboxRequest>();
 const pendingAiChatRequests = new Map<string, PendingInboxRequest>();
 const accountListeners = new Map<
   string,
-  { running: boolean; redis: Redis; aiRedis: Redis }
+  { running: boolean; redis: Redis; aiRedis: Redis; memoryRedis: Redis }
 >();
 const desiredAccountListeners = new Set<string>();
 const listenerSupervisors = new Map<string, { running: boolean }>();
@@ -219,7 +221,10 @@ async function listenForAccount(accountId: string): Promise<void> {
   // The 1s reads fit within the inherited 5s deadline; ioredis treats 0 as immediate.
   const redis = getRedis().duplicate();
   const aiRedis = getRedis().duplicate();
-  for (const client of [redis, aiRedis]) {
+  // Memory RPCs sit on the first model step, so they must not wait behind chart calculations, and
+  // their database waits must not delay outbox delivery.
+  const memoryRedis = getRedis().duplicate();
+  for (const client of [redis, aiRedis, memoryRedis]) {
     client.on('error', (err) => {
       // Redis errors can carry command arguments, including authentication values.
       logger.warn(
@@ -231,7 +236,7 @@ async function listenForAccount(accountId: string): Promise<void> {
       );
     });
   }
-  const listener = { running: true, redis, aiRedis };
+  const listener = { running: true, redis, aiRedis, memoryRedis };
   accountListeners.set(accountId, listener);
   let lastActivityAtMs = Date.now();
 
@@ -239,7 +244,11 @@ async function listenForAccount(accountId: string): Promise<void> {
 
   try {
     // The lazy duplicate inherits disabled offline queuing, so BRPOP must wait for readiness.
-    await Promise.all([redis.connect(), aiRedis.connect()]);
+    await Promise.all([
+      redis.connect(),
+      aiRedis.connect(),
+      memoryRedis.connect(),
+    ]);
     const consume = async (aiChat: boolean) => {
       while (listener.running) {
         const queueName = aiChat
@@ -376,9 +385,29 @@ async function listenForAccount(accountId: string): Promise<void> {
         }
       }
     };
-    await Promise.all([consume(false), consume(true)]);
+    const consumeMemory = async () => {
+      const queue = memoryRequestQueue(accountId);
+      while (listener.running) {
+        const result = await memoryRedis.brpop(queue, 1);
+        if (!result) continue;
+        lastActivityAtMs = Date.now();
+        try {
+          await processMemoryToolPayload(
+            JSON.parse(decodeRuntimeIpc(accountId, queue, result[1])),
+            accountId,
+          );
+        } catch (error) {
+          logger.error(
+            { accountId, queue, err: error },
+            '处理记忆 IPC 请求失败',
+          );
+        }
+      }
+    };
+    await Promise.all([consume(false), consume(true), consumeMemory()]);
   } finally {
     listener.running = false;
+    memoryRedis.disconnect();
     aiRedis.disconnect();
     // QUIT on a broken read-only connection can mask the original listener failure.
     redis.disconnect();
@@ -607,6 +636,7 @@ export function _resetIpcWorkerForTests(): void {
     listener.running = false;
     listener.redis.disconnect();
     listener.aiRedis.disconnect();
+    listener.memoryRedis.disconnect();
   }
   accountListeners.clear();
   desiredAccountListeners.clear();

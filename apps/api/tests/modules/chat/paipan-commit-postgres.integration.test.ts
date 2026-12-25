@@ -1,3 +1,4 @@
+import { submitTurnOnce } from '#modules/chat/chat-submission';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import {
@@ -216,6 +217,81 @@ describe.skipIf(!databaseUrl)('direct paipan commit with PostgreSQL', () => {
       commitDirectPaipanForOwnedUser('other-user', request),
     ).resolves.toMatchObject({ ok: false, statusCode: 410 });
     await expectRowCounts(0, 0, 1);
+  });
+
+  it('R01 reserves a submission before admission and replays the receipt without a second charge', async () => {
+    const session = await createChatSession({
+      id: 'test-receipts',
+      accountId: 'web:owner',
+      userId: 'owner',
+      title: 'test',
+    });
+    const args = {
+      userId: 'owner',
+      sessionId: session.id,
+      submissionId: randomUUID(),
+      input: { content: 'question', inputKind: 'normal' as const },
+    };
+    const send = vi.fn(async (requestId: string) => ({
+      ok: true as const,
+      data: { accepted: true as const, text: '', request_id: requestId },
+    }));
+    const [one, two] = await Promise.all([
+      submitTurnOnce(args, send),
+      submitTurnOnce(args, send),
+    ]);
+    expect(send).toHaveBeenCalledTimes(1);
+    const accepted = one.ok ? one : two;
+    expect(accepted.ok).toBe(true);
+    expect(await submitTurnOnce(args, send)).toEqual(accepted);
+    expect(
+      await submitTurnOnce(
+        { ...args, input: { ...args.input, content: 'changed' } },
+        send,
+      ),
+    ).toMatchObject({ ok: false, statusCode: 409 });
+    expect(
+      await submitTurnOnce({ ...args, userId: 'other-user' }, send),
+    ).toMatchObject({ ok: false, statusCode: 404 });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('appends the preview once, keeps its original result and rejects a different destination', async () => {
+    const start = await commitDirectPaipanForOwnedUser(
+      'owner',
+      await previewRequest('owner'),
+    );
+    if (!start.ok) throw new Error(start.error);
+    const { previewId } = await previewRequest('owner');
+    const stored = JSON.parse(
+      previews.get('direct-paipan:preview:' + previewId)!,
+    );
+    const request = {
+      target: 'current_session',
+      sessionId: start.data.session.id,
+      previewId,
+    } as const;
+    const [first, second] = await Promise.all([
+      commitDirectPaipanForOwnedUser('owner', request),
+      commitDirectPaipanForOwnedUser('owner', request),
+    ]);
+    if (!first.ok || !second.ok) throw new Error('preview append failed');
+    expect(second.data.resultMessage.id).toEqual(first.data.resultMessage.id);
+    expect(JSON.parse(first.data.resultMessage.tool_context!)[0]).toEqual(
+      stored.skillContextEntry,
+    );
+    expect(
+      (
+        await commitDirectPaipanForOwnedUser('owner', {
+          target: 'new_session_from_preview',
+          previewId,
+        })
+      ).ok,
+    ).toBe(false);
+    expect(
+      (await commitDirectPaipanForOwnedUser('other-user', request)).ok,
+    ).toBe(false);
+    await expectRowCounts(1, 4, 2);
   });
 
   it('rolls back a partial current-session write and preserves the original session', async () => {

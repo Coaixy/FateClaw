@@ -164,7 +164,7 @@ export async function renderSharePoster({
   context.fillText(copy.appName, 212, 105, 650);
   context.font = `19px ${TEXT_FONT}`;
   context.fillStyle = MUTED;
-  context.fillText('FATECLAW', 215, 166);
+  context.fillText('LETFATE', 215, 166);
 
   context.fillStyle = ACCENT;
   context.font = `500 39px ${DISPLAY_FONT}`;

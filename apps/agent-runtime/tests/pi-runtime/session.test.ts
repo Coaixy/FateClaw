@@ -393,7 +393,7 @@ describe('runPiSession', () => {
       model: 'gpt-4o',
       userPrompt: '基于这个盘继续看事业',
       systemPrompt: expect.stringContaining(
-        'FateClaw 的 Pi-backed Agent Runtime',
+        'LetFate 的个人助手，默认名字叫守义',
       ),
       allowedTools: [
         'get_current_time',

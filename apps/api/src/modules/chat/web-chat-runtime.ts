@@ -22,4 +22,4 @@ export function getUserIdFromWebChatRuntimeId(value: string): string | null {
 }
 
 export const WEB_CHAT_USER_NAME = '我';
-export const WEB_CHAT_ASSISTANT_NAME = '命枢';
+export const WEB_CHAT_ASSISTANT_NAME = '守义';

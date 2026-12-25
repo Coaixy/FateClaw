@@ -10,6 +10,7 @@ import {
 } from '@/features/chat/hooks/use-chat-sessions';
 import { buildLoginHref } from '@/lib/auth-redirect';
 import { useI18n } from '@/lib/i18n';
+import { LetFateFrame } from './ai-chat/letfate-frame';
 import { Sidebar } from './sidebar';
 import { TopBar } from './top-bar';
 import { ErrorBoundary } from './error-boundary';
@@ -29,12 +30,14 @@ export function AppShell({
   children,
   wide,
   noPadding,
+  letFate = false,
   requireAuth = true,
 }: {
   children: React.ReactNode;
   wide?: boolean;
   noPadding?: boolean;
   requireAuth?: boolean;
+  letFate?: boolean;
 }) {
   const { t } = useI18n();
   const { user, loading, logout } = useAuth();
@@ -81,6 +84,8 @@ export function AppShell({
     logout();
     router.replace('/login');
   };
+
+  if (letFate) return <ChatSessionsProvider><LetFateFrame onLogout={handleLogout}>{children}</LetFateFrame></ChatSessionsProvider>;
 
   const toggleSidebar = () => {
     const nextCollapsed = !sidebarCollapsed;

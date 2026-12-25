@@ -154,12 +154,15 @@ export async function admitAiChatRequest(
     entitlementSnapshot: entitlementMetadata(entitlement),
   });
   const priority = resolveInboxPriority(entitlement);
+  const admissionInput = { ...input, entitlementSnapshot: entitlement };
   state.executionId ??= await admitAgentRequest({
-    input: { ...input, entitlementSnapshot: entitlement },
+    input: admissionInput,
     requestId,
     ownerUserId,
     runtime: baseRuntime,
     deadlineAt: deadlineAtMs,
   });
+  input.memoryScope = admissionInput.memoryScope;
+  input.piSessionBase = admissionInput.piSessionBase;
   return { ownerUserId, llmRuntime, priority, executionId: state.executionId };
 }

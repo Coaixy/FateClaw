@@ -116,7 +116,7 @@ export function IssuesWorkspace() {
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div>
             <p className="mb-3 text-[11px] tracking-[0.2em] text-muted">
-              FATECLAW / ISSUES
+              LETFATE / ISSUES
             </p>
             <h1 className="font-display text-3xl text-ink">问题与建议</h1>
             <p className="mt-3 text-sm leading-6 text-muted">

@@ -40,7 +40,7 @@ const DEFAULT_AI_CHAT_ERROR_MESSAGE = '抱歉，AI 服务暂时不可用，请�
 const GENERIC_REQUEST_FAILED_MESSAGE = '请求失败，请检查后重试';
 const AI_CHAT_RECONNECTING_MESSAGE = '请求断开，正在重连';
 // WS 连续静默超过这个时长(自最近一次收到任意流事件算起)，判定"回复较慢"，
-// 提示用户并给出一键重试；间隔决定检测粒度，不需要很密。
+// 提示用户并给出同步进度；间隔决定检测粒度，不需要很密。
 const REPLY_SILENCE_THRESHOLD_MS = 60_000;
 const REPLY_SILENCE_CHECK_INTERVAL_MS = 5_000;
 
@@ -293,7 +293,7 @@ export function useChatMessages({
   );
   const [processing, setProcessing] = useState(false);
   const [awaitingRefresh, setAwaitingRefresh] = useState(false);
-  // WS 长时间静默(见 REPLY_SILENCE_THRESHOLD_MS)时置 true，驱动"回复较慢"提示 + 重试入口。
+  // WS 长时间静默(见 REPLY_SILENCE_THRESHOLD_MS)时置 true，驱动"回复较慢"提示 + 同步入口。
   const [replySlow, setReplySlow] = useState(false);
   // 已加载会话元信息(loadedSessionId/continuationBlocked/continuationBlockMessage)合并到 reducer。
   const [
@@ -338,12 +338,6 @@ export function useChatMessages({
   // 最近一次收到任意可识别 WS 流事件的时间戳；发送时先设一次初始值，
   // 覆盖"WS 还没收到任何事件"这种起始静默状态。配合下方静默检测判断要不要提示"回复较慢"。
   const lastStreamEventAtRef = useRef<number | null>(null);
-  // 本轮实际发送给后端的用户消息原文和选项(含贴盘面等场景要原样带上的字段)，
-  // 供"一键重试"在不知道用户是否已经清空输入框的情况下，仍能重新发出同一条消息。
-  const lastSentMessageContentRef = useRef<string | null>(null);
-  const lastSentMessageOptionsRef = useRef<ChatMessageSendOptions | undefined>(
-    undefined,
-  );
   const isPending = sending || processing || awaitingRefresh || stopping;
 
   const activeContinuationBlocked = Boolean(
@@ -730,8 +724,6 @@ export function useChatMessages({
       sendingRef.current = false;
       stoppingRef.current = false;
       setStopping(false);
-      lastSentMessageContentRef.current = null;
-      lastSentMessageOptionsRef.current = undefined;
       interruptedStreamSessionRef.current = null;
       submissionBoundaryRef.current = null;
       transitionRun(selectedSession, 'idle', null);
@@ -1290,21 +1282,10 @@ export function useChatMessages({
   ]);
 
   const sendMessageWithOptions = useCallback(
-    async (
-      text: string,
-      sendOptions?: ChatMessageSendOptions,
-      internalOptions?: { bypassPendingGuard?: boolean },
-    ) => {
+    async (text: string, sendOptions?: ChatMessageSendOptions) => {
       const content = text.trim();
       if (!content) return false;
-      // 常规发送时若已有请求在途则拒绝；但「一键重试」(retrySending) 会先取消在途
-      // 请求再同步重发，此刻它捕获的 isPending 闭包仍是旧的 true（React 尚未因
-      // reset 重渲染），必须显式放行，否则重试会被这道守卫静默拦下、什么都不发。
-      if (
-        (isPending || sendingRef.current || stoppingRef.current) &&
-        !internalOptions?.bypassPendingGuard
-      )
-        return false;
+      if (isPending || sendingRef.current || stoppingRef.current) return false;
       if (activeContinuationBlocked) return false;
       if (!selectedSession && !chatAvailable) return false;
 
@@ -1334,9 +1315,7 @@ export function useChatMessages({
       transitionRun(sendingSessionId, 'queued', null);
       dispatchRequestStatus({ type: 'set-sending', value: true });
       shouldAutoScrollRef.current = true;
-      // 供"一键重试"复用；初始化静默计时起点，覆盖 WS 还没收到任何事件的起始状态。
-      lastSentMessageContentRef.current = content;
-      lastSentMessageOptionsRef.current = sendOptions;
+      // 初始化静默计时起点，覆盖 WS 还没收到任何事件的起始状态。
       lastStreamEventAtRef.current = Date.now();
       lastStreamProgressAtRef.current = null;
       setReplySlow(false);
@@ -1560,26 +1539,13 @@ export function useChatMessages({
     [sendMessageWithOptions],
   );
 
-  /**
-   * "回复较慢"提示里的一键重试：取消当前请求、确认取消真正生效后，
-   * 用上一次实际发送的原文重新发一遍，用户不用重新打字。
-   */
-  const retrySending = useCallback(async () => {
-    const sessionId = activeSessionRef.current || selectedSession;
-    const content = lastSentMessageContentRef.current;
-    if (!sessionId || !content) return false;
-
-    const stopped = await stopGenerating();
-    if (!stopped || activeSessionRef.current !== sessionId) return false;
-    setReplySlow(false);
-
-    // bypassPendingGuard：此刻 sendMessageWithOptions 闭包捕获的 isPending 仍为
-    // true（上面 reset 的 setState 尚未触发重渲染），显式放行这次重发，否则会被
-    // 入口的在途守卫拦下——净效果就是「取消了在途请求却没重发」，比不点更糟。
-    return sendMessageWithOptions(content, lastSentMessageOptionsRef.current, {
-      bypassPendingGuard: true,
-    });
-  }, [selectedSession, stopGenerating, sendMessageWithOptions]);
+  // Silence is not a failure. Poll history without cancelling the original
+  // request or reissuing a chargeable turn.
+  const syncProgress = useCallback(async () => {
+    if (!selectedSession || stoppingRef.current) return false;
+    await loadMessages(selectedSession, { background: true });
+    return activeSessionRef.current === selectedSession;
+  }, [loadMessages, selectedSession]);
 
   const refreshMessages = useCallback(async () => {
     if (!selectedSession) {
@@ -1612,6 +1578,6 @@ export function useChatMessages({
     stopGenerating,
     refreshMessages,
     replySlow,
-    retrySending,
+    syncProgress,
   };
 }

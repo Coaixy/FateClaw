@@ -35,6 +35,13 @@ import type { PiToolExecutionRecord } from './types.js';
 import { getRequestId } from '#agent/request-scope';
 import { installModelPool } from './model-pool.js';
 import {
+  createManagedMemoryCompactionExtension,
+  installManagedMemoryProjection,
+} from './memory-context.js';
+import type { RequestMemoryExcerpts } from '#agent/memory-client';
+import { createHostToolCaller } from '#agent/host-tool-client';
+import { bindSoulStoreToRequest } from '#agent/deps';
+import {
   CancelledAgentRequestError,
   ModelCallError,
 } from '#agent/public-error';
@@ -71,6 +78,8 @@ function buildPiSessionSnapshot(args: {
     description?: string;
   }>;
   messages: unknown[];
+  contextGeneration?: number;
+  contextAudience?: string;
 }): PiSessionSnapshot {
   return {
     id: args.id,
@@ -85,6 +94,12 @@ function buildPiSessionSnapshot(args: {
     readableSkills: args.readableSkills,
     messageCount: args.messages.length,
     messages: args.messages,
+    ...(args.contextGeneration !== undefined
+      ? { contextGeneration: args.contextGeneration }
+      : {}),
+    ...(args.contextAudience !== undefined
+      ? { contextAudience: args.contextAudience }
+      : {}),
   };
 }
 
@@ -110,6 +125,18 @@ export async function runPiSession(
     sessionContext,
     resourceLoader,
   } = await preparePiSession(args);
+  const requestId = getRequestId(args.requestScope);
+  const memoryScope = args.containerInput.memoryScope;
+  const contextAudience = memoryScope?.contextAudience ?? '';
+  const memory =
+    memoryScope && requestId && args.containerInput.executionId
+      ? createHostToolCaller('memory', {
+          accountId: args.containerInput.accountId,
+          requestId,
+          executionId: args.containerInput.executionId,
+        })
+      : undefined;
+  const memoryExcerpts: RequestMemoryExcerpts = new Map();
 
   try {
     const readableSkills = resourceLoader
@@ -123,8 +150,16 @@ export async function runPiSession(
       paipan,
       visualization,
       accountId: args.containerInput.accountId,
-      soulStore: args.runtime.deps.soulStore,
+      soulStore: memoryScope
+        ? bindSoulStoreToRequest(args.runtime.deps.soulStore, {
+            requestId: requestId ?? '',
+            executionId: args.containerInput.executionId ?? '',
+          })
+        : args.runtime.deps.soulStore,
       soulEditEnabled: sessionContext.soulEditEnabled,
+      memoryScope,
+      memory,
+      memoryExcerpts,
       recordExecution(record) {
         records.push(record);
       },
@@ -171,7 +206,13 @@ export async function runPiSession(
     const piSession = createFateClawPiSessionManager({
       cwd,
       sessionId: args.containerInput.sessionId,
+      contextGeneration: memoryScope?.contextGeneration,
+      contextAudience,
     });
+    const extensions = resourceLoader.getExtensions();
+    const memoryCompaction = memoryScope
+      ? createManagedMemoryCompactionExtension()
+      : undefined;
     installModelPool(providerRuntime, args.containerInput.llmRuntime, {
       trace: (event) => traceEvent(event, args.requestScope),
       answerSessionId: piSession.manager.getSessionId(),
@@ -188,6 +229,14 @@ export async function runPiSession(
       resourceLoader: {
         ...resourceLoader,
         getAppendSystemPrompt: () => appendSystemPrompt,
+        ...(memoryCompaction
+          ? {
+              getExtensions: () => ({
+                ...extensions,
+                extensions: [...extensions.extensions, memoryCompaction],
+              }),
+            }
+          : {}),
       },
       sessionManager: piSession.manager,
       settingsManager,
@@ -195,6 +244,15 @@ export async function runPiSession(
       tools: allowedToolNames,
       customTools,
     });
+    if (memoryScope)
+      installManagedMemoryProjection({
+        agent: session.agent,
+        memory,
+        scope: memoryScope,
+        query: args.containerInput.userMessage,
+        requestScope: args.requestScope,
+        excerpts: memoryExcerpts,
+      });
 
     let cancelled = false;
 
@@ -295,6 +353,8 @@ export async function runPiSession(
           description,
         })),
         messages: session.state.messages,
+        contextGeneration: memoryScope?.contextGeneration,
+        contextAudience: memoryScope ? contextAudience : undefined,
       });
       return {
         text: latestAssistant?.text ?? lastAssistantText,
@@ -305,7 +365,12 @@ export async function runPiSession(
           args.containerInput.piSessionBase !== undefined
             ? createPiSessionFrame(
                 snapshot,
-                args.containerInput.piSessionBase ?? undefined,
+                (args.containerInput.piSessionBase?.contextGeneration ?? 0) ===
+                  (memoryScope?.contextGeneration ?? 0) &&
+                  (args.containerInput.piSessionBase?.contextAudience ?? '') ===
+                    contextAudience
+                  ? (args.containerInput.piSessionBase ?? undefined)
+                  : undefined,
               )
             : snapshot,
       };

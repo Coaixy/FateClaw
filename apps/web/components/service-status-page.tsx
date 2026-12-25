@@ -97,7 +97,7 @@ export function ServiceStatusPage() {
             <span className="text-[15px] font-semibold">
               {t('common.brandName')}
               <span className="ml-2 hidden text-[11px] font-normal tracking-widest text-muted sm:inline">
-                FATECLAW
+                LETFATE
               </span>
             </span>
           </Link>

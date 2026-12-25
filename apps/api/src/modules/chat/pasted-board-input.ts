@@ -8,6 +8,7 @@ export type ChatInputKind = ChatInputKindDto;
 export type UserPastedBoardInput = UserPastedBoardInputDto;
 
 export interface NormalizedChatSessionMessageInput {
+  expectedPool?: 'official' | 'benefit';
   content: string;
   selectedBoardMessageId?: string;
   inputKind: ChatInputKind;
@@ -60,6 +61,9 @@ export function normalizeChatSessionMessageBody(
   }
 
   const typedBody = body as ChatSessionSendRequestDto;
+  const pool = typedBody.expected_pool;
+  if (pool !== undefined && pool !== 'official' && pool !== 'benefit')
+    return { ok: false, statusCode: 400, error: '对话费用来源无效' };
   const inputKind = typedBody.input_kind ?? 'normal';
   if (inputKind !== 'normal' && inputKind !== 'user_pasted_board') {
     return { ok: false, statusCode: 400, error: '未知消息输入类型' };
@@ -74,6 +78,7 @@ export function normalizeChatSessionMessageBody(
       ok: true,
       data: {
         ...pastedBoardResult.data,
+        ...(pool ? { expectedPool: pool } : {}),
         selectedBoardMessageId: trimOptionalString(
           typedBody.selected_board_message_id,
         ),
@@ -94,6 +99,7 @@ export function normalizeChatSessionMessageBody(
         typedBody.selected_board_message_id,
       ),
       inputKind: 'normal',
+      ...(pool ? { expectedPool: pool } : {}),
       pastedBoard: undefined,
     },
   };

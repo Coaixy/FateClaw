@@ -29,6 +29,7 @@ interface ChatSessionsContextValue {
   setSelectedSession: (id: string) => void;
   createSession: (
     onCreated?: (session: ChatSession) => void,
+    temporary?: boolean,
   ) => Promise<ChatSession | null>;
   renameSession: (sessionId: string, title: string) => Promise<void>;
   archiveSession: (sessionId: string) => Promise<boolean>;
@@ -194,7 +195,7 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     token,
     sessions: authLoading
       ? EMPTY_SESSIONS
-      : chatSessionsApi.readListSnapshot() ?? EMPTY_SESSIONS,
+      : (chatSessionsApi.readListSnapshot() ?? EMPTY_SESSIONS),
   }));
   const activeSessions =
     sessionList.ownerId === archiveOwnerId && sessionList.token === token
@@ -207,7 +208,8 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
         const sameOwner =
           previous.ownerId === archiveOwnerId && previous.token === token;
         const current = sameOwner ? previous.sessions : EMPTY_SESSIONS;
-        const sessions = typeof update === 'function' ? update(current) : update;
+        const sessions =
+          typeof update === 'function' ? update(current) : update;
         if (sameOwner && sessions === current) return previous;
         return { ownerId: archiveOwnerId, token, sessions };
       });
@@ -220,7 +222,8 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const [archiveRevision, setArchiveRevision] = useState(0);
   // Keep pending rows in their original positions so a failure only reveals its own row.
   const sessions = useMemo(
-    () => activeSessions.filter((session) => !pendingArchiveIds.has(session.id)),
+    () =>
+      activeSessions.filter((session) => !pendingArchiveIds.has(session.id)),
     [activeSessions, pendingArchiveIds],
   );
   const [shareTarget, setShareTarget] = useState<{
@@ -383,13 +386,17 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   ]);
 
   const createSession = useCallback(
-    async (onCreated?: (session: ChatSession) => void) => {
+    async (onCreated?: (session: ChatSession) => void, temporary = false) => {
       if (authLoading || (!user && !token)) {
         return null;
       }
 
       const revisionAtStart = selectionRef.current.revision;
-      const session = await chatSessionsApi.create();
+      const session = await (temporary
+        ? chatSessionsApi.create(undefined, true)
+        : chatSessionsApi.create());
+      if (temporary && !session.temporary)
+        throw new Error('当前服务不支持临时对话');
       if (!isAuthTokenSnapshotCurrent(token)) return null;
       setActiveSessions((previous) => [
         session,

@@ -517,11 +517,11 @@ describe('chat lifecycle', () => {
     expect(latest.chat.run.phase).not.toBe('stopped');
     let retried!: boolean;
     await act(async () => {
-      retried = await latest.chat.retrySending();
+      retried = await latest.chat.syncProgress();
     });
-    expect(retried).toBe(false);
+    expect(retried).toBe(true);
     expect(chatSessionsApi.send).toHaveBeenCalledTimes(1);
-    expect(chatSessionsApi.cancel).toHaveBeenCalledTimes(2);
+    expect(chatSessionsApi.cancel).toHaveBeenCalledTimes(1);
     expect(socket.closed).toBe(false);
   });
 
@@ -618,7 +618,7 @@ describe('chat lifecycle', () => {
     expect(latest.draft.input).toBe('A unsent message');
   });
 
-  it('preserves the initial send and next draft when adopting its created session and retrying', async () => {
+  it('preserves the initial send and next draft when adopting its created session and syncing progress', async () => {
     const creation = deferred<ChatSession>();
     const admission =
       deferred<Awaited<ReturnType<typeof chatSessionsApi.send>>>();
@@ -643,10 +643,11 @@ describe('chat lifecycle', () => {
       expect(await sent).toBe(true);
     });
     await act(async () => {
-      expect(await latest.chat.retrySending()).toBe(true);
+      expect(await latest.chat.syncProgress()).toBe(true);
     });
-    expect(chatSessionsApi.send).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(chatSessionsApi.send).mock.calls[1].slice(0, 3)).toEqual([
+    expect(chatSessionsApi.send).toHaveBeenCalledTimes(1);
+    expect(chatSessionsApi.cancel).not.toHaveBeenCalled();
+    expect(vi.mocked(chatSessionsApi.send).mock.calls[0].slice(0, 3)).toEqual([
       'created',
       'Original first message',
       { selectedBoardMessageId: 'board-1' },

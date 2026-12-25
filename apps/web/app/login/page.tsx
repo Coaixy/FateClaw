@@ -524,12 +524,12 @@ function LoginHeader({ mode }: { mode: AuthMode }) {
     <div className="mb-7 text-center">
       {/* 品牌方印:「守义」白文印,与侧栏 Logo 同源。 */}
       <BrandSeal className="mx-auto mb-4 h-14 w-14 shadow-sm" />
-      {/* 品牌名是页面唯一的衬线大字;英文品牌名与 FateClaw 相同时不重复显示副名。 */}
+      {/* 品牌名是页面唯一的衬线大字;英文品牌名与 LetFate 相同时不重复显示副名。 */}
       <h1 className="font-display text-[26px] font-bold tracking-tight text-ink">
         {brandName}
-        {brandName !== 'FateClaw' && (
+        {brandName !== 'LetFate' && (
           <span className="ml-2 align-middle text-[13px] font-medium tracking-[0.12em] text-muted">
-            FATECLAW
+            LETFATE
           </span>
         )}
       </h1>

@@ -647,7 +647,7 @@ const SESSION_CREATE_PARAMS: ParamRow[] = [
     req: '否',
     def: '',
     constraints: '—',
-    desc: 'FateClaw 扩展：skills / board。',
+    desc: 'LetFate 扩展：skills / board。',
   },
   {
     name: 'fateclaw.skills',

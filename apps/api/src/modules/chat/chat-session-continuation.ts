@@ -1,3 +1,4 @@
+import type { MemoryPiContext } from '#modules/memory/pi-contexts';
 import {
   getPiSessionBase,
   getPiSessionSnapshot,
@@ -6,7 +7,6 @@ import {
   getChatSessionPiSessionArchive,
   getConversationLogByRequestId,
   getRecentMessages,
-  hasFinalAiChatSessionReply,
   markChatSessionPiSessionArchived,
   markChatSessionPiSessionArchiveRestored,
 } from '#infrastructure/db';
@@ -36,8 +36,13 @@ function readRequestIdFromMessage(message: NewMessage): string | null {
     : null;
 }
 
+export function ownerContextAudience(session: ChatSession): string {
+  return session.id.startsWith('openapi:') ? `owner:${session.user_id}` : '';
+}
+
 async function restorePiSessionFromConversationSnapshot(
   session: ChatSession,
+  context: MemoryPiContext,
 ): Promise<boolean> {
   const recentMessages = await getRecentMessages(
     session.account_id,
@@ -63,9 +68,16 @@ async function restorePiSessionFromConversationSnapshot(
     if (!snapshot) {
       continue;
     }
+    if (
+      (snapshot.contextGeneration ?? 0) !== context.contextGeneration ||
+      (snapshot.contextAudience ?? '') !== context.contextAudience
+    )
+      continue;
     const result = await writePiSessionSnapshotArchiveToFiles(
       session.id,
       snapshot,
+      context.contextGeneration,
+      context.contextAudience,
     );
     if (!result?.writtenMappingFile || result.writtenSessionFiles <= 0) {
       continue;
@@ -92,32 +104,38 @@ async function restorePiSessionFromConversationSnapshot(
 
 export async function resolveSessionContinuationState(
   session: ChatSession,
+  context: MemoryPiContext,
 ): Promise<{
   blocked: boolean;
   reason?: 'pi_session_missing';
   message?: string;
 }> {
-  const hasFinalReply = await hasFinalAiChatSessionReply(
-    session.account_id,
-    session.id,
-  );
-  if (!hasFinalReply) {
-    return { blocked: false };
-  }
+  const { contextGeneration: generation, contextAudience: audience } = context;
+  if (!context.initialized) return { blocked: false };
 
-  const piSession = await readPiSessionFileState(session.id);
+  const piSession = await readPiSessionFileState(
+    session.id,
+    generation,
+    audience,
+  );
   if (piSession.hasSessionFile) {
     return { blocked: false };
   }
 
-  const base = await getPiSessionBase(session.id, session.account_id);
+  const base = await getPiSessionBase(session.id, session.account_id, audience);
   const durableSnapshot = base
     ? await getPiSessionSnapshot(base.requestId, session.account_id)
     : undefined;
-  if (durableSnapshot) {
+  if (
+    durableSnapshot &&
+    (durableSnapshot.contextGeneration ?? 0) === generation &&
+    (durableSnapshot.contextAudience ?? '') === audience
+  ) {
     const restored = await writePiSessionSnapshotArchiveToFiles(
       session.id,
       durableSnapshot,
+      generation,
+      audience,
     );
     if (restored?.writtenMappingFile && restored.writtenSessionFiles > 0) {
       await markChatSessionPiSessionArchiveRestored(session.id);
@@ -130,16 +148,26 @@ export async function resolveSessionContinuationState(
     await writePiSessionArchiveToFiles(
       session.id,
       archive.pi_session_archive_payload as PiSessionArchivePayload,
+      generation,
+      audience,
     );
     await markChatSessionPiSessionArchiveRestored(session.id);
-    const restoredPiSession = await readPiSessionFileState(session.id);
+    const restoredPiSession = await readPiSessionFileState(
+      session.id,
+      generation,
+      audience,
+    );
     if (restoredPiSession.hasSessionFile) {
       return { blocked: false };
     }
   }
 
-  if (await restorePiSessionFromConversationSnapshot(session)) {
-    const restoredPiSession = await readPiSessionFileState(session.id);
+  if (await restorePiSessionFromConversationSnapshot(session, context)) {
+    const restoredPiSession = await readPiSessionFileState(
+      session.id,
+      generation,
+      audience,
+    );
     if (restoredPiSession.hasSessionFile) {
       return { blocked: false };
     }

@@ -14,6 +14,7 @@ import {
   rateLimitRecordFail,
   rateLimitClear,
 } from './rate-limit.js';
+import { adminMemoryRoutes } from './admin-memory-routes.js';
 import { adminSystemRoutes } from './admin-system-routes.js';
 import { adminBillingRoutes } from './admin-billing-routes.js';
 import { adminUsersRoutes } from './admin-users-routes.js';
@@ -161,6 +162,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   await app.register(adminSystemRoutes);
+  await app.register(adminMemoryRoutes);
   await app.register(adminBillingRoutes);
   await app.register(adminUsersRoutes);
   await app.register(adminConversationRoutes);

@@ -36,6 +36,10 @@ import { announcementMultipleChoiceMigration } from '#infrastructure/migrations/
 import { serviceNetworkStatusMigration } from '#infrastructure/migrations/versions/0102-service-network-status';
 import { directPaipanCommitsMigration } from '#infrastructure/migrations/versions/0103-direct-paipan-commits';
 import { failedModelChargeMigration } from '#infrastructure/migrations/versions/0104-failed-model-charge';
+import { crossConversationMemoryMigration } from '#infrastructure/migrations/versions/0105-cross-conversation-memory';
+import { chatSubmissionsMigration } from '#infrastructure/migrations/versions/0108-submissions';
+import { previewDestinationsMigration } from '#infrastructure/migrations/versions/0107-preview-destinations';
+import { memoryReliabilityMigration } from '#infrastructure/migrations/versions/0106-memory-reliability';
 
 // IDs and order are part of the upgrade contract for existing databases.
 export const MIGRATIONS: readonly DatabaseMigration[] = [
@@ -75,6 +79,10 @@ export const MIGRATIONS: readonly DatabaseMigration[] = [
   serviceNetworkStatusMigration,
   directPaipanCommitsMigration,
   failedModelChargeMigration,
+  crossConversationMemoryMigration,
+  memoryReliabilityMigration,
+  previewDestinationsMigration,
+  chatSubmissionsMigration,
 ];
 
 export const BASELINES: readonly DatabaseBaseline[] = [currentSchemaBaseline];

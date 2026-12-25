@@ -18,6 +18,7 @@ import type {
 
 /** Request-scoped input passed from the Redis envelope into Pi. */
 export interface ContainerInput {
+  memoryScope?: import('@fateclaw/contracts/memory').MemoryRequestScope;
   accountId: string;
   executionId?: string;
   sessionId?: string;

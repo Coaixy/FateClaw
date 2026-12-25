@@ -1,3 +1,5 @@
+import { readMemoryPiContext } from '#modules/memory/pi-contexts';
+import { ownerContextAudience } from './chat-session-continuation.js';
 import type {
   SessionBoardListResponseDto,
   SessionMessageListResponseDto,
@@ -40,7 +42,14 @@ export async function getOwnedChatSessionMessages(
     ),
     getRedis().get(sessionProcessingLockKey(session.id)),
   ]);
-  const continuation = await resolveSessionContinuationState(session);
+  const continuation = await resolveSessionContinuationState(
+    session,
+    await readMemoryPiContext(
+      session.id,
+      userId,
+      ownerContextAudience(session),
+    ),
+  );
 
   return ok(
     toSessionMessageListResponseDto(messages, Boolean(processingRequestId), {

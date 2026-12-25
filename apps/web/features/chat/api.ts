@@ -15,7 +15,11 @@ import type { SuccessResponse } from '@fateclaw/contracts/common';
 
 import { requestJson } from '@/lib/http/client';
 import { getApiBase } from '@/lib/http/client';
-import { createAuthScopedInFlightCache } from '@/lib/auth-scoped-cache';
+import {
+  getAuthTokenSnapshot,
+  isAuthTokenSnapshotCurrent,
+  createAuthScopedInFlightCache,
+} from '@/lib/auth-scoped-cache';
 
 export type Message = MessageDto;
 export type ChatSession = ChatSessionDto;
@@ -25,12 +29,14 @@ export type ChatInputKind = ChatInputKindDto;
 export type UserPastedBoardInput = UserPastedBoardInputDto;
 
 type NormalChatSessionSendOptions = {
+  expectedPool?: 'official' | 'benefit';
   selectedBoardMessageId?: string;
   inputKind?: 'normal';
   pastedBoard?: never;
 };
 
 type UserPastedBoardChatSessionSendOptions = {
+  expectedPool?: 'official' | 'benefit';
   selectedBoardMessageId?: string;
   inputKind: 'user_pasted_board';
   pastedBoard: UserPastedBoardInput;
@@ -107,11 +113,33 @@ export const chatSessionsApi = {
     requestJson<ChatSession[]>(
       `/api/chat-sessions/by-client/${encodeURIComponent(clientId)}`,
     ),
-  create: (title?: string) =>
-    requestJson<ChatSession>('/api/chat-sessions', {
-      method: 'POST',
-      body: JSON.stringify({ title }),
-    }).finally(clearChatSessionsCache),
+  create: async (title?: string, temporary = false) => {
+    const submissionId = globalThis.crypto?.randomUUID?.();
+    const token = getAuthTokenSnapshot();
+    try {
+      return await requestJson<ChatSession>('/api/chat-sessions', {
+        method: 'POST',
+        body: JSON.stringify({ title, temporary, submission_id: submissionId }),
+        timeoutMs: 15000,
+      });
+    } catch (error) {
+      if (
+        !submissionId ||
+        !isAuthTokenSnapshotCurrent(token) ||
+        (error as { status?: number })?.status !== 0
+      )
+        throw error;
+      return await requestJson<ChatSession>(
+        '/api/chat-sessions/created/' +
+          submissionId +
+          '?temporary=' +
+          temporary,
+        { timeoutMs: 10000 },
+      );
+    } finally {
+      clearChatSessionsCache();
+    }
+  },
   update: (sessionId: string, title: string) =>
     requestJson<SuccessResponse>(
       `/api/chat-sessions/s/${encodeURIComponent(sessionId)}`,
@@ -145,9 +173,6 @@ export const chatSessionsApi = {
   cancel: (sessionId: string) =>
     requestJson<SuccessResponse>(
       `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/messages/cancel`,
-      // 取消请求本应很快返回；加兜底超时，避免连接降级时（正是「回复较慢」一键重试
-      // 入口存在的场景）无限挂起、拖住 retrySending 后续的重置与重发。超时会被
-      // requestJson 归一化为 ApiError，调用方 catch 后照常继续。
       { method: 'POST', timeoutMs: 15_000 },
     ),
   boards: (sessionId: string) =>
@@ -192,6 +217,9 @@ export const chatSessionsApi = {
       };
     }
 
+    if (options?.expectedPool) body.expected_pool = options.expectedPool;
+    const submissionId = globalThis.crypto?.randomUUID?.();
+    if (submissionId) body.submission_id = submissionId;
     const fetchOptions: Parameters<typeof requestJson>[1] = {
       method: 'POST',
       body: JSON.stringify(body),
