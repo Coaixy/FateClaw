@@ -137,6 +137,43 @@ it('renders each Liuyao position once, with detail records matched to their host
   expect(host.querySelector('.six-gods')?.textContent).toContain('驿马申');
 });
 
+it('shows 神煞 with the calendar and keeps scripture inside the selected line', () => {
+  const yaoCi = ['初六', '六二', '九三', '九四', '九五', '上六'];
+  const benGua = {
+    guaName: '咸',
+    yaoList: lines,
+    yaoCi,
+    guaCi: '亨，利贞，取女吉。',
+    tuanCi: '彖︰咸，感也。',
+  };
+  const host = render(
+    <LiuyaoChart
+      data={{
+        benGua,
+        zhiGua: benGua,
+        ganZhiDay: { gz: '甲戌' },
+        dayKong: '申酉',
+        shenSha: { 驿马: ['申'], 天乙贵人: ['丑', '未'], 华盖: [] },
+      }}
+    />,
+  );
+  const gods = host.querySelector('.six-pillars + .six-void + .six-gods');
+  expect(gods?.textContent).toBe('驿马申天乙贵人丑·未');
+  expect(gods?.nextElementSibling?.classList.contains('six-head')).toBe(true);
+  expect(host.querySelectorAll('details')).toHaveLength(6);
+  expect(host.textContent).not.toContain('卦爻辞 · 彖辞');
+  const details = host.querySelectorAll('.six-line > .six-line-info');
+  expect(details).toHaveLength(6);
+  details.forEach((info, index) => {
+    expect(info.textContent).toContain(
+      '爻辞' + yaoCi[5 - index] + '卦辞' + benGua.guaCi + '彖辞咸，感也。',
+    );
+    expect(yaoCi.filter((verse) => info.textContent?.includes(verse))).toEqual([
+      yaoCi[5 - index],
+    ]);
+  });
+});
+
 it('keeps one set of lines for a static cast', () => {
   const gua = {
     guaName: '乾',
@@ -150,6 +187,8 @@ it('keeps one set of lines for a static cast', () => {
   expect(host.querySelector('.six-hidden')).toBeNull();
   expect(host.querySelector('[data-transformed=true]')).toBeNull();
   expect(host.querySelectorAll('.six-cell')).toHaveLength(6);
+  expect(host.querySelector('.six-gods')).toBeNull();
+  expect(host.textContent).not.toMatch(/爻辞|卦辞|彖辞/);
 });
 
 it('shows the missing relative and only the two corresponding changes in 既济之随', () => {

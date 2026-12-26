@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo } from 'react';
+import { useId } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   getShiYingLabel,
@@ -9,7 +9,6 @@ import {
   type IchingGua,
   type IchingYao,
 } from '../../utils/chart/iching-utils';
-import { ChartDetails } from './chart-details';
 
 interface GanZhi {
   tian?: string;
@@ -219,9 +218,7 @@ export default function LiuyaoChart({ data }: { data: LiuyaoData }) {
   const rows = readingRows(data);
   const hasHidden = rows.some((row) => row.hidden.length);
   const unchanged = !rows.some((row) => row.mark);
-  const hasScripture = Boolean(
-    benGua.guaCi || benGua.yaoCi?.length || benGua.tuanCi,
-  );
+  const tuanCi = benGua.tuanCi?.replace(/^彖[︰：:]\s*/, '');
   const meta = [
     castTime(data.queryTime),
     method === 'manual' && yaoString
@@ -274,6 +271,16 @@ export default function LiuyaoChart({ data }: { data: LiuyaoData }) {
             </span>
           )}
         </div>
+      )}
+      {gods.length > 0 && (
+        <dl className="six-gods" aria-label="神煞">
+          {gods.map((item) => (
+            <div key={item.name}>
+              <dt>{item.name}</dt>
+              <dd>{item.target}</dd>
+            </div>
+          ))}
+        </dl>
       )}
       <div className="six-grid six-head">
         <span>六神</span>
@@ -377,94 +384,21 @@ export default function LiuyaoChart({ data }: { data: LiuyaoData }) {
                   </dd>
                 </div>
               ))}
-              {verse && (
-                <div>
-                  <dt>爻辞</dt>
-                  <dd>{verse}</dd>
-                </div>
+              {[
+                ['爻辞', verse],
+                ['卦辞', benGua.guaCi],
+                ['彖辞', tuanCi],
+              ].map(([label, text]) =>
+                text ? (
+                  <div className="six-scripture" key={label}>
+                    <dt>{label}</dt>
+                    <dd>{text}</dd>
+                  </div>
+                ) : null,
               )}
             </dl>
           </details>
         ),
-      )}
-      {gods.length > 0 && (
-        <ChartDetails title="神煞">
-          <dl className="six-gods">
-            {gods.map((item) => (
-              <div key={item.name}>
-                <dt>{item.name}</dt>
-                <dd>{item.target}</dd>
-              </div>
-            ))}
-          </dl>
-        </ChartDetails>
-      )}
-      {hasScripture && (
-        <ChartDetails title="卦爻辞 · 彖辞">
-          <div className="px-4 pb-4 space-y-4 text-sm text-body leading-relaxed">
-            <ScriptureBlock label="本卦" gua={benGua} />
-          </div>
-        </ChartDetails>
-      )}
-    </div>
-  );
-}
-
-function ScriptureBlock({ label, gua }: { label: string; gua: IchingGua }) {
-  const movingSet = useMemo(
-    () =>
-      new Set(
-        (gua.yaoList ?? []).filter((y) => y.isMoving).map((y) => y.position),
-      ),
-    [gua.yaoList],
-  );
-
-  return (
-    <div className="space-y-2">
-      <div className="flex items-baseline gap-1.5 pt-1 border-t border-hairline-soft">
-        <span className="text-[13px] text-chart-earth font-medium whitespace-nowrap">
-          {label}
-        </span>
-        <span className="text-ink font-semibold">{gua.guaName ?? '-'}</span>
-        {gua.palace && (
-          <span className="text-[13px] text-muted-soft">({gua.palace}宫)</span>
-        )}
-      </div>
-
-      {gua.guaCi && (
-        <p className="text-body">
-          <span className="text-muted mr-1">卦辞</span>
-          {gua.guaCi}
-        </p>
-      )}
-
-      {gua.yaoCi && gua.yaoCi.length > 0 && (
-        <ul className="space-y-1">
-          {gua.yaoCi.map((line, idx) => {
-            const pos = idx + 1; // 爻辞索引 0..5 → 爻位 1..6
-            const isMoving = movingSet.has(pos);
-            return (
-              <li
-                key={idx}
-                className={`flex gap-1.5 ${isMoving ? 'text-ink font-medium' : 'text-body'}`}
-              >
-                {isMoving && (
-                  <span className="shrink-0 text-[13px] text-ink mt-[1px]">
-                    ●
-                  </span>
-                )}
-                <span className="flex-1">{line}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-
-      {gua.tuanCi && (
-        <div>
-          <div className="text-[13px] text-muted mb-0.5">彖辞</div>
-          <p className="text-body leading-relaxed">{gua.tuanCi}</p>
-        </div>
       )}
     </div>
   );

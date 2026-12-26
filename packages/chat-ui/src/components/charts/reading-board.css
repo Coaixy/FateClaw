@@ -2,10 +2,11 @@
 .reading-board {
   --board-pad: clamp(12px, 4cqw, 26px);
   --board-title: var(--lf-display, var(--font-display, serif));
+  --board-radius: 18px;
   color: var(--color-ink);
   background: var(--color-surface-raised);
   border: 1px solid var(--color-hairline);
-  border-radius: 18px;
+  border-radius: var(--board-radius);
   overflow: hidden;
   font: 400 14px/1.5 var(--lf-text, system-ui, sans-serif);
   container: board / inline-size;
@@ -18,12 +19,6 @@
 }
 .reading-board b {
   font-weight: 500;
-}
-.reading-board summary {
-  min-height: 46px;
-  padding-inline: var(--board-pad);
-  font-size: 14px;
-  color: var(--color-body);
 }
 .six-meta,
 .six-void {
@@ -75,12 +70,35 @@
   color: var(--color-muted);
   font-weight: 500;
 }
+.six-gods {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  row-gap: 6px;
+  padding-block: 11px 13px;
+  margin-inline: var(--board-pad);
+  border-top: 1px solid var(--color-hairline-soft);
+  font-size: clamp(12px, 3.45cqw, 14px);
+}
+.six-gods > div {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 0.55em;
+  flex-wrap: wrap;
+}
+.six-gods dd {
+  font-weight: 500;
+}
+@container board (min-width: 550px) {
+  .six-gods {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
 .six-grid {
   display: grid;
-  grid-template-columns: clamp(44px, 14cqw, 88px) minmax(0, 1fr) minmax(
-      0,
-      1fr
-    ) 22px;
+  grid-template-columns:
+    clamp(44px, 14cqw, 88px) minmax(0, 1fr) minmax(0, 1fr)
+    22px;
   align-items: center;
   text-align: center;
   border-top: 1px solid var(--color-hairline-soft);
@@ -119,6 +137,10 @@
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }
+.six-line:last-child:not([open]) .six-row {
+  border-bottom-left-radius: calc(var(--board-radius) - 1px);
+  border-bottom-right-radius: calc(var(--board-radius) - 1px);
+}
 .six-row > svg {
   grid-column: -2;
   color: var(--color-muted);
@@ -144,11 +166,9 @@
   color: var(--color-chart-earth);
 }
 .six-board[data-hidden-column='true'] .six-grid {
-  grid-template-columns: clamp(42px, 13cqw, 88px) clamp(
-      54px,
-      18cqw,
-      124px
-    ) repeat(2, minmax(0, 1fr)) 22px;
+  grid-template-columns:
+    clamp(42px, 13cqw, 88px) clamp(54px, 18cqw, 124px)
+    repeat(2, minmax(0, 1fr)) 22px;
 }
 .six-board[data-static='true'] .six-grid {
   grid-template-columns: 24% 1fr 22px;
@@ -175,6 +195,14 @@
 }
 .six-line-info dd {
   text-wrap: pretty;
+}
+.six-line-info > :not(.six-scripture) + .six-scripture {
+  margin-top: 4px;
+  padding-top: 11px;
+  border-top: 1px solid var(--color-hairline);
+}
+.six-scripture dd {
+  line-height: 1.85;
 }
 @media (prefers-reduced-motion: no-preference) {
   .six-row > svg {
@@ -249,16 +277,6 @@
 }
 .six-row[data-moving='true'] .six-symbol i {
   color: var(--color-primary);
-}
-.six-gods {
-  padding: 0 var(--board-pad) 14px;
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-}
-.six-gods > div {
-  display: flex;
-  gap: 12px;
 }
 @container board (min-width: 610px) {
   .six-cell {
