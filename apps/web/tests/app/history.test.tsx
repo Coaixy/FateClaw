@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import HistoryPage from '@/app/history/page';
 import { chatSessionsApi, type ChatSession } from '@/features/chat/api';
 import { ChatSessionsProvider } from '@/features/chat/hooks/use-chat-sessions';
+import {
+  calendarDay,
+  matchSessionDateFilter,
+} from '@/features/chat/hooks/use-session-day';
 import { I18nProvider } from '@/lib/i18n';
 
 const { toast, push } = vi.hoisted(() => ({ toast: vi.fn(), push: vi.fn() }));
@@ -127,6 +131,41 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+});
+
+describe('conversation calendar dates', () => {
+  it('changes a late evening label at local midnight across the year boundary', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 59));
+      vi.mocked(chatSessionsApi.list).mockResolvedValue([
+        {
+          ...unlinked,
+          updated_at: new Date(2026, 11, 31, 23, 55).toISOString(),
+        },
+      ]);
+      await mount();
+      expect(container.textContent).toContain('今天 ·');
+      await act(async () => {
+        vi.advanceTimersByTime(1500);
+      });
+      expect(container.textContent).toContain('昨天 ·');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses the same local day for the date filters across month boundaries', () => {
+    const today = calendarDay(new Date(2026, 3, 1, 0, 1));
+    const ago = (days: number) =>
+      new Date(2026, 3, 1 - days, 23, 59).toISOString();
+    expect(matchSessionDateFilter(ago(1), 'today', today)).toBe(false);
+    expect(matchSessionDateFilter(ago(6), '7d', today)).toBe(true);
+    expect(matchSessionDateFilter(ago(7), '7d', today)).toBe(false);
+    expect(matchSessionDateFilter(ago(29), '30d', today)).toBe(true);
+    expect(matchSessionDateFilter(ago(30), '30d', today)).toBe(false);
+    expect(matchSessionDateFilter(ago(30), 'older', today)).toBe(true);
+  });
 });
 
 describe('conversation archive management', () => {

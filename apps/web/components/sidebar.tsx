@@ -36,6 +36,13 @@ import { useClientProfiles } from '@/features/chat/hooks/use-client-profiles';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useIssueUnreadCount } from '@/features/issues/use-issue-unread';
 import { buildLoginHref } from '@/lib/auth-redirect';
+import {
+  SESSION_DATE_FILTERS,
+  formatSessionTime,
+  matchSessionDateFilter,
+  useSessionDay,
+  type SessionDateFilter,
+} from '@/features/chat/hooks/use-session-day';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/use-toast';
 import { ThemeMode, useTheme } from '@/lib/use-theme';
@@ -43,36 +50,6 @@ import { BrandSeal } from './brand/brand-marks';
 import { LanguageSwitcher } from './language-switcher';
 import { TopBar } from './top-bar';
 
-function formatSessionTime(
-  ts: string,
-  t: (key: string, params?: Record<string, string | number>) => string,
-  formatDate: (
-    value: string | number | Date,
-    options?: Intl.DateTimeFormatOptions,
-  ) => string,
-) {
-  const d = new Date(ts);
-  const now = new Date();
-  const diff = now.getTime() - d.getTime();
-  const days = Math.floor(diff / 86400000);
-  if (days === 0) return t('sidebar.today');
-  if (days === 1) return t('sidebar.yesterday');
-  if (days < 7) return t('sidebar.daysAgo', { days });
-  return formatDate(d, { month: 'short', day: 'numeric' });
-}
-
-type SessionDateFilter = 'all' | 'today' | '7d' | '30d' | 'older';
-
-const SESSION_DATE_FILTERS: readonly {
-  value: SessionDateFilter;
-  labelKey: string;
-}[] = [
-  { value: 'all', labelKey: 'sidebar.filters.all' },
-  { value: 'today', labelKey: 'sidebar.filters.today' },
-  { value: '7d', labelKey: 'sidebar.filters.sevenDays' },
-  { value: '30d', labelKey: 'sidebar.filters.thirtyDays' },
-  { value: 'older', labelKey: 'sidebar.filters.older' },
-];
 const SIDEBAR_SESSION_PREVIEW_LIMIT = 10;
 
 const SIDEBAR_THEME_OPTIONS: readonly {
@@ -84,42 +61,6 @@ const SIDEBAR_THEME_OPTIONS: readonly {
   { mode: 'light', labelKey: 'sidebar.themes.light', icon: Sun },
   { mode: 'dark', labelKey: 'sidebar.themes.dark', icon: Moon },
 ];
-
-function matchSessionDateFilter(
-  updatedAt: string,
-  filter: SessionDateFilter,
-  now: Date,
-) {
-  if (filter === 'all') {
-    return true;
-  }
-
-  const updatedTime = new Date(updatedAt).getTime();
-  if (Number.isNaN(updatedTime)) {
-    return false;
-  }
-
-  const dayMs = 86400000;
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  ).getTime();
-
-  if (filter === 'today') {
-    return updatedTime >= startOfToday;
-  }
-
-  if (filter === '7d') {
-    return updatedTime >= startOfToday - 6 * dayMs;
-  }
-
-  if (filter === '30d') {
-    return updatedTime >= startOfToday - 29 * dayMs;
-  }
-
-  return updatedTime < startOfToday - 29 * dayMs;
-}
 
 function SidebarSessionSkeleton() {
   const { t } = useI18n();
@@ -359,9 +300,9 @@ export function Sidebar({
   };
 
   // 搜索和日期筛选都只作用于展示层，不改动原始会话数组，避免影响当前选中和排序状态。
-  const now = new Date();
+  const today = useSessionDay();
   const dateFilteredSessions = sessions.filter((session) =>
-    matchSessionDateFilter(session.updated_at, dateFilter, now),
+    matchSessionDateFilter(session.updated_at, dateFilter, today),
   );
   const normalizedSearch = search.trim().toLowerCase();
   const filteredSessions = normalizedSearch
@@ -704,6 +645,7 @@ export function Sidebar({
                               <p className="text-[10px] text-muted/55 leading-tight">
                                 {formatSessionTime(
                                   session.updated_at,
+                                  today,
                                   t,
                                   formatDate,
                                 )}
@@ -777,6 +719,7 @@ export function Sidebar({
                           <span>
                             {formatSessionTime(
                               session.updated_at,
+                              today,
                               t,
                               formatDate,
                             )}

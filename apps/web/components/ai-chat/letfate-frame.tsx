@@ -31,6 +31,10 @@ import { useToast } from '@/lib/use-toast';
 import { useI18n } from '@/lib/i18n';
 import { useTheme } from '@/lib/use-theme';
 import { TopBar } from '@/components/top-bar';
+import {
+  calendarDay,
+  useSessionDay,
+} from '@/features/chat/hooks/use-session-day';
 import { ErrorBoundary } from '@/components/error-boundary';
 
 export function LetFateFrame({
@@ -82,21 +86,16 @@ export function LetFateFrame({
   const { dismiss, gesture } = usePanelDismiss(drawer, 'left', () =>
     drawer.current?.close(),
   );
-  const [day, setDay] = useState(0);
+  const day = useSessionDay();
   const openDrawer = () => {
-    const midnight = new Date();
-    midnight.setHours(0, 0, 0, 0);
-    setDay(midnight.getTime());
     drawer.current?.showModal();
     drawer.current?.querySelector('h2')?.focus({ preventScroll: true });
   };
-  const yesterday = new Date(day);
-  yesterday.setDate(yesterday.getDate() - 1);
   const period = (date: string) => {
-    const ms = Date.parse(date);
-    return ms >= day
+    const age = day - calendarDay(new Date(date));
+    return age === 0
       ? 'sidebar.today'
-      : ms >= yesterday.getTime()
+      : age === 1
         ? 'sidebar.yesterday'
         : 'sidebar.filters.older';
   };
@@ -236,7 +235,6 @@ export function LetFateFrame({
           {visible.map((item, i) => (
             <Fragment key={item.id}>
               {!search.trim() &&
-                day > 0 &&
                 (i === 0 ||
                   period(item.updated_at) !==
                     period(visible[i - 1].updated_at)) && (

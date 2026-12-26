@@ -32,84 +32,19 @@ import {
   getAuthTokenSnapshot,
   isAuthTokenSnapshotCurrent,
 } from '@/lib/auth-scoped-cache';
+import {
+  SESSION_DATE_FILTERS,
+  formatSessionTime,
+  matchSessionDateFilter,
+  useSessionDay,
+  type SessionDateFilter,
+} from '@/features/chat/hooks/use-session-day';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/use-toast';
 
 const HISTORY_PAGE_SIZE = 20;
 
-type HistoryDateFilter = 'all' | 'today' | '7d' | '30d' | 'older';
 type HistoryView = 'active' | 'archived';
-
-const HISTORY_DATE_FILTERS: readonly {
-  value: HistoryDateFilter;
-  labelKey: string;
-}[] = [
-  { value: 'all', labelKey: 'sidebar.filters.all' },
-  { value: 'today', labelKey: 'sidebar.filters.today' },
-  { value: '7d', labelKey: 'sidebar.filters.sevenDays' },
-  { value: '30d', labelKey: 'sidebar.filters.thirtyDays' },
-  { value: 'older', labelKey: 'sidebar.filters.older' },
-];
-
-/**
- * 按更新时间判断会话是否落在所选日期筛选内。
- *
- * 与侧边栏同名逻辑保持一致的口径：today 为自然日起点，7d/30d 各回溯相应天数，
- * older 为 30 天前。抽到历史页时复制而非共享，避免为两处 UI 引入公共模块依赖。
- */
-function matchDateFilter(
-  updatedAt: string,
-  filter: HistoryDateFilter,
-  now: Date,
-) {
-  if (filter === 'all') {
-    return true;
-  }
-
-  const updatedTime = new Date(updatedAt).getTime();
-  if (Number.isNaN(updatedTime)) {
-    return false;
-  }
-
-  const dayMs = 86400000;
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  ).getTime();
-
-  if (filter === 'today') {
-    return updatedTime >= startOfToday;
-  }
-  if (filter === '7d') {
-    return updatedTime >= startOfToday - 6 * dayMs;
-  }
-  if (filter === '30d') {
-    return updatedTime >= startOfToday - 29 * dayMs;
-  }
-  return updatedTime < startOfToday - 29 * dayMs;
-}
-
-/**
- * 会话时间的短格式展示：今天/昨天/N天前，更早则显示「月/日」。
- */
-function formatSessionTime(
-  ts: string,
-  t: (key: string, params?: Record<string, string | number>) => string,
-  formatDate: (
-    value: string | number | Date,
-    options?: Intl.DateTimeFormatOptions,
-  ) => string,
-) {
-  const d = new Date(ts);
-  const now = new Date();
-  const diff = now.getTime() - d.getTime();
-  const days = Math.floor(diff / 86400000);
-  if (days === 0) return t('sidebar.today');
-  if (days === 1) return t('sidebar.yesterday');
-  if (days < 7) return t('sidebar.daysAgo', { days });
-  return formatDate(d, { month: 'short', day: 'numeric' });
-}
 
 /**
  * Browse active and archived web conversations with search and date filters.
@@ -161,13 +96,13 @@ function HistoryContent() {
     (
       state: {
         search: string;
-        dateFilter: HistoryDateFilter;
+        dateFilter: SessionDateFilter;
         page: number;
         view: HistoryView;
       },
       action:
         | { type: 'search'; value: string }
-        | { type: 'dateFilter'; value: HistoryDateFilter }
+        | { type: 'dateFilter'; value: SessionDateFilter }
         | { type: 'view'; value: HistoryView }
         | { type: 'page'; value: number },
     ) => {
@@ -249,15 +184,14 @@ function HistoryContent() {
   }, [archiveRetry, archiveRevision, t, view]);
 
   // 搜索 + 日期筛选 → 分页，三层都只作用于展示层，不改动 Provider 里的原始数组。
-  // now 在 useMemo 内取值，避免每次渲染生成新实例导致缓存失效。
+  const today = useSessionDay();
   const normalizedSearch = search.trim().toLowerCase();
   const filteredSessions = useMemo(() => {
-    const now = new Date();
     const byDate = visibleSessions.filter((session) =>
-      matchDateFilter(
+      matchSessionDateFilter(
         session.deleted_at ?? session.updated_at,
         dateFilter,
-        now,
+        today,
       ),
     );
     if (!normalizedSearch) {
@@ -266,7 +200,7 @@ function HistoryContent() {
     return byDate.filter((session) =>
       session.title.toLowerCase().includes(normalizedSearch),
     );
-  }, [visibleSessions, dateFilter, normalizedSearch]);
+  }, [visibleSessions, dateFilter, normalizedSearch, today]);
 
   const totalPages = Math.max(
     1,
@@ -386,7 +320,7 @@ function HistoryContent() {
   };
 
   const activeDateFilterLabel = t(
-    HISTORY_DATE_FILTERS.find((item) => item.value === dateFilter)?.labelKey ??
+    SESSION_DATE_FILTERS.find((item) => item.value === dateFilter)?.labelKey ??
       'sidebar.filters.all',
   );
 
@@ -449,7 +383,7 @@ function HistoryContent() {
               }
             >
               {(close) =>
-                HISTORY_DATE_FILTERS.map(({ value, labelKey }) => (
+                SESSION_DATE_FILTERS.map(({ value, labelKey }) => (
                   <ActionRow
                     key={value}
                     aria-pressed={value === dateFilter}
@@ -580,12 +514,14 @@ function HistoryContent() {
                               ? t('history.archivedAt', {
                                   time: formatSessionTime(
                                     session.deleted_at ?? session.updated_at,
+                                    today,
                                     t,
                                     formatDate,
                                   ),
                                 })
                               : formatSessionTime(
                                   session.updated_at,
+                                  today,
                                   t,
                                   formatDate,
                                 )}
