@@ -80,7 +80,7 @@ const CHART_PRESENTATION: Partial<
   >
 > = {
   'qimen-paipan': {
-    shellClassName: 'max-w-[35rem]',
+    shellClassName: 'max-w-[48rem]',
     // Keep the star name and stem-state columns intact before fitting narrow screens.
     minContentWidth: 320,
   },
@@ -172,6 +172,8 @@ function ArtifactBlock({
   const title = visualization?.title ?? entry.artifactTitle ?? entry.skill;
   const { shellClassName, layoutAspectRatio, minContentWidth } =
     CHART_PRESENTATION[entry.skill] ?? { shellClassName: 'max-w-[55rem]' };
+  const readAtWidth =
+    entry.skill === 'bazi-paipan' || entry.skill === 'qimen-paipan';
 
   // entry.output 是后端为盘面生成的 formatter 文本（已分小节、预标回头生克/进退神），
   // 给卦师一个「复制盘面文本」入口，方便拿去复盘或归档。导出内容即 formatter 正文原文。
@@ -225,6 +227,7 @@ function ArtifactBlock({
           ) : (
             <ResponsiveArtifactFrame
               fitViewportHeight={fitViewportHeight}
+              allowVerticalScroll={readAtWidth}
               minContentWidth={minContentWidth}
               layoutAspectRatio={layoutAspectRatio}
             >
@@ -271,6 +274,7 @@ function ArtifactBlock({
           title={title}
           visualization={entry.artifactType === 'visualization'}
           chartClassName={shellClassName}
+          readAtWidth={readAtWidth}
           layoutAspectRatio={layoutAspectRatio}
           minContentWidth={minContentWidth}
           onClose={() => setExpanded(false)}

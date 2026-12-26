@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Globe2,
   PencilLine,
+  Send,
   SlidersHorizontal,
 } from 'lucide-react';
 import type { IssueKind, PublicIssueListDto } from '@fateclaw/contracts';
@@ -167,6 +168,7 @@ export function FeedbackForm() {
           )}
           <Button
             aria-describedby={valid ? 'publish-scope' : undefined}
+            icon={<Send size={16} aria-hidden />}
             type="submit"
             disabled={!valid}
             loading={busy}

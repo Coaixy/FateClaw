@@ -4,6 +4,7 @@
 @import '@fateclaw/chat-ui/ui.css';
 @import './letfate.css';
 @import './personal.css';
+@import './entry.css';
 @import './typography.css';
 
 @source '../../../packages/chat-ui/src';

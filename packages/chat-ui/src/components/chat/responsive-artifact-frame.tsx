@@ -12,12 +12,14 @@ interface ArtifactSize {
 export function ResponsiveArtifactFrame({
   children,
   fitViewportHeight = false,
+  allowVerticalScroll = false,
   zoom,
   minContentWidth = 0,
   layoutAspectRatio,
 }: {
   children: ReactNode;
   fitViewportHeight?: boolean;
+  allowVerticalScroll?: boolean;
   zoom?: number;
   minContentWidth?: number;
   layoutAspectRatio?: number;
@@ -72,7 +74,7 @@ export function ResponsiveArtifactFrame({
         Math.min(
           1,
           shell.clientWidth / width,
-          readingDetails ? 1 : availableHeight / height,
+          readingDetails || allowVerticalScroll ? 1 : availableHeight / height,
         );
       const next = { width, height, scale };
       setSize((previous) =>
@@ -111,7 +113,13 @@ export function ResponsiveArtifactFrame({
       window.removeEventListener('resize', scheduleUpdate);
       window.visualViewport?.removeEventListener('resize', scheduleUpdate);
     };
-  }, [fitViewportHeight, layoutAspectRatio, minContentWidth, zoom]);
+  }, [
+    fitViewportHeight,
+    allowVerticalScroll,
+    layoutAspectRatio,
+    minContentWidth,
+    zoom,
+  ]);
 
   return (
     <div

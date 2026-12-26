@@ -2,6 +2,8 @@
 
 **2026-12-26 · 本地验证 · 分支 `letfate-v2`**　[产品目标](README.md) · [设计与排期原稿](development-plan.md) · [记忆说明](../memory.md)
 
+**[新版视觉实测图与评审记录](visual-review.md)**　[登录](screens/visual-auth-day.webp) · [八字流年](screens/visual-calendar-bazi.webp) · [奇门](screens/visual-calendar-qimen.webp) · [对话历史](screens/visual-history-dates.webp) · [记忆](screens/visual-memory-book.webp) · [反馈](screens/visual-writing-paper.webp)
+
 [用户站全流程实测与修复记录](workflow-review.md)覆盖注册、登录、七种排盘、手动贴盘、解读与追问、历史、分享、记忆、设置、反馈及支付确认前的操作。下方原始开发记录保留各自的验证时间和范围。
 
 [手机首页](screens/mobile.png) · [桌面首页](screens/home.png) · [桌面夜景](screens/desktop-dark.png) · [原盘定位](screens/marker.png) · [归档撤销](screens/undo.png)

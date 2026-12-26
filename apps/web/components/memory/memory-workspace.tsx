@@ -526,10 +526,13 @@ function MemoryContent() {
             </Button>
           )}
         </section>
+      ) : filters.q ? (
+        <EmptyState icon={<Bookmark />}>{t('memory.empty')}</EmptyState>
       ) : (
-        <EmptyState icon={<Bookmark />}>
-          {t(filters.q ? 'memory.empty' : 'letfate.emptyMemory')}
-        </EmptyState>
+        <div className="lf-memory-empty">
+          <div aria-hidden="true" />
+          <p>{t('letfate.emptyMemory')}</p>
+        </div>
       )}
       {!filters.q &&
         (!!list?.items.length || hasPendingJobs || !!status?.active_items) && (

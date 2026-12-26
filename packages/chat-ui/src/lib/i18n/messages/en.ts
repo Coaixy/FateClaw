@@ -903,7 +903,7 @@ export const enMessages = {
     loginSubtitle: 'Sign in to your divination workspace',
     phone: 'Mainland China phone',
     inviteCode: 'Invitation code (optional)',
-    invitePlaceholder: 'Enter a code for a 3-day membership trial',
+    invitePlaceholder: 'Get a 3-day membership trial',
     inviteHint:
       'Sign up without a code for a regular account, or use a valid code for 72 hours of membership starting at signup.',
     clearInvite: 'Clear code and register without membership',

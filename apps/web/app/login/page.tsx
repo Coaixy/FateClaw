@@ -403,16 +403,15 @@ function LoginContent() {
     : null;
 
   return (
-    <div className="relative min-h-dvh bg-canvas">
+    <div className="lf-auth" data-mode={mode}>
       {/* 语言切换是最次要的功能,放右上角,不占页面视觉轴心。 */}
-      <div className="absolute right-4 top-4 z-10 sm:right-6 sm:top-6">
+      <div className="lf-auth-language">
         <LanguageSwitcher />
       </div>
 
-      <div className="flex min-h-dvh items-center justify-center px-5 pt-20 pb-10">
+      <div className="lf-auth-layout">
+        <LoginHeader />
         <div className="ui-page ui-login">
-          <LoginHeader />
-
           <div className="ui-block">
             <ModeTabs mode={mode} onSwitch={switchMode} />
 
@@ -516,9 +515,9 @@ function LoginContent() {
 function LoginHeader() {
   const { t } = useI18n();
   return (
-    <h1 className="text-center text-2xl font-semibold">
-      {t('common.brandName')}
-    </h1>
+    <header className="lf-auth-painting">
+      <h1>{t('common.brandName')}</h1>
+    </header>
   );
 }
 

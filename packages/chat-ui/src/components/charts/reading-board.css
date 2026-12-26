@@ -386,3 +386,250 @@
 .plum-lines i:nth-child(3) {
   margin-bottom: 5px;
 }
+
+/* Keep the hierarchy legible against both paper and night surfaces. */
+.bazi-board,
+.qimen-board {
+  --color-chart-metal: light-dark(#95640c, #e6c87d);
+  --color-chart-wood: light-dark(#277047, #96cfac);
+  --color-chart-water: light-dark(#276d8a, #8fc7e1);
+  --color-chart-fire: light-dark(#ae4c2a, #e9a086);
+  --color-chart-earth: light-dark(#80572d, #debb96);
+  --color-muted-soft: var(--color-muted);
+  --cycle-accent: light-dark(#20594c, #9bd4bf);
+  --cycle-line: color-mix(in srgb, var(--color-ink) 14%, transparent);
+  --cycle-wash: color-mix(
+    in srgb,
+    var(--cycle-accent) 6%,
+    var(--color-surface-raised)
+  );
+  font: 400 14px/1.5 var(--lf-text, system-ui, sans-serif);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.bazi-board table :is(th, td:first-child),
+.bazi-board table tbody tr:last-child td,
+.bazi-board table .text-muted-soft {
+  font-size: clamp(11px, 3.3cqw, 13px);
+  scale: none;
+  line-height: 1.45;
+}
+.bazi-board table tbody {
+  font-size: clamp(12px, 3.45cqw, 14px);
+}
+.bazi-board table .text-muted-soft.scale-90 {
+  font-size: clamp(10px, 3cqw, 12px);
+}
+.bazi-board table td .flex:has(> .scale-90) {
+  font-size: clamp(11px, 3cqw, 13px);
+}
+.bazi-board > .flex {
+  font-size: clamp(12px, 3.4cqw, 14px);
+}
+.bazi-fortune {
+  margin-top: 14px;
+  overflow: hidden;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--cycle-line);
+  border-radius: 16px;
+}
+.bazi-fortune header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 10px 14px;
+  background: var(--cycle-wash);
+  font-size: clamp(12px, 3.5cqw, 14px);
+  color: var(--color-muted);
+}
+.bazi-fortune header strong {
+  font: 600 16px/1.5 var(--lf-display, serif);
+  color: var(--color-ink);
+}
+.bazi-cycle {
+  display: grid;
+  grid-template-columns: clamp(26px, 8cqw, 40px) 1fr;
+  border-top: 1px solid var(--cycle-line);
+}
+.bazi-cycle > strong {
+  writing-mode: vertical-lr;
+  display: grid;
+  place-items: center;
+  letter-spacing: 0.2em;
+  background: var(--cycle-wash);
+  color: var(--cycle-accent);
+  font: 600 clamp(13px, 3.6cqw, 15px)/1.5 var(--lf-display, serif);
+}
+.bazi-periods {
+  display: grid;
+  grid-template-columns: repeat(var(--compact-columns), minmax(0, 1fr));
+  margin-bottom: -1px;
+}
+.bazi-periods button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 1px;
+  color: var(--color-muted);
+  border-left: 1px solid var(--cycle-line);
+  border-bottom: 1px solid var(--cycle-line);
+  font-size: clamp(12px, 3.2cqw, 14px);
+  line-height: 1.25;
+}
+.bazi-periods b {
+  color: var(--color-ink);
+  font-size: clamp(13px, 3.65cqw, 15px);
+  font-weight: 600;
+}
+.bazi-periods button div {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin-top: 2px;
+}
+.bazi-periods strong {
+  font: 600 clamp(18px, 5cqw, 21px)/1.2 var(--lf-display, serif);
+}
+.bazi-sound {
+  padding-top: 5px;
+  margin-top: 3px;
+  border-top: 1px solid var(--color-hairline-soft);
+}
+.bazi-periods button:hover {
+  background: var(--cycle-wash);
+}
+.bazi-periods button[aria-pressed='true'] {
+  background: color-mix(
+    in srgb,
+    var(--cycle-accent) 10%,
+    var(--color-surface-raised)
+  );
+  box-shadow: inset 0 3px var(--cycle-accent);
+}
+.bazi-periods button[aria-pressed='true'] b {
+  color: var(--cycle-accent);
+}
+.bazi-periods button:focus-visible {
+  outline: 2px solid var(--cycle-accent);
+  outline-offset: -2px;
+}
+@container artifact (min-width:635px) {
+  .bazi-periods {
+    grid-template-columns: repeat(var(--wide-columns), minmax(0, 1fr));
+  }
+}
+@container artifact ((min-width:337px) and (max-width:634px)) or (min-width:735px) {
+  .bazi-periods button div {
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 3px;
+  }
+}
+
+.qimen-board {
+  width: 100%;
+  border: 1px solid var(--cycle-line);
+  border-radius: 16px;
+  background: var(--color-surface-raised);
+  overflow: hidden;
+}
+.qimen-header {
+  background: var(--cycle-wash);
+  padding: 6px 12px;
+  font-size: clamp(12px, 3.3cqw, 14px);
+}
+.qimen-method {
+  color: var(--cycle-accent);
+  text-align: center;
+  font-weight: 550;
+  margin-bottom: 7px;
+}
+.qimen-pillars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  text-align: center;
+}
+.qimen-pillars > div + div {
+  border-left: 1px solid var(--cycle-line);
+}
+.qimen-pillars > div > div:first-child {
+  color: var(--color-muted);
+}
+.qimen-pillars > div > div:last-child {
+  font: 600 clamp(17px, 4.7cqw, 22px)/1.4 var(--lf-display, serif);
+  letter-spacing: 0.05em;
+}
+.qimen-notes {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px 16px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--cycle-line);
+}
+.qimen-notes > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+.qimen-grid {
+  padding: 4px;
+}
+.qimen-grid > div > div {
+  border-color: var(--cycle-line);
+  border-radius: 9px;
+  box-shadow: none;
+  padding: clamp(4px, 1.35cqw, 11px);
+}
+.qimen-grid > div > div:nth-child(5) {
+  background: var(--cycle-wash);
+}
+.qimen-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px clamp(12px, 4.3cqw, 25px);
+  background: var(--cycle-wash);
+  padding: 7px 8px;
+  color: var(--color-body);
+  font-size: clamp(12px, 3.4cqw, 15px);
+}
+@container artifact (min-width:565px) {
+  .qimen-header {
+    padding: 7px 20px;
+  }
+  .qimen-method {
+    margin-bottom: 4px;
+  }
+  .qimen-pillars > div {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+  .qimen-notes {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .qimen-notes > div {
+    justify-content: center;
+    gap: 6px;
+  }
+  .qimen-grid {
+    padding: 8px;
+  }
+  .qimen-grid > div > div {
+    aspect-ratio: 1.92;
+    min-height: 124px;
+    padding: 6px 11px;
+    row-gap: 2px;
+  }
+  .qimen-grid > div > div > div:nth-child(2) {
+    line-height: 1.25;
+  }
+}

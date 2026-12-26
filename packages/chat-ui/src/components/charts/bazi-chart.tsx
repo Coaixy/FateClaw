@@ -82,9 +82,69 @@ function wuxingColor(char?: string): string {
   return wuxing ? WUXING_TEXT[wuxing] : CHART.body;
 }
 
-function fortuneColumnCount(count: number): number {
-  const rows = Math.max(1, Math.ceil(count / 12));
-  return Math.max(1, Math.ceil(count / rows));
+function FortuneGrid({
+  label,
+  entries,
+  dayStem,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  entries: readonly (Decade | AnnualFortuneItem)[];
+  dayStem?: string;
+  selected: (index: number) => boolean;
+  onSelect: (index: number) => void;
+}) {
+  // Balance the two rows on compact screens, preserving chronological order.
+  const columns = (max: number) =>
+    Math.max(
+      1,
+      Math.ceil(entries.length / Math.max(1, Math.ceil(entries.length / max))),
+    );
+  return (
+    <section className="bazi-cycle" aria-label={label}>
+      <strong>{label}</strong>
+      <div
+        className="bazi-periods"
+        style={
+          {
+            '--compact-columns': columns(6),
+            '--wide-columns': columns(12),
+          } as React.CSSProperties
+        }
+      >
+        {entries.map((entry, index) => {
+          const year = 'year' in entry ? entry.year : entry.startYear;
+          const age = 'year' in entry ? entry.age : entry.startAge;
+          const stem = entry.heavenStem ?? entry.sixtyCycle?.[0] ?? '';
+          const branch = entry.earthBranch ?? entry.sixtyCycle?.[1] ?? '';
+          const branchStar = resolveBranchTenStar(dayStem, branch);
+          return (
+            <button
+              type="button"
+              key={index}
+              aria-pressed={selected(index)}
+              onClick={() => onSelect(index)}
+            >
+              <b>{year ?? '-'}</b>
+              {age !== undefined && <span>{age}岁</span>}
+              <div>
+                <strong className={wuxingColor(stem)}>{stem}</strong>
+                {entry.tenStar && <span>{entry.tenStar}</span>}
+              </div>
+              <div>
+                <strong className={wuxingColor(branch)}>{branch}</strong>
+                {branchStar && <span>{branchStar}</span>}
+              </div>
+              {'year' in entry && entry.sound && (
+                <span className="bazi-sound">{entry.sound}</span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 // 大运和流年只给天干十神时，地支十神按地支本气与日干关系补齐。
@@ -433,7 +493,7 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
   });
 
   return (
-    <div className="w-full space-y-2 @[480px]/artifact:space-y-3 font-sans [container-type:inline-size]">
+    <div className="bazi-board w-full space-y-2 @[480px]/artifact:space-y-3 font-sans [container-type:inline-size]">
       {/* 顶部基础信息区 */}
       {(bazi?.birthTime || bazi?.baziString) && (
         <div className="flex flex-wrap items-center gap-x-2 @[480px]/artifact:gap-x-3 gap-y-1 px-3 py-1.5 rounded-lg bg-surface-soft border border-hairline text-[11px] @[480px]/artifact:text-xs">
@@ -673,201 +733,35 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
 
       {/* 大运流年统一时间轴 */}
       {(decades.length > 0 || annuals.length > 0) && (
-        <div className="bg-surface-card border border-hairline rounded-xl overflow-hidden shadow-sm mt-3">
+        <div className="bazi-fortune">
           {visibleAnnualStartYear && visibleAnnualEndYear && (
-            <div className="flex items-center justify-between gap-2 border-b border-hairline-soft bg-surface-soft px-3 py-1.5 text-[10px] @[480px]/artifact:text-[11px] text-muted">
-              <span className="font-medium text-body">大运流年</span>
-              <span className="tabular-nums">
-                流年 {visibleAnnualStartYear}-{visibleAnnualEndYear} ·{' '}
+            <header>
+              <strong>大运流年</strong>
+              <span>
+                流年 {visibleAnnualStartYear}–{visibleAnnualEndYear} ·{' '}
                 {visibleAnnuals.length} 条
               </span>
-            </div>
+            </header>
           )}
-          {/* 大运轴 */}
           {decades.length > 0 && (
-            <div className="flex border-b border-hairline-soft">
-              <div className="w-[clamp(1.5rem,8cqw,2.5rem)] flex-none flex items-center justify-center bg-surface-soft border-r border-hairline-soft">
-                <span
-                  className={
-                    CHART.muted +
-                    ' text-[clamp(10px,3.2cqw,13px)] font-medium'
-                  }
-                  style={{ writingMode: 'vertical-lr' }}
-                >
-                  大运
-                </span>
-              </div>
-              <div
-                className="-mb-px -mr-px grid min-w-0 flex-1 overflow-hidden @[480px]/artifact:flex @[480px]/artifact:flex-wrap"
-                style={{ gridTemplateColumns: `repeat(${fortuneColumnCount(decades.length)}, minmax(0, 1fr))` }}
-              >
-                {decades.map((d, i) => {
-                  const stem = d.heavenStem ?? d.sixtyCycle?.[0] ?? '';
-                  const branch = d.earthBranch ?? d.sixtyCycle?.[1] ?? '';
-                  const branchTenStar = resolveBranchTenStar(dayStem, branch);
-                  const isSelected = i === selectedDecadeIndex;
-                  return (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => handleDecadeSelect(i)}
-                      aria-pressed={isSelected}
-                      className={classNames(
-                        'min-w-0 @[480px]/artifact:min-w-[clamp(1.95rem,11.5cqw,3rem)] flex-1 flex flex-col items-center border-b border-r border-hairline-soft py-[clamp(0.25rem,1.2cqw,0.5rem)] transition-colors',
-                        isSelected
-                          ? 'bg-surface-cream-strong'
-                          : 'hover:bg-chart-highlight',
-                      )}
-                    >
-                      <span className="text-[clamp(8px,2.8cqw,11px)] text-body font-medium leading-none">
-                        {d.startYear ?? '-'}
-                      </span>
-                      <span
-                        className={
-                          CHART.mutedSoft +
-                          ' mt-[clamp(0.15rem,1cqw,0.25rem)] text-[clamp(8px,2.65cqw,11px)] leading-none'
-                        }
-                      >
-                        {d.startAge}岁
-                      </span>
-                      <div className="flex flex-col items-center gap-0.5 @[480px]/artifact:flex-row @[480px]/artifact:items-end @[480px]/artifact:gap-[1px] mt-[clamp(0.25rem,1.35cqw,0.375rem)]">
-                        <span
-                          className={`text-[clamp(12px,4.2cqw,16px)] font-bold leading-none ${wuxingColor(stem)}`}
-                        >
-                          {stem}
-                        </span>
-                        {d.tenStar && (
-                          <span
-                            className={
-                              CHART.mutedSoft +
-                              ' text-[clamp(8px,2.8cqw,11px)] leading-none mb-[1px]'
-                            }
-                          >
-                            {d.tenStar}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-col items-center gap-0.5 @[480px]/artifact:flex-row @[480px]/artifact:items-end @[480px]/artifact:gap-[1px] mt-0.5">
-                        <span
-                          className={`text-[clamp(12px,4.2cqw,16px)] font-bold leading-none ${wuxingColor(branch)}`}
-                        >
-                          {branch}
-                        </span>
-                        {branchTenStar && (
-                          <span
-                            className={
-                              CHART.mutedSoft +
-                              ' text-[clamp(8px,2.8cqw,11px)] leading-none mb-[1px]'
-                            }
-                          >
-                            {branchTenStar}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <FortuneGrid
+              label="大运"
+              entries={decades}
+              dayStem={dayStem}
+              selected={(index) => index === selectedDecadeIndex}
+              onSelect={handleDecadeSelect}
+            />
           )}
-          {/* 流年轴 */}
           {annuals.length > 0 && (
-            <div className="flex">
-              <div className="w-[clamp(1.5rem,8cqw,2.5rem)] flex-none flex items-center justify-center bg-surface-soft border-r border-hairline-soft">
-                <span
-                  className={
-                    CHART.muted +
-                    ' text-[clamp(10px,3.2cqw,13px)] font-medium'
-                  }
-                  style={{ writingMode: 'vertical-lr' }}
-                >
-                  流年
-                </span>
-              </div>
-              <div
-                className="-mb-px -mr-px grid min-w-0 flex-1 overflow-hidden @[480px]/artifact:flex @[480px]/artifact:flex-wrap"
-                style={{ gridTemplateColumns: `repeat(${fortuneColumnCount(visibleAnnuals.length)}, minmax(0, 1fr))` }}
-              >
-                {visibleAnnuals.map((a, i) => {
-                  const stem = a.heavenStem ?? a.sixtyCycle[0] ?? '';
-                  const branch = a.earthBranch ?? a.sixtyCycle[1] ?? '';
-                  const branchTenStar = resolveBranchTenStar(dayStem, branch);
-                  const isSelected = a.year === activeYear;
-                  return (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => handleAnnualSelect(a.year)}
-                      aria-pressed={isSelected}
-                      className={classNames(
-                        'min-w-0 @[480px]/artifact:min-w-[clamp(2.15rem,13.5cqw,3.55rem)] flex-1 flex flex-col items-center border-b border-r border-hairline-soft py-[clamp(0.25rem,1.2cqw,0.5rem)] transition-colors',
-                        isSelected
-                          ? 'bg-surface-cream-strong'
-                          : 'hover:bg-chart-highlight',
-                      )}
-                    >
-                      <span className="text-[clamp(8px,2.8cqw,11px)] text-body font-medium leading-none">
-                        {a.year}
-                      </span>
-                      {a.age !== undefined && (
-                        <span
-                          className={
-                            CHART.mutedSoft +
-                            ' mt-[clamp(0.15rem,1cqw,0.25rem)] text-[clamp(8px,2.65cqw,11px)] leading-none'
-                          }
-                        >
-                          {a.age}岁
-                        </span>
-                      )}
-                      <div className="flex flex-col items-center gap-0.5 @[480px]/artifact:flex-row @[480px]/artifact:items-end @[480px]/artifact:gap-[1px] mt-[clamp(0.25rem,1.35cqw,0.375rem)]">
-                        <span
-                          className={`text-[clamp(12px,4.2cqw,16px)] font-bold leading-none ${wuxingColor(stem)}`}
-                        >
-                          {stem}
-                        </span>
-                        {a.tenStar && (
-                          <span
-                            className={
-                              CHART.mutedSoft +
-                              ' text-[clamp(8px,2.8cqw,11px)] leading-none mb-[1px]'
-                            }
-                          >
-                            {a.tenStar}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-col items-center gap-0.5 @[480px]/artifact:flex-row @[480px]/artifact:items-end @[480px]/artifact:gap-[1px] mt-0.5">
-                        <span
-                          className={`text-[clamp(12px,4.2cqw,16px)] font-bold leading-none ${wuxingColor(branch)}`}
-                        >
-                          {branch}
-                        </span>
-                        {branchTenStar && (
-                          <span
-                            className={
-                              CHART.mutedSoft +
-                              ' text-[clamp(8px,2.8cqw,11px)] leading-none mb-[1px]'
-                            }
-                          >
-                            {branchTenStar}
-                          </span>
-                        )}
-                      </div>
-                      {a.sound && (
-                        <span
-                          className={
-                            CHART.mutedSoft +
-                            ' mt-[clamp(0.15rem,1cqw,0.25rem)] text-[clamp(7px,2.4cqw,9px)] leading-none'
-                          }
-                        >
-                          {a.sound}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <FortuneGrid
+              label="流年"
+              entries={visibleAnnuals}
+              dayStem={dayStem}
+              selected={(index) => visibleAnnuals[index].year === activeYear}
+              onSelect={(index) =>
+                handleAnnualSelect(visibleAnnuals[index].year)
+              }
+            />
           )}
         </div>
       )}

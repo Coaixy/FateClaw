@@ -28,11 +28,11 @@ const SHEN_WUXING: Record<string, '金' | '木' | '水' | '火' | '土'> = {
   九天: '金',
   玄武: '水',
 };
-const CELL_MARK_TEXT = 'text-[clamp(8px,calc(6cqw_+_2px),13px)]';
-const CELL_SIDE_TEXT = 'text-[clamp(9px,calc(6cqw_+_2px),14px)]';
-const CELL_MAIN_TEXT = 'text-[clamp(11px,calc(18cqw_-_7px),30px)]';
-const CELL_STEM_TEXT = 'text-[clamp(12px,calc(20cqw_-_8px),32px)]';
-const CELL_STATE_TEXT = 'text-[clamp(8px,calc(7cqw_+_1px),15px)]';
+const CELL_MARK_TEXT = 'text-[clamp(10px,calc(5cqw_+_3px),15px)]';
+const CELL_SIDE_TEXT = 'text-[clamp(11px,calc(5cqw_+_4px),16px)]';
+const CELL_MAIN_TEXT = 'text-[clamp(11px,calc(12cqw_-_1px),21px)]';
+const CELL_STEM_TEXT = 'text-[clamp(13px,calc(12cqw_+_1px),23px)]';
+const CELL_STATE_TEXT = 'text-[clamp(10px,calc(5cqw_+_4px),15px)]';
 
 function stemColor(stem?: string): string {
   if (!stem) return CHART.ink;
@@ -551,33 +551,26 @@ export default function QimenChart({ data }: { data: QimenData }) {
   }
 
   return (
-    <div className="w-full bg-surface-card border border-hairline rounded-lg shadow-sm overflow-hidden font-sans text-ink">
+    <div className="qimen-board">
       {/* 顶部信息 */}
-      <div className="p-1.5 @[480px]/artifact:p-2.5 border-b border-hairline bg-surface-soft">
+      <div className="qimen-header">
         {data.盘式 && (
-          <div className="mb-1 text-[10px] font-medium text-muted @[480px]/artifact:text-xs">
+          <div className="qimen-method">
             {data.盘式} · {data.排盘方式 || '拆补'}
           </div>
         )}
         {/* 四柱 */}
-        <div className="flex gap-1 @[480px]/artifact:gap-2">
+        <div className="qimen-pillars">
           {(['年柱', '月柱', '日柱', '时柱'] as const).map((label, idx) => (
-            <div
-              key={idx}
-              className="flex-1 min-w-0 py-1 bg-canvas border border-hairline rounded flex flex-col items-center shadow-sm"
-            >
-              <div className="text-[8px] @[480px]/artifact:text-[10px] text-chart-earth leading-none mb-0.5">
-                {label}
-              </div>
-              <div className="text-[11px] @[480px]/artifact:text-sm font-semibold text-ink tracking-tight">
-                {sizhu[idx] || '-'}
-              </div>
+            <div key={idx}>
+              <div>{label}</div>
+              <div>{sizhu[idx] || '-'}</div>
             </div>
           ))}
         </div>
         {/* 局数/旬首/值符/值使 */}
-        <div className="mt-1 @[480px]/artifact:mt-1.5 grid grid-cols-2 gap-1 @[480px]/artifact:gap-1.5 text-[10px] @[480px]/artifact:text-xs">
-          <div className="flex items-center justify-between bg-canvas border border-hairline-soft px-1.5 py-1 rounded">
+        <div className="qimen-notes">
+          <div>
             <span className={cn('font-medium shrink-0', CHART.muted)}>
               排局
             </span>
@@ -585,7 +578,7 @@ export default function QimenChart({ data }: { data: QimenData }) {
               {data.排局 ?? '-'}
             </span>
           </div>
-          <div className="flex items-center justify-between bg-canvas border border-hairline-soft px-1.5 py-1 rounded">
+          <div>
             <span className={cn('font-medium shrink-0', CHART.muted)}>
               旬首
             </span>
@@ -593,7 +586,7 @@ export default function QimenChart({ data }: { data: QimenData }) {
               {data.旬首 ?? '-'}
             </span>
           </div>
-          <div className="flex items-center justify-between bg-canvas border border-hairline-soft px-1.5 py-1 rounded">
+          <div>
             <span className={cn('font-medium shrink-0', CHART.muted)}>
               值符
             </span>
@@ -601,7 +594,7 @@ export default function QimenChart({ data }: { data: QimenData }) {
               {zhifuStar ? `${fullStarName(zhifuStar)}·${zhifuGong}` : '-'}
             </span>
           </div>
-          <div className="flex items-center justify-between bg-canvas border border-hairline-soft px-1.5 py-1 rounded">
+          <div>
             <span className={cn('font-medium shrink-0', CHART.muted)}>
               值使
             </span>
@@ -613,7 +606,7 @@ export default function QimenChart({ data }: { data: QimenData }) {
       </div>
 
       {/* 3x3 九宫格 */}
-      <div className="p-1 @[480px]/artifact:p-2">
+      <div className="qimen-grid">
         <div className="grid grid-cols-3 gap-1 @[480px]/artifact:gap-2">
           {LUOSHU_ORDER.map((gua) => (
             <PalaceCell
@@ -634,7 +627,7 @@ export default function QimenChart({ data }: { data: QimenData }) {
       </div>
 
       {/* 图例 */}
-      <div className="px-2 @[480px]/artifact:px-3 py-1 border-t border-hairline-soft bg-surface-soft flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9px] @[480px]/artifact:text-[10px] text-muted">
+      <div className="qimen-key">
         <span>
           <span className="underline decoration-error decoration-2 underline-offset-2">
             值符

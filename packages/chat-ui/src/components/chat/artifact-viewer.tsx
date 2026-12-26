@@ -13,6 +13,7 @@ export function ArtifactViewer({
   layoutAspectRatio,
   minContentWidth = 0,
   chartClassName,
+  readAtWidth = false,
   visualization = false,
 }: {
   title: string;
@@ -21,12 +22,14 @@ export function ArtifactViewer({
   layoutAspectRatio?: number;
   minContentWidth?: number;
   chartClassName: string;
+  readAtWidth?: boolean;
   visualization?: boolean;
 }) {
   const { t } = useI18n();
   const labelKey = visualization ? 'visualization' : 'artifact';
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [zoom, setZoom] = useState<number | undefined>(undefined);
+  const [fitWidth, setFitWidth] = useState(readAtWidth);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -60,8 +63,11 @@ export function ArtifactViewer({
           </span>
           <button
             type="button"
-            onClick={() => setZoom(undefined)}
-            aria-pressed={zoom === undefined}
+            onClick={() => {
+              setFitWidth(false);
+              setZoom(undefined);
+            }}
+            aria-pressed={zoom === undefined && !fitWidth}
             className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-[12px] text-muted aria-pressed:bg-surface-soft aria-pressed:text-ink"
           >
             <Scan size={16} />
@@ -103,6 +109,7 @@ export function ArtifactViewer({
           <div className={`mx-auto w-full ${chartClassName}`}>
             <ResponsiveArtifactFrame
               zoom={zoom}
+              allowVerticalScroll={fitWidth}
               minContentWidth={zoom === undefined ? minContentWidth : 720}
               layoutAspectRatio={layoutAspectRatio}
             >
