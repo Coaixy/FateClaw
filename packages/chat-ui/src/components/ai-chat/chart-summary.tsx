@@ -1,3 +1,4 @@
+import { hexagramName } from '../../utils/chart/iching-utils';
 import { ChevronRight } from 'lucide-react';
 import { ChartGlyph } from '../ui/chart-glyph';
 
@@ -5,30 +6,6 @@ type Fields = Record<string, unknown>;
 const record = (x: unknown): Fields =>
   x && typeof x === 'object' && !Array.isArray(x) ? (x as Fields) : {};
 const text = (x: unknown) => (typeof x === 'string' ? x : '');
-const trigram: Record<string, string> = {
-  '111': '天',
-  '110': '泽',
-  '101': '火',
-  '100': '雷',
-  '011': '风',
-  '010': '水',
-  '001': '山',
-  '000': '地',
-};
-
-function nameOf(raw: unknown) {
-  const { guaName, yaoList } = record(raw);
-  if (!Array.isArray(yaoList) || yaoList.length !== 6 || !text(guaName))
-    return text(guaName);
-  const lines = yaoList
-    .map((line) => Number(record(line).yaoValue) % 2)
-    .join('');
-  const upper = trigram[lines.slice(3)],
-    lower = trigram[lines.slice(0, 3)];
-  if (!upper || !lower || text(guaName).length > 2) return text(guaName);
-  return upper === lower ? guaName + '为' + upper : upper + lower + guaName;
-}
-
 export function chartSummary(skill: string, raw: unknown, title: string) {
   const data = record(raw);
   const yao = text(data.yaoString);
@@ -36,11 +13,20 @@ export function chartSummary(skill: string, raw: unknown, title: string) {
     (skill === 'iching-paipan' || skill === 'jingzhan-paipan') &&
     /^[6789]{6}$/.test(yao)
   ) {
-    const start = nameOf(data.benGua),
-      end = nameOf(data.zhiGua);
+    const start = hexagramName(data.benGua),
+      end = hexagramName(data.zhiGua);
     const moving = Array.from(yao).flatMap((v, i) =>
       v === '6' || v === '9' ? ['初二三四五上'[i] + '爻'] : [],
     );
+    const month = text(record(data.ganZhiMonth).gz);
+    const day = text(record(data.ganZhiDay).gz);
+    const calendar = [
+      month && month + '月',
+      day && day + '日',
+      text(data.dayKong) && '旬空 ' + data.dayKong,
+    ]
+      .filter(Boolean)
+      .join(' ');
     return {
       title: start
         ? end && end !== start
@@ -48,7 +34,14 @@ export function chartSummary(skill: string, raw: unknown, title: string) {
           : start
         : title,
       yao,
-      detail: [title, moving.join('、'), yao].filter(Boolean).join(' · '),
+      detail:
+        skill === 'iching-paipan' && calendar
+          ? [calendar, moving.length ? moving.length + ' 爻动' : '静卦'].join(
+              ' · ',
+            )
+          : [title, skill === 'jingzhan-paipan' && moving.join('、'), yao]
+              .filter(Boolean)
+              .join(' · '),
     };
   }
   if (skill === 'qimen-paipan' && text(data.排局)) {

@@ -275,7 +275,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
     defaultSelectedAnnualYear ?? '',
   ].join(':');
 
-  const hasPattern = Boolean(data?.pattern?.name || data?.pattern?.description);
   const [selectedDecadeIndex, setSelectedDecadeIndex] = useState<number | null>(
     defaultSelectedDecadeIndex,
   );
@@ -869,32 +868,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
                 })}
               </div>
             </div>
-          )}
-        </div>
-      )}
-
-      {/* 格局 */}
-      {hasPattern && (
-        <div className="bg-surface-card border border-hairline rounded-xl p-2.5 shadow-sm text-xs mt-2.5">
-          <div className="flex items-center flex-wrap gap-2 mb-1.5">
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-chart-badge text-chart-earth border border-hairline font-medium">
-              格局
-            </span>
-            {data.pattern?.name && (
-              <span className="text-ink font-semibold">
-                {data.pattern.name}
-              </span>
-            )}
-            {data.pattern?.reliability && (
-              <span className="text-[10px] text-muted-soft">
-                可信度: {data.pattern.reliability}
-              </span>
-            )}
-          </div>
-          {data.pattern?.description && (
-            <p className="text-muted leading-relaxed text-[11px] @[480px]/artifact:text-xs">
-              {data.pattern.description}
-            </p>
           )}
         </div>
       )}

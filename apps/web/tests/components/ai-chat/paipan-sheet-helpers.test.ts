@@ -41,3 +41,61 @@ describe('chart method submissions', () => {
     ).toBeTruthy();
   });
 });
+
+describe('electronic coin casting', () => {
+  const skill = 'iching-paipan';
+  const rolls = [
+    [2, 2, 2],
+    [2, 3, 2],
+    [3, 2, 3],
+    [3, 3, 3],
+    [3, 2, 2],
+    [3, 3, 2],
+  ];
+  it('uses the exact six tosses bottom first without leaking drafts from other methods', () => {
+    const draft = {
+      method: 'coins',
+      $tosses: rolls,
+      yao: '999999',
+      numbers: [2, 3, 4],
+      datetime: '2026-12-26 09:49',
+      $useCurrentTime: false,
+    };
+    expect(helpers.validateDraftForSkill(skill, draft)).toBeNull();
+    expect(helpers.buildSubmitInputForSkill(skill, draft)).toEqual({
+      method: 'manual',
+      yao: '678978',
+      datetime: draft.datetime,
+    });
+    expect(
+      helpers.buildSubmitInputForSkill(skill, {
+        ...draft,
+        method: 'manual',
+        $useCurrentTime: true,
+      }),
+    ).toEqual({ method: 'manual', yao: '999999' });
+    expect(
+      helpers.buildSubmitInputForSkill(skill, {
+        ...draft,
+        method: 'three',
+        $useCurrentTime: true,
+      }),
+    ).toEqual({ method: 'three', numbers: [2, 3, 4] });
+  });
+  it('rejects partial, malformed and extra tosses even with a valid manual draft', () => {
+    for (const $tosses of [
+      rolls.slice(0, 5),
+      [...rolls, [2, 2, 2]],
+      [...rolls.slice(1), [3, 1, 3]],
+      [...rolls.slice(1), [3, 3]],
+    ]) {
+      expect(
+        helpers.validateDraftForSkill(skill, {
+          method: 'coins',
+          $tosses,
+          yao: '777777',
+        }),
+      ).toBeTruthy();
+    }
+  });
+});

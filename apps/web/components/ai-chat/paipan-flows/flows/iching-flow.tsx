@@ -7,8 +7,9 @@ import {
   FieldLabel,
   OptionPicker,
 } from '@fateclaw/chat-ui/ui';
-import { Coins, Plus, RotateCcw, X } from 'lucide-react';
+import { Plus, RotateCcw, Undo2, X } from 'lucide-react';
 
+import { lineValue, readTosses, tossCoins, type Toss } from '../coin-toss';
 import { PaipanForm } from '../shared/paipan-form';
 import type {
   ChoiceGridOption,
@@ -193,6 +194,10 @@ function NumberSlotsInput({
 function buildIchingMethodOptions(t: TranslateFn): ChoiceGridOption[] {
   return [
     {
+      value: 'coins',
+      label: t('aiChat.paipanFlows.iching.coins'),
+    },
+    {
       value: 'three',
       label: t('aiChat.paipanFlows.iching.methods.three.label'),
       hint: t('aiChat.paipanFlows.iching.methods.three.hint'),
@@ -290,14 +295,6 @@ function getNextYaoValue(current: ManualYaoSlot): YaoValue {
   return YAO_CLICK_ORDER[(currentIndex + 1) % YAO_CLICK_ORDER.length];
 }
 
-function rollYaoByThreeCoins(): YaoValue {
-  // 三枚铜钱法等价于 3 次独立抛掷：每枚取 2 或 3，合计自然落在 6/7/8/9。
-  const total = Array.from({ length: 3 }, () =>
-    Math.random() < 0.5 ? 2 : 3,
-  ).reduce((sum, value) => sum + value, 0);
-  return String(total) as YaoValue;
-}
-
 function YaoLineGlyph({ value }: { value: ManualYaoSlot }) {
   const isYang = value === '7' || value === '9';
   const isMoving = value === '6' || value === '9';
@@ -321,6 +318,77 @@ function YaoLineGlyph({ value }: { value: ManualYaoSlot }) {
   );
 }
 
+function CoinTray({
+  rolls,
+  onChange,
+}: {
+  rolls: Toss[];
+  onChange: (rolls: Toss[]) => void;
+}) {
+  const { t } = useI18n();
+  const last = rolls.at(-1);
+  const count = rolls.length;
+  return (
+    <section
+      className="lf-toss"
+      aria-label={t('aiChat.paipanFlows.iching.coins')}
+    >
+      <button
+        type="button"
+        className="lf-coins"
+        aria-label={t('aiChat.paipanFlows.iching.tossCoins')}
+        disabled={count === YAO_SLOT_COUNT}
+        onClick={() => onChange([...rolls, tossCoins()])}
+      >
+        {(last ?? [2, 2, 2]).map((face, index) => (
+          <i
+            key={count + '-' + index}
+            aria-hidden="true"
+            data-face={face}
+            data-tossed={!!last}
+          />
+        ))}
+      </button>
+      <div className="lf-toss-head">
+        <span role="status" aria-atomic="true">
+          {t('aiChat.paipanFlows.iching.selectedCount', { count })}
+          {last && (
+            <span className="sr-only">
+              {getYaoPositionLabel(t, count - 1)}{' '}
+              {getYaoValueCopy(t, lineValue(last)).helper}
+            </span>
+          )}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={!count}
+          icon={<Undo2 size={16} />}
+          onClick={() => onChange(rolls.slice(0, -1))}
+        >
+          {t('aiChat.paipanFlows.iching.undo')}
+        </Button>
+      </div>
+      <ol className="lf-toss-lines">
+        {YAO_DISPLAY_ORDER.map((index) => {
+          const value = rolls[index] && lineValue(rolls[index]);
+          return (
+            <li key={index} data-next={count === index} data-value={value}>
+              <span>
+                <span className="sr-only">{getYaoPositionLabel(t, index)}</span>
+                {value}
+              </span>
+              <i aria-hidden="true" />
+              <span>{value ? getYaoValueCopy(t, value).label : null}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 function ManualYaoInput({
   slots,
   onChange,
@@ -330,8 +398,6 @@ function ManualYaoInput({
 }) {
   const { t } = useI18n();
   const selectedCount = slots.filter(Boolean).length;
-  // 起卦顺序固定为自下而上，因此电子摇卦总是补下一个尚未确定的爻位。
-  const nextEmptyIndex = slots.findIndex((value) => !value);
   const canClear = selectedCount > 0;
 
   const updateSlot = (index: number, value: ManualYaoSlot) => {
@@ -340,46 +406,22 @@ function ManualYaoInput({
     onChange(nextSlots);
   };
 
-  const rollNextYao = () => {
-    if (nextEmptyIndex < 0) return;
-    updateSlot(nextEmptyIndex, rollYaoByThreeCoins());
-  };
-
   return (
     <div className="min-w-0">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <div className="mb-1.5 flex items-center gap-1">
-            <span className="text-[11px] font-medium text-ink sm:text-[12px]">
-              {t('aiChat.paipanFlows.iching.manualYaoTitle')}
-            </span>
-            <span className="text-[11px] text-rose-400">*</span>
-          </div>
-          <p className="text-[11px] leading-5 text-muted">
-            {t('aiChat.paipanFlows.iching.manualYaoDescription')}
-          </p>
-        </div>
-
-        <div className="flex gap-2 sm:shrink-0">
-          <Button
-            type="button"
-            variant="secondary"
-            icon={<Coins size={16} />}
-            disabled={nextEmptyIndex < 0}
-            onClick={rollNextYao}
-          >
-            {t('aiChat.paipanFlows.iching.rollOne')}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            icon={<RotateCcw size={16} />}
-            disabled={!canClear}
-            onClick={() => onChange([...EMPTY_MANUAL_YAO_SLOTS])}
-          >
-            {t('aiChat.paipanFlows.iching.clear')}
-          </Button>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-muted">
+          {t('aiChat.paipanFlows.iching.manualYaoDescription')}
+        </p>
+        <Button
+          type="button"
+          variant="ghost"
+          className="shrink-0"
+          icon={<RotateCcw size={16} />}
+          disabled={!canClear}
+          onClick={() => onChange([...EMPTY_MANUAL_YAO_SLOTS])}
+        >
+          {t('aiChat.paipanFlows.iching.clear')}
+        </Button>
       </div>
 
       <div className="mt-4 space-y-1">
@@ -403,12 +445,12 @@ function ManualYaoInput({
                   copy?.helper ?? t('aiChat.paipanFlows.iching.undetermined'),
               })}
             >
-              <span className="text-[11px] font-medium">{positionLabel}</span>
+              <span className="text-[13px] font-medium">{positionLabel}</span>
               <span className="flex min-w-0 justify-center">
                 <YaoLineGlyph value={value} />
               </span>
               <span
-                className={`inline-flex min-h-8 items-center justify-center rounded-lg border px-2.5 text-[12px] font-semibold ${
+                className={`inline-flex min-h-8 items-center justify-center rounded-lg border px-2.5 text-[13px] font-semibold ${
                   copy?.tone ?? 'border-hairline bg-canvas/25 text-muted'
                 }`}
               >
@@ -417,17 +459,6 @@ function ManualYaoInput({
             </button>
           );
         })}
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px] text-muted">
-        <span className="rounded-lg border border-hairline bg-canvas/25 px-2 py-1">
-          {t('aiChat.paipanFlows.iching.selectedCount', {
-            count: selectedCount,
-          })}
-        </span>
-        <span className="rounded-lg border border-hairline bg-canvas/25 px-2 py-1">
-          {t('aiChat.paipanFlows.iching.movingMarked')}
-        </span>
       </div>
     </div>
   );
@@ -486,24 +517,26 @@ export function IchingFlow({
         }}
       />
 
-      {method === 'three' || method === 'array' || method === 'manual' ? (
-        <>
-          {(method === 'three' || method === 'array') && (
-            <NumberSlotsInput
-              slots={numberSlots}
-              resizable={method === 'array'}
-              onChange={(slots) => onManyChanges(buildNumberSlotChanges(slots))}
-            />
-          )}
+      {method === 'coins' && (
+        <CoinTray
+          rolls={readTosses(draft)}
+          onChange={(rolls) => onChange(['$tosses'], rolls)}
+        />
+      )}
+      {(method === 'three' || method === 'array') && (
+        <NumberSlotsInput
+          slots={numberSlots}
+          resizable={method === 'array'}
+          onChange={(slots) => onManyChanges(buildNumberSlotChanges(slots))}
+        />
+      )}
 
-          {method === 'manual' && (
-            <ManualYaoInput
-              slots={manualYaoSlots}
-              onChange={(slots) => onManyChanges(buildManualYaoChanges(slots))}
-            />
-          )}
-        </>
-      ) : null}
+      {method === 'manual' && (
+        <ManualYaoInput
+          slots={manualYaoSlots}
+          onChange={(slots) => onManyChanges(buildManualYaoChanges(slots))}
+        />
+      )}
 
       <ChoiceGrid
         title={t('letfate.castTime')}

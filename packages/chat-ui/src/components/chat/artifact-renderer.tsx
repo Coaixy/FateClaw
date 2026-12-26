@@ -208,6 +208,13 @@ function ArtifactBlock({
         <div className={cn('w-full min-w-0 mx-auto', shellClassName)}>
           {visualization ? (
             <ArtifactChartMount host={chartHost} active={!expanded} />
+          ) : entry.skill === 'iching-paipan' ||
+            entry.skill === 'meihua-paipan' ? (
+            // These boards wrap at their natural width. Let the sheet scroll
+            // instead of shrinking the text on short screens.
+            <div className="@container/artifact">
+              <ArtifactChartMount host={chartHost} active={!expanded} />
+            </div>
           ) : (
             <ResponsiveArtifactFrame
               fitViewportHeight={fitViewportHeight}

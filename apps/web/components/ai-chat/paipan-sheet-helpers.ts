@@ -1,3 +1,4 @@
+import { lineValue, readTosses } from './paipan-flows/coin-toss';
 import type { PaipanFlowHelpers } from '@/components/ai-chat/paipan-flows';
 import type { PaipanSchema } from '@/features/paipan/api';
 
@@ -486,7 +487,12 @@ function buildInitialDraftForSkill(
       typeof base.datetime === 'string' && base.datetime.trim().length > 0;
     return {
       ...base,
-      method: typeof base.method === 'string' ? base.method : 'dayan',
+      method:
+        skillDir === 'iching-paipan'
+          ? 'coins'
+          : typeof base.method === 'string'
+            ? base.method
+            : 'dayan',
       $useCurrentTime: !hasPresetDatetime,
       datetime: hasPresetDatetime ? base.datetime : undefined,
     };
@@ -556,7 +562,10 @@ function buildSubmitInputForSkill(
     const method =
       typeof normalized.method === 'string' ? normalized.method : 'dayan';
     const useCurrentTime = getValueAtPath(input, ['$useCurrentTime']) !== false;
-    if (method !== 'manual') {
+    if (method === 'coins') {
+      normalized.method = 'manual';
+      normalized.yao = readTosses(input).map(lineValue).join('');
+    } else if (method !== 'manual') {
       delete normalized.yao;
     }
     if (method !== 'three' && method !== 'array') {
@@ -706,6 +715,9 @@ function validateDraftForSkill(
       );
     }
 
+    if (method === 'coins' && readTosses(draft).length !== 6) {
+      return t?.('aiChat.paipanFlows.iching.incomplete') ?? '请摇满六爻';
+    }
     if (method === 'manual' && !/^[6789]{6}$/.test(yao)) {
       return (
         t?.('aiChat.paipanSheet.validation.invalidManualYao') ??

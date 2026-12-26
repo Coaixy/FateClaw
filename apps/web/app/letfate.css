@@ -1117,3 +1117,163 @@
 .lf-shared .chat-content > div {
   padding-inline: 0;
 }
+
+/* The fixed sheet action advances one line. The six positions stay still. */
+.lf-method-form:has(.lf-toss) {
+  gap: clamp(10px, 2dvh, 20px);
+}
+.lf-toss {
+  max-width: 420px;
+  width: 100%;
+  margin: auto;
+}
+.lf-coins {
+  display: flex;
+  margin-inline: auto;
+  border-radius: 18px;
+  cursor: pointer;
+  touch-action: manipulation;
+  justify-content: center;
+  gap: clamp(14px, 5vw, 28px);
+  padding-block: 6px 3px;
+  perspective: 420px;
+}
+.lf-coins:disabled {
+  cursor: default;
+}
+.lf-coins i {
+  display: block;
+  width: clamp(49px, 8.5dvh, 72px);
+  aspect-ratio: 1;
+  background: url('/art/coins.webp') 0 center / 200% 100% no-repeat;
+  filter: drop-shadow(0 4px 3px #4c2c0a24);
+  transform: rotate(var(--turn, 3deg));
+}
+.lf-coins i:first-child {
+  --turn: -13deg;
+}
+.lf-coins i:last-child {
+  --turn: 16deg;
+}
+.lf-coins i[data-face='3'] {
+  background-position: 100% center;
+}
+.lf-toss-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  color: var(--lf-dim);
+  font-variant-numeric: tabular-nums;
+}
+.lf-toss-head .ui-button {
+  min-height: 44px;
+  padding-inline: 8px 0;
+}
+.lf-toss-lines {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--lf-edge);
+  background: var(--ui-glass);
+  border-radius: 18px;
+  padding: 6px;
+}
+.lf-toss-lines li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr minmax(70px, 34%) 1fr;
+  padding: 3px 10px;
+  min-height: clamp(28px, 4.1dvh, 36px);
+  border-radius: 11px;
+  font-size: 14px;
+  color: var(--lf-dim);
+}
+.lf-toss-lines li > span:first-child {
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.lf-toss-lines li > span:last-child {
+  text-align: right;
+  font-weight: 500;
+}
+.lf-toss-lines li i {
+  border-top: 1.5px dashed var(--lf-edge);
+}
+.lf-toss-lines li[data-next='true'] {
+  background: var(--lf-wash);
+  color: var(--lf-ink);
+  font-weight: 600;
+}
+.lf-toss-lines li[data-next='true'] i {
+  border-color: var(--lf-paint);
+}
+.lf-toss-lines li[data-value] {
+  color: var(--lf-ink);
+}
+.lf-toss-lines li[data-value] i {
+  display: flex;
+  justify-content: space-between;
+  border: none;
+}
+.lf-toss-lines li[data-value] i::before,
+.lf-toss-lines li[data-value] i::after {
+  content: '';
+  height: 7px;
+  border-radius: 2px;
+  background: currentColor;
+  width: 42%;
+}
+.lf-toss-lines li:is([data-value='7'], [data-value='9']) i::before {
+  width: 100%;
+}
+.lf-toss-lines li:is([data-value='7'], [data-value='9']) i::after {
+  display: none;
+}
+.lf-toss-lines li:is([data-value='6'], [data-value='9']) {
+  color: var(--lf-accent);
+}
+.ui-actions .lf-toss-action {
+  min-height: 52px;
+  border-radius: 16px;
+  background: #254943;
+  color: #fffdf5;
+  font-size: 18px;
+  letter-spacing: 0.035em;
+  touch-action: manipulation;
+  box-shadow:
+    inset 0 1px #ffffff29,
+    0 6px 14px -8px #123d39aa;
+}
+.ui-actions .lf-toss-action:enabled:hover {
+  background: #305851;
+}
+:lang(en).lf-toss-lines li {
+  font-size: 12px;
+  line-height: 1.25;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lf-coins i[data-tossed='true'] {
+    animation: lf-toss 340ms var(--ui-ease);
+  }
+  .lf-coins i:nth-child(2) {
+    animation-delay: 26ms;
+  }
+  .lf-coins i:last-child {
+    animation-delay: 50ms;
+  }
+  .lf-toss-lines li[data-value] i {
+    animation: lf-rise var(--ui-glide) var(--ui-ease);
+  }
+}
+@keyframes lf-toss {
+  from {
+    transform: rotate(var(--turn, 3deg)) rotateX(-360deg);
+  }
+  45% {
+    transform: translateY(-13px) rotate(var(--turn, 3deg)) rotateX(-160deg);
+  }
+  84% {
+    transform: translateY(2px) rotate(var(--turn, 3deg)) rotateX(10deg);
+  }
+}

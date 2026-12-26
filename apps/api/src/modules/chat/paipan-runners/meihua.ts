@@ -135,5 +135,8 @@ export async function runMeihuaPaipan(
   return {
     method,
     ...chart,
+    // Counts and trigrams determine the hexagrams independently of the time.
+    // Capture the calendar once at casting, so replay never uses the viewer’s clock.
+    time: chart.time ?? runByTime({}).time,
   };
 }

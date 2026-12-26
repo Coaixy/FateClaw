@@ -1511,6 +1511,10 @@ export const enMessages = {
         manualYaoTitle: 'Six yao lines',
         manualYaoDescription:
           'Set lines from bottom to top. Click a line to cycle its type.',
+        coins: 'Coin toss',
+        undo: 'Undo toss',
+        incomplete: 'Cast all six lines first',
+        tossCoins: 'Toss coins',
         rollOne: 'Roll one line',
         clear: 'Clear',
         setYaoAria: 'Set {position}, currently {value}',
@@ -1533,8 +1537,8 @@ export const enMessages = {
           three: { label: 'Three numbers', hint: 'Enter 3 numbers' },
           array: { label: 'Number list', hint: 'Enter 2 or more numbers' },
           manual: {
-            label: 'Manual / virtual coin toss',
-            hint: 'Click six yao lines or roll each line with three coins',
+            label: 'Manual entry',
+            hint: 'Enter each line manually',
           },
         },
         yaoPositions: [

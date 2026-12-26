@@ -39,13 +39,21 @@ describe('chart dialog', () => {
     expect(html).toContain('粘贴盘面');
     expect(html).not.toMatch(/<input|<textarea|<select|八字|付费模型/);
   });
-  it('starts with empty numbers and cannot produce a random chart implicitly', () => {
+  it('opens the coin tray for Liuyao without changing the Jingzhan default', () => {
     const first = reduce(empty, pick(six));
-    expect(first.draft.method).toBe('three');
+    expect(first.draft.method).toBe('coins');
+    expect(
+      reduce(empty, pick({ ...six, skill: 'jingzhan-paipan' })).draft.method,
+    ).toBe('dayan');
     expect(fields.validateDraftForSkill(six.skill, first.draft)).toBeTruthy();
   });
   it('separates method drafts, preserves values on back and resets on dismissal', () => {
-    const numbers = reduce(reduce(empty, pick(six)), {
+    const three = reduce(reduce(empty, pick(six)), {
+      type: 'changeDraft',
+      path: ['method'],
+      value: 'three',
+    });
+    const numbers = reduce(three, {
       type: 'changeDraft',
       path: ['numbers'],
       value: [38, 72, 19],

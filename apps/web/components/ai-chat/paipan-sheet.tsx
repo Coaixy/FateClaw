@@ -21,6 +21,7 @@ import {
   INITIAL_PAIPAN_SHEET_STATE,
   paipanSheetReducer,
 } from './paipan-sheet-state';
+import { readTosses, tossCoins } from './paipan-flows/coin-toss';
 import { ChartCatalog, chartLabel } from './chart-catalog';
 import { ArtifactRenderer } from '@/components/chat/artifact-renderer';
 import { ClientProfileSelector } from '@/components/ai-chat/client-profile-selector';
@@ -808,6 +809,8 @@ export function PaipanSheet({
   const invalid = selectedCatalogItem
     ? validateDraftForSkill(selectedCatalogItem.skill, sheet.draft, t)
     : null;
+  const tosses =
+    sheet.draft.method === 'coins' ? readTosses(sheet.draft) : null;
   const footer = selectedCatalogItem ? (
     <SheetActions>
       {preview ? (
@@ -835,9 +838,18 @@ export function PaipanSheet({
               : t('aiChat.paipanSheet.actions.loginStartChat')}
           </Button>
         </>
+      ) : tosses && tosses.length < 6 ? (
+        <Button
+          type="button"
+          className="lf-toss-action"
+          onClick={() => handleChange(['$tosses'], [...tosses, tossCoins()])}
+        >
+          {t('aiChat.paipanFlows.iching.rollOne')}
+        </Button>
       ) : (
         <Button
           type="button"
+          className={tosses ? 'lf-toss-action' : undefined}
           disabled={!!invalid}
           title={invalid ?? undefined}
           loading={sheet.submitting}

@@ -77,7 +77,6 @@ export function paipanSheetReducer(
       const saved = drafts[item.skill];
       const draft =
         saved?.draft ?? buildInitialDraftForSkill(item.skill, item.parameters);
-      if (!saved && item.skill === 'iching-paipan') draft.method = 'three';
       return {
         ...INITIAL_PAIPAN_SHEET_STATE,
         selectedSkill: item.skill,
