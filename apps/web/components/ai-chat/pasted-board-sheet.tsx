@@ -19,7 +19,10 @@ import {
   SheetActions,
   OptionPicker,
 } from '@fateclaw/chat-ui/ui';
-import type { UserPastedBoardInput } from '@/features/chat/pasted-board-input';
+import type {
+  UserPastedBoardInput,
+  UnsentPastedBoard,
+} from '@/features/chat/pasted-board-input';
 import type { PaipanCatalogItem } from '@/features/paipan/api';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/use-toast';
@@ -28,10 +31,14 @@ interface PastedBoardSheetProps {
   open: boolean;
   initialContent: string;
   initialQuestion?: string;
+  retained?: UnsentPastedBoard;
   catalog: PaipanCatalogItem[];
   submitBlockedMessage?: string;
-  onClose: () => void;
-  onSubmit: (input: UserPastedBoardInput) => Promise<void> | void;
+  onClose: (retained?: UnsentPastedBoard) => void;
+  onSubmit: (
+    input: UserPastedBoardInput,
+    onRejected: (reason: string) => void,
+  ) => Promise<boolean>;
   modelControl?: ReactNode;
 }
 
@@ -72,6 +79,7 @@ export function PastedBoardSheet({
   open,
   initialContent,
   initialQuestion,
+  retained,
   catalog,
   submitBlockedMessage = '',
   modelControl,
@@ -87,12 +95,18 @@ export function PastedBoardSheet({
   // category/content 是同一份表单草稿（打开弹层时一并重置），合并到 reducer；
   // submitting 是独立的异步提交生命周期，保持单独 state。
   const [draft, dispatchDraft] = useReducer(draftReducer, {
-    category: categoryOptions[0] ?? '',
-    content: initialContent,
+    category: retained?.category ?? categoryOptions[0] ?? '',
+    content: retained?.content ?? initialContent,
   });
   const { category, content } = draft;
-  const [question, setQuestion] = useState(initialQuestion ?? '');
-  const [custom, setCustom] = useState(!catalog.length);
+  const [question, setQuestion] = useState(
+    retained?.question ?? initialQuestion ?? '',
+  );
+  const [custom, setCustom] = useState(
+    retained ? !categoryOptions.includes(retained.category) : !catalog.length,
+  );
+  const [notSent, setNotSent] = useState(Boolean(retained));
+  const [reason, setReason] = useState(retained?.reason);
   const [submitting, setSubmitting] = useState(false);
   const wasOpenRef = useRef(false);
 
@@ -106,10 +120,10 @@ export function PastedBoardSheet({
     wasOpenRef.current = true;
     dispatchDraft({
       type: 'reset',
-      category: categoryOptions[0] ?? '',
-      content: initialContent,
+      category: retained?.category ?? categoryOptions[0] ?? '',
+      content: retained?.content ?? initialContent,
     });
-  }, [categoryOptions, initialContent, open]);
+  }, [categoryOptions, initialContent, open, retained]);
 
   const trimmedCategory = category.trim();
   const trimmedContent = content.trim();
@@ -118,7 +132,8 @@ export function PastedBoardSheet({
   const handleSubmit = async () => {
     if (busy) return;
     if (submitBlockedMessage) {
-      toast('error', submitBlockedMessage);
+      setNotSent(true);
+      setReason(submitBlockedMessage);
       return;
     }
     if (!trimmedCategory) {
@@ -130,12 +145,23 @@ export function PastedBoardSheet({
       return;
     }
     setSubmitting(true);
+    setNotSent(false);
+    setReason(
+      navigator.onLine === false ? t('aiChat.boardOffline') : undefined,
+    );
     try {
-      await onSubmit({
-        category: trimmedCategory,
-        content: trimmedContent,
-        question: question.trim() || t('aiChat.pastedBoard.defaultQuestion'),
-      });
+      const accepted = await onSubmit(
+        {
+          category: trimmedCategory,
+          content: trimmedContent,
+          question: question.trim() || t('aiChat.pastedBoard.defaultQuestion'),
+        },
+        setReason,
+      );
+      if (accepted) onClose();
+      else setNotSent(true);
+    } catch {
+      setNotSent(true);
     } finally {
       setSubmitting(false);
     }
@@ -143,11 +169,19 @@ export function PastedBoardSheet({
 
   const handleClose = () => {
     if (busy) return;
-    onClose();
+    onClose(notSent ? { category, content, question, reason } : undefined);
   };
 
   const footer = (
     <SheetActions>
+      {notSent && (
+        <p className="w-full text-sm text-error" role="alert">
+          {t('aiChat.boardSendFailed')}{' '}
+          {reason === '费用来源已变化，请核对后再发送'
+            ? t('aiChat.boardPoolChanged')
+            : reason}
+        </p>
+      )}
       {modelControl ? <div className="w-full">{modelControl}</div> : null}
       <Button
         type="button"
@@ -180,7 +214,7 @@ export function PastedBoardSheet({
       title={t('aiChat.pastedBoard.title')}
       footer={footer}
     >
-      <div className="lf-steps">
+      <fieldset className="lf-steps" disabled={busy}>
         <OptionPicker
           title={t('aiChat.pastedBoard.categoryLabel')}
           value={custom ? 'other' : category}
@@ -240,7 +274,7 @@ export function PastedBoardSheet({
             onChange={(event) => setQuestion(event.target.value)}
           />
         </label>
-      </div>
+      </fieldset>
     </BottomSheet>
   );
 }

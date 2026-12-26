@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useRef,
   useState,
 } from 'react';
 import { ChevronDown, Loader2, PencilLine } from 'lucide-react';
@@ -34,10 +35,10 @@ import {
   PAIPAN_SHEET_HELPERS,
 } from '@/components/ai-chat/paipan-sheet-helpers';
 import type { ClientProfile } from '@/features/chat/client-profiles-api';
+import type { GuestPreview } from '@/features/chat/login-handoff';
 import {
   type PaipanCatalogItem,
   type PaipanCommitResponse,
-  type PaipanPreviewResponse,
   type PaipanSchema,
   paipanApi,
 } from '@/features/paipan/api';
@@ -61,6 +62,7 @@ interface PaipanSheetProps {
   catalogLoading: boolean;
   sessionId?: string;
   initialSkill?: string | null;
+  recovered?: GuestPreview;
   /** 外部带入需自动预选并预填的客户 id（如客户卡片"发起排盘"）。 */
   initialClientId?: string | null;
   allowClientProfiles?: boolean;
@@ -71,7 +73,7 @@ interface PaipanSheetProps {
   onPaste?: () => void;
   onBoards?: () => void;
   onReload?: () => void;
-  onAuthRequired?: (preview?: PaipanPreviewResponse) => void;
+  onAuthRequired?: (preview?: GuestPreview) => void;
   onCommitted: (result: PaipanCommitResponse) => Promise<void> | void;
 }
 
@@ -546,6 +548,7 @@ export function PaipanSheet({
   catalogLoading,
   sessionId,
   initialSkill,
+  recovered,
   initialClientId,
   allowClientProfiles = false,
   lockSkill = false,
@@ -562,8 +565,16 @@ export function PaipanSheet({
   const { t } = useI18n();
   const [sheet, dispatchSheet] = useReducer(
     paipanSheetReducer,
-    INITIAL_PAIPAN_SHEET_STATE,
+    recovered
+      ? {
+          ...INITIAL_PAIPAN_SHEET_STATE,
+          selectedSkill: recovered.previewResult.skillContextEntry.skill,
+          draft: recovered.draft,
+          previewResult: recovered.previewResult,
+        }
+      : INITIAL_PAIPAN_SHEET_STATE,
   );
+  const boardView = useRef<HTMLDivElement>(null);
 
   const selectedCatalogItem = useMemo(
     () => catalog.find((item) => item.skill === sheet.selectedSkill) ?? null,
@@ -591,7 +602,7 @@ export function PaipanSheet({
 
   // Initial selections from customer profiles still go straight to their
   // form. The catalog is a real step, including when navigating back.
-  const [autopick, setAutopick] = useState(true);
+  const [autopick, setAutopick] = useState(!recovered);
   useEffect(() => {
     if (!open) {
       dispatchSheet({ type: 'reset' });
@@ -697,9 +708,24 @@ export function PaipanSheet({
     }
   };
 
+  const requestLogin = () => {
+    const openLine = boardView.current?.querySelector<HTMLDetailsElement>(
+      'details[data-yao][open]',
+    )?.dataset.yao;
+    onAuthRequired?.(
+      sheet.previewResult
+        ? {
+            previewResult: sheet.previewResult,
+            draft: sheet.draft,
+            openLine: openLine ? Number(openLine) : undefined,
+          }
+        : undefined,
+    );
+  };
+
   const handleCommitIntoCurrentSession = async () => {
     if (!canCommit) {
-      onAuthRequired?.(sheet.previewResult ?? undefined);
+      requestLogin();
       return;
     }
 
@@ -732,7 +758,7 @@ export function PaipanSheet({
 
   const handleStartChatFromPreview = async () => {
     if (!canCommit) {
-      onAuthRequired?.(sheet.previewResult ?? undefined);
+      requestLogin();
       return;
     }
 
@@ -882,9 +908,14 @@ export function PaipanSheet({
     >
       <div key={step} className="lf-sheet-step">
         {preview ? (
-          <div className="lf-board-view">
+          <div className="lf-board-view" ref={boardView}>
             <ArtifactRenderer
               fitViewportHeight
+              initialOpenLine={
+                preview === recovered?.previewResult
+                  ? recovered.openLine
+                  : undefined
+              }
               entries={[preview.skillContextEntry]}
             />
           </div>

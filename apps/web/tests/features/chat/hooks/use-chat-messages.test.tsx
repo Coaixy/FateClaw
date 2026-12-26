@@ -816,6 +816,86 @@ describe('chat lifecycle', () => {
     ).toMatchObject({ content: 'New uncertain message' });
   });
 
+  it('keeps a pasted chart readable during a lost receipt and reconciles it without another POST', async () => {
+    await mount();
+    const pastedBoard = {
+      category: '八字',
+      content: '年柱 甲子',
+      question: '看事业',
+    };
+    vi.mocked(chatSessionsApi.send).mockRejectedValueOnce(
+      Object.assign(new Error('网络连接失败'), { status: 0 }),
+    );
+    await act(async () => {
+      expect(
+        await latest.chat.sendMessageWithOptions(pastedBoard.question, {
+          inputKind: 'user_pasted_board',
+          pastedBoard,
+        }),
+      ).toBe(true);
+    });
+    expect(latest.chat.run.phase).toBe('syncing');
+    const optimistic = latest.chat.messages.find(
+      (entry) => !entry.is_bot_message,
+    );
+    expect(optimistic?.content).toBe(pastedBoard.question);
+    expect(optimistic?.tool_context).toContain(pastedBoard.content);
+    expect(optimistic?.metadata?.kind).toBe('user_pasted_board');
+    vi.mocked(chatSessionsApi.messages).mockResolvedValue(
+      history([
+        message('saved-user'),
+        message('saved-final', true, 'final', 'request-1'),
+      ]),
+    );
+    await act(async () => {
+      await latest.chat.syncProgress();
+    });
+    expect(latest.chat.run.phase).toBe('completed');
+    expect(latest.chat.messages.map((entry) => entry.id)).toEqual([
+      'saved-user',
+      'saved-final',
+    ]);
+    expect(chatSessionsApi.send).toHaveBeenCalledOnce();
+  });
+
+  it.each(['', 'A'])(
+    'keeps an explicitly rejected chart out of the timeline for session "%s"',
+    async (session) => {
+      const previous = session
+        ? [message('earlier'), message('answer', true, 'final')]
+        : [];
+      vi.mocked(chatSessionsApi.messages).mockResolvedValue(history(previous));
+      await mount(session);
+      const rejected = vi.fn();
+      const reason = '费用来源已变化，请核对后再发送';
+      vi.mocked(chatSessionsApi.send).mockRejectedValueOnce(
+        Object.assign(new Error(reason), { status: 409 }),
+      );
+      await act(async () => {
+        expect(
+          await latest.chat.sendMessageWithOptions(
+            '看事业',
+            {
+              inputKind: 'user_pasted_board',
+              pastedBoard: {
+                category: '八字',
+                content: '年柱 甲子',
+                question: '看事业',
+              },
+            },
+            rejected,
+          ),
+        ).toBe(false);
+      });
+      expect(rejected).toHaveBeenCalledExactlyOnceWith(reason);
+      expect(latest.selectedSession).toBe(session || 'created');
+      expect(latest.chat.messages).toEqual(previous);
+      expect(latest.chat.run.error).toBeNull();
+      expect(latest.chat.sending).toBe(false);
+      expect(chatSessionsApi.send).toHaveBeenCalledOnce();
+    },
+  );
+
   it('accepts a later request from another tab and rejects an old final during a new admission', async () => {
     const firstTurn = [
       message('first-user'),

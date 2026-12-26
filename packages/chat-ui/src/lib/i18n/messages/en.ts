@@ -456,7 +456,8 @@ export const enMessages = {
       passwordMin: 'New password must be at least {min} characters',
       passwordMismatch: 'The two new passwords do not match',
       enterCurrentPassword: 'Enter current password',
-      passwordUpdated: 'Password updated',
+      passwordUpdated:
+        'Password updated. Sign in again with your new password.',
       changePasswordFailed: 'Failed to change password',
       phoneNotVerified: 'The account phone number is not verified yet',
       accountPhoneUnbound: 'No phone number is bound to this account',
@@ -1100,7 +1101,13 @@ export const enMessages = {
     sendFailed: 'Failed to send. Please try again later',
     previousMessageProcessing:
       'The previous message is still being processed. Please try again later',
-    boardSendFailed: 'Failed to send chart data. Please try again later',
+    boardSendFailed:
+      'Reading not sent. Your chart and question are still here.',
+    boardPoolChanged:
+      'The billing source changed. Check it before sending again.',
+    boardOffline: 'Check your connection before sending again.',
+    boardSendPending:
+      'Checking whether your reading was submitted. Please don’t send it again.',
     toolbar: {
       jointPaipan: 'Chart tools',
     },

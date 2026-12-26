@@ -1,6 +1,7 @@
 'use client';
 
 import { Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { Button, ChoiceGroup, IconButton, Input } from '@fateclaw/chat-ui/ui';
 import {
   useCallback,
@@ -13,6 +14,7 @@ import {
 
 import { authApi, type CaptchaChallenge } from '@/features/auth/api';
 import { useAuth } from '@/features/auth/hooks/use-auth';
+import { buildLoginHref } from '@/lib/auth-redirect';
 import { setAuthToken } from '@/lib/auth-scoped-cache';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/use-toast';
@@ -222,7 +224,8 @@ function InlineMessage({ message }: { message: string }) {
 }
 
 export function TabSecurity() {
-  const { user, refresh } = useAuth();
+  const { user, refresh, logout } = useAuth();
+  const router = useRouter();
   const { toast } = useToast();
   const { t } = useI18n();
   const [choice, setMode] = useState<SecurityMode>('change');
@@ -341,7 +344,11 @@ export function TabSecurity() {
     try {
       await authApi.changePassword(currentPassword, nextPassword);
       dispatchChange({ type: 'resetSecret' });
+      // A normal password change revokes the session. SMS recovery, below,
+      // returns a replacement token and keeps its separate refresh flow.
+      logout();
       toast('success', t('pages.profile.passwordUpdated'));
+      router.replace(buildLoginHref());
     } catch (error) {
       dispatchChange({
         type: 'error',

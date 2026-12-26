@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import {
   Button,
   IconButton,
@@ -481,6 +482,20 @@ export function IchingFlow({
       ? String(getValueAtPath(draft, ['method']))
       : 'dayan';
   const useCurrentTime = getValueAtPath(draft, ['$useCurrentTime']) !== false;
+  const customTime = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (useCurrentTime) return;
+    // Leave focus on the time choice so mobile pickers only open on request.
+    const frame = requestAnimationFrame(async () => {
+      const field = customTime.current;
+      // Returning from the preview can still be resizing the sheet.
+      const motion = field?.closest('[role="dialog"]')?.getAnimations();
+      if (motion?.length)
+        await Promise.allSettled(motion.map((animation) => animation.finished));
+      if (field?.isConnected) field.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [useCurrentTime]);
 
   const yao =
     typeof getValueAtPath(draft, ['yao']) === 'string'
@@ -573,12 +588,14 @@ export function IchingFlow({
       />
 
       {!useCurrentTime && (
-        <DateTimeField
-          title={t('aiChat.paipanFlows.iching.customTimeField')}
-          required
-          value={getValueAtPath(draft, ['datetime'])}
-          onChange={(value) => onChange(['datetime'], value)}
-        />
+        <div ref={customTime} className="min-w-0">
+          <DateTimeField
+            title={t('aiChat.paipanFlows.iching.customTimeField')}
+            required
+            value={getValueAtPath(draft, ['datetime'])}
+            onChange={(value) => onChange(['datetime'], value)}
+          />
+        </div>
       )}
     </PaipanForm>
   );

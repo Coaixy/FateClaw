@@ -3,6 +3,7 @@ import {
   bindLoginDraft,
   clearLoginDraft,
   stageLoginDraft,
+  takeGuestPreview,
   takeLoginDraft,
 } from '@/features/chat/login-handoff';
 
@@ -15,6 +16,84 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.unstubAllGlobals());
+
+function guestCast(skill = 'iching-paipan', lifetime = 30_000) {
+  return {
+    previewResult: {
+      previewId: 'cast-1',
+      expiresAt: new Date(Date.now() + lifetime).toISOString(),
+      skillContextEntry: { skill, output: '爻码 798778' },
+    },
+    draft: {
+      method: 'coins',
+      $tosses: [
+        [2, 2, 3],
+        [3, 3, 3],
+        [3, 2, 3],
+        [2, 2, 3],
+        [3, 2, 2],
+        [3, 3, 2],
+      ],
+      $useCurrentTime: false,
+      datetime: '2026-12-26 10:40',
+    },
+    openLine: 3,
+  };
+}
+
+it('returns the exact guest cast, time and expanded line once on login cancellation', () => {
+  const cast = guestCast();
+  stageLoginDraft('问题', cast);
+  expect(takeGuestPreview()).toEqual(cast);
+  expect(takeGuestPreview()).toBeNull();
+  bindLoginDraft('user-1');
+  expect(takeLoginDraft('user-1')).toBeNull();
+});
+
+it.each(['bazi', 'ziwei', 'qimen', 'liuren', 'meihua', 'jingzhan'])(
+  'restores the original %s preview and its form without recalculation',
+  (system) => {
+    const preview = {
+      previewResult: {
+        previewId: 'test-' + system,
+        expiresAt: new Date(Date.now() + 30_000).toISOString(),
+        skillContextEntry: {
+          skill: system + '-paipan',
+          output: '原盘',
+          artifactData: { title: system, result: [2, 1, 3] },
+        },
+      },
+      draft: { solarDate: '1998-04-29', hour: 0, minute: 37 },
+    };
+    stageLoginDraft('问题', preview);
+    expect(takeGuestPreview()).toEqual(preview);
+    expect(takeGuestPreview()).toBeNull();
+  },
+);
+
+it('hands off only the question and preview ID after login', () => {
+  stageLoginDraft('问题', guestCast());
+  bindLoginDraft('user-1');
+  expect(takeLoginDraft('user-1')).toEqual({
+    owner: 'user-1',
+    question: '问题',
+    previewId: 'cast-1',
+    expiresAt: expect.any(Number),
+  });
+});
+
+it('does not reopen expired, bound, cleared or unrelated previews for a guest', () => {
+  stageLoginDraft('', guestCast('iching-paipan', -1000));
+  expect(takeGuestPreview()).toBeNull();
+  stageLoginDraft('', guestCast());
+  bindLoginDraft('user-1');
+  expect(takeGuestPreview()).toBeNull();
+  stageLoginDraft('', guestCast());
+  clearLoginDraft();
+  expect(takeGuestPreview()).toBeNull();
+  stageLoginDraft('', guestCast('unknown-paipan'));
+  expect(takeGuestPreview()).toBeNull();
+});
 
 it('recovers a guest preview only on the next login, once', () => {
   stageLoginDraft('问题', {

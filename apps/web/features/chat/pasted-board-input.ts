@@ -16,6 +16,7 @@ const PASTED_BOARD_CATEGORY_ALIASES: Readonly<Record<string, string>> = {
 
 export type ChatInputKind = ChatInputKindDto;
 export type UserPastedBoardInput = UserPastedBoardInputDto;
+export type UnsentPastedBoard = UserPastedBoardInput & { reason?: string };
 
 export interface UserPastedBoardRequest {
   content: string;

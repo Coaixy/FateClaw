@@ -2,6 +2,8 @@
 
 **2026-12-26 · 本地验证 · 分支 `letfate-v2`**　[产品目标](README.md) · [设计与排期原稿](development-plan.md) · [记忆说明](../memory.md)
 
+[用户站全流程实测与修复记录](workflow-review.md)覆盖注册、登录、七种排盘、手动贴盘、解读与追问、历史、分享、记忆、设置、反馈及支付确认前的操作。下方原始开发记录保留各自的验证时间和范围。
+
 [手机首页](screens/mobile.png) · [桌面首页](screens/home.png) · [桌面夜景](screens/desktop-dark.png) · [原盘定位](screens/marker.png) · [归档撤销](screens/undo.png)
 
 [排盘目录](screens/catalog.png) · [八字](screens/bazi.png) · [梅花易数](screens/meihua.png) · [奇门选时](screens/qimen-options.png) · [奇门盘面](screens/qimen.png) · [暗色模式](screens/dark.png)
@@ -9,6 +11,8 @@
 [电子摇卦](screens/liuyao.png) · [六爻摇毕](screens/liuyao-cast.png) · [既济之随](screens/liuyao-board.png) · [展开世爻](screens/liuyao-detail.png) · [乾为天静卦](screens/liuyao-static.png)
 
 咸之革　[桌面盘面](screens/liuyao-xian-desktop.png) · [手机盘面](screens/liuyao-xian.png) · [展开初爻](screens/liuyao-xian-detail.png)
+
+访客六爻　[核对指定时间](screens/liuyao-custom-time.png) · [从登录页返回原盘](screens/liuyao-login-return.png) · [体验与修改记录](liuyao-iterations.md)
 
 [手机对话](screens/chat.png) · [分享海报](screens/poster.png) · [访客阅读](screens/shared.png) · [抽屉](screens/drawer.png) · [对话历史](screens/history.png) · [记忆管理](screens/memory.png) · [共享组件库](../../packages/chat-ui/src/components/ui/README.md)
 
@@ -28,6 +32,8 @@
 - 手机输入框固定在底部，键盘弹起时随可见区域调整。「＋ 工具」打开排盘目录。七种术数都进入独立的完整表单，手机底部展开，桌面居中。操作时隐藏聊天输入和模型选择。返回目录后再选术数，保留本次面板内各自的参数。关闭面板清空排盘草稿，聊天问题保留。预览后选择「带入对话」可保存原盘，解读需另行发送。
 - 粘贴盘面时，原文与所问问题分开填写，「发送解读」会发起模型请求。对话中可通过同一目录选择已有盘面。
 - 六爻默认电子摇卦。点三枚铜钱或底部「摇一爻」，从下往上逐爻记录。可撤回上一爻，摇满后再点「起卦」。电子摇卦和手动录入各自保留草稿，后端均接收自下而上的六位爻码。
+- 七种手动排盘都支持从登录页返回原预览、继续修改已填信息。同一标签页只能恢复一次，原预览过期或暂存达 30 分钟时失效，以较早者为准。六爻还会恢复已展开的爻辞，选「指定时间」时把完整输入框滚动到「起卦」上方。
+- 本人对话中可展开「盘面原文」核对自贴内容。账号安全里修改密码成功后会退出，使用新密码登录后返回设置。短信重置成功后仍保持登录。
 - 六爻先看月建、日辰和旬空，紧接着列出神煞。左列六神，本卦缺亲时在对应爻旁列伏神。世应只标在本卦，变卦只写动爻所化，静卦省去变卦列。点任一爻展开爻值、日月关系、纳音和旁伏等，下方只列该爻的爻辞及本卦的卦辞、彖辞。再点收起，切换爻位时只保留当前爻展开。
 - 八字盘隐藏格局。梅花盘依次列时间、四柱与空亡、起卦方式，再列五卦，不标动爻和体用。报数或指定上下卦的新盘在起卦时记录时间，旧盘缺时间时留空。这些显示调整保留原始排盘数据和原有文本复制功能。
 - 六爻报数、由下而上的六位爻值、明确指定大衍或略筮、奇门当前时间与指定时间有直接路径。以「六爻报数 38 72 19，问周五复试」为例，运行时先取真实盘面，随后停用本轮的新建盘面工具。未命中的说法仍依赖模型和既有工具。手动排盘保留。

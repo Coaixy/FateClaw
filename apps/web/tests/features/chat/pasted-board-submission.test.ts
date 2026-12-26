@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { startUserPastedBoardSubmission } from '../../../features/chat/pasted-board-submission';
 import type { UserPastedBoardInput } from '../../../features/chat/pasted-board-input';
@@ -9,81 +9,41 @@ const pastedBoard: UserPastedBoardInput = {
   question: '看看事业',
 };
 
-function createDeferred<T>() {
-  let resolve!: (value: T) => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<T>((promiseResolve, promiseReject) => {
-    resolve = promiseResolve;
-    reject = promiseReject;
-  });
-  return { promise, resolve, reject };
-}
+afterEach(() => vi.unstubAllGlobals());
 
 describe('startUserPastedBoardSubmission', () => {
-  it('closes the sheet while the message send is still pending', async () => {
-    const sendResult = createDeferred<boolean>();
-    const events: string[] = [];
-    const sendMessage = vi.fn(() => {
-      events.push('send');
-      return sendResult.promise;
-    });
-
-    startUserPastedBoardSubmission({
+  it('keeps an offline chart editable without creating a session or posting a turn', async () => {
+    const sendMessage = vi.fn();
+    vi.stubGlobal('navigator', { onLine: false });
+    const sent = await startUserPastedBoardSubmission({
       pastedBoard,
       sendMessage,
-      closeSheet: () => events.push('close-sheet'),
-      clearComposerInput: () => events.push('clear-input'),
-      onSendFailure: () => events.push('send-failure'),
     });
-
-    expect(sendMessage).toHaveBeenCalledWith('看看事业', {
-      inputKind: 'user_pasted_board',
-      pastedBoard,
-    });
-    expect(events).toEqual(['send', 'close-sheet']);
-
-    sendResult.resolve(true);
-    await sendResult.promise;
-    await Promise.resolve();
-
-    expect(events).toEqual(['send', 'close-sheet', 'clear-input']);
+    expect(sent).toBe(false);
+    expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it('reports send failures explicitly', async () => {
-    const error = new Error('send failed');
-    const sendResult = createDeferred<boolean>();
-    const onSendFailure = vi.fn();
-
-    startUserPastedBoardSubmission({
-      pastedBoard,
-      sendMessage: () => sendResult.promise,
-      closeSheet: vi.fn(),
-      onSendFailure,
-    });
-
-    sendResult.reject(error);
-
-    await expect(sendResult.promise).rejects.toThrow('send failed');
-    await Promise.resolve();
-
-    expect(onSendFailure).toHaveBeenCalledWith(error);
-  });
-
-  it('does not duplicate handled send failures', async () => {
-    const sendResult = createDeferred<boolean>();
-    const onSendFailure = vi.fn();
-
-    startUserPastedBoardSubmission({
-      pastedBoard,
-      sendMessage: () => sendResult.promise,
-      closeSheet: vi.fn(),
-      onSendFailure,
-    });
-
-    sendResult.resolve(false);
-    await sendResult.promise;
-    await Promise.resolve();
-
-    expect(onSendFailure).not.toHaveBeenCalled();
-  });
+  it.each([true, false])(
+    'waits for the chat submission outcome (%s) without resending',
+    async (accepted) => {
+      let resolve!: (value: boolean) => void;
+      const sendMessage = vi.fn(
+        () =>
+          new Promise<boolean>((done) => {
+            resolve = done;
+          }),
+      );
+      const result = startUserPastedBoardSubmission({
+        pastedBoard,
+        sendMessage,
+      });
+      expect(sendMessage).toHaveBeenCalledExactlyOnceWith('看看事业', {
+        inputKind: 'user_pasted_board',
+        pastedBoard,
+      });
+      resolve(accepted);
+      await expect(result).resolves.toBe(accepted);
+      expect(sendMessage).toHaveBeenCalledOnce();
+    },
+  );
 });

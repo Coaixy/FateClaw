@@ -1282,7 +1282,11 @@ export function useChatMessages({
   ]);
 
   const sendMessageWithOptions = useCallback(
-    async (text: string, sendOptions?: ChatMessageSendOptions) => {
+    async (
+      text: string,
+      sendOptions?: ChatMessageSendOptions,
+      onBoardRejected?: (reason: string) => void,
+    ) => {
       const content = text.trim();
       if (!content) return false;
       if (isPending || sendingRef.current || stoppingRef.current) return false;
@@ -1374,6 +1378,18 @@ export function useChatMessages({
           timestamp: new Date().toISOString(),
           is_from_me: false,
           is_bot_message: false,
+          ...(sendOptions?.inputKind === 'user_pasted_board'
+            ? {
+                metadata: { kind: 'user_pasted_board' },
+                tool_context: JSON.stringify([
+                  {
+                    skill:
+                      'user-pasted-board::' + sendOptions.pastedBoard.category,
+                    output: sendOptions.pastedBoard.content,
+                  },
+                ]),
+              }
+            : {}),
         };
 
         setMessages((previous) => [...previous, optimisticUser]);
@@ -1470,12 +1486,31 @@ export function useChatMessages({
             updateAwaitingRefresh(true);
             return true;
           }
+          if (sendOptions?.inputKind === 'user_pasted_board') {
+            // The sheet owns a rejected submission. Remove only its local row,
+            // leaving previous turns and uncertain deliveries untouched.
+            setMessages((previous) =>
+              previous.filter((row) => row.id !== optimisticUser.id),
+            );
+            submissionBoundaryRef.current = null;
+            updateAwaitingRefresh(false);
+            transitionRun(sessionId, 'idle', null);
+            onBoardRejected?.(errorMessage);
+            return false;
+          }
           appendAssistantErrorMessage(sessionId, errorMessage);
           transitionRun(sessionId, 'failed', undefined, errorMessage);
           return false;
         }
       } catch (error) {
         if (!isCurrentOperation()) return false;
+        if (sendOptions?.inputKind === 'user_pasted_board') {
+          // Session creation failed before a message could be sent.
+          submissionBoundaryRef.current = null;
+          transitionRun(sendingSessionId, 'idle', null);
+          if (error instanceof Error) onBoardRejected?.(error.message);
+          return false;
+        }
         transitionRun(sendingSessionId, 'failed');
         const errorMessage =
           error instanceof Error

@@ -41,6 +41,7 @@ import { PaipanSkillRail } from '@/components/ai-chat/paipan-skill-rail';
 import {
   shouldPromptForPastedBoard,
   type UserPastedBoardInput,
+  type UnsentPastedBoard,
 } from '@/features/chat/pasted-board-input';
 import { startUserPastedBoardSubmission } from '@/features/chat/pasted-board-submission';
 import {
@@ -50,6 +51,8 @@ import {
 import {
   stageLoginDraft,
   takeLoginDraft,
+  takeGuestPreview,
+  type GuestPreview,
   clearLoginDraft,
 } from '@/features/chat/login-handoff';
 import {
@@ -57,6 +60,7 @@ import {
   continueChart,
 } from '@/features/chat/chart-clarification';
 import { BoardPicker } from './board-picker';
+import { renderPastedBoardContext } from './pasted-board-context';
 import { Welcome } from './letfate-landscape';
 import { Button, IconButton } from '@fateclaw/chat-ui/ui';
 import { useLayoutEffect } from 'react';
@@ -75,7 +79,6 @@ import {
   paipanApi,
   type PaipanCatalogItem,
   type PaipanCommitResponse,
-  type PaipanPreviewResponse,
 } from '@/features/paipan/api';
 import { buildLoginHref } from '@/lib/auth-redirect';
 import { useI18n } from '@/lib/i18n';
@@ -169,6 +172,7 @@ function paipanCatalogReducer(
 // ===== 排盘弹层开合配置 =====
 // 弹层模式、预选术数、是否锁定术数、预选客户 id 总是被同一个打开/关闭动作整体改写。
 type PaipanSheetConfigState = {
+  recovered?: GuestPreview;
   mode: PaipanSheetMode | null;
   skill: string | null;
   lockSkill: boolean;
@@ -176,7 +180,7 @@ type PaipanSheetConfigState = {
 };
 
 type PaipanSheetConfigAction =
-  | { type: 'openPreChat'; skill?: string }
+  | { type: 'openPreChat'; skill?: string; recovered?: GuestPreview }
   | { type: 'openCurrentSession'; skill?: string }
   | { type: 'openForClient'; clientId: string }
   | { type: 'close' };
@@ -198,6 +202,7 @@ function paipanSheetConfigReducer(
       return {
         ...state,
         mode: 'pre-chat',
+        recovered: action.recovered,
         skill: action.skill ?? null,
         lockSkill: Boolean(action.skill),
       };
@@ -229,11 +234,16 @@ type PastedBoardState = {
   draft: string;
   sheetOpen: boolean;
   draftSource: PastedBoardDraftSource;
+  retained?: UnsentPastedBoard;
 };
 
 type PastedBoardAction =
   | { type: 'open'; draft: string; source: PastedBoardDraftSource }
-  | { type: 'close' };
+  | {
+      type: 'close';
+      sheet?: PastedBoardState;
+      retained?: UnsentPastedBoard;
+    };
 
 const INITIAL_PASTED_BOARD_STATE: PastedBoardState = {
   draft: '',
@@ -247,13 +257,18 @@ function pastedBoardReducer(
 ): PastedBoardState {
   switch (action.type) {
     case 'open':
+      if (state.retained && action.source === 'composer')
+        return { ...state, sheetOpen: true };
       return {
         draft: action.draft,
         sheetOpen: true,
         draftSource: action.source,
       };
     case 'close':
-      return { ...state, sheetOpen: false };
+      if (action.sheet && action.sheet !== state) return state;
+      return action.retained
+        ? { ...state, sheetOpen: false, retained: action.retained }
+        : INITIAL_PASTED_BOARD_STATE;
     default:
       return state;
   }
@@ -345,14 +360,20 @@ export function AiChatWorkspace({
   const selectedBoard =
     board?.sessionId === selectedSession ? board : undefined;
   const activeSubmissionRef = useRef<ChatDraftSubmission | null>(null);
+  const [pastedBoardSheet, dispatchPastedBoard] = useReducer(
+    pastedBoardReducer,
+    INITIAL_PASTED_BOARD_STATE,
+  );
+  const createdForPaste = useRef<string | null>(null);
   const createSessionWithDraft = useCallback(
     async (onCreated?: (session: ChatSession) => void) => {
       return createSession((session) => {
+        if (pastedBoardSheet.sheetOpen) createdForPaste.current = session.id;
         onCreated?.(session);
         adoptDraft(session.id, activeSubmissionRef.current ?? undefined);
       });
     },
-    [createSession, adoptDraft],
+    [createSession, adoptDraft, pastedBoardSheet.sheetOpen],
   );
   // 排盘弹层开合配置（模式 / 预选术数 / 锁定 / 预选客户 id）合并为单一 reducer。
   const [paipanSheetConfig, dispatchPaipanSheetConfig] = useReducer(
@@ -363,11 +384,6 @@ export function AiChatWorkspace({
   const [paipanCatalogState, dispatchPaipanCatalog] = useReducer(
     paipanCatalogReducer,
     INITIAL_PAIPAN_CATALOG_STATE,
-  );
-  // 粘贴成盘弹层草稿（内容 / 开合 / 来源）。
-  const [pastedBoardSheet, dispatchPastedBoard] = useReducer(
-    pastedBoardReducer,
-    INITIAL_PASTED_BOARD_STATE,
   );
   // 输入框粘贴疑似排盘文本时的二选一气泡（候选文本 + 原选区）。
   const [pasteChoice, dispatchPasteChoice] = useReducer(
@@ -410,28 +426,53 @@ export function AiChatWorkspace({
     !selectedSession || chatMessages.loadedSessionId === selectedSession;
   const continuationBlocked =
     selectedSessionMessagesLoaded && chatMessages.continuationBlocked;
+  const previousScope = useRef({ selectedSession, userId: user?.id });
   useEffect(() => {
+    if (
+      previousScope.current.selectedSession === selectedSession &&
+      previousScope.current.userId === user?.id
+    )
+      return;
+    // A first message creates a session before the message POST. Keep only
+    // that originating form mounted until the submission has an outcome.
+    if (
+      previousScope.current.userId !== user?.id ||
+      createdForPaste.current !== selectedSession
+    )
+      dispatchPastedBoard({ type: 'close' });
+    createdForPaste.current = null;
+    previousScope.current = { selectedSession, userId: user?.id };
     setChoosing(false);
     setBoard(undefined);
     dispatchPaipanSheetConfig({ type: 'close' });
-    dispatchPastedBoard({ type: 'close' });
     dispatchPasteChoice({ type: 'clear' });
     setPendingPreview(undefined);
   }, [selectedSession, user?.id]);
 
   const requestLogin = useCallback(
-    (draft?: string, preview?: PaipanPreviewResponse) => {
-      if (!stageLoginDraft(draft?.trim() ?? '', preview)) {
+    (draft?: string, preview?: GuestPreview) => {
+      if (
+        !stageLoginDraft(
+          draft?.trim() ?? '',
+          modern ? preview : preview?.previewResult,
+        )
+      ) {
         toast('error', t('letfate.noStorage'));
         return;
       }
       router.push(buildLoginHref());
     },
-    [router, t, toast],
+    [router, t, toast, modern],
   );
 
   useEffect(() => {
     if (authLoading) return;
+    if (modern && !user?.id && !selectedSession) {
+      const recovered = takeGuestPreview();
+      if (recovered)
+        dispatchPaipanSheetConfig({ type: 'openPreChat', recovered });
+      return;
+    }
     if (!user?.id || selectedSession) {
       clearLoginDraft();
       return;
@@ -446,7 +487,14 @@ export function AiChatWorkspace({
           : transfer.question,
       );
     setNewChatStartMode('plain');
-  }, [authLoading, user?.id, selectedSession, setInput, setNewChatStartMode]);
+  }, [
+    authLoading,
+    modern,
+    user?.id,
+    selectedSession,
+    setInput,
+    setNewChatStartMode,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -597,9 +645,12 @@ export function AiChatWorkspace({
     [],
   );
 
-  const closePastedBoardSheet = useCallback(() => {
-    dispatchPastedBoard({ type: 'close' });
-  }, []);
+  const closePastedBoardSheet = useCallback(
+    (retained?: UnsentPastedBoard) => {
+      dispatchPastedBoard({ type: 'close', sheet: pastedBoardSheet, retained });
+    },
+    [pastedBoardSheet],
+  );
 
   const handleComposerPaste = useCallback(
     (event: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -650,37 +701,38 @@ export function AiChatWorkspace({
   }, [pasteChoice.selection, pasteChoice.text, setInput]);
 
   const handlePastedBoardSubmit = useCallback(
-    (pastedBoard: UserPastedBoardInput) => {
+    async (
+      pastedBoard: UserPastedBoardInput,
+      onRejected: (reason: string) => void,
+    ) => {
       if (authLoading) {
-        return;
+        return false;
       }
 
       if (!chatAvailable) {
         requestLogin(pastedBoard.content);
-        return;
+        return false;
       }
       if (continuationBlocked) {
-        return;
+        return false;
       }
 
       if (chatMessages.sending) {
         toast('error', t('aiChat.previousMessageProcessing'));
-        return;
+        return false;
       }
-      const submission =
-        pastedBoardSheet.draftSource === 'composer' ||
-        pastedBoardSheet.draftSource === 'paste'
-          ? takeDraft()
-          : null;
-      activeSubmissionRef.current = submission;
-      startUserPastedBoardSubmission({
+      return startUserPastedBoardSubmission({
         pastedBoard,
         sendMessage: async (content, options) => {
+          const submission =
+            pastedBoardSheet.draftSource === 'manual' ? null : takeDraft();
+          activeSubmissionRef.current = submission;
           try {
-            const sent = await chatMessages.sendMessageWithOptions(content, {
-              ...options,
-              expectedPool,
-            });
+            const sent = await chatMessages.sendMessageWithOptions(
+              content,
+              { ...options, expectedPool },
+              onRejected,
+            );
             if (!sent && submission) restoreDraft(submission);
             return sent;
           } catch (error) {
@@ -690,10 +742,6 @@ export function AiChatWorkspace({
             if (activeSubmissionRef.current === submission)
               activeSubmissionRef.current = null;
           }
-        },
-        closeSheet: () => dispatchPastedBoard({ type: 'close' }),
-        onSendFailure: () => {
-          toast('error', t('aiChat.boardSendFailed'));
         },
       });
     },
@@ -1090,6 +1138,7 @@ export function AiChatWorkspace({
             <Suspense fallback={<ChatLoadingState modern={modern} />}>
               <AiChatMessageList
                 modern={modern}
+                renderMessageContext={renderPastedBoardContext}
                 onSelectBoard={
                   modern && !continuationBlocked ? onSelectBoard : undefined
                 }
@@ -1229,6 +1278,16 @@ export function AiChatWorkspace({
               </Button>
             </div>
           )}
+          {chatMessages.run.phase === 'syncing' &&
+            displayMessages.some(
+              (message) =>
+                message.id.startsWith('opt-user-') &&
+                message.metadata?.kind === 'user_pasted_board',
+            ) && (
+              <p role="status" className="text-center text-sm text-muted">
+                {t('aiChat.boardSendPending')}
+              </p>
+            )}
           {chatMessages.run.error && (
             <p role="alert" className="text-center text-sm text-error">
               {chatMessages.run.error}
@@ -1270,6 +1329,7 @@ export function AiChatWorkspace({
           catalogLoading={paipanCatalogState.loading}
           sessionId={selectedSession || undefined}
           initialSkill={paipanSheetConfig.skill}
+          recovered={paipanSheetConfig.recovered}
           allowClientProfiles={!modern}
           initialClientId={modern ? undefined : paipanSheetConfig.clientId}
           lockSkill={paipanSheetConfig.lockSkill}
@@ -1306,6 +1366,7 @@ export function AiChatWorkspace({
         <PastedBoardSheet
           open={pastedBoardSheet.sheetOpen}
           initialContent={pastedBoardSheet.draft}
+          retained={pastedBoardSheet.retained}
           initialQuestion={pastedBoardSheet.draft === input ? '' : input}
           catalog={paipanCatalogState.items}
           onClose={closePastedBoardSheet}

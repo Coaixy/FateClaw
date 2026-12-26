@@ -63,6 +63,8 @@ const JingzhanChart = dynamic(() => import('../charts/jingzhan-chart'), {
 
 interface ArtifactRendererProps {
   entries: SkillContextEntry[];
+  /** Resume an expanded line when returning to a single Liuyao preview. */
+  initialOpenLine?: number;
   /** Deduct content above the chart only inside a bounded preview. */
   fitViewportHeight?: boolean;
 }
@@ -95,7 +97,7 @@ const CHART_PRESENTATION: Partial<
   'bazi-paipan': { shellClassName: 'max-w-[55rem]' },
 };
 
-function resolveChart(entry: SkillContextEntry) {
+function resolveChart(entry: SkillContextEntry, initialOpenLine?: number) {
   if (entry.artifactType === 'visualization') {
     const artifact = parseVisualizationArtifact(entry.artifactData);
     return artifact ? <VisualizationCanvas artifact={artifact} /> : null;
@@ -107,7 +109,7 @@ function resolveChart(entry: SkillContextEntry) {
     case 'ziwei-paipan':
       return <ZiWeiChart data={data} />;
     case 'iching-paipan':
-      return <LiuyaoChart data={data} />;
+      return <LiuyaoChart data={data} initialOpenLine={initialOpenLine} />;
     case 'jingzhan-paipan':
       return <JingzhanChart data={data} />;
     case 'meihua-paipan':
@@ -144,9 +146,11 @@ function ArtifactChartMount({
 function ArtifactBlock({
   entry,
   fitViewportHeight,
+  initialOpenLine,
 }: {
   entry: SkillContextEntry;
   fitViewportHeight: boolean;
+  initialOpenLine?: number;
 }) {
   const { t } = useI18n();
   const { toast } = useToast();
@@ -155,7 +159,10 @@ function ArtifactBlock({
   useLayoutEffect(() => {
     setChartHost(document.createElement('div'));
   }, []);
-  const chart = useMemo(() => resolveChart(entry), [entry]);
+  const chart = useMemo(
+    () => resolveChart(entry, initialOpenLine),
+    [entry, initialOpenLine],
+  );
   if (!chart || entry.artifactData == null) return null;
 
   const visualization =
@@ -285,6 +292,7 @@ function ArtifactBlock({
 export function ArtifactRenderer({
   entries,
   fitViewportHeight = false,
+  initialOpenLine,
 }: ArtifactRendererProps) {
   if (!entries || entries.length === 0) return null;
   return (
@@ -294,6 +302,7 @@ export function ArtifactRenderer({
           key={`${entry.skill}-${i}`}
           entry={entry}
           fitViewportHeight={fitViewportHeight}
+          initialOpenLine={initialOpenLine}
         />
       ))}
     </>

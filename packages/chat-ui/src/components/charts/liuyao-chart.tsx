@@ -200,7 +200,13 @@ function readingRows(data: LiuyaoData) {
     .sort((a, b) => b.line.position - a.line.position);
 }
 
-export default function LiuyaoChart({ data }: { data: LiuyaoData }) {
+export default function LiuyaoChart({
+  data,
+  initialOpenLine,
+}: {
+  data: LiuyaoData;
+  initialOpenLine?: number;
+}) {
   const { benGua, zhiGua, huGua, shenSha, method, yaoString } = data;
   const group = useId();
   if (benGua?.yaoList?.length !== 6 || zhiGua?.yaoList?.length !== 6) {
@@ -305,6 +311,8 @@ export default function LiuyaoChart({ data }: { data: LiuyaoData }) {
             name={group}
             className="six-line"
             data-artifact-details
+            data-yao={line.position}
+            open={line.position === initialOpenLine}
             onToggle={(event) => {
               const row = event.currentTarget;
               if (row.open)
