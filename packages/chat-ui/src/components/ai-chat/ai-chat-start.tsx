@@ -9,7 +9,7 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
-import { BaguaRing } from '../brand/brand-marks';
+import { BrandSeal } from '../brand/brand-marks';
 import { useI18n } from '../../lib/i18n';
 
 export type NewChatStartMode = 'choice' | 'paipan' | 'plain';
@@ -34,7 +34,7 @@ export function AiChatEmptyState({
       <div
         className={`w-full ${maxWidthClassName} flex flex-col items-center gap-3.5`}
       >
-        <BaguaRing className="mb-2 h-24 w-24 text-primary opacity-[0.22]" />
+        <BrandSeal className="mb-2 size-12" />
         {(title || description) && (
           <div className="text-center space-y-1">
             {title && (

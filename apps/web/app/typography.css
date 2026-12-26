@@ -1,0 +1,128 @@
+/* Only the greeting and composer hint need a display face at first paint.
+   Limit the other faces to Chinese text so Latin and numbers stay native. */
+@font-face {
+  font-family: 'LetFate Opening';
+  src: url('/fonts/opening.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'LetFate Song';
+  src: url('/fonts/song.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+2000-206F, U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: 'LetFate Kai';
+  src: url('/fonts/wenkai.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+2000-206F, U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
+}
+/* Only fetch the extra range needed when a character is missing from the common set. */
+@font-face {
+  font-family: 'LetFate Kai Extended';
+  src: url('/fonts/wenkai-1.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+4E00-61FF;
+}
+@font-face {
+  font-family: 'LetFate Kai Extended';
+  src: url('/fonts/wenkai-2.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+6200-75FF;
+}
+@font-face {
+  font-family: 'LetFate Kai Extended';
+  src: url('/fonts/wenkai-3.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+7600-8BFF;
+}
+@font-face {
+  font-family: 'LetFate Kai Extended';
+  src: url('/fonts/wenkai-4.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+8C00-9FFF;
+}
+:root {
+  --lf-opening: var(--lf-serif);
+  --lf-display: var(--lf-serif);
+}
+:root:lang(zh) {
+  --lf-opening: 'LetFate Opening', var(--lf-serif);
+  --lf-display: 'LetFate Song', var(--lf-serif);
+  --lf-reading:
+    'LetFate Kai', 'LetFate Kai Extended', 'Kaiti SC', 'STKaiti', 'KaiTi',
+    'BiauKai', var(--lf-text);
+}
+:root:lang(zh)
+  :is(
+    .lf-title:not(:has(.lf-mode)),
+    .lf-drawer h2,
+    .lf-themes legend,
+    .lf .ui-page .ui-page-head h1,
+    .ui-sheet .ui-sheet-header h2,
+    .lf .ui-tab,
+    .lf-record [role='button'] p,
+    .lf .ui-page h2,
+    .ui-login h1,
+    .ui-sheet .lf-catalog .ui-row-label
+  ) {
+  font-family: var(--lf-display);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+:root:lang(zh) .lf-page .ui-page > header.ui-page-head h1 {
+  font-size: 21px;
+}
+:root:lang(zh) .ui-sheet .ui-sheet-header h2 {
+  font-size: 20px;
+}
+:root:lang(zh) .ui-sheet .lf-catalog .ui-row-label {
+  font-size: 15px;
+}
+:root:lang(zh) .lf-plan-head h2 {
+  font-size: clamp(17px, 5vw, 19px);
+}
+:root:lang(zh) .lf .ui-tab {
+  font-size: 16px;
+}
+:root:lang(zh) .lf-title {
+  font-size: 17px;
+}
+:root:lang(zh) .lf-input::placeholder {
+  font-family: var(--lf-opening);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+/* Keep prose distinct from the user's question, citations and billing. */
+:root:lang(zh) [data-lf-role='assistant'] .lf-message-body:not([role='alert']) {
+  font: 400 18px/1.82 var(--lf-reading);
+  letter-spacing: 0.017em;
+}
+:root:lang(zh) .lf-message-body > p {
+  text-wrap-style: pretty;
+}
+:root:lang(zh)
+  [data-lf-role='assistant']
+  .lf-message-body
+  :is(h1, h2, h3, strong) {
+  font-family: var(--lf-display);
+  font-weight: 600;
+}
+:root:lang(zh)
+  [data-lf-role='assistant']
+  .lf-message-body
+  :is(button, table, table strong) {
+  font-family: var(--lf-text);
+}
+@media (min-width: 768px) {
+  :root:lang(zh) .lf-page .ui-page > header.ui-page-head h1 {
+    font-size: 25px;
+  }
+  :root:lang(zh)
+    [data-lf-role='assistant']
+    .lf-message-body:not([role='alert']) {
+    font-size: 19px;
+  }
+}

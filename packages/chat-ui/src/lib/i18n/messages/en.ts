@@ -787,6 +787,12 @@ export const enMessages = {
     archivedToast: 'Archived',
     archiveFailed: 'Failed to archive conversation. Please try again later',
   },
+  sharedChat: {
+    title: 'Shared conversation',
+    invalid: 'This link is incomplete.',
+    unavailable: 'Unable to open this conversation.',
+    empty: 'There are no messages to show.',
+  },
   sharePoster: {
     title: 'Share conversation',
     nature: 'Metaphysics AI · Charts & readings',

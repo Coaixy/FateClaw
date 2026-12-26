@@ -751,6 +751,12 @@ export const zhCNMessages = {
     archivedToast: '已归档',
     archiveFailed: '归档对话失败，请稍后重试',
   },
+  sharedChat: {
+    title: '分享的对话',
+    invalid: '分享链接不完整',
+    unavailable: '暂时无法打开这条分享',
+    empty: '这条分享里还没有消息',
+  },
   sharePoster: {
     title: '分享对话',
     nature: '玄学 AI · 排盘与解读',

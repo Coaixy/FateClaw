@@ -751,6 +751,12 @@ export const zhTWMessages = {
     archivedToast: '已歸檔',
     archiveFailed: '歸檔對話失敗，請稍後重試',
   },
+  sharedChat: {
+    title: '分享的對話',
+    invalid: '分享連結不完整',
+    unavailable: '暫時無法開啟這則分享',
+    empty: '這則分享裡還沒有訊息',
+  },
   sharePoster: {
     title: '分享對話',
     nature: '玄學 AI · 排盤與解讀',

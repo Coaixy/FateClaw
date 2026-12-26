@@ -87,6 +87,26 @@ describe('poster text boundaries', () => {
     expect(lines.every((line) => measure(line) <= 80)).toBe(true);
   });
 
+  it('breaks a two-line Chinese question at a pause when both clauses fit', () => {
+    const text = '周五复试，想看看该如何准备。';
+    expect(wrapPosterText(text, 110, 2, measure)).toEqual({
+      lines: ['周五复试，', '想看看该如何准备。'],
+      truncated: false,
+    });
+    expect(wrapPosterText(text, 150, 2, measure).lines).toEqual([text]);
+  });
+
+  it('keeps paired punctuation with the adjacent words on narrow lines', () => {
+    const text = '周五复试，我准备了《工作记录》';
+    const { lines, truncated } = wrapPosterText(text, 40, 5, measure);
+    expect(truncated).toBe(false);
+    expect(lines.join('')).toBe(text);
+    for (const line of lines) {
+      expect(line).not.toMatch(/^[，》]|《$/);
+      expect(measure(line)).toBeLessThanOrEqual(40);
+    }
+  });
+
   it('keeps emoji graphemes intact across line boundaries', () => {
     const { lines, truncated } = wrapPosterText('方向👩‍💻改变👨‍👩‍👧‍👦', 30, 3, measure);
     expect(lines).toEqual(['方向👩‍💻', '改变👨‍👩‍👧‍👦']);

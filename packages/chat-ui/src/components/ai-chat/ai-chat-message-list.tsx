@@ -22,6 +22,7 @@ import {
   Search,
 } from 'lucide-react';
 
+import { BrandSeal } from '../brand/brand-marks';
 import { AiChatEmptyState } from './ai-chat-start';
 import { ArtifactDebug } from '../chat/artifact-debug';
 import { ChartSummary, chartSummary } from './chart-summary';
@@ -254,28 +255,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
         {showStreamingTrajectory &&
           (modern ? (
             <div className="lf-thinking mx-auto px-4" role="status">
-              <svg
-                aria-hidden="true"
-                width="28"
-                height="28"
-                viewBox="0 0 32 32"
-              >
-                <circle
-                  cx="16"
-                  cy="16"
-                  r="14"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeDasharray="66 22"
-                  strokeWidth="1.6"
-                />
-                <path
-                  stroke="currentColor"
-                  strokeLinecap="round"
-                  strokeWidth="2.2"
-                  d="M9 11h14M8 16h5m6 0h5M9 21h14"
-                />
-              </svg>
+              <BrandSeal className="lf-author-mark" />
               <span>{progressLabel || t('aiChat.messageList.aiReplying')}</span>
             </div>
           ) : (
@@ -581,23 +561,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
         {renderMessageContext?.(message)}
         {modern && isBot && !isErrorMessage && (
           <div className="lf-byline">
-            <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24">
-              <rect
-                x="1"
-                y="1"
-                width="22"
-                height="22"
-                rx="6"
-                fill="currentColor"
-              />
-              <path
-                d="M6 7h12M6 12h4m4 0h4M6 17h12"
-                stroke="var(--lf-sheet)"
-                fill="none"
-                strokeLinecap="round"
-                strokeWidth="1.7"
-              />
-            </svg>
+            <BrandSeal className="lf-author-mark" />
             {t('common.appName')}
           </div>
         )}
@@ -608,7 +572,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
         >
           <div
             role={isErrorMessage ? 'alert' : undefined}
-            className={`min-w-0 [overflow-wrap:anywhere] ${
+            className={`${modern ? 'lf-message-body ' : ''}min-w-0 [overflow-wrap:anywhere] ${
               isBot
                 ? isErrorMessage
                   ? `rounded-xl border border-error/30 bg-error/8 px-3.5 py-2.5 ${MESSAGE_BODY_TEXT} text-error`

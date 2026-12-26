@@ -118,8 +118,8 @@ export function I18nProvider({
   children: React.ReactNode;
   locale?: Locale;
 }) {
-  const [selectedLocale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
-  const locale = fixedLocale ?? selectedLocale;
+  const [selectedLocale, setLocaleState] = useState<Locale>();
+  const locale = fixedLocale ?? selectedLocale ?? DEFAULT_LOCALE;
 
   useEffect(() => {
     if (fixedLocale === undefined) setLocaleState(getInitialLocale());
@@ -128,12 +128,13 @@ export function I18nProvider({
   const htmlLang = localeToHtmlLang(locale);
 
   useEffect(() => {
-    // Embedded readers must not change their host's language or stored preference.
-    if (fixedLocale !== undefined) return;
+    // Don't overwrite the pre-paint language (and load the wrong fonts) with
+    // the server default while restoring a preference. Readers leave the host alone.
+    if (fixedLocale !== undefined || selectedLocale === undefined) return;
     document.documentElement.lang = htmlLang;
     document.documentElement.dataset.locale = locale;
     window.localStorage.setItem(STORAGE_KEY, locale);
-  }, [fixedLocale, htmlLang, locale]);
+  }, [fixedLocale, htmlLang, locale, selectedLocale]);
 
   const setLocale = useCallback((nextLocale: Locale) => {
     setLocaleState(nextLocale);

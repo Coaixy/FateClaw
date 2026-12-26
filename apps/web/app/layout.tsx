@@ -9,6 +9,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'LetFate',
+  icons: { icon: '/art/mark.webp' },
   description: '写下你的问题，和守义一起看盘、梳理思路。',
 };
 

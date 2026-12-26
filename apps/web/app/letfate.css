@@ -1,13 +1,3 @@
-/* Nine characters for the time greeting and signature. The rest of the
-   interface uses the system text family. See public/fonts/OFL.txt. */
-@font-face {
-  font-family: 'LetFate Greeting';
-  src: url('/fonts/greeting.woff2') format('woff2');
-  font-display: swap;
-  font-weight: 500;
-  unicode-range:
-    U+4E0A-4E0B, U+4E49, U+5348, U+597D, U+5B88, U+65E9, U+665A, U+7FA9;
-}
 .lf {
   font: 400 15px/1.6 var(--lf-text);
   color: var(--lf-ink);
@@ -171,9 +161,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font:
-    500 clamp(30px, 8.6vw, 38px)/1.4 'LetFate Greeting',
-    var(--lf-serif);
+  font: 600 clamp(34px, 9.2vw, 41px)/1.4 var(--lf-opening);
   letter-spacing: 0.08em;
   animation: lf-veil var(--ui-glide) backwards;
 }
@@ -185,70 +173,45 @@
   animation: lf-letter var(--ui-glide) var(--ui-ease) backwards;
 }
 .lf-greeting .lf-signature {
-  position: relative;
-  align-self: center;
-  margin-left: 7px;
-  writing-mode: vertical-rl;
-  font:
-    500 11px/1.15 'LetFate Greeting',
-    var(--lf-serif);
-  letter-spacing: 0.06em;
-  border-radius: 3px 4px 3px 4px;
-  padding: 4px 2px 3px;
-  background: var(--lf-seal);
-  color: #fff9ec;
-  box-shadow: inset 0 0 0 1px #97361e42;
-  transform: rotate(2.5deg);
+  display: inline-block;
+  height: 1.05em;
+  width: 0.7em;
+  margin-left: 3px;
+  background: url('/art/shouyi.webp') center/contain no-repeat;
+  transform: rotate(2deg);
   animation: lf-stamp var(--ui-glide) 100ms var(--ui-spring) backwards;
+}
+:root {
+  --lf-day-painting: url('/art/river.webp');
+  --lf-night-painting: url('/art/moonriver.webp');
+}
+@media (min-width: 768px) {
+  :root {
+    --lf-day-painting: url('/art/scroll.webp');
+    --lf-night-painting: url('/art/moonscroll.webp');
+  }
 }
 .lf-scene {
   position: absolute;
-  inset: auto 0 0;
-  height: 78%;
-  bottom: -13%;
-  color: var(--lf-paint);
+  inset: auto 0 -3%;
+  height: min(76%, 94vw);
   pointer-events: none;
-  overflow: hidden;
-  animation: lf-arrive var(--ui-enter) var(--ui-ease) both;
-  mask-image: linear-gradient(black 0 72%, transparent 93%);
-}
-.lf-scene canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-.lf-cloud {
-  position: absolute;
-  top: 50%;
-  height: 32%;
-  width: 100%;
-  background: radial-gradient(
-    ellipse at 35% 50%,
-    color-mix(in srgb, var(--lf-paper) 44%, transparent),
-    transparent 58%
+  /* Keep the birds on the left in frame, and the boat clear of the dock. */
+  background: var(--lf-day-painting) 29% bottom/cover no-repeat;
+  mask-image: linear-gradient(
+    transparent,
+    black 25%,
+    black 85%,
+    transparent 100%
   );
-  animation: lf-mist 15s ease-in-out infinite alternate;
+  animation: lf-arrive var(--ui-enter) var(--ui-ease) both;
 }
-.lf-wake {
-  transform-origin: center;
-  animation: lf-wake 2.7s ease-in-out infinite alternate;
+:root.dark .lf-scene {
+  background-image: var(--lf-night-painting);
 }
-@keyframes lf-wake {
-  from {
-    opacity: 0.2;
-    transform: scaleX(0.73);
-  }
-  to {
-    opacity: 0.9;
-    transform: scaleX(1.15);
-  }
-}
-@keyframes lf-mist {
-  from {
-    transform: translateX(-30%);
-  }
-  to {
-    transform: translateX(42%);
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .lf-scene {
+    background-image: var(--lf-night-painting);
   }
 }
 @keyframes lf-letter {
@@ -269,44 +232,15 @@
     transform: translateY(-12px);
   }
 }
-.lf-boat,
-.lf-flight {
-  position: absolute;
-  transform: translate(-50%, -50%);
-}
-.lf-boat {
-  top: 78%;
-  left: 58.5%;
-  width: clamp(42px, 7vw, 58px);
-  animation: lf-sail 35s ease-in-out infinite alternate;
-}
-.lf-flight {
-  top: 27%;
-  left: 24%;
-  width: clamp(72px, 9vw, 126px);
-  opacity: 0.74;
-  animation: lf-flight 24s ease-in-out infinite alternate;
-}
-.lf-flight path {
-  transform-box: fill-box;
-  transform-origin: bottom;
-  animation: lf-wing 4.5s ease-in-out infinite;
-}
-.lf-flight path:nth-child(2) {
-  animation-delay: -1.3s;
-}
-.lf-flight path:nth-child(3) {
-  animation-delay: -0.55s;
-}
 @container welcome (max-height: 380px) {
   .lf-greeting {
     font-size: 27px;
     top: 25%;
   }
   .lf-scene {
-    bottom: -5%;
-    height: 68%;
-    opacity: 0.74;
+    height: min(68%, 74vw);
+    opacity: 0.82;
+    mask-image: linear-gradient(transparent, black 32% 82%, transparent);
   }
 }
 @container welcome (max-height: 210px) {
@@ -513,26 +447,26 @@
   margin-bottom: 8px;
 }
 .lf-byline {
-  font: 550 15px/1.5 var(--lf-text);
+  font: 600 17px/1.5 var(--lf-display);
   display: flex;
   align-items: center;
   gap: 9px;
   margin-bottom: 10px;
 }
-.lf-byline svg {
-  color: var(--lf-seal);
-  transform: rotate(-3deg);
+.lf-author-mark {
+  width: 25px;
+  height: 25px;
 }
 .lf .chat-content > div {
   max-width: 744px;
   padding-inline: var(--ui-gutter);
 }
-.lf .chat-content .group > [class*='overflow-wrap'] {
+.lf .lf-message-body {
   font-size: 16px;
   line-height: 1.78;
   letter-spacing: 0.01em;
 }
-.lf .chat-content [data-lf-role='user'] .group > [class*='overflow-wrap'] {
+.lf [data-lf-role='user'] .lf-message-body {
   border-radius: 21px 21px 6px 21px;
   padding: 10px 16px;
   line-height: 1.62;
@@ -625,21 +559,6 @@
     opacity: 0;
   }
 }
-@keyframes lf-sail {
-  to {
-    transform: translate(-8vw, -47%) rotate(-2deg);
-  }
-}
-@keyframes lf-flight {
-  to {
-    transform: translate(6vw, -6vh);
-  }
-}
-@keyframes lf-wing {
-  50% {
-    transform: scaleY(0.48);
-  }
-}
 @keyframes lf-rise {
   from {
     opacity: 0;
@@ -688,12 +607,13 @@
     position: static;
     transform: none;
     margin: 0 0 28px;
-    font-size: 36px;
+    font-size: 40px;
   }
   .lf-scene {
     bottom: 0;
-    height: min(32dvh, 350px);
-    mask-image: none;
+    height: min(33.33vw, 55dvh);
+    mask-image: linear-gradient(transparent, black 48%);
+    background-size: 100% auto;
   }
   .lf-loading {
     margin: auto;
@@ -748,7 +668,7 @@
   gap: 3px;
 }
 .lf-chart-heading strong {
-  font: 550 16px/1.55 var(--lf-text);
+  font: 600 17px/1.55 var(--lf-display);
   overflow-wrap: anywhere;
 }
 .lf-chart-heading small {
@@ -827,24 +747,16 @@
   font-size: 14px;
   animation: lf-veil var(--ui-glide) 80ms backwards;
 }
-.lf-thinking svg {
-  color: var(--lf-seal);
+.lf-thinking .lf-author-mark {
+  animation: lf-ink-pulse 1.6s ease-in-out infinite;
 }
-.lf-thinking circle {
-  transform-origin: center;
-  animation: lf-turn 1.8s linear infinite;
-}
-.lf-thinking path {
-  animation: lf-ink-pulse 1.8s ease-in-out infinite;
-  transform-origin: center;
-}
-.lf-thinking span {
-  animation: lf-veil 0.28s 0.16s both;
+.lf-thinking > span:not(.lf-author-mark) {
+  animation: lf-veil var(--ui-glide) 0.16s backwards;
 }
 @keyframes lf-ink-pulse {
   50% {
     opacity: 0.55;
-    transform: scale(0.8);
+    transform: scale(0.88);
   }
 }
 .lf-markers {
@@ -1175,11 +1087,6 @@
 .lf-drawer[data-closing] {
   pointer-events: none;
 }
-.lf:not(.lf-page):has(.lf-drawer[open]) .lf-scene *,
-.lf[inert] .lf-scene *,
-.lf-workspace:focus-within .lf-scene * {
-  animation-play-state: paused;
-}
 .lf-markers button {
   transition:
     background var(--ui-press),
@@ -1196,4 +1103,17 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Shared links use the page gutters once, just like the conversation. */
+.lf-shared {
+  max-width: 704px;
+  margin-inline: auto;
+}
+.lf-shared > header h1 {
+  font-family: var(--lf-display);
+  line-height: 1.5;
+}
+.lf-shared .chat-content > div {
+  padding-inline: 0;
 }
