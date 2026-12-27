@@ -43,12 +43,6 @@ const navItems = [
     requiredScopes: ['admin:*'],
   },
   {
-    href: '/system/releases',
-    label: '联合发布',
-    icon: BadgeCheck,
-    requiredScopes: ['admin:*'],
-  },
-  {
     href: '/operations/quality',
     label: '质量评测',
     icon: BadgeCheck,
@@ -204,7 +198,13 @@ export function AdminSidebar({ session }: { session: AdminSession }) {
     { name: '工作台', paths: ['/overview', '/operations/metrics'] },
     {
       name: 'AI 能力',
-      paths: ['/system/agent', '/skills', '/system/models', '/system/memory'],
+      paths: [
+        '/system/releases',
+        '/system/agent',
+        '/skills',
+        '/system/models',
+        '/system/memory',
+      ],
     },
     {
       name: '业务管理',

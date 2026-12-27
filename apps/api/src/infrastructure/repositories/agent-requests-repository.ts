@@ -190,9 +190,9 @@ export async function admitAgentRequest(args: {
       const {
         rows: [current],
       } = await client.query(
-        "SELECT revision, EXISTS(SELECT 1 FROM site_releases) AS managed FROM official_model_pool_settings WHERE id='default' FOR SHARE",
+        "SELECT revision FROM official_model_pool_settings WHERE id='default' FOR SHARE",
       );
-      if (current?.managed && current.revision !== runtime.poolRevision)
+      if (current?.revision !== runtime.poolRevision)
         throw new SessionBillingConflict(
           '服务版本已更新，请确认价格后重新发送。',
         );

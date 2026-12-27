@@ -38,7 +38,8 @@ export interface SiteReleaseList {
     id: string;
     name: string;
     draft: string;
-    current?: string;
+    current: string | null;
+    routing: number;
     description: string;
   }>;
   nodes: Array<{ id: string; name: string; model: string; ready: boolean }>;
@@ -46,7 +47,7 @@ export interface SiteReleaseList {
     id: string;
     label: string;
     created: string;
-    source?: string;
+    source: string | null;
     profile: number;
     model: number;
     skill_count: number;
@@ -57,5 +58,12 @@ export interface SitePreview {
   confirm: string;
   check: ModelPreflight;
   changes: string[];
+  target: {
+    primary: string;
+    skills: string[];
+    input: number;
+    output: number;
+    nodes: number;
+  };
   released?: string;
 }

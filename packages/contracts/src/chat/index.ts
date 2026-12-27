@@ -162,6 +162,8 @@ export interface AdminConversationLogDto {
   chart?: string | null;
   reason?: string | null;
   profile_revision?: number | null;
+  site_release?: string | null;
+  publication?: string | null;
   techniques?: string[];
   boards?: number;
   reads?: number;

@@ -173,7 +173,7 @@ export interface PlatformModelConfigInput {
   enabled?: boolean;
 }
 
-function defaultAuthMode(piApi: ModelProviderType): ModelAuthModeDto {
+export function defaultAuthMode(piApi: ModelProviderType): ModelAuthModeDto {
   return piApi === 'anthropic-messages'
     ? 'anthropic_api_key'
     : piApi === 'google-generative-ai'
