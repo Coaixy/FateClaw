@@ -1,4 +1,15 @@
-import {listExceptions,updateException,exceptionQuery,exceptionPatch} from '#modules/admin/ops-exceptions';
+import {
+  listExceptions,
+  updateException,
+  exceptionQuery,
+  exceptionPatch,
+} from '#modules/admin/ops-exceptions';
+import {
+  listQuality,
+  updateQuality,
+  qualityQuery,
+  qualityPatch,
+} from '#modules/admin/quality-reviews';
 import { adminAgentRoutes } from './admin-agent-routes.js';
 import crypto from 'node:crypto';
 import type {
@@ -159,8 +170,18 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   await app.register(adminSystemRoutes);
-  app.get('/operations/exceptions',async req=>listExceptions(exceptionQuery.parse(req.query)));
-  app.patch('/operations/exceptions',async req=>updateException(exceptionPatch.parse(req.body),req.adminPrincipal?.role));
+  app.get('/operations/exceptions', async (req) =>
+    listExceptions(exceptionQuery.parse(req.query)),
+  );
+  app.patch('/operations/exceptions', async (req) =>
+    updateException(exceptionPatch.parse(req.body), req.adminPrincipal?.role),
+  );
+  app.get('/operations/quality', async (req) =>
+    listQuality(qualityQuery.parse(req.query)),
+  );
+  app.patch('/operations/quality', async (req) =>
+    updateQuality(qualityPatch.parse(req.body), req.adminPrincipal?.role),
+  );
   await app.register(adminAgentRoutes);
   await app.register(adminMemoryRoutes);
   await app.register(adminBillingRoutes);

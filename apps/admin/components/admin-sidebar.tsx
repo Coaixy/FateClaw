@@ -49,6 +49,12 @@ const navItems = [
     requiredScopes: ['admin:*'],
   },
   {
+    href: '/operations/quality',
+    label: '质量评测',
+    icon: BadgeCheck,
+    requiredScopes: ['admin:*'],
+  },
+  {
     href: '/operations',
     label: '异常中心',
     icon: CircleDot,

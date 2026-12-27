@@ -61,6 +61,7 @@ async function verifyFrame(db, row) {
 }
 
 const added = [
+  'reading_quality_samples','reading_quality_reviews',
   'ops_exception_followups',
   'site_releases',
   'provider_cost_evidence',

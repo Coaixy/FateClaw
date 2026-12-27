@@ -1,3 +1,4 @@
+import { qualityReviewsMigration } from '#infrastructure/migrations/versions/0126-quality-reviews';
 import { opsExceptionsMigration } from '#infrastructure/migrations/versions/0125-ops-exceptions';
 import { siteReleasesMigration } from '#infrastructure/migrations/versions/0124-site-releases';
 import { providerEvidenceMigration } from '#infrastructure/migrations/versions/0123-provider-evidence';
@@ -117,6 +118,7 @@ export const MIGRATIONS: readonly DatabaseMigration[] = [
   providerEvidenceMigration,
   siteReleasesMigration,
   opsExceptionsMigration,
+  qualityReviewsMigration,
 ];
 
 export const BASELINES: readonly DatabaseBaseline[] = [currentSchemaBaseline];
