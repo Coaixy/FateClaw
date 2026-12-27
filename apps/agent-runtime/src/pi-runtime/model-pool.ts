@@ -20,6 +20,8 @@ import {
 import type { LlmRuntimeSnapshot } from '#agent/types';
 import {
   databaseModelPoolHealth,
+  routingFactor,
+  type RoutingSample,
   type ModelPoolHealthStore,
   type ModelPoolClaim,
 } from '#agent/model-pool-health';
@@ -82,15 +84,16 @@ function errorDetails(
 export function weightedNodeOrder(
   nodes: RuntimeModelPoolNode[],
   random = Math.random,
+  weight: (node: RuntimeModelPoolNode) => number = (n) => n.weight,
 ): RuntimeModelPoolNode[] {
   const remaining = [...nodes];
   const result: RuntimeModelPoolNode[] = [];
   while (remaining.length) {
     let ticket =
-      random() * remaining.reduce((sum, node) => sum + node.weight, 0);
+      random() * remaining.reduce((sum, node) => sum + weight(node), 0);
     let index = 0;
     for (; index < remaining.length - 1; index += 1) {
-      ticket -= remaining[index].weight;
+      ticket -= weight(remaining[index]);
       if (ticket < 0) break;
     }
     result.push(...remaining.splice(index, 1));
@@ -284,6 +287,18 @@ export function installModelPool(
   const providers = new Map<string, Promise<TurnProvider>>();
   // Each user request installs its own pool. Compaction uses a separate session ID.
   let answeringNode: RuntimeModelPoolNode | undefined;
+  let observations: Promise<Map<string, RoutingSample>> | undefined;
+  async function recent() {
+    if (nodes.length < 2 || !health.recent || !options.host) return;
+    observations ??= health.recent(nodes).catch(() => {
+      options.trace?.({
+        type: 'model_pool_statistics_unavailable',
+        level: 'warn',
+      });
+      return new Map<string, RoutingSample>();
+    });
+    return observations;
+  }
   primary.modelRuntime.streamSimple = (
     _model,
     context: Context,
@@ -320,9 +335,29 @@ export function installModelPool(
       const skippedNodeIds: string[] = [];
       const failureKinds = new Set<ModelFailureKind>();
       const preferred = answerCall ? answeringNode : undefined;
+      const size = measureContext(context);
+      const samples = await recent();
+      const weights = new Map(
+        nodes.map((node) => {
+          const { estimatedInput } = contextBudget(size, node.piApi);
+          const reserve = Math.min(
+            requestOptions?.maxTokens ?? 16384,
+            node.maxOutputTokens ?? runtime.maxOutputTokens ?? 16384,
+          );
+          const fraction =
+            (estimatedInput + reserve) /
+            (node.contextWindowTokens ?? runtime.contextWindowTokens ?? 128000);
+          // Prefer breathing room for tools and subsequent turns near the window boundary.
+          const factor =
+            routingFactor(samples?.get(node.modelConfigId)) *
+            (fraction > 0.9 ? 0.65 : 1);
+          return [node, node.weight * factor] as const;
+        }),
+      );
       const alternatives = weightedNodeOrder(
         preferred ? nodes.filter((node) => node !== preferred) : nodes,
         options.random,
+        (node) => weights.get(node) ?? node.weight,
       );
       // Prefer full reasoning. A DeepSeek Messages backup can still answer a tool
       // continuation in non-thinking mode when Pi cannot replay its reasoning.
@@ -336,7 +371,6 @@ export function installModelPool(
         ...alternatives.filter((node) => !withoutThinking.has(node)),
         ...alternatives.filter((node) => withoutThinking.has(node)),
       ];
-      const size = measureContext(context);
       let overflows = 0;
       for (const node of candidates) {
         if (node.poolKey === 'benefit') continue;
@@ -386,6 +420,8 @@ export function installModelPool(
         phase = 'provider';
         options.trace?.({
           type: 'model_pool_attempt_started',
+          configuredWeight: node.weight,
+          routingWeight: weights.get(node),
           ...nodeContext(node),
           ...(withoutThinking.has(node)
             ? { thinkingDisabledReason: 'incompatible_history' }

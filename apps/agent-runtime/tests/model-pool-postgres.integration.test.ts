@@ -16,7 +16,10 @@ vi.mock('#agent/agent-db', () => ({ getAgentDbPool: () => state.pool }));
 vi.mock('../../api/src/infrastructure/db-pool.js', () => ({
   getDbPool: () => state.pool,
 }));
-import { databaseModelPoolHealth } from '#agent/model-pool-health';
+import {
+  databaseModelPoolHealth,
+  routingFactor,
+} from '#agent/model-pool-health';
 import { MIGRATIONS } from '../../api/src/infrastructure/migrations/manifest.js';
 import { officialModelPoolMigration } from '../../api/src/infrastructure/migrations/versions/0083-official-model-pool.js';
 import { officialModelPoolPrimaryMigration } from '../../api/src/infrastructure/migrations/versions/0084-official-model-pool-primary.js';
@@ -121,6 +124,30 @@ describe.skipIf(!connectionString)('model pool PostgreSQL integration', () => {
     state.pool = null;
     if (databaseName) await admin.query(`DROP DATABASE "${databaseName}"`);
     await admin?.end();
+  });
+
+  it('ignores stale, background, caller, and other revision observations', async () => {
+    await state.pool!.query(`INSERT INTO provider_usage
+      (id,model_id,model_revision,purpose,input_tokens,output_tokens,usage_known,attempt_status,failure_code,first_content_ms,created_at)
+      SELECT 'schedule-'||i,'legacy-active',CASE WHEN i=6 THEN 2 ELSE 1 END,
+         CASE WHEN i=5 THEN 'memory' ELSE 'chat' END,0,0,false,
+         CASE WHEN i=1 THEN 'success' WHEN i=2 THEN 'dispatching' ELSE 'failure' END,
+         CASE WHEN i=4 THEN 'context' WHEN i>=3 THEN 'rate_limit' END,2300,
+         CASE WHEN i=7 THEN now()-interval '1 hour' ELSE now() END FROM generate_series(1,7) i`);
+    const sample = (await databaseModelPoolHealth.recent!([node])).get(
+      node.modelConfigId,
+    );
+    expect(sample).toMatchObject({
+      samples: 2,
+      failures: 1,
+      throttled: 1,
+      pending: 1,
+      firstMs: 2300,
+    });
+    expect(routingFactor(sample)).toBeLessThan(0.5);
+    expect(
+      (await databaseModelPoolHealth.recent!([{ ...node, revision: 2 }])).size,
+    ).toBe(0);
   });
 
   it('migrates only the configured node while preserving the alias, public prices and credential reference', () => {

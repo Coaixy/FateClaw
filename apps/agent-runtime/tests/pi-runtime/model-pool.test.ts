@@ -5,7 +5,10 @@ import {
   type TurnRequest,
 } from '@fateclaw/contracts/agent';
 import { runSharedTurn } from '#agent/shared-turn';
-import { databaseModelPoolHealth } from '#agent/model-pool-health';
+import {
+  databaseModelPoolHealth,
+  routingFactor,
+} from '#agent/model-pool-health';
 import {
   createServer,
   type IncomingMessage,
@@ -1099,6 +1102,76 @@ describe('model pool transport', () => {
 });
 
 describe('weighted pool selection', () => {
+  it('keeps new nodes neutral and bounds penalties from independent observations', () => {
+    const sample = {
+      id: 'a',
+      samples: 10,
+      failures: 0,
+      throttled: 0,
+      pending: 0,
+      firstMs: 350,
+      consecutive: 0,
+    };
+    expect(routingFactor()).toBe(1);
+    expect(routingFactor(sample)).toBe(1);
+    for (const delta of [
+      { firstMs: 3000 },
+      { consecutive: 1 },
+      { pending: 3 },
+      { failures: 2 },
+    ]) {
+      expect(routingFactor({ ...sample, ...delta })).toBeLessThan(1);
+    }
+    expect(
+      routingFactor({ ...sample, failures: 3, throttled: 3 }),
+    ).toBeLessThan(routingFactor({ ...sample, failures: 3 }));
+    expect(
+      routingFactor({
+        ...sample,
+        firstMs: 45000,
+        consecutive: 20,
+        failures: 10,
+      }),
+    ).toBe(0.05);
+  });
+  it('chooses a healthy alternative on the same random ticket and degrades to configured weights when statistics fail', async () => {
+    const base = await serve((_req, res) => reply(res));
+    const nodes = [node('slow', base, 2), node('fast', base)];
+    for (const outage of [false, true]) {
+      const store = health();
+      store.recent = vi.fn(async () => {
+        if (outage) throw new Error('test outage');
+        return new Map([
+          [
+            'slow',
+            {
+              id: 'slow',
+              samples: 10,
+              failures: 5,
+              throttled: 3,
+              pending: 3,
+              firstMs: 8000,
+              consecutive: 1,
+            },
+          ],
+        ]);
+      });
+      const host = {
+        signal: new AbortController().signal,
+        beforeModel: vi.fn(),
+        afterModel: vi.fn(),
+      };
+      const { complete } = await pool(nodes, store, {
+        host: host as unknown as TurnHost,
+        random: () => 0.5,
+      });
+      expect((await complete()).stopReason).toBe('stop');
+      expect(host.beforeModel.mock.calls[0][0].node.modelConfigId).toBe(
+        outage ? 'slow' : 'fast',
+      );
+      expect(host.afterModel).toHaveBeenCalledTimes(1);
+    }
+  });
   it('implements the exact weight proportions and never repeats a node within a call', () => {
     const nodes = [
       node('a', 'https://a.example', 3),
