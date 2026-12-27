@@ -17,10 +17,12 @@ import {
 } from 'lucide-react';
 
 import { AppShell } from '@/components/app-shell';
-import { billingApi, type RechargeOrder } from '@/features/billing/api';
+import { resolveReturnedOrder } from './resolve-order';
+import { type RechargeOrder } from '@/features/billing/api';
 import { formatCoins } from '@/lib/soft-currency';
 
-type ResultStatus = 'loading' | 'paid' | 'pending' | 'failed' | 'missing' | 'error';
+type ResultStatus =
+  'loading' | 'paid' | 'pending' | 'failed' | 'missing' | 'error';
 
 const MERCHANT_TRADE_ID_PARAM_KEYS = [
   'out_trade_no',
@@ -54,31 +56,19 @@ function formatDateTime(value: string | null | undefined): string {
   return date.toLocaleString('zh-CN', { hour12: false });
 }
 
-function formatPayType(value: RechargeOrder['pay_type'] | null | undefined): string {
+function formatPayType(
+  value: RechargeOrder['pay_type'] | null | undefined,
+): string {
   if (value === 'wechat') return '微信';
   if (value === 'alipay') return '支付宝';
   return '待确认';
 }
 
-function findReturnedRechargeOrder(
-  orders: RechargeOrder[],
-  tradeId: string,
-  providerTradeId: string,
-): RechargeOrder | null {
-  const byTradeId = tradeId
-    ? orders.find((item) => item.trade_id === tradeId)
-    : null;
-  if (byTradeId) return byTradeId;
-
-  // 支付平台返回页有时只带平台单号，这里用最近订单兜底映射回本地充值单。
-  const byProviderTradeId = providerTradeId
-    ? orders.find((item) => item.provider_trade_id === providerTradeId)
-    : null;
-  if (tradeId || providerTradeId) return byProviderTradeId ?? null;
-  return orders[0] ?? null;
-}
-
-function getStatus(order: RechargeOrder | null, loading: boolean, error: string): ResultStatus {
+function getStatus(
+  order: RechargeOrder | null,
+  loading: boolean,
+  error: string,
+): ResultStatus {
   if (loading) return 'loading';
   if (order?.status === 'paid') return 'paid';
   if (order?.status === 'failed') return 'failed';
@@ -109,7 +99,7 @@ function statusCopy(status: ResultStatus): {
       return {
         badge: '订单已关闭',
         title: '本次补充积分未完成',
-        description: '没有产生到账记录，可以返回积分与账单重新创建订单。',
+        description: '没有产生到账记录，可以返回余额与账单重新创建订单。',
       };
     case 'error':
       return {
@@ -119,9 +109,9 @@ function statusCopy(status: ResultStatus): {
       };
     case 'missing':
       return {
-        badge: '缺少订单号',
-        title: '未找到本次补充积分订单',
-        description: '可以回到积分与账单查看最近订单和积分变化。',
+        badge: '订单未匹配',
+        title: '无法确认本次订单',
+        description: '可以回到余额与账单查看最近订单和积分变化。',
       };
     case 'loading':
     default:
@@ -135,11 +125,18 @@ function statusCopy(status: ResultStatus): {
 
 function StatusIcon({ status }: { status: ResultStatus }) {
   const baseClass = 'relative z-10';
-  if (status === 'paid') return <CheckCircle2 size={34} className={`${baseClass} text-success`} />;
-  if (status === 'failed') return <XCircle size={34} className={`${baseClass} text-error`} />;
-  if (status === 'error') return <AlertTriangle size={34} className={`${baseClass} text-warning`} />;
-  if (status === 'pending') return <Clock3 size={34} className={`${baseClass} text-primary`} />;
-  if (status === 'loading') return <Loader2 size={34} className={`${baseClass} animate-spin text-primary`} />;
+  if (status === 'paid')
+    return <CheckCircle2 size={34} className={`${baseClass} text-success`} />;
+  if (status === 'failed')
+    return <XCircle size={34} className={`${baseClass} text-error`} />;
+  if (status === 'error')
+    return <AlertTriangle size={34} className={`${baseClass} text-warning`} />;
+  if (status === 'pending')
+    return <Clock3 size={34} className={`${baseClass} text-primary`} />;
+  if (status === 'loading')
+    return (
+      <Loader2 size={34} className={`${baseClass} animate-spin text-primary`} />
+    );
   return <ReceiptText size={34} className={`${baseClass} text-muted`} />;
 }
 
@@ -197,6 +194,22 @@ export function RechargeResultWorkspace() {
     [searchParams],
   );
 
+  return (
+    <OrderResult
+      key={JSON.stringify([tradeId, providerTradeId])}
+      tradeId={tradeId}
+      providerTradeId={providerTradeId}
+    />
+  );
+}
+
+function OrderResult({
+  tradeId,
+  providerTradeId,
+}: {
+  tradeId: string;
+  providerTradeId: string;
+}) {
   const [order, setOrder] = useState<RechargeOrder | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -210,58 +223,10 @@ export function RechargeResultWorkspace() {
         setLoading(true);
       }
       setError('');
-      const findRecentOrder = async () => {
-        const orders = await billingApi.rechargeOrders();
-        return findReturnedRechargeOrder(orders, tradeId, providerTradeId);
-      };
-
       try {
-        let nextOrder: RechargeOrder | null = null;
-
-        if (tradeId) {
-          try {
-            nextOrder = await billingApi.syncRechargeOrder(tradeId);
-          } catch (err) {
-            const localOrder = await findRecentOrder();
-            if (!localOrder) throw err;
-
-            if (localOrder.trade_id !== tradeId) {
-              try {
-                nextOrder = await billingApi.syncRechargeOrder(
-                  localOrder.trade_id,
-                );
-              } catch {
-                nextOrder = localOrder;
-              }
-            } else {
-              nextOrder = localOrder;
-            }
-          }
-        } else {
-          const localOrder = await findRecentOrder();
-          if (localOrder?.trade_id) {
-            try {
-              nextOrder = await billingApi.syncRechargeOrder(
-                localOrder.trade_id,
-              );
-            } catch {
-              nextOrder = localOrder;
-            }
-          } else {
-            nextOrder = localOrder;
-          }
-        }
-
-        setOrder(nextOrder);
+        setOrder(await resolveReturnedOrder(tradeId, providerTradeId));
       } catch (err) {
-        if (tradeId || providerTradeId) {
-          try {
-            const localOrder = await findRecentOrder();
-            if (localOrder) setOrder(localOrder);
-          } catch {
-            // 查单失败时仍尽量展示本地订单信息；兜底查询失败则保留错误态。
-          }
-        }
+        setOrder(null);
         setError(err instanceof Error ? err.message : '支付结果确认失败');
       } finally {
         setLoading(false);
@@ -316,7 +281,10 @@ export function RechargeResultWorkspace() {
           <div className="px-5 py-5 sm:px-6">
             <div className="rounded-xl border border-hairline bg-canvas/55 px-4">
               <DetailRow label="补充金额" value={amountLabel} />
-              <DetailRow label="支付方式" value={formatPayType(order?.pay_type)} />
+              <DetailRow
+                label="支付方式"
+                value={formatPayType(order?.pay_type)}
+              />
               <DetailRow label="订单号" value={tradeIdLabel} mono />
               {providerTradeId && (
                 <DetailRow label="平台单号" value={providerTradeId} mono />
@@ -339,11 +307,11 @@ export function RechargeResultWorkspace() {
             <div className="mt-5 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
               {status === 'paid' ? (
                 <Link
-                  href="/wallet#recharge"
+                  href="/wallet#transactions"
                   className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-semibold text-on-primary transition-colors hover:bg-primary-active"
                 >
                   <Wallet size={15} />
-                  查看订阅与计费
+                  查看账单
                 </Link>
               ) : (
                 <button
@@ -361,11 +329,11 @@ export function RechargeResultWorkspace() {
               )}
 
               <Link
-                href="/wallet#recharge"
+                href={status === 'paid' ? '/ai-chat' : '/wallet#recharge'}
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-hairline bg-canvas/60 px-4 text-[13px] font-medium text-muted transition-colors hover:text-ink"
               >
                 <ArrowLeft size={15} />
-                返回订阅与计费
+                {status === 'paid' ? '返回对话' : '返回余额与账单'}
               </Link>
             </div>
 
