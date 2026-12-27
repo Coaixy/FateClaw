@@ -10,7 +10,7 @@ import {
   qualityQuery,
   qualityPatch,
 } from '#modules/admin/quality-reviews';
-import {opsMetrics,metricsQuery} from '#modules/admin/ops-metrics';
+import { opsMetrics, metricsQuery } from '#modules/admin/ops-metrics';
 import { adminAgentRoutes } from './admin-agent-routes.js';
 import crypto from 'node:crypto';
 import type {
@@ -183,7 +183,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   app.patch('/operations/quality', async (req) =>
     updateQuality(qualityPatch.parse(req.body), req.adminPrincipal?.role),
   );
-  app.get('/operations/metrics',async req=>opsMetrics(metricsQuery.parse(req.query).days));
+  app.get('/operations/metrics', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    return opsMetrics(metricsQuery.parse(req.query).days);
+  });
   await app.register(adminAgentRoutes);
   await app.register(adminMemoryRoutes);
   await app.register(adminBillingRoutes);

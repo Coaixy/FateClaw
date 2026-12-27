@@ -201,7 +201,7 @@ export function AdminSidebar({ session }: { session: AdminSession }) {
     setDark(next);
   };
   const sections = [
-    { name: '工作台', paths: ['/overview'] },
+    { name: '工作台', paths: ['/overview', '/operations/metrics'] },
     {
       name: 'AI 能力',
       paths: ['/system/agent', '/skills', '/system/models', '/system/memory'],
