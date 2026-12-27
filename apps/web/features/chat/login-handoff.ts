@@ -1,6 +1,8 @@
 import type { PaipanPreviewResponse } from '@/features/paipan/api';
 import { PAIPAN_SKILLS } from './utils/display';
 
+export const STAGE_GUEST_CHAT = 'letfate:stage-guest-chat';
+const claimKey = 'letfate:unclaimed-preview';
 const key = 'fateclaw:ai-chat:pending-input';
 export interface GuestPreview {
   previewResult: PaipanPreviewResponse;
@@ -88,8 +90,38 @@ export function takeGuestPreview(): GuestPreview | null {
   }
 }
 
+export function readPendingPreview(
+  owner: string,
+): Pick<Transfer, 'previewId' | 'expiresAt'> | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(claimKey) ?? 'null');
+    if (
+      saved?.owner === owner &&
+      typeof saved.previewId === 'string' &&
+      saved.previewId &&
+      Number.isFinite(saved.expiresAt) &&
+      saved.expiresAt > Date.now()
+    )
+      return saved;
+    sessionStorage.removeItem(claimKey);
+  } catch {
+    /* The initial handoff can still be used without persistent storage. */
+  }
+  return null;
+}
+export function finishPendingPreview(id: string) {
+  try {
+    if (
+      JSON.parse(sessionStorage.getItem(claimKey) ?? 'null')?.previewId === id
+    )
+      sessionStorage.removeItem(claimKey);
+  } catch {
+    /* best effort */
+  }
+}
 export function clearLoginDraft() {
   try {
+    sessionStorage.removeItem(claimKey);
     sessionStorage.removeItem(key);
   } catch {
     /* No persisted handoff is available. */
@@ -112,7 +144,22 @@ export function takeLoginDraft(owner: string): Transfer | null {
   try {
     const transfer = parse(sessionStorage);
     sessionStorage.removeItem(key);
-    return transfer?.owner === owner ? transfer : null;
+    if (transfer?.owner !== owner) return null;
+    if (transfer.previewId) {
+      try {
+        sessionStorage.setItem(
+          claimKey,
+          JSON.stringify({
+            owner,
+            previewId: transfer.previewId,
+            expiresAt: transfer.expiresAt,
+          }),
+        );
+      } catch {
+        /* Keep the in-memory handoff if storage filled up. */
+      }
+    }
+    return transfer;
   } catch {
     return null;
   }

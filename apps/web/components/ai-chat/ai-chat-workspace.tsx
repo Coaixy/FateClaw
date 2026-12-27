@@ -42,6 +42,9 @@ import {
 } from '@/features/chat/utils/display';
 import {
   stageLoginDraft,
+  STAGE_GUEST_CHAT,
+  readPendingPreview,
+  finishPendingPreview,
   takeLoginDraft,
   takeGuestPreview,
   type GuestPreview,
@@ -469,6 +472,31 @@ export function AiChatWorkspace() {
     setPendingPreview(undefined);
   }, [selectedSession, user?.id]);
 
+  useEffect(() => {
+    if (authLoading || user || selectedSession) return;
+    function prepare(event: Event) {
+      if (input.trim() && !stageLoginDraft(input)) {
+        toast('error', t('letfate.noStorage'));
+        event.preventDefault();
+      }
+    }
+    window.addEventListener(STAGE_GUEST_CHAT, prepare);
+    return () => window.removeEventListener(STAGE_GUEST_CHAT, prepare);
+  }, [input, t, toast, user, authLoading, selectedSession]);
+  useEffect(() => {
+    if (!user || !pendingPreview || claiming) return;
+    const saved = readPendingPreview(user.id);
+    if (!saved) return;
+    const timer = setTimeout(
+      () => {
+        finishPendingPreview(pendingPreview);
+        setPendingPreview(undefined);
+        toast('error', t('letfate.expire'));
+      },
+      Math.max(0, saved.expiresAt - Date.now()),
+    );
+    return () => clearTimeout(timer);
+  }, [user, pendingPreview, claiming, toast, t]);
   const requestLogin = useCallback(
     (draft?: string, preview?: GuestPreview) => {
       if (!stageLoginDraft(draft?.trim() ?? '', preview)) {
@@ -488,13 +516,16 @@ export function AiChatWorkspace() {
         dispatchPaipanSheetConfig({ type: 'openPreChat', recovered });
       return;
     }
-    if (!user?.id || selectedSession) {
+    if (selectedSession) return;
+    if (!user?.id) {
       clearLoginDraft();
       return;
     }
     const transfer = takeLoginDraft(user.id);
+    const preview =
+      transfer?.previewId ?? readPendingPreview(user.id)?.previewId;
+    if (preview) setPendingPreview(preview);
     if (!transfer) return;
-    if (transfer.previewId) setPendingPreview(transfer.previewId);
     if (transfer.question)
       setInput((current) =>
         current && current !== transfer.question
@@ -1003,6 +1034,7 @@ export function AiChatWorkspace() {
         previewId: pendingPreview,
       });
       await handlePaipanCommitted(result);
+      finishPendingPreview(pendingPreview);
       setPendingPreview(undefined);
     } catch (error) {
       toast(
@@ -1248,7 +1280,10 @@ export function AiChatWorkspace() {
               variant="ghost"
               type="button"
               disabled={claiming}
-              onClick={() => setPendingPreview(undefined)}
+              onClick={() => {
+                finishPendingPreview(pendingPreview);
+                setPendingPreview(undefined);
+              }}
             >
               {t('common.cancel')}
             </Button>

@@ -10,6 +10,7 @@ import { UsagePanel } from '@/components/billing/usage-panel';
 import { getUserIdentityLabel } from '@/lib/user-identity';
 import { UserMenuDropdown } from '@/components/user-menu-dropdown';
 import { useBillingSnapshot } from '@/features/billing/hooks/use-billing-snapshot';
+import { STAGE_GUEST_CHAT } from '@/features/chat/login-handoff';
 import { buildLoginHref } from '@/lib/auth-redirect';
 import { useI18n } from '@/lib/i18n';
 import { formatCoins } from '@/lib/soft-currency';
@@ -141,7 +142,14 @@ export function TopBar({
         variant="secondary"
         type="button"
         className="rounded-full px-4 text-[14px]"
-        onClick={() => router.push(buildLoginHref())}
+        onClick={() => {
+          if (
+            window.dispatchEvent(
+              new Event(STAGE_GUEST_CHAT, { cancelable: true }),
+            )
+          )
+            router.push(buildLoginHref());
+        }}
       >
         {t('common.login')}
       </Button>

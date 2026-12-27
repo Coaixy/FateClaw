@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import {
   bindLoginDraft,
+  readPendingPreview,
+  finishPendingPreview,
   clearLoginDraft,
   stageLoginDraft,
   takeGuestPreview,
@@ -123,4 +125,41 @@ it('discards handoffs on expiry, logout, unbound or different login', () => {
   bindLoginDraft('user-1');
   clearLoginDraft();
   expect(takeLoginDraft('user-1')).toBeNull();
+});
+
+it('keeps only the unclaimed preview reference after consuming the original question', () => {
+  stageLoginDraft('试题', guestCast());
+  bindLoginDraft('u');
+  expect(takeLoginDraft('u')?.question).toBe('试题');
+  expect(takeLoginDraft('u')).toBeNull();
+  expect(readPendingPreview('u')).toEqual({
+    owner: 'u',
+    previewId: 'cast-1',
+    expiresAt: expect.any(Number),
+  });
+  finishPendingPreview('wrong');
+  expect(readPendingPreview('u')?.previewId).toBe('cast-1');
+  finishPendingPreview('cast-1');
+  expect(readPendingPreview('u')).toBeNull();
+});
+it('discards unclaimed identifiers on account change, expiry and logout', () => {
+  const prepare = () => {
+    stageLoginDraft('问', guestCast());
+    bindLoginDraft('u');
+    takeLoginDraft('u');
+  };
+  prepare();
+  expect(readPendingPreview('other')).toBeNull();
+  expect(readPendingPreview('u')).toBeNull();
+  prepare();
+  clearLoginDraft();
+  expect(readPendingPreview('u')).toBeNull();
+  prepare();
+  vi.useFakeTimers();
+  try {
+    vi.advanceTimersByTime(40000);
+    expect(readPendingPreview('u')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
