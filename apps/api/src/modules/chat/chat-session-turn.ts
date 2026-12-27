@@ -213,7 +213,8 @@ async function prepareOwnedChatSessionTurn(
       const selected = sessionBoardContexts.find(
         (b) => b.sourceMessageId === selectedBoardMessageId,
       );
-      if (selected) selected.selectedByUser = true;
+      if (!selected) return fail(409, '原盘无法读取，请重新选择。');
+      selected.selectedByUser = true;
     }
     return ok({
       userId,

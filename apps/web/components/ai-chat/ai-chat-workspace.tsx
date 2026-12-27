@@ -47,6 +47,7 @@ import {
   type GuestPreview,
   clearLoginDraft,
 } from '@/features/chat/login-handoff';
+import { useBoardDraft } from '@/features/chat/hooks/use-board-draft';
 import { BoardPicker } from './board-picker';
 import type { QuestionResponse } from '@fateclaw/contracts/chat';
 import { QuestionCard } from './question-card';
@@ -330,13 +331,10 @@ export function AiChatWorkspace() {
   const [pendingPreview, setPendingPreview] = useState<string>();
   const [claiming, setClaiming] = useState(false);
   const [newBoardId, setNewBoardId] = useState<string>();
-  const [board, setBoard] = useState<{
-    sessionId: string;
-    id: string;
-    title: string;
-  }>();
-  const selectedBoard =
-    board?.sessionId === selectedSession ? board : undefined;
+  const { board: selectedBoard, setBoard } = useBoardDraft({
+    userId: user?.id,
+    sessionId: selectedSession,
+  });
   const activeSubmissionRef = useRef<ChatDraftSubmission | null>(null);
   const [pastedBoardSheet, dispatchPastedBoard] = useReducer(
     pastedBoardReducer,
@@ -449,7 +447,6 @@ export function AiChatWorkspace() {
     createdForPaste.current = null;
     previousScope.current = { selectedSession, userId: user?.id };
     setChoosing(false);
-    setBoard(undefined);
     dispatchPaipanSheetConfig({ type: 'close' });
     dispatchPasteChoice({ type: 'clear' });
     setPendingPreview(undefined);
@@ -553,6 +550,7 @@ export function AiChatWorkspace() {
         return;
       if (continuationBlocked) return;
       if (authLoading) return;
+      if (selectedBoard === null) return;
       if (!answer && !selectedBoard && dismissedQuestion !== replyId) {
         const choice = typedQuestionChoice(lastMessage, text);
         if (choice) {
@@ -611,6 +609,7 @@ export function AiChatWorkspace() {
       selectedSessionMessagesLoaded,
       pendingPreview,
       selectedBoard,
+      setBoard,
       replyId,
       dismissedQuestion,
       lastMessage,
@@ -985,10 +984,10 @@ export function AiChatWorkspace() {
   const onSelectBoard = useCallback(
     (id: string, title: string) => {
       setChoosing(false);
-      setBoard({ id, title, sessionId: selectedSession });
+      setBoard({ id, title });
       chatMessages.inputRef.current?.focus({ preventScroll: true });
     },
-    [selectedSession, chatMessages.inputRef],
+    [setBoard, chatMessages.inputRef],
   );
   const restoreQuestion = useCallback(
     (question: string) => {
@@ -1028,6 +1027,7 @@ export function AiChatWorkspace() {
       hasMessages={!showCenteredComposer}
       modelControl={modelControl}
       sendDisabled={
+        selectedBoard === null ||
         !selectedSessionMessagesLoaded ||
         service.blocked ||
         Boolean(pendingPreview)
@@ -1161,6 +1161,14 @@ export function AiChatWorkspace() {
               disabled={claiming}
               onClick={() => setPendingPreview(undefined)}
             >
+              {t('common.cancel')}
+            </Button>
+          </div>
+        )}
+        {selectedBoard === null && (
+          <div className="lf-recover" role="alert">
+            <span>请重新选择盘面</span>
+            <Button type="button" onClick={() => setBoard()}>
               {t('common.cancel')}
             </Button>
           </div>
