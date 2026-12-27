@@ -577,6 +577,7 @@ function HistoryContent() {
                             </p>
                             {(isArchived ||
                               session.temporary ||
+                              session.share_active ||
                               session.share_token) && (
                               <div className="ui-muted flex flex-wrap items-center gap-x-3 gap-y-0.5">
                                 {isArchived && (
@@ -595,7 +596,7 @@ function HistoryContent() {
                                     {t('letfate.temporary')}
                                   </span>
                                 )}
-                                {session.share_token ? (
+                                {session.share_active || session.share_token ? (
                                   <span className="inline-flex items-center gap-1 text-primary">
                                     <Share2 size={10} aria-hidden="true" />
                                     {t('sidebar.shared')}

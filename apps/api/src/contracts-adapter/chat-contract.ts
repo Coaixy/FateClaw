@@ -158,6 +158,7 @@ export function toChatSessionDto(session: ChatSession): ChatSessionDto {
     title: normalizeOwnedChatSessionTitle(session.title),
     created_at: session.created_at,
     updated_at: session.updated_at,
+    ...(session.share_active ? { share_active: true } : {}),
     share_token: session.share_token ?? null,
     deleted_at: session.deleted_at ?? null,
     client_id: session.client_id ?? null,

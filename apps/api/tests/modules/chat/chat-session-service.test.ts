@@ -34,7 +34,6 @@ const {
   mockRestoreArchivedChatSession,
   mockWritePiSessionSnapshotArchiveToFiles,
   mockWritePiSessionArchiveToFiles,
-  mockShareOwnedChatSession,
   mockIncrementDailyMessageCount,
   mockStoreMessage,
   mockTouchChatSession,
@@ -70,7 +69,6 @@ const {
   mockRestoreArchivedChatSession: vi.fn(),
   mockWritePiSessionSnapshotArchiveToFiles: vi.fn(),
   mockWritePiSessionArchiveToFiles: vi.fn(),
-  mockShareOwnedChatSession: vi.fn(),
   mockIncrementDailyMessageCount: vi.fn(),
   mockStoreMessage: vi.fn(),
   mockTouchChatSession: vi.fn(),
@@ -138,7 +136,6 @@ vi.mock('#infrastructure/db', () => ({
   getAccountsByUserId: mockGetAccountsByUserId,
   hasFinalAiChatSessionReply: mockHasFinalAiChatSessionReply,
   restoreArchivedChatSession: mockRestoreArchivedChatSession,
-  shareOwnedChatSession: mockShareOwnedChatSession,
   storeMessage: mockStoreMessage,
   touchChatSession: mockTouchChatSession,
   getChatSessionsByUserId: vi.fn(),
@@ -1005,37 +1002,10 @@ describe('chat-session-service selected board context', () => {
     expect(mockDispatchAiChatPrompt).not.toHaveBeenCalled();
   });
 
-  it('creates a share link for owned sessions', async () => {
-    mockShareOwnedChatSession.mockResolvedValueOnce({
-      id: 'session-1',
-      account_id: 'web:user-1',
-      user_id: 'user-1',
-      title: '已有会话',
-      share_token: 'share-token',
-      share_created_at: '2026-04-26T10:00:00.000Z',
-      created_at: '2026-04-26T09:00:00.000Z',
-      updated_at: '2026-04-26T09:00:00.000Z',
-      deleted_at: null,
-    });
-
-    const result = await shareOwnedChatSessionForUser('user-1', 'session-1');
-
-    expect(result).toMatchObject({
-      ok: true,
-      data: {
-        share_token: 'share-token',
-        share_url_path: '/ai-chat/share?token=share-token',
-        session: {
-          id: 'session-1',
-          share_token: 'share-token',
-        },
-      },
-    });
-    expect(mockShareOwnedChatSession).toHaveBeenCalledWith({
-      userId: 'user-1',
-      sessionId: 'session-1',
-      shareToken: expect.any(String),
-    });
+  it('requires selection and preview before a new share is created', async () => {
+    expect(
+      await shareOwnedChatSessionForUser('user-1', 'session-1'),
+    ).toMatchObject({ ok: false, statusCode: 400 });
   });
 
   it('loads shared sessions by token without auth ownership checks', async () => {
@@ -1045,6 +1015,7 @@ describe('chat-session-service selected board context', () => {
       user_id: 'user-1',
       title: '已有会话',
       share_token: 'share-token',
+      share_through_sequence: '5',
       share_created_at: '2026-04-26T10:00:00.000Z',
       created_at: '2026-04-26T09:00:00.000Z',
       updated_at: '2026-04-26T09:00:00.000Z',
@@ -1078,6 +1049,7 @@ describe('chat-session-service selected board context', () => {
     expect(mockGetSessionMessages).toHaveBeenCalledWith(
       'web:user-1',
       'session-1',
+      '5',
     );
   });
 

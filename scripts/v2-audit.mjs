@@ -61,6 +61,7 @@ async function verifyFrame(db, row) {
 }
 
 const added = [
+  'chat_shares',
   'closed_billing_accounts',
   'turn_commitments',
   'conversation_summaries',

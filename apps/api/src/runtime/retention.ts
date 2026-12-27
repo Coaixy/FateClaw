@@ -1,4 +1,4 @@
-// V2 routine retention only prunes expired diagnostic payloads.
+import { getDbPool } from '#infrastructure/db-pool';
 import { TRACE_RETENTION_DAYS } from '#infrastructure/config';
 import { purgeExpiredTraceEvents } from '#infrastructure/db';
 import { logger } from '#infrastructure/logger';
@@ -10,6 +10,7 @@ let retentionTimer: NodeJS.Timeout | null = null;
 
 async function runRetentionOnce(): Promise<void> {
   try {
+    await getDbPool().query('DELETE FROM chat_shares WHERE expires_at<=NOW()');
     const purgedRows = await purgeExpiredTraceEvents(TRACE_RETENTION_DAYS);
     if (purgedRows > 0) {
       logger.info(

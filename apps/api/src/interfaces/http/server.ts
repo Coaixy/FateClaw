@@ -48,6 +48,9 @@ const FONT_ASSET_FILE_PATTERN =
   /(?:^|[/\\])_next[/\\]static[/\\]media[/\\].+\.(?:ttf|otf|woff2?|eot)$/i;
 
 function requestLogUrl(request: FastifyRequest): string {
+  if (request.url.startsWith('/api/chat-sessions/shared/'))
+    return '/api/chat-sessions/shared/[private]';
+  if (request.url.startsWith('/ai-chat/share')) return '/ai-chat/share';
   // Private search text and one-use credentials must stay out of request logs.
   return /^(?:\/login(?:[/?]|$)|\/api\/auth\/invites(?:[/?]|$)|\/api\/admin\/registration-invites(?:[/?]|$)|\/api\/chat-sessions\/s\/[^/?]+\/stream(?:\?|$)|\/api\/(?:admin\/)?(?:issues|memory)(?:[/?]|$))/.test(
     request.url,

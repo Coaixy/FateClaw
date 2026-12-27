@@ -204,9 +204,11 @@ export interface ChatSession {
   account_id: string;
   title: string;
   /** 私密分享令牌；为空表示没有开放分享链接。 */
+  share_active?: boolean;
   share_token?: string | null;
   /** 首次生成分享令牌的时间。 */
   share_created_at?: string | null;
+  share_through_sequence?: string | null;
   /** Pi session 本地 jsonl/path 已归档到数据库的时间。 */
   pi_session_archived_at?: string | null;
   /** Pi session 归档原因。 */

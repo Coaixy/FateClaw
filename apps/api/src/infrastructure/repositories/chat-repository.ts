@@ -154,14 +154,15 @@ export async function getRecentMessages(
 export async function getSessionMessages(
   accountId: string,
   sessionId: string,
+  through?: string,
 ): Promise<NewMessage[]> {
   const { rows } = await getDbPool().query(
     `SELECT * FROM messages
      WHERE account_id = $1
        AND session_id = $2
-       AND deleted_at IS NULL
+       AND deleted_at IS NULL AND ($3::bigint IS NULL OR session_sequence<=$3)
      ORDER BY session_sequence ASC`,
-    [accountId, sessionId],
+    [accountId, sessionId, through ?? null],
   );
   return rows as NewMessage[];
 }
@@ -272,7 +273,7 @@ export async function getChatSessionsByUserId(
   }
 
   const { rows } = await getDbPool().query(
-    `SELECT * FROM chat_sessions
+    `SELECT s.*, EXISTS (SELECT 1 FROM chat_shares l WHERE l.session_id=s.id AND l.owner_id=s.user_id AND l.expires_at>now()) AS share_active FROM chat_sessions s
      WHERE ${conditions.join(' AND ')}
      ORDER BY updated_at DESC
      LIMIT $2`,
@@ -473,32 +474,6 @@ export async function restoreArchivedChatSession(input: {
 }
 
 /**
- * 为当前用户拥有的会话生成或复用分享令牌。
- *
- * @param input.userId - 会话归属用户。
- * @param input.sessionId - chat_sessions.id。
- * @param input.shareToken - 首次分享时写入的随机令牌。
- * @returns 更新后的会话；无权限或会话不存在时返回 undefined。
- */
-export async function shareOwnedChatSession(input: {
-  userId: string;
-  sessionId: string;
-  shareToken: string;
-}): Promise<ChatSession | undefined> {
-  const { rows } = await getDbPool().query(
-    `UPDATE chat_sessions
-     SET share_token = COALESCE(share_token, $3),
-         share_created_at = COALESCE(share_created_at, NOW())
-     WHERE id = $1
-       AND user_id = $2
-       AND deleted_at IS NULL
-     RETURNING *`,
-    [input.sessionId, input.userId, input.shareToken],
-  );
-  return rows[0] as ChatSession | undefined;
-}
-
-/**
  * 通过分享令牌读取公开只读会话。
  *
  * @param token - 分享令牌。
@@ -542,7 +517,7 @@ export async function resetUserMessages(userId: string): Promise<string[]> {
     );
     await reconcileRemovedMemorySources(client, [userId]);
     await client.query(
-      'UPDATE chat_sessions SET memory_context_generation=memory_context_generation+1 WHERE user_id=$1',
+      'UPDATE chat_sessions SET memory_context_generation=memory_context_generation+1, share_token=NULL WHERE user_id=$1',
       [userId],
     );
     await client.query(

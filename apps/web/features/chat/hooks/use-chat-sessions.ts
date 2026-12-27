@@ -14,6 +14,7 @@ import type { ReactNode, SetStateAction } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 
 import { chatSessionsApi, ChatSession } from '@/features/chat/api';
+import type { ShareScopeDto } from '@fateclaw/contracts/chat';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { SessionShareDialog } from '@/components/ai-chat/session-share-dialog';
 import {
@@ -457,8 +458,15 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   );
 
   const createShare = useCallback(
-    async (sessionId: string, signal: AbortSignal) => {
-      const result = await chatSessionsApi.share(sessionId, { signal });
+    async (
+      sessionId: string,
+      scope: ShareScopeDto,
+      digest: string,
+      signal: AbortSignal,
+    ) => {
+      const result = await chatSessionsApi.share(sessionId, scope, digest, {
+        signal,
+      });
       if (!signal.aborted) {
         setActiveSessions((previous) =>
           previous.map((session) =>
@@ -471,7 +479,10 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     [setActiveSessions],
   );
 
-  const closeShare = useCallback(() => setShareTarget(null), []);
+  const closeShare = useCallback(() => {
+    setShareTarget(null);
+    void loadSessions();
+  }, [loadSessions]);
 
   const touchSession = useCallback(
     (sessionId: string, patch: Partial<ChatSession>) => {

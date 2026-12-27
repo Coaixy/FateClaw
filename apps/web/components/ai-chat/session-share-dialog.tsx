@@ -1,5 +1,6 @@
 'use client';
 
+import { ShareScope, type ShareDialogProps } from './share-scope';
 import { useEffect, useReducer, useState } from 'react';
 import { Copy, Download, Loader2, RotateCcw, Share2 } from 'lucide-react';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
@@ -22,17 +23,26 @@ type ShareState = {
   error: string;
 };
 
-export function SessionShareDialog({
-  sessionId,
-  createShare,
+export function SessionShareDialog(props: ShareDialogProps) {
+  const [shared, setShared] = useState<ChatSessionShareResponse>();
+  if (!shared) return <ShareScope {...props} onCreated={setShared} />;
+  return (
+    <SharePoster
+      shared={shared}
+      onClose={props.onClose}
+      manage={() => setShared(undefined)}
+    />
+  );
+}
+
+function SharePoster({
+  shared,
   onClose,
+  manage,
 }: {
-  sessionId: string;
-  createShare: (
-    sessionId: string,
-    signal: AbortSignal,
-  ) => Promise<ChatSessionShareResponse>;
+  shared: ChatSessionShareResponse;
   onClose: () => void;
+  manage: () => void;
 }) {
   const { t } = useI18n();
   const { toast } = useToast();
@@ -52,7 +62,6 @@ export function SessionShareDialog({
     setState({ url: '', poster: null, error: '' });
     async function generate() {
       try {
-        const shared = await createShare(sessionId, controller.signal);
         if (controller.signal.aborted) return;
         const url = new URL(shared.share_url_path, window.location.origin).href;
         setState({ url, poster: null, error: '' });
@@ -91,7 +100,7 @@ export function SessionShareDialog({
       controller.abort();
       if (posterUrl) URL.revokeObjectURL(posterUrl);
     };
-  }, [sessionId, createShare, t, attempt]);
+  }, [shared, t, attempt]);
 
   async function saveImage() {
     if (!state.poster || saving) return;
@@ -169,6 +178,15 @@ export function SessionShareDialog({
       }
     >
       <div className="bg-surface-soft px-5 py-5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-sm">
+          <span>
+            {shared.expires_at &&
+              '有效至 ' + new Date(shared.expires_at).toLocaleDateString()}
+          </span>
+          <Button size="sm" variant="ghost" onClick={manage}>
+            管理分享
+          </Button>
+        </div>
         {state.poster ? (
           <>
             {/* The preview and download use the same PNG; mobile browsers can save it by long press. */}

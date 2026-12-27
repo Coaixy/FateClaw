@@ -1,3 +1,4 @@
+import { scopedSharesMigration } from '#infrastructure/migrations/versions/0120-scoped-shares';
 import { memoryAttemptsMigration } from '#infrastructure/migrations/versions/0119-memory-attempts';
 import { historyAndSectionsMigration } from '#infrastructure/migrations/versions/0118-history-and-sections';
 import { capabilityReleasesMigration } from '#infrastructure/migrations/versions/0117-capability-releases';
@@ -105,6 +106,7 @@ export const MIGRATIONS: readonly DatabaseMigration[] = [
   capabilityReleasesMigration,
   historyAndSectionsMigration,
   memoryAttemptsMigration,
+  scopedSharesMigration,
 ];
 
 export const BASELINES: readonly DatabaseBaseline[] = [currentSchemaBaseline];

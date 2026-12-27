@@ -9,6 +9,9 @@ import type {
   BoardSearchPageDto,
   OriginalBoardDto,
   SessionBoardListResponseDto,
+  ShareLinkDto,
+  SharePreviewDto,
+  ShareScopeDto,
   ChatSessionShareResponseDto,
   ChatSessionSendRequestDto,
   ChatSessionSendResponseDto,
@@ -192,10 +195,38 @@ export const chatSessionsApi = {
       `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/restore`,
       { method: 'POST', timeoutMs: 15_000 },
     ).finally(clearChatSessionsCache),
-  share: (sessionId: string, options: ChatSessionRequestOptions = {}) =>
+  shares: (sid: string, signal?: AbortSignal) =>
+    requestJson<ShareLinkDto[]>(
+      '/api/chat-sessions/s/' + encodeURIComponent(sid) + '/shares',
+      { signal },
+    ),
+  revokeShare: (sid: string, id: string) =>
+    requestJson<SuccessResponse>(
+      '/api/chat-sessions/s/' +
+        encodeURIComponent(sid) +
+        '/shares/' +
+        encodeURIComponent(id),
+      { method: 'DELETE' },
+    ).finally(clearChatSessionsCache),
+  previewShare: (sid: string, scope: ShareScopeDto, signal?: AbortSignal) =>
+    requestJson<SharePreviewDto>(
+      '/api/chat-sessions/s/' + encodeURIComponent(sid) + '/share/preview',
+      { method: 'POST', body: JSON.stringify(scope), signal },
+    ),
+  share: (
+    sessionId: string,
+    scope: ShareScopeDto,
+    digest: string,
+    options: ChatSessionRequestOptions = {},
+  ) =>
     requestJson<ChatSessionShareResponse>(
       `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/share`,
-      { method: 'POST', signal: options.signal, timeoutMs: 15_000 },
+      {
+        method: 'POST',
+        body: JSON.stringify({ scope, digest }),
+        signal: options.signal,
+        timeoutMs: 15_000,
+      },
     ).finally(clearChatSessionsCache),
   shared: (token: string, options: ChatSessionRequestOptions = {}) =>
     requestJson<SharedChatSession>(

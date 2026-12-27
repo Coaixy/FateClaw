@@ -234,6 +234,7 @@ export interface ChatSessionDto {
   title: string;
   created_at: string;
   updated_at: string;
+  share_active?: boolean;
   share_token?: string | null;
   /** 会话归档时间；未归档时为空。 */
   deleted_at?: string | null;
@@ -269,7 +270,32 @@ export interface ClientProfileDto {
   last_session_at?: string | null;
 }
 
+export interface ShareScopeDto {
+  message_ids: string[];
+  include_questions: boolean;
+  include_charts: boolean;
+  hide_personal: boolean;
+  mask_terms: string[];
+  follow: boolean;
+  days: 1 | 7 | 30;
+}
+export interface SharePreviewDto {
+  view: SharedChatSessionDto;
+  digest: string;
+}
+export interface ShareLinkDto {
+  id: string;
+  created_at: string;
+  expires_at?: string;
+  count: number;
+  follow: boolean;
+  include_questions: boolean;
+  include_charts: boolean;
+  legacy?: boolean;
+}
 export interface ChatSessionShareResponseDto {
+  link_id?: string;
+  expires_at?: string;
   share_token: string;
   share_url_path: string;
   session: ChatSessionDto;

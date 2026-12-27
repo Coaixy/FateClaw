@@ -1,5 +1,11 @@
 import { searchOwnedBoards } from '#modules/chat/board-search';
 import type { BoardSearchDto } from '@fateclaw/contracts/chat';
+import {
+  listShareLinks,
+  previewShare,
+  revokeShare,
+} from '#modules/chat/scoped-shares';
+import type { ShareScopeDto } from '@fateclaw/contracts/chat';
 import { readTurn } from '#runtime/turns/snapshot';
 import { getDbPool } from '#infrastructure/db-pool';
 import { submitTurnOnce, isSubmissionId } from '#modules/chat/chat-submission';
@@ -89,6 +95,7 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
   app.get<{
     Params: { token: string };
   }>('/shared/:token', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const result = await getSharedChatSessionByShareToken(request.params.token);
     if (!result.ok) {
       return reply.code(result.statusCode).send({ error: result.error });
@@ -209,14 +216,50 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // POST /api/chat-sessions/s/:sessionId/share — 生成或复用会话分享链接
+  app.get<{ Params: { sessionId: string } }>(
+    '/s/:sessionId/shares',
+    async (request, reply) => {
+      await request.requireAuth();
+      return listShareLinks(request.user.userId, request.params.sessionId);
+    },
+  );
+  app.delete<{ Params: { sessionId: string; id: string } }>(
+    '/s/:sessionId/shares/:id',
+    async (request, reply) => {
+      await request.requireAuth();
+      const success = await revokeShare(
+        request.user.userId,
+        request.params.sessionId,
+        request.params.id,
+      );
+      if (!success) return reply.code(404).send({ error: '分享链接已失效' });
+      return { success };
+    },
+  );
+  app.post<{ Params: { sessionId: string }; Body: ShareScopeDto }>(
+    '/s/:sessionId/share/preview',
+    async (request, reply) => {
+      await request.requireAuth();
+      const result = await previewShare(
+        request.user.userId,
+        request.params.sessionId,
+        request.body,
+      );
+      if (!result.ok)
+        return reply.code(result.statusCode).send({ error: result.error });
+      return result.data;
+    },
+  );
   app.post<{
+    Body: { scope: ShareScopeDto; digest: string };
     Params: { sessionId: string };
   }>('/s/:sessionId/share', async (request, reply) => {
     await request.requireAuth();
     const result = await shareOwnedChatSessionForUser(
       request.user.userId,
       request.params.sessionId,
+      request.body?.scope,
+      request.body?.digest,
     );
     if (!result.ok) {
       return reply.code(result.statusCode).send({ error: result.error });

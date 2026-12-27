@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import type {
   ChatSessionDto,
-  ChatSessionShareResponseDto,
   SharedChatSessionDto,
 } from '@fateclaw/contracts/chat';
 import type { SuccessResponse } from '@fateclaw/contracts/common';
@@ -18,7 +17,6 @@ import {
   getSessionMessages,
   getSharedChatSessionByToken,
   restoreArchivedChatSession,
-  shareOwnedChatSession,
   updateChatSessionTitle,
 } from '#infrastructure/db';
 import { normalizeOwnedChatSessionTitle } from '#shared/chat-session-title-policy';
@@ -38,13 +36,8 @@ export {
   type OwnedChatSessionTurnOptions,
 } from './chat-session-turn.js';
 
-const CHAT_SESSION_SHARE_TOKEN_BYTES = 18;
-
-function generateChatSessionShareToken(): string {
-  return crypto
-    .randomBytes(CHAT_SESSION_SHARE_TOKEN_BYTES)
-    .toString('base64url');
-}
+export { shareOwnedChatSessionForUser } from './scoped-shares.js';
+import { readScopedShare } from './scoped-shares.js';
 
 export async function listChatSessionsForOwnedUser(
   userId: string,
@@ -180,31 +173,6 @@ export async function restoreOwnedArchivedChatSession(
   return ok(toChatSessionDto(session));
 }
 
-export async function shareOwnedChatSessionForUser(
-  userId: string,
-  sessionId: string,
-): Promise<ServiceResult<ChatSessionShareResponseDto>> {
-  const sessionResult = await getOwnedSession(userId, sessionId);
-  if (!sessionResult.ok) {
-    return sessionResult;
-  }
-
-  const session = await shareOwnedChatSession({
-    userId,
-    sessionId: sessionResult.data.id,
-    shareToken: generateChatSessionShareToken(),
-  });
-  if (!session?.share_token) {
-    return fail(404, '会话不存在');
-  }
-
-  return ok({
-    share_token: session.share_token,
-    share_url_path: `/ai-chat/share?token=${encodeURIComponent(session.share_token)}`,
-    session: toChatSessionDto(session),
-  });
-}
-
 export async function getSharedChatSessionByShareToken(
   token: string,
 ): Promise<ServiceResult<SharedChatSessionDto>> {
@@ -213,11 +181,17 @@ export async function getSharedChatSessionByShareToken(
     return fail(400, '分享链接无效');
   }
 
+  if (normalizedToken.startsWith('v2_') && normalizedToken.length > 24)
+    return readScopedShare(normalizedToken);
   const session = await getSharedChatSessionByToken(normalizedToken);
   if (!session) {
     return fail(404, '分享链接不存在或已失效');
   }
 
-  const messages = await getSessionMessages(session.account_id, session.id);
+  const messages = await getSessionMessages(
+    session.account_id,
+    session.id,
+    session.share_through_sequence ?? '0',
+  );
   return ok(toSharedChatSessionDto({ session, messages }));
 }

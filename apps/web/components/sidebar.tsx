@@ -691,7 +691,7 @@ export function Sidebar({
                               formatDate,
                             )}
                           </span>
-                          {session.share_token ? (
+                          {session.share_active || session.share_token ? (
                             <span className="inline-flex items-center gap-1 text-primary">
                               <Share2 size={10} aria-hidden="true" />
                               {t('sidebar.shared')}
