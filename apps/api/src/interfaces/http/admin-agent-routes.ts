@@ -20,6 +20,7 @@ import {
   submitCostEvidence,
   withdrawEvidence,
 } from '#modules/billing/cost-evidence';
+import { estimatedCost } from '#modules/billing/public-estimates';
 import { costReport, setRate } from '#modules/billing/provider-costs';
 import { rollBackRelease } from '#infrastructure/repositories/platform-skills-repository';
 import { getDbPool } from '#infrastructure/db-pool';
@@ -137,6 +138,10 @@ export async function adminAgentRoutes(app: FastifyInstance) {
     }
   });
   app.get('/provider-costs', costReport);
+  app.get('/provider-costs/estimate', async (_, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    return estimatedCost(getDbPool());
+  });
   app.get('/provider-costs/review', (req) =>
     costExceptions(costFilters.parse(req.query)),
   );

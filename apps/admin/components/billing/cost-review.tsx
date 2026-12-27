@@ -98,13 +98,6 @@ function Evidence({
       <b>
         {name(kind)} · {describe(row)}
       </b>
-      <small className="desk-muted">
-        仅补齐缺项，不改用户账单。
-        {pricing
-          ? '单位为积分 / 百万 Token。'
-          : '按供应商回执填写实际 Token 数。'}
-        凭证仅填编号，勿填密钥或原始账单。
-      </small>
       <fieldset className="lf-ops-fields" disabled={busy}>
         <label className="agent-field">
           凭证编号
@@ -113,7 +106,7 @@ function Evidence({
         {['input', 'output'].map((key) => (
           <label key={key} className="agent-field">
             {key === 'input' ? '输入' : '输出'}
-            {pricing ? '单价' : '用量'}
+            {pricing ? '单价（积分 / 百万 Token）' : '用量（Token）'}
             <input
               required
               type="number"
@@ -151,7 +144,7 @@ function Evidence({
       </fieldset>
       {preview && (
         <p role="status">
-          将补齐 {preview.count} 次调用的{name(kind)}，请核对凭证与适用范围。
+          {name(kind)} · {preview.count} 次
         </p>
       )}
       <div className="lf-ops-actions">
@@ -234,10 +227,7 @@ export function CostReview({ onChange }: { onChange: () => void }) {
           <option value="rate">缺采购价</option>
         </select>
       </header>
-      <p className="desk-muted">
-        全部历史 · 排除调用中 · 同一调用只列一次
-        {report ? ' · ' + report.total + ' 次' : ''}
-      </p>
+      {report && <p>{report.total} 次</p>}
       {error && <AdminAlert tone="error">{error}</AdminAlert>}
       {report?.items.map((r) => (
         <article key={r.id} className="lf-ops-row">
@@ -276,9 +266,7 @@ export function CostReview({ onChange }: { onChange: () => void }) {
           )}
         </article>
       ))}
-      {report && !report.items.length && (
-        <p className="desk-muted">本页没有待核对记录。</p>
-      )}
+      {report && !report.items.length && <p className="desk-muted">暂无记录</p>}
       <div className="lf-ops-actions">
         <button
           className="desk-button"

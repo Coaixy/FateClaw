@@ -229,9 +229,15 @@ export async function estimate(days = 30) {
         "SELECT to_regclass('provider_public_estimates') IS NOT NULL AS ready",
       );
       const report = await publicEstimates(client, Number(days), !schema.ready);
+      const amount = report.total;
       console.log(
-        'DeepSeek 公开价参考估算（元）',
-        JSON.stringify(report, null, 2),
+        amount === null
+          ? '—'
+          : '¥' +
+              amount.toLocaleString('zh-CN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: amount > 0 && amount < 0.01 ? 8 : 2,
+              }),
       );
     } finally {
       await client.query('ROLLBACK');

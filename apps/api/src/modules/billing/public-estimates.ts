@@ -4,6 +4,16 @@ import type {
 } from '@fateclaw/contracts/model-settings';
 import type { Pool, Client, PoolClient } from 'pg';
 
+export async function estimatedCost(db: Pool | PoolClient | Client) {
+  const {
+    rows: [result],
+  } = await db.query<{ amount: number | null }>(
+    `SELECT sum(estimate_cny)::float8 AS amount FROM provider_public_estimates
+     WHERE created_at BETWEEN now()-interval '30 days' AND now()`,
+  );
+  return result;
+}
+
 const aggregate = `SELECT tier, factor AS multiplier, purpose,
     count(*)::int AS calls,count(estimate_cny)::int AS covered,
     count(*) FILTER(WHERE usage_known AND estimate_cny IS NOT NULL)::int AS known,

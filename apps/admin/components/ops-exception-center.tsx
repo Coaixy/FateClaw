@@ -25,7 +25,7 @@ const targets = {
   delivery: '/logs/',
   model: '/system/models/',
   skill: '/skills/',
-  provider: '/billing/costs/',
+  provider: '/billing/costs/review/',
   memory: '/system/memory/',
 };
 type Item = {

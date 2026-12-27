@@ -2,7 +2,10 @@ import { it, expect } from 'vitest';
 import { isolatedDatabase } from '../../isolated-db.js';
 import { costReport } from '#modules/billing/provider-costs';
 import { submitCostEvidence } from '#modules/billing/cost-evidence';
-import { publicEstimates } from '#modules/billing/public-estimates';
+import {
+  estimatedCost,
+  publicEstimates,
+} from '#modules/billing/public-estimates';
 import {
   startBackgroundAttempt,
   endBackgroundAttempt,
@@ -45,6 +48,7 @@ isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
     ).rows[0];
   };
   it('separates a known cache hit from total input, including boundary times and holidays', async () => {
+    expect(await estimatedCost(db())).toEqual({ amount: null });
     await seed('flash', 'deepseek-flash');
     for (const [time, price] of [
       ['2026-12-25 08:59:59+08', 1.51],
@@ -182,6 +186,9 @@ isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
       usage_known: false,
     });
     const actual = await costReport();
+    expect(await estimatedCost(db())).toEqual({
+      amount: actual.deepseek.total,
+    });
     expect(actual.deepseek.currency).toBe('CNY');
     expect(actual.deepseek.calls).toBe(actual.summary.calls);
     expect((await publicEstimates(db(), 30, true)).calls).toBe(
