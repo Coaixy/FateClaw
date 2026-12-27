@@ -173,9 +173,10 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   app.patch('/operations/exceptions', async (req) =>
     updateException(req.body, req.adminPrincipal?.role),
   );
-  app.get('/operations/quality', async (req) =>
-    listQuality(qualityQuery.parse(req.query)),
-  );
+  app.get('/operations/quality', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    return listQuality(qualityQuery.parse(req.query));
+  });
   app.patch('/operations/quality', async (req) =>
     updateQuality(qualityPatch.parse(req.body), req.adminPrincipal?.role),
   );

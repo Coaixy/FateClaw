@@ -388,7 +388,7 @@ export function normalizeChartParameters(args: {
   }
   return validatedInput;
 }
-async function executeInternalPaipan(args: {
+export async function executeInternalPaipan(args: {
   skill: PaipanRegistryEntry;
   input: Record<string, unknown>;
 }) {

@@ -5,7 +5,7 @@ import { listPaipanRegistry } from '#modules/chat/paipan-registry';
 import { normalizeChartParameters } from '#modules/chat/paipan-runtime';
 import { chartReceipt } from '#modules/chat/chart-receipt';
 
-isolatedDatabase('quality review workflow and fixed engine receipts', (db) => {
+isolatedDatabase('quality review workflow and fixed engine receipts', () => {
   it('seeds seven executable samples and excludes unreviewed samples from rates', async () => {
     const all = await listQuality({ status: 'all' });
     expect(all.items).toHaveLength(7);

@@ -218,7 +218,13 @@ export function AdminSidebar({ session }: { session: AdminSession }) {
     },
     {
       name: '运营管理',
-      paths: ['/operations', '/announcements', '/issues', '/logs'],
+      paths: [
+        '/operations',
+        '/operations/quality',
+        '/announcements',
+        '/issues',
+        '/logs',
+      ],
     },
     { name: '系统', paths: ['/status'] },
   ];
