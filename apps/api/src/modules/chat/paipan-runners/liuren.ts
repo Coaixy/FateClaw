@@ -39,10 +39,6 @@ const RANDOM_SHICHEN_START_HOURS = [
   23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21,
 ] as const;
 
-function pad2(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
 function parseSolarDate(solarDate: string): {
   year: number;
   month: number;
@@ -53,18 +49,6 @@ function parseSolarDate(solarDate: string): {
   return { year, month, day };
 }
 
-function dateParts(date: Date): {
-  solarDate: string;
-  hour: number;
-  minute: number;
-} {
-  return {
-    solarDate: `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`,
-    hour: date.getHours(),
-    minute: date.getMinutes(),
-  };
-}
-
 function normalizeRandomIndex(randomNumber: number | undefined): number {
   if (typeof randomNumber !== 'number' || Number.isNaN(randomNumber)) {
     return Math.floor(Math.random() * RANDOM_SHICHEN_START_HOURS.length);
@@ -73,73 +57,20 @@ function normalizeRandomIndex(randomNumber: number | undefined): number {
 }
 
 function resolveDateInput(input: LiurenInput): LiurenTimeInput {
-  const now = new Date();
-  const nowParts = dateParts(now);
-  const hasDate =
-    typeof input.solarDate === 'string' && input.solarDate.trim().length > 0;
-  const hasHour = typeof input.hour === 'number' && !Number.isNaN(input.hour);
-
-  if (input.timeMode === 'random') {
-    const randomHour = hasHour
-      ? (input.hour as number)
-      : RANDOM_SHICHEN_START_HOURS[normalizeRandomIndex(input.randomNumber)];
-    return {
-      solarDate: hasDate ? (input.solarDate as string) : nowParts.solarDate,
-      hour: randomHour,
-      minute: input.minute ?? 0,
-      mode: 'random',
-      randomNumber: input.randomNumber,
-    };
-  }
-
-  if (!hasDate && !hasHour && typeof input.randomNumber !== 'number') {
-    return {
-      ...nowParts,
-      mode: 'now',
-    };
-  }
-
-  if (hasDate && !hasHour) {
-    const randomHour =
-      RANDOM_SHICHEN_START_HOURS[normalizeRandomIndex(input.randomNumber)];
-    return {
-      solarDate: input.solarDate as string,
-      hour: randomHour,
-      minute: 0,
-      mode: 'random',
-      randomNumber: input.randomNumber,
-    };
-  }
-
-  if (!hasDate && hasHour) {
-    throw new Error(
-      'solarDate 和 hour 必须同时传入，或只传 randomNumber 使用今日随机时辰',
-    );
-  }
-
-  if (hasDate && hasHour) {
-    return {
-      solarDate: input.solarDate as string,
-      hour: input.hour as number,
-      minute: input.minute ?? 0,
-      mode:
-        input.timeMode === 'custom'
-          ? 'custom'
-          : typeof input.randomNumber === 'number'
-            ? 'random'
-            : 'custom',
-      randomNumber: input.randomNumber,
-    };
-  }
-
-  const randomHour =
-    RANDOM_SHICHEN_START_HOURS[normalizeRandomIndex(input.randomNumber)];
+  if (!input.solarDate) throw new Error('缺少起课日期');
+  const random =
+    input.timeMode === 'random' || input.randomNumber !== undefined;
+  if (input.hour === undefined && !random) throw new Error('缺少起课时辰');
   return {
-    solarDate: nowParts.solarDate,
-    hour: randomHour,
-    minute: 0,
-    mode: 'random',
-    randomNumber: input.randomNumber,
+    solarDate: input.solarDate,
+    hour:
+      input.hour ??
+      RANDOM_SHICHEN_START_HOURS[normalizeRandomIndex(input.randomNumber)],
+    minute: input.minute ?? 0,
+    mode: random ? 'random' : input.timeMode === 'now' ? 'now' : 'custom',
+    ...(input.randomNumber === undefined
+      ? {}
+      : { randomNumber: input.randomNumber }),
   };
 }
 

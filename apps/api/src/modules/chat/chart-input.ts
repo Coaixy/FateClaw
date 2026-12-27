@@ -1,3 +1,4 @@
+import { chartClock } from '@fateclaw/contracts/chat';
 import { manualYaoCode } from '@fateclaw/contracts/agent/paipan';
 import { DirectPaipanError } from './paipan-errors.js';
 import { getPaipanRegistryEntry } from './paipan-registry.js';
@@ -58,14 +59,6 @@ export function chartToolInput(
           Object.keys(schema.properties).join('、') +
           '。',
       );
-  const now = new Date(acceptedAt.getTime() + 8 * 3600000).toISOString();
-  const solarDate = now.slice(0, 10);
-  const clock = {
-    solarDate,
-    hour: Number(now.slice(11, 13)),
-    minute: Number(now.slice(14, 16)),
-  };
-  const datetime = solarDate + ' ' + now.slice(11, 16);
   if (input.solarDate !== undefined) validateDate(input.solarDate);
   if (input.datetime !== undefined) validateClock(input.datetime);
   if (skill === 'iching-paipan' || skill === 'jingzhan-paipan') {
@@ -97,10 +90,23 @@ export function chartToolInput(
         );
     } else if (input.numbers !== undefined)
       invalid('传入 numbers 时使用 three 或 array。');
-    return { ...input, datetime: input.datetime ?? datetime };
   }
-  if (skill === 'meihua-paipan' && (input.method ?? 'time') === 'time')
-    return { ...input, datetime: input.datetime ?? datetime };
+  return applyChartClock(skill, input, acceptedAt);
+}
+
+/** Freeze before queuing. A second pass must not change a timestamp already supplied. */
+export function applyChartClock(
+  skill: string,
+  input: Record<string, unknown>,
+  acceptedAt: Date,
+) {
+  const { date: solarDate, hour, minute, dateTime } = chartClock(acceptedAt);
+  if (['iching-paipan', 'jingzhan-paipan', 'meihua-paipan'].includes(skill)) {
+    return input.datetime === undefined
+      ? { ...input, datetime: dateTime.replace('T', ' ') }
+      : input;
+  }
+  const clock = { solarDate, hour, minute };
   if (
     skill === 'liuren-paipan' &&
     input.method !== 'yuejiang' &&
@@ -118,7 +124,11 @@ export function chartToolInput(
       input.minute === undefined &&
       input.timeMode !== 'custom'
     )
-      return { ...input, ...clock };
+      return {
+        ...input,
+        ...clock,
+        ...(skill === 'liuren-paipan' ? { timeMode: 'now' } : {}),
+      };
     if (input.solarDate === undefined || input.hour === undefined)
       invalid(
         '指定时间需要同时填写 solarDate 和 hour，当前时间请省略日期和时分。',

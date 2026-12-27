@@ -15,7 +15,11 @@ it('records the calendar when a count or trigram chart is cast without changing 
   });
   expect(timed.time?.solar.text).toContain('09:49');
   const numbers = { upper: 3, lower: 4, moving: 2 };
-  const counts = await runMeihuaPaipan({ method: 'counts', ...numbers });
+  const counts = await runMeihuaPaipan({
+    method: 'counts',
+    datetime: '2026-12-26 09:49',
+    ...numbers,
+  });
   expect(counts).toEqual({
     ...qiGuaByCounts({ method: 'number', ...numbers }),
     method: 'counts',
@@ -23,6 +27,7 @@ it('records the calendar when a count or trigram chart is cast without changing 
   });
   const trigrams = await runMeihuaPaipan({
     method: 'trigrams',
+    datetime: '2026-12-26 09:49',
     upperTrigram: '震',
     lowerTrigram: '离',
     movingLine: 4,

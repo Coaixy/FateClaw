@@ -40,7 +40,7 @@ export type MeihuaPaipanResult = MeihuaChart & {
 };
 
 function parseDatetime(value: string | undefined): Date {
-  if (!value) return new Date();
+  if (!value) throw new Error('缺少已确认的起卦时间');
   const date = new Date(value.includes('T') ? value : value.replace(' ', 'T'));
   if (Number.isNaN(date.getTime())) throw new Error(`非法 datetime: ${value}`);
   return date;
@@ -137,6 +137,6 @@ export async function runMeihuaPaipan(
     ...chart,
     // Counts and trigrams determine the hexagrams independently of the time.
     // Capture the calendar once at casting, so replay never uses the viewer’s clock.
-    time: chart.time ?? runByTime({}).time,
+    time: chart.time ?? runByTime(input as MeihuaInput).time,
   };
 }

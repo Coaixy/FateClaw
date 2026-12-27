@@ -77,12 +77,7 @@ export function QimenFlow({
             ]);
             return;
           }
-          const timestamp = new Date(Date.now() + 8 * 3600000).toISOString();
-          const now = {
-            date: timestamp.slice(0, 10),
-            hour: Number(timestamp.slice(11, 13)),
-            minute: Number(timestamp.slice(14, 16)),
-          };
+          const now = helpers.getCurrentLocalDateParts();
           if (value === 'random') {
             onManyChanges([
               { path: ['$qimenTimeMode'], value: 'random' },

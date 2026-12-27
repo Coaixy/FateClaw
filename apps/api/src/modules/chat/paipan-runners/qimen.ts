@@ -150,14 +150,7 @@ function resolveDateInput(input: QimenInput): QimenDateInput {
   if (input.solarDate || input.hour !== undefined) {
     throw new Error('solarDate 和 hour 必须同时传入，或都不传（使用当前时间）');
   }
-  const now = new Date();
-  return {
-    year: now.getFullYear(),
-    month: now.getMonth() + 1,
-    day: now.getDate(),
-    hour: now.getHours(),
-    minute: now.getMinutes(),
-  };
+  throw new Error('缺少起局时间');
 }
 
 function buildFourPillarKong(

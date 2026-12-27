@@ -27,6 +27,7 @@ export {
   hexagramName,
   type Hexagram,
 } from './hexagram.js';
+export { chartClock } from './chart-clock.js';
 export { liurenGenerals } from './liuren.js';
 export { fullQimenGodName } from './qimen.js';
 export {

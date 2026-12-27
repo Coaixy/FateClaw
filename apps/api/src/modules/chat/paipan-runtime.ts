@@ -1,3 +1,4 @@
+import { applyChartClock } from './chart-input.js';
 import { chartPool } from './chart-pool.js';
 import type {
   PaipanCatalogItemDto,
@@ -343,6 +344,7 @@ async function executeInternalPaipan(args: {
 }
 
 export async function executeDirectPaipan(args: {
+  acceptedAt?: Date;
   accountId: string;
   userId?: string;
   skillDir: string;
@@ -354,6 +356,7 @@ export async function executeDirectPaipan(args: {
   sessionTitle: string;
   skillContextEntry: SkillContextEntryDto;
 }> {
+  const acceptedAt = args.acceptedAt ?? new Date();
   const skill = await resolveDirectPaipanSkillOrThrow({
     userId: args.userId,
     skillDir: args.skillDir,
@@ -364,7 +367,7 @@ export async function executeDirectPaipan(args: {
   void args.accountId;
   const artifactData = await executeInternalPaipan({
     skill,
-    input: args.input,
+    input: applyChartClock(skill.dir, args.input, acceptedAt),
   });
   const output = formatOfficialPaipan(skill.dir, artifactData);
 

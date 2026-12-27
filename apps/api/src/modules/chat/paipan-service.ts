@@ -220,6 +220,7 @@ export async function previewDirectPaipanForOwnedUser(args: {
   input: Record<string, unknown>;
   clientId?: string;
 }): Promise<ServiceResult<PaipanPreviewResponseDto>> {
+  const acceptedAt = new Date();
   const runtimeId = args.userId
     ? getWebChatRuntimeId(args.userId)
     : getWebChatRuntimeId('public-preview');
@@ -236,6 +237,7 @@ export async function previewDirectPaipanForOwnedUser(args: {
 
   try {
     const execution = await executeDirectPaipan({
+      acceptedAt,
       accountId: runtimeId,
       userId: args.userId,
       skillDir: args.skill,
@@ -419,6 +421,7 @@ export async function commitDirectPaipanForOwnedUser(
     return fail(400, '缺少有效的 input');
   }
 
+  const acceptedAt = new Date();
   const sessionResult = await verifyOwnedSession(userId, request.sessionId);
   if (!sessionResult.ok) {
     return sessionResult;
@@ -432,6 +435,7 @@ export async function commitDirectPaipanForOwnedUser(
       ? await applyClientProfilePrefill(userId, prefillClientId, request.input)
       : request.input;
     const execution = await executeDirectPaipan({
+      acceptedAt,
       accountId: sessionResult.data.account_id,
       userId,
       skillDir: request.skill,

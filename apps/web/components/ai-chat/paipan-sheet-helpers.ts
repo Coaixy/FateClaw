@@ -1,3 +1,4 @@
+import { chartClock } from '@fateclaw/contracts/chat';
 import { lineValue, readTosses } from './paipan-flows/coin-toss';
 import type { PaipanFlowHelpers } from '@/components/ai-chat/paipan-flows';
 import type { PaipanSchema } from '@/features/paipan/api';
@@ -353,13 +354,7 @@ function pad2(value: number): string {
 }
 
 function getCurrentLocalDateParts() {
-  const now = new Date();
-  return {
-    date: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`,
-    hour: now.getHours(),
-    minute: now.getMinutes(),
-    dateTime: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}T${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
-  };
+  return chartClock(new Date());
 }
 
 function parseTimeValue(raw: string): { hour?: number; minute?: number } {

@@ -130,3 +130,22 @@ describe('structured chart tool arguments', () => {
     expect(chartToolInput('liuren-paipan', method, clock)).toEqual(method);
   });
 });
+
+it('freezes the same Beijing date and minute through midnight and the queue', () => {
+  const t = new Date('2026-12-31T16:01:59Z');
+  for (const id of ['iching-paipan', 'jingzhan-paipan', 'meihua-paipan'])
+    expect(chartToolInput(id, { method: 'time' }, t).datetime).toBe(
+      '2027-01-01 00:01',
+    );
+  for (const id of ['qimen-paipan', 'liuren-paipan']) {
+    const first = chartToolInput(id, {}, t);
+    expect(first).toMatchObject({
+      solarDate: '2027-01-01',
+      hour: 0,
+      minute: 1,
+    });
+    expect(chartToolInput(id, first, new Date('2027-01-02T04:30Z'))).toEqual(
+      first,
+    );
+  }
+});
