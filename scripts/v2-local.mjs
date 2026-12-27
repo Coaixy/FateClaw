@@ -393,6 +393,11 @@ async function execute(cmd, part) {
       return audit();
     case 'backup':
       return backup();
+    case 'migrate-check':
+      if (!part)
+        throw new Error('请指定 --demo 或脱敏的 PostgreSQL 自定义格式备份');
+      run('pnpm', ['run', 'build:backend']);
+      return run(process.execPath, ['scripts/v2-rehearsal.mjs', part]);
     case 'rehearse':
       return rehearse();
     case 'refresh':
@@ -405,7 +410,7 @@ async function execute(cmd, part) {
     }
     default:
       throw new Error(
-        'pnpm v2 up | status | import-skills | refresh [web|admin|api|all] | backup | audit | test | verify | rehearse | down',
+        'pnpm v2 up | status | import-skills | refresh [web|admin|api|all] | backup | audit | test | verify | rehearse | migrate-check <--demo|copy.dump> | down',
       );
   }
 }

@@ -30,7 +30,7 @@ const { Client } = createRequire(join(project, 'apps/api/package.json'))('pg');
 const port = 55482;
 const user = 'letfate';
 const data = join(home, 'db');
-const bin = (name) => {
+export const bin = (name) => {
   const path = join(home, 'pg/bin', name);
   return existsSync(path) ? path : name;
 };
@@ -61,7 +61,7 @@ export function postgresRunning() {
   return result.status === 0;
 }
 
-function initCluster(dir, role) {
+export function initCluster(dir, role) {
   run(
     bin('initdb'),
     [
@@ -80,7 +80,7 @@ function initCluster(dir, role) {
   );
 }
 
-function startCluster(dir, options, logfile) {
+export function startCluster(dir, options, logfile) {
   // pg_ctl parses -o using the shell. Quote the socket directory independently.
   const socket = "'" + dir.replaceAll("'", "'\\''") + "'";
   run(bin('pg_ctl'), [

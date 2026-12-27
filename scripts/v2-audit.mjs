@@ -121,9 +121,23 @@ export async function auditV2(db) {
   const unlisted = objects
     .filter((x) => !dispositions[x.relname])
     .map((x) => x.relname);
+  const currentVersion = Number(
+    (await read('SELECT left(max(id),4)::int AS v FROM schema_migrations'))[0]
+      ?.v,
+  );
+  const increments = {
+    120: ['chat_shares'],
+    121: ['reading_matters', 'reading_updates'],
+    122: ['chart_bookmarks'],
+    123: ['provider_cost_evidence'],
+  };
+  const pending = Object.entries(increments)
+    .filter(([v]) => Number(v) > currentVersion)
+    .flatMap(([, items]) => items);
   const missing = Object.keys(dispositions).filter(
     (table) =>
-      dispositions[table] !== '仅本机' &&
+      !pending.includes(table) &&
+      !['仅本机', '本机'].includes(dispositions[table]) &&
       !objects.some((x) => x.relname === table),
   );
   const [schema] =
@@ -214,7 +228,14 @@ export async function auditV2(db) {
   );
   const report = {
     routing,
-    schema: { ...schema, baseline, tables: objects.length, unlisted, missing },
+    schema: {
+      ...schema,
+      baseline,
+      tables: objects.length,
+      unlisted,
+      missing,
+      pending,
+    },
     history,
     ledger,
     runtime,
