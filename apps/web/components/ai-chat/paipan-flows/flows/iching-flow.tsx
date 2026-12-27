@@ -1,5 +1,6 @@
 'use client';
 
+import { positiveCastNumber } from '@fateclaw/contracts/chat';
 import { useEffect, useRef } from 'react';
 import {
   Button,
@@ -60,7 +61,7 @@ function normalizeNumberSlots(
 }
 
 function isValidNumberSlot(value: string): boolean {
-  return /^[+-]?\d+$/.test(value) && Number.isSafeInteger(Number(value));
+  return /^[+-]?\d+$/.test(value) && positiveCastNumber(Number(value));
 }
 
 function buildNumberSlotChanges(slots: string[]): PaipanFlowChange[] {
@@ -124,6 +125,7 @@ function NumberSlotsInput({
                 aria-label={label}
                 value={value}
                 aria-invalid={invalid || undefined}
+                title={invalid ? '请填写正整数' : undefined}
                 enterKeyHint={index + 1 < slots.length ? 'next' : 'done'}
                 onKeyDown={(e) => {
                   if (
@@ -172,6 +174,11 @@ function NumberSlotsInput({
                 <p className="ui-hint text-error">
                   {t('aiChat.paipanFlows.iching.integerRequired')}
                 </p>
+              )}
+              {invalid && (
+                <small role="alert" className="text-error">
+                  请填写正整数
+                </small>
               )}
             </div>
           );

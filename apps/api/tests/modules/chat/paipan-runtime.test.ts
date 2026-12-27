@@ -3,6 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('#infrastructure/db', () => ({
   getResolvedEnabledOfficialSkillNames: vi.fn(async () => [
     '八字排盘',
+    '紫微斗数排盘',
+    '六爻排盘',
+    '经占排盘',
+    '梅花易数排盘',
     '奇门遁甲排盘',
     '大六壬排盘',
   ]),
@@ -166,3 +170,19 @@ describe('executeDirectPaipan', () => {
     });
   });
 });
+
+it.each(['qimen', 'liuren', 'bazi', 'ziwei', 'iching', 'jingzhan', 'meihua'])(
+  'rejects a normalized-away day in %s before running the calculator',
+  async (skill) => {
+    const input = ['iching', 'jingzhan', 'meihua'].includes(skill)
+      ? { method: 'time', datetime: '2026-02-29 12:00' }
+      : { solarDate: '2026-02-29', hour: 8, gender: '男' };
+    await expect(
+      executeDirectPaipan({
+        skillDir: skill + '-paipan',
+        input,
+        accountId: 'web:local',
+      }),
+    ).rejects.toMatchObject({ statusCode: 400 });
+  },
+);

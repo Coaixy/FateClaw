@@ -1,4 +1,4 @@
-import { chartClock } from '@fateclaw/contracts/chat';
+import { chartClock, chartInputIssue } from '@fateclaw/contracts/chat';
 import { lineValue, readTosses } from './paipan-flows/coin-toss';
 import type { PaipanFlowHelpers } from '@/components/ai-chat/paipan-flows';
 import type { PaipanSchema } from '@/features/paipan/api';
@@ -604,6 +604,14 @@ function validateDraftForSkill(
   draft: Record<string, unknown>,
   t?: TranslateFn,
 ): string | null {
+  const active = buildSubmitInputForSkill(skillDir, draft);
+  if (draft.method !== 'coins') {
+    const issue = chartInputIssue(skillDir, active);
+    if (issue) return issue;
+  } else {
+    const issue = chartInputIssue(skillDir, { datetime: active.datetime });
+    if (issue) return issue;
+  }
   if (skillDir === 'bazi-paipan' || skillDir === 'ziwei-paipan') {
     if (typeof getValueAtPath(draft, ['solarDate']) !== 'string') {
       return (

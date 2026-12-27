@@ -1,3 +1,4 @@
+import { chartInputIssue } from '@fateclaw/contracts/chat';
 import { applyChartClock } from './chart-input.js';
 import { chartPool } from './chart-pool.js';
 import type {
@@ -192,6 +193,15 @@ function validateFieldValue(
         400,
       );
     }
+    if (
+      prop.items &&
+      value.some((item) => !matchesSingleType(item, prop.items!.type))
+    )
+      throw new DirectPaipanError(
+        'PAIPAN.PARAM_INVALID',
+        '请核对 ' + key + ' 中的每一项。',
+        400,
+      );
     if (prop.items?.enum) {
       for (let i = 0; i < value.length; i += 1) {
         if (!prop.items.enum.includes(value[i])) {
@@ -298,6 +308,18 @@ function validateDirectPaipanInput(
     }
     validateFieldType(key, value, prop);
     validateFieldValue(key, value, prop);
+    if (
+      prop.properties &&
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value)
+    ) {
+      data[key] = validateDirectPaipanInput(value as Record<string, unknown>, {
+        type: 'object',
+        properties: prop.properties,
+        required: prop.required,
+      });
+    }
   }
 
   return data;
@@ -325,6 +347,8 @@ async function executeInternalPaipan(args: {
     );
   }
 
+  const issue = chartInputIssue(args.skill.dir, args.input);
+  if (issue) throw new DirectPaipanError('PAIPAN.PARAM_INVALID', issue, 400);
   const validatedInput = validateDirectPaipanInput(
     args.input,
     args.skill.parameters,

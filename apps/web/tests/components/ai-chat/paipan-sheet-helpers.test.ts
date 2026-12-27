@@ -99,3 +99,20 @@ describe('electronic coin casting', () => {
     }
   });
 });
+
+it('validates actual calendar days and active cast numbers', () => {
+  expect(
+    helpers.validateDraftForSkill('qimen-paipan', {
+      $useCurrentTime: false,
+      solarDate: '2026-02-29',
+      hour: 9,
+    }),
+  ).toContain('日期');
+  for (const n of [-1, 0, 1.5])
+    expect(
+      helpers.validateDraftForSkill('iching-paipan', {
+        method: 'three',
+        numbers: [5, n, 9],
+      }),
+    ).toContain('第 2 个');
+});

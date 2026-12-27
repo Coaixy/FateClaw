@@ -1,44 +1,10 @@
-import { chartClock } from '@fateclaw/contracts/chat';
+import { chartClock, chartInputIssue } from '@fateclaw/contracts/chat';
 import { manualYaoCode } from '@fateclaw/contracts/agent/paipan';
 import { DirectPaipanError } from './paipan-errors.js';
 import { getPaipanRegistryEntry } from './paipan-registry.js';
 
 function invalid(message: string): never {
   throw new DirectPaipanError('PAIPAN.PARAM_INVALID', message, 400);
-}
-
-function validateDate(value: unknown) {
-  if (
-    typeof value !== 'string' ||
-    value.length !== 10 ||
-    value[4] !== '-' ||
-    value[7] !== '-'
-  )
-    invalid('solarDate 需要完整的公历日期 YYYY-MM-DD。');
-  const when = new Date(value + 'T00:00:00Z');
-  if (
-    !Number.isFinite(when.getTime()) ||
-    when.toISOString().slice(0, 10) !== value
-  )
-    invalid('日期不存在，请核对年月日。');
-}
-
-function validateClock(value: unknown) {
-  if (
-    typeof value !== 'string' ||
-    value.length !== 16 ||
-    ![' ', 'T'].includes(value[10]) ||
-    value[13] !== ':'
-  )
-    invalid('datetime 需要完整的公历日期及时间 YYYY-MM-DD HH:mm。');
-  validateDate(value.slice(0, 10));
-  const iso = value.slice(0, 10) + 'T' + value.slice(11);
-  const when = new Date(iso + ':00Z');
-  if (
-    !Number.isFinite(when.getTime()) ||
-    when.toISOString().slice(0, 16) !== iso
-  )
-    invalid('datetime 时分无效，请用 24 小时制。');
 }
 
 /** Both a live tool call and an operator preview use this same input.
@@ -59,8 +25,6 @@ export function chartToolInput(
           Object.keys(schema.properties).join('、') +
           '。',
       );
-  if (input.solarDate !== undefined) validateDate(input.solarDate);
-  if (input.datetime !== undefined) validateClock(input.datetime);
   if (skill === 'iching-paipan' || skill === 'jingzhan-paipan') {
     if (!input.method)
       invalid(
@@ -74,23 +38,9 @@ export function chartToolInput(
         );
       input.yao = code;
     }
-    if (input.yao !== undefined && input.method !== 'manual')
-      invalid('传入爻码时请使用 method=manual。');
-    if (input.method === 'three' || input.method === 'array') {
-      const three = input.method === 'three';
-      if (
-        !Array.isArray(input.numbers) ||
-        (three ? input.numbers.length !== 3 : input.numbers.length < 2) ||
-        !input.numbers.every((n) => Number.isSafeInteger(n) && n > 0)
-      )
-        invalid(
-          three
-            ? 'three 需要三个正整数 numbers。'
-            : 'array 至少需要两个正整数 numbers。',
-        );
-    } else if (input.numbers !== undefined)
-      invalid('传入 numbers 时使用 three 或 array。');
   }
+  const issue = chartInputIssue(skill, input);
+  if (issue) invalid(issue);
   return applyChartClock(skill, input, acceptedAt);
 }
 
