@@ -634,6 +634,12 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     await charge(row);
     await commitResult(row, undefined, 'interrupted');
     await deliver(row);
+    expect(
+      (await readTurn(user, session, row.request_id))?.message?.metadata,
+    ).toMatchObject({
+      billing_status: 'waived',
+      retry_board_message_id: board.sourceMessageId,
+    });
     expect(await wallet()).toEqual([]);
     const retry = await receive(text, {
       selectedBoardMessageId: board.sourceMessageId,
@@ -641,8 +647,26 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(retry.input.sessionBoardContexts?.[0].sourceMessageId).toBe(
       board.sourceMessageId,
     );
+    expect(retry.request_id).not.toBe(row.request_id);
+    expect(retry.decision.boardOrigin).toBe('selected');
+    expect(
+      await createHost(retry, new AbortController()).host.paipan({
+        mode: 'create',
+        skill: 'iching-paipan',
+        input: three,
+        toolCallId: 'recast',
+      }),
+    ).toMatchObject({ ok: false, code: 'PAIPAN.CALL_CONFLICT' });
     await charge(retry);
     await finish(retry);
+    expect(
+      (
+        await db.query(
+          "SELECT 1 FROM messages WHERE session_id=$1 AND metadata->>'kind'='board_result'",
+          [session],
+        )
+      ).rowCount,
+    ).toBe(1);
     expect(await wallet()).toEqual([-0.03]);
   });
   example('R04', async ([text]) => {

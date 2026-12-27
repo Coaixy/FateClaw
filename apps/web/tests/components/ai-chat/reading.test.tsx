@@ -242,6 +242,8 @@ async function frame() {
   });
 }
 const openSource = vi.fn();
+const selectSource = vi.fn(),
+  restore = vi.fn();
 async function render(
   run: (
     host: HTMLElement,
@@ -257,6 +259,8 @@ async function render(
         <I18nProvider locale="zh-CN">
           <AiChatMessageList
             modern
+            onSelectBoard={selectSource}
+            onRestoreQuestion={restore}
             onOpenBoard={openSource}
             messages={messages}
             liveRequestId={live ? 'turn' : undefined}
@@ -285,6 +289,26 @@ async function render(
   }
 }
 
+it('stages a separate metered interpretation draft for the exact failed request', async () => {
+  await render(async (host, show) => {
+    const error = message('error', 'error', '解读中断');
+    error.metadata!.billing_status = 'waived';
+    error.metadata!.retry_board_message_id = 'q';
+    await show([user, chart, error]);
+    const button = Array.from(host.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('沿用此盘重新解读'),
+    )!;
+    expect(host.textContent).toContain('确认发送后');
+    button.click();
+    expect(selectSource).toHaveBeenLastCalledWith(
+      'q',
+      expect.stringContaining('阳四局下'),
+    );
+    expect(restore).toHaveBeenLastCalledWith(
+      expect.stringContaining(user.content),
+    );
+  });
+});
 it('opens the cited source even if another chart follows or the original page is not loaded', async () => {
   await render(async (host, show) => {
     await show([user, chart, { ...chart, id: 'other' }, response('答复')]);

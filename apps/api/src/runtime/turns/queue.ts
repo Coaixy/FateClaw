@@ -158,7 +158,8 @@ export async function commitResult(
       rows: [lock],
     } = await db.query(
       `SELECT cancel_requested_at,decision->>'stoppedByUser' AS stopped,deadline_at<=clock_timestamp() expired,
-      decision->>'boardOrigin'='created' AS created
+      decision->>'boardOrigin'='created' AS created,
+      CASE WHEN decision->>'boardOrigin' IN ('created','selected') THEN decision->>'board' END AS original
    FROM agent_requests WHERE request_id=$1 AND execution_id=$2 AND execution_epoch=$3
    AND state='running' AND lease_until>clock_timestamp() FOR UPDATE`,
       [id, row.execution_id, row.execution_epoch],
@@ -229,6 +230,9 @@ export async function commitResult(
       usage,
       metadata: {
         ...(ok ? (answer?.metadata as object) : {}),
+        ...(!ok && lock.original
+          ? { retry_board_message_id: lock.original }
+          : {}),
         duration_ms: Math.max(0, Date.now() - row.created_at.getTime()),
         billing_status: !ok && outcome !== 'user_stop' ? 'waived' : 'pending',
         outcome,

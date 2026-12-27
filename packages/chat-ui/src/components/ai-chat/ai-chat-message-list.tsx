@@ -278,6 +278,45 @@ export const AiChatMessageList = memo(function AiChatMessageList({
 
   // Only offer the last plain question. Chart requests and pasted boards
   // carry extra context that cannot be restored from their text alone.
+  const retryMessage = lastRow?.message;
+  const failedRequest =
+    retryMessage?.metadata?.kind === 'error'
+      ? retryMessage.metadata.request_id
+      : undefined;
+  const savedId =
+    failedRequest &&
+    (retryMessage?.metadata?.retry_board_message_id ??
+      messages.find(
+        (m) =>
+          m.metadata?.request_id === failedRequest &&
+          m.metadata.kind === 'board_result' &&
+          m.is_bot_message,
+      )?.id);
+  const originalQuestion =
+    failedRequest &&
+    messages.find(
+      (m) =>
+        !m.is_bot_message &&
+        m.metadata?.request_id === failedRequest &&
+        !m.metadata.kind &&
+        !m.metadata.answer_to,
+    )?.content;
+  const retryBoard =
+    modern &&
+    !readOnly &&
+    !sending &&
+    savedId &&
+    onSelectBoard &&
+    onRestoreQuestion
+      ? () => {
+          onSelectBoard(savedId, labels.get(savedId) ?? t('letfate.original'));
+          onRestoreQuestion(
+            [t('letfate.retryPrompt'), originalQuestion]
+              .filter(Boolean)
+              .join('\n'),
+          );
+        }
+      : undefined;
   const priorRow = rows.at(-2);
   const question = (priorRow?.trajectoryOnly ? rows.at(-3) : priorRow)?.message;
   const restoreQuestion =
@@ -398,6 +437,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
                       rows[index - 2]?.trajectoryOnly))
                 }
                 onSelectBoard={onSelectBoard}
+                retryBoard={index === rows.length - 1 ? retryBoard : undefined}
                 restoreQuestion={
                   index === rows.length - 1 ? restoreQuestion : undefined
                 }
@@ -591,6 +631,7 @@ interface AiChatMessageRowProps {
   hasProcessHeader?: boolean;
   onOpenBoard?: (id: string) => void;
   onSelectBoard?: (id: string, title: string) => void;
+  retryBoard?: () => void;
   restoreQuestion?: () => void;
   renderMessageContext?: (message: Message) => React.ReactNode;
 }
@@ -613,6 +654,7 @@ function areMessageRowsEqual(
     previous.modern === next.modern &&
     previous.hasProcessHeader === next.hasProcessHeader &&
     previous.onSelectBoard === next.onSelectBoard &&
+    previous.retryBoard === next.retryBoard &&
     previous.restoreQuestion === next.restoreQuestion &&
     previous.renderMessageContext === next.renderMessageContext &&
     previous.trajectory.length === next.trajectory.length &&
@@ -637,6 +679,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
   hasProcessHeader,
   onOpenBoard,
   onSelectBoard,
+  retryBoard,
   restoreQuestion,
   renderMessageContext,
 }: AiChatMessageRowProps) {
@@ -793,6 +836,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
               : costLabels
           }
           showWalletRecovery={showWalletRecovery}
+          retryBoard={retryBoard}
           restoreQuestion={restoreQuestion}
         />
       </div>
@@ -934,11 +978,13 @@ function ReplyFailure({
   content,
   costLabels,
   showWalletRecovery,
+  retryBoard,
   restoreQuestion,
 }: {
   content: string;
   costLabels: string[];
   showWalletRecovery: boolean;
+  retryBoard?: () => void;
   restoreQuestion?: () => void;
 }) {
   const { t } = useI18n();
@@ -957,6 +1003,11 @@ function ReplyFailure({
         ))}
         {showWalletRecovery ? (
           <Link href="/wallet">{t('letfate.allowance')}</Link>
+        ) : retryBoard ? (
+          <button type="button" onClick={retryBoard}>
+            <RotateCcw size={15} aria-hidden="true" />
+            {t('letfate.retryBoard')}
+          </button>
         ) : restoreQuestion ? (
           <button type="button" onClick={restoreQuestion}>
             <RotateCcw size={15} aria-hidden="true" />
@@ -964,6 +1015,9 @@ function ReplyFailure({
           </button>
         ) : null}
       </div>
+      {retryBoard && !showWalletRecovery && (
+        <p className="mt-1 text-xs text-muted">{t('letfate.retryHint')}</p>
+      )}
     </div>
   );
 }

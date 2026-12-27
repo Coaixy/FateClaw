@@ -95,6 +95,7 @@ export interface MessageMetadataDto {
   stage?: string;
   workflow?: string;
   board_skill?: string;
+  retry_board_message_id?: string;
   query_text?: string;
   tool_call_id?: string;
   tool_name?: string;
