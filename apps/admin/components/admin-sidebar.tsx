@@ -216,7 +216,10 @@ export function AdminSidebar({ session }: { session: AdminSession }) {
         '/system/rewards',
       ],
     },
-    { name: '运营管理', paths: ['/announcements', '/issues', '/logs'] },
+    {
+      name: '运营管理',
+      paths: ['/operations', '/announcements', '/issues', '/logs'],
+    },
     { name: '系统', paths: ['/status'] },
   ];
   return (
@@ -258,6 +261,7 @@ export function AdminSidebar({ session }: { session: AdminSession }) {
                     const active =
                       normalizedPathname === href ||
                       (href !== '/billing' &&
+                        href !== '/operations' &&
                         normalizedPathname.startsWith(href + '/'));
                     const badge = href === '/issues' ? awaiting : 0;
                     return (
