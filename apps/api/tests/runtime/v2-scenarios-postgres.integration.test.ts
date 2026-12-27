@@ -1,3 +1,4 @@
+import { searchOwnedBoards } from '#modules/chat/board-search';
 import { createQuestionTool } from '../../../agent-runtime/src/pi-runtime/question-tool.js';
 import { currentCastFacts } from '../../../agent-runtime/src/pi-runtime/turn-prompt.js';
 import {
@@ -1359,6 +1360,25 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(await invoke('688878')).toEqual(a);
     expect(await invoke('888888')).toMatchObject({ ok: false });
     expect((await finish(pair)).decision.boards).toHaveLength(2);
+    const result = await searchOwnedBoards(user, {
+      query: '水地比 两张',
+      skill: 'iching-paipan',
+    });
+    if (!result.ok) throw Error(result.error);
+    expect(result.data.items.map((r) => r.source_message_id)).toEqual([
+      a.board.sourceMessageId,
+    ]);
+    expect(await searchOwnedBoards(user, { to: '2000-01-01' })).toMatchObject({
+      ok: true,
+      data: { items: [] },
+    });
+    expect(await searchOwnedBoards(user, { from: '2025-02-29' })).toMatchObject(
+      { ok: false },
+    );
+    expect(await searchOwnedBoards('unrelated', {})).toMatchObject({
+      ok: true,
+      data: { items: [] },
+    });
     const original = a.board.sourceMessageId,
       other = b.board.sourceMessageId;
     expect(

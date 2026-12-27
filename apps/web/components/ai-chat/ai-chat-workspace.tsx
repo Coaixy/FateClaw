@@ -68,7 +68,11 @@ import {
 import { renderPastedBoardContext } from './pasted-board-context';
 import { Welcome } from './letfate-landscape';
 import { Button, IconButton } from '@fateclaw/chat-ui/ui';
-import { type ChatSession, findReceipt } from '@/features/chat/api';
+import {
+  chatSessionsApi,
+  type ChatSession,
+  findReceipt,
+} from '@/features/chat/api';
 import { usePendingSend, clearSend } from '@/features/chat/utils/outbox';
 import { acknowledgeSubmission } from '@/features/chat/utils/submission';
 import { useChatMessages } from '@/features/chat/hooks/use-chat-messages';
@@ -301,6 +305,7 @@ export function AiChatWorkspace() {
     useBillingSnapshot();
   const {
     chatAvailable,
+    loading: sessionsLoading,
     sessions,
     selectedSession,
     selectedSessionRevision,
@@ -411,6 +416,39 @@ export function AiChatWorkspace() {
   const selectedSessionInfo = sessions.find(
     (entry) => entry.id === selectedSession,
   );
+  // Deep links may target an older session outside the sidebar's 500 rows.
+  useEffect(() => {
+    if (
+      !user?.id ||
+      sessionsLoading ||
+      !selectedSession ||
+      selectedSessionInfo ||
+      sessions.length < 500
+    )
+      return;
+    const controller = new AbortController();
+    void chatSessionsApi
+      .session(selectedSession, controller.signal)
+      .then((session) => {
+        if (
+          !controller.signal.aborted &&
+          session.id === selectedSession &&
+          session.account_id === 'web:' + user.id
+        )
+          touchSession(session.id, session);
+      })
+      .catch(() => {
+        /* The history request handles unavailable sessions. */
+      });
+    return () => controller.abort();
+  }, [
+    selectedSession,
+    selectedSessionInfo,
+    sessions.length,
+    sessionsLoading,
+    touchSession,
+    user?.id,
+  ]);
   const service = useChatService({
     userId: user?.id,
     sessionId: selectedSession || undefined,
@@ -482,6 +520,18 @@ export function AiChatWorkspace() {
     dispatchPasteChoice({ type: 'clear' });
     setPendingPreview(undefined);
   }, [selectedSession, user?.id]);
+
+  useEffect(() => {
+    if (!selectedSession || !selectedSessionMessagesLoaded || !user?.id) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('sid') !== selectedSession) return;
+    const target = new URLSearchParams(url.hash.slice(1)).get('board');
+    if (target && target.length <= 256) {
+      setOriginal(target);
+      url.hash = '';
+      window.history.replaceState(window.history.state, '', url);
+    }
+  }, [selectedSession, selectedSessionMessagesLoaded, user?.id]);
 
   useEffect(() => {
     if (authLoading || user || selectedSession) return;

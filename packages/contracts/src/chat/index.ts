@@ -206,6 +206,22 @@ export interface SessionBoardSummaryDto {
   created_at?: string;
 }
 
+export interface BoardSearchDto {
+  query?: string;
+  skill?: string;
+  from?: string;
+  to?: string;
+  before?: { at: string; id: string };
+}
+export interface BoardHitDto extends SessionBoardSummaryDto {
+  session_id: string;
+  session_title: string;
+}
+export interface BoardSearchPageDto {
+  items: BoardHitDto[];
+  next?: BoardSearchDto['before'];
+}
+
 export interface SessionBoardListResponseDto {
   boards: SessionBoardSummaryDto[];
 }

@@ -28,6 +28,7 @@ vi.mock('@/components/ai-chat/session-share-dialog', () => ({
 vi.mock('@/features/chat/api', () => ({
   chatSessionsApi: {
     readListSnapshot: vi.fn(),
+    searchBoards: vi.fn(),
     list: vi.fn(),
     archived: vi.fn(),
     archive: vi.fn(),
@@ -352,4 +353,28 @@ describe('conversation archive management', () => {
     expect(container.textContent).toContain(unlinked.title);
     expect(vi.mocked(chatSessionsApi.archived)).toHaveBeenCalledTimes(2);
   });
+});
+
+it('opens the precise original even when the session is outside the current history page', async () => {
+  vi.mocked(chatSessionsApi.searchBoards).mockResolvedValue({
+    items: [
+      {
+        title: '水地比',
+        skill: 'iching-paipan',
+        session_id: 'past',
+        session_title: '面试',
+        source_message_id: 'original',
+        detail: '初爻动',
+      },
+    ],
+  });
+  await mount();
+  await click('盘面');
+  expect(container.textContent).toContain('水地比 · 初爻动');
+  await act(async () =>
+    Array.from(container.querySelectorAll('button'))
+      .find((n) => n.textContent?.includes('水地比'))!
+      .click(),
+  );
+  expect(push).toHaveBeenCalledWith('/ai-chat?sid=past#board=original');
 });

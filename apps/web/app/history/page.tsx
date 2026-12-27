@@ -1,5 +1,6 @@
 'use client';
 
+import { BoardSearch } from './board-search';
 import { PageHeader } from '@/components/ui/mobile-layout';
 
 import {
@@ -79,6 +80,8 @@ export default function HistoryPage() {
 }
 
 function HistoryContent() {
+  const { user } = useAuth();
+  const [boards, showBoards] = useState(false);
   const { formatDate, t } = useI18n();
   const { toast } = useToast();
 
@@ -360,6 +363,7 @@ function HistoryContent() {
           disabled={!!restoringSessionId}
           onClick={() => {
             resetEditing();
+            showBoards(false);
             dispatchQuery({
               type: 'view',
               value: view === 'archived' ? 'active' : 'archived',
@@ -369,277 +373,310 @@ function HistoryContent() {
           {t(view === 'archived' ? 'history.active' : 'sidebar.archived')}
         </Button>
       </PageHeader>
-      <section className="ui-block">
-        {(visibleSessions.length > 0 || !!search || dateFilter !== 'all') && (
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">
-              <SearchField
-                label={t('sidebar.searchPlaceholder')}
-                value={search}
-                onChange={(value) => dispatchQuery({ type: 'search', value })}
-              />
-            </div>
-            <Popover
-              compact
-              title={t('letfate.dates')}
-              label={t('letfate.dates') + ' · ' + activeDateFilterLabel}
-              trigger={
-                <>
-                  <CalendarDays size={18} />
-                  {dateFilter !== 'all' && activeDateFilterLabel}
-                </>
-              }
-            >
-              {(close) =>
-                SESSION_DATE_FILTERS.map(({ value, labelKey }) => (
-                  <ActionRow
-                    key={value}
-                    aria-pressed={value === dateFilter}
-                    trailing={value === dateFilter ? <Check size={16} /> : null}
-                    onClick={() => {
-                      dispatchQuery({ type: 'dateFilter', value });
-                      close();
-                    }}
-                  >
-                    {t(labelKey)}
-                  </ActionRow>
-                ))
-              }
-            </Popover>
-          </div>
-        )}
-        {/* 会话列表（AppShell 已保证登录态，无需单独处理未登录分支） */}
-        {showSkeleton ? (
-          <HistorySkeleton />
-        ) : view === 'archived' && archiveState.error ? (
-          <div role="alert" className="ui-blank">
-            <p className="text-error">{archiveState.error}</p>
-            <Button type="button" variant="ghost" onClick={retryArchive}>
-              {t('history.retry')}
-            </Button>
-          </div>
-        ) : filteredSessions.length === 0 ? (
-          <EmptyState icon={<MessageCircle />}>{emptyMessage}</EmptyState>
-        ) : (
-          <>
-            <div className="lf-session-list">
-              {pagedSessions.map((session, index) => {
-                const isEditing = session.id === editingId;
-                const isRenaming = session.id === renamingSessionId;
-                const isArchived = Boolean(session.deleted_at);
-                const timestamp = session.deleted_at ?? session.updated_at;
-                const day = calendarDay(new Date(timestamp));
-                const previous = pagedSessions[index - 1];
-                const startsDay =
-                  !previous ||
-                  day !==
-                    calendarDay(
-                      new Date(previous.deleted_at ?? previous.updated_at),
-                    );
-                const dateLabel = formatSessionTime(
-                  timestamp,
-                  today,
-                  t,
-                  formatDate,
-                );
-                const dateHeading = startsDay && (
-                  <h2 className="lf-history-day">
-                    {dateLabel}
-                    {today >= day && today - day < 7 && (
-                      <span>
-                        {' · ' +
-                          formatDate(timestamp, {
-                            month: 'short',
-                            day: 'numeric',
-                          })}
-                      </span>
-                    )}
-                  </h2>
-                );
-                const time = formatDate(timestamp, {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
-
-                if (isEditing) {
-                  // 编辑态整行替换成输入框容器，避免按钮冒泡误触会话跳转。
-                  return (
-                    <div key={session.id} className="py-3">
-                      {dateHeading}
-                      <Input
-                        type="text"
-                        value={editingTitle}
-                        autoFocus
-                        maxLength={80}
-                        onChange={(event) =>
-                          setEditingTitle(event.target.value)
-                        }
-                        onKeyDown={(event) => {
-                          if (
-                            event.key === 'Enter' &&
-                            !event.nativeEvent.isComposing
-                          ) {
-                            event.preventDefault();
-                            void saveSessionTitle(session.id);
-                          }
-                          if (event.key === 'Escape') {
-                            event.preventDefault();
-                            resetEditing();
-                          }
-                        }}
-                        aria-label={t('sidebar.editTitle')}
-                      />
-                      <div className="mt-2 flex items-center justify-end gap-2">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={resetEditing}
-                          disabled={isRenaming}
-                        >
-                          {t('common.cancel')}
-                        </Button>
-                        <Button
-                          type="button"
-                          onClick={() => void saveSessionTitle(session.id)}
-                          loading={isRenaming}
-                        >
-                          {isRenaming ? t('common.saving') : t('common.save')}
-                        </Button>
-                      </div>
-                    </div>
-                  );
+      {view === 'active' && (
+        <div className="mb-3 flex gap-1" role="group" aria-label="历史类型">
+          <Button
+            size="sm"
+            variant={boards ? 'ghost' : 'secondary'}
+            aria-pressed={!boards}
+            onClick={() => showBoards(false)}
+          >
+            对话
+          </Button>
+          <Button
+            size="sm"
+            variant={boards ? 'secondary' : 'ghost'}
+            aria-pressed={boards}
+            onClick={() => showBoards(true)}
+          >
+            盘面
+          </Button>
+        </div>
+      )}
+      {boards && view === 'active' ? (
+        <BoardSearch key={user?.id} />
+      ) : (
+        <section className="ui-block">
+          {(visibleSessions.length > 0 || !!search || dateFilter !== 'all') && (
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <SearchField
+                  label={t('sidebar.searchPlaceholder')}
+                  value={search}
+                  onChange={(value) => dispatchQuery({ type: 'search', value })}
+                />
+              </div>
+              <Popover
+                compact
+                title={t('letfate.dates')}
+                label={t('letfate.dates') + ' · ' + activeDateFilterLabel}
+                trigger={
+                  <>
+                    <CalendarDays size={18} />
+                    {dateFilter !== 'all' && activeDateFilterLabel}
+                  </>
                 }
+              >
+                {(close) =>
+                  SESSION_DATE_FILTERS.map(({ value, labelKey }) => (
+                    <ActionRow
+                      key={value}
+                      aria-pressed={value === dateFilter}
+                      trailing={
+                        value === dateFilter ? <Check size={16} /> : null
+                      }
+                      onClick={() => {
+                        dispatchQuery({ type: 'dateFilter', value });
+                        close();
+                      }}
+                    >
+                      {t(labelKey)}
+                    </ActionRow>
+                  ))
+                }
+              </Popover>
+            </div>
+          )}
+          {/* 会话列表（AppShell 已保证登录态，无需单独处理未登录分支） */}
+          {showSkeleton ? (
+            <HistorySkeleton />
+          ) : view === 'archived' && archiveState.error ? (
+            <div role="alert" className="ui-blank">
+              <p className="text-error">{archiveState.error}</p>
+              <Button type="button" variant="ghost" onClick={retryArchive}>
+                {t('history.retry')}
+              </Button>
+            </div>
+          ) : filteredSessions.length === 0 ? (
+            <EmptyState icon={<MessageCircle />}>{emptyMessage}</EmptyState>
+          ) : (
+            <>
+              <div className="lf-session-list">
+                {pagedSessions.map((session, index) => {
+                  const isEditing = session.id === editingId;
+                  const isRenaming = session.id === renamingSessionId;
+                  const isArchived = Boolean(session.deleted_at);
+                  const timestamp = session.deleted_at ?? session.updated_at;
+                  const day = calendarDay(new Date(timestamp));
+                  const previous = pagedSessions[index - 1];
+                  const startsDay =
+                    !previous ||
+                    day !==
+                      calendarDay(
+                        new Date(previous.deleted_at ?? previous.updated_at),
+                      );
+                  const dateLabel = formatSessionTime(
+                    timestamp,
+                    today,
+                    t,
+                    formatDate,
+                  );
+                  const dateHeading = startsDay && (
+                    <h2 className="lf-history-day">
+                      {dateLabel}
+                      {today >= day && today - day < 7 && (
+                        <span>
+                          {' · ' +
+                            formatDate(timestamp, {
+                              month: 'short',
+                              day: 'numeric',
+                            })}
+                        </span>
+                      )}
+                    </h2>
+                  );
+                  const time = formatDate(timestamp, {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  });
 
-                return (
-                  <Fragment key={session.id}>
-                    {dateHeading}
-                    <div className="lf-record flex w-full items-center gap-1">
-                      <div
-                        role={isArchived ? undefined : 'button'}
-                        tabIndex={isArchived ? undefined : 0}
-                        onClick={
-                          isArchived ? undefined : () => openSession(session.id)
-                        }
-                        onKeyDown={
-                          isArchived
-                            ? undefined
-                            : (event) => {
-                                if (
-                                  event.key === 'Enter' ||
-                                  event.key === ' '
-                                ) {
-                                  event.preventDefault();
-                                  openSession(session.id);
-                                }
-                              }
-                        }
-                        className={`flex flex-1 min-w-0 items-center gap-3 py-3.5 rounded-xl text-left transition-colors ${isArchived ? '' : 'cursor-pointer hover:bg-surface-soft'}`}
-                      >
-                        <time dateTime={timestamp}>
-                          <span className="sr-only">{dateLabel} </span>
-                          {time}
-                        </time>
-
-                        <div className="min-w-0 flex-1">
-                          <p className="line-clamp-2 font-medium leading-snug text-ink">
-                            {session.title}
-                          </p>
-                          {(isArchived ||
-                            session.temporary ||
-                            session.share_token) && (
-                            <div className="ui-muted flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                              {isArchived && (
-                                <span>
-                                  {t('history.archivedAt', { time: dateLabel })}
-                                </span>
-                              )}
-                              {session.temporary && (
-                                <span className="inline-flex items-center gap-1">
-                                  <MessageCircleDashed size={14} aria-hidden />
-                                  {t('letfate.temporary')}
-                                </span>
-                              )}
-                              {session.share_token ? (
-                                <span className="inline-flex items-center gap-1 text-primary">
-                                  <Share2 size={10} aria-hidden="true" />
-                                  {t('sidebar.shared')}
-                                </span>
-                              ) : null}
-                            </div>
-                          )}
+                  if (isEditing) {
+                    // 编辑态整行替换成输入框容器，避免按钮冒泡误触会话跳转。
+                    return (
+                      <div key={session.id} className="py-3">
+                        {dateHeading}
+                        <Input
+                          type="text"
+                          value={editingTitle}
+                          autoFocus
+                          maxLength={80}
+                          onChange={(event) =>
+                            setEditingTitle(event.target.value)
+                          }
+                          onKeyDown={(event) => {
+                            if (
+                              event.key === 'Enter' &&
+                              !event.nativeEvent.isComposing
+                            ) {
+                              event.preventDefault();
+                              void saveSessionTitle(session.id);
+                            }
+                            if (event.key === 'Escape') {
+                              event.preventDefault();
+                              resetEditing();
+                            }
+                          }}
+                          aria-label={t('sidebar.editTitle')}
+                        />
+                        <div className="mt-2 flex items-center justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={resetEditing}
+                            disabled={isRenaming}
+                          >
+                            {t('common.cancel')}
+                          </Button>
+                          <Button
+                            type="button"
+                            onClick={() => void saveSessionTitle(session.id)}
+                            loading={isRenaming}
+                          >
+                            {isRenaming ? t('common.saving') : t('common.save')}
+                          </Button>
                         </div>
                       </div>
-                      {isArchived ? (
-                        <Button
-                          variant="secondary"
-                          type="button"
-                          onClick={() => void handleRestore(session.id)}
-                          disabled={Boolean(restoringSessionId)}
-                          loading={restoringSessionId === session.id}
-                          icon={<RotateCcw size={15} />}
-                        >
-                          {t(
-                            restoringSessionId === session.id
-                              ? 'history.restoring'
-                              : 'history.restore',
-                          )}
-                        </Button>
-                      ) : (
-                        <Popover
-                          compact
-                          title={t('letfate.actions')}
-                          label={t('letfate.actions') + ' · ' + session.title}
-                          trigger={<Ellipsis size={19} />}
-                        >
-                          {(close) => (
-                            <>
-                              <ActionRow
-                                icon={<Share2 size={16} />}
-                                onClick={() => {
-                                  close();
-                                  shareSession(session.id);
-                                }}
-                              >
-                                {t('sharePoster.title')}
-                              </ActionRow>
-                              <ActionRow
-                                icon={<Pencil size={16} />}
-                                onClick={() => {
-                                  close();
-                                  startEditing(session);
-                                }}
-                              >
-                                {t('sidebar.modifyTitle')}
-                              </ActionRow>
-                              <ActionRow
-                                icon={<Archive size={16} />}
-                                onClick={() => {
-                                  close();
-                                  void handleArchive(session.id);
-                                }}
-                              >
-                                {t('sidebar.archiveChat')}
-                              </ActionRow>
-                            </>
-                          )}
-                        </Popover>
-                      )}
-                    </div>
-                  </Fragment>
-                );
-              })}
-            </div>
+                    );
+                  }
 
-            <Pagination
-              page={currentPage}
-              pages={totalPages}
-              previousLabel={t('sidebar.previousPage')}
-              nextLabel={t('sidebar.nextPage')}
-              onChange={(value) => dispatchQuery({ type: 'page', value })}
-            />
-          </>
-        )}
-      </section>
+                  return (
+                    <Fragment key={session.id}>
+                      {dateHeading}
+                      <div className="lf-record flex w-full items-center gap-1">
+                        <div
+                          role={isArchived ? undefined : 'button'}
+                          tabIndex={isArchived ? undefined : 0}
+                          onClick={
+                            isArchived
+                              ? undefined
+                              : () => openSession(session.id)
+                          }
+                          onKeyDown={
+                            isArchived
+                              ? undefined
+                              : (event) => {
+                                  if (
+                                    event.key === 'Enter' ||
+                                    event.key === ' '
+                                  ) {
+                                    event.preventDefault();
+                                    openSession(session.id);
+                                  }
+                                }
+                          }
+                          className={`flex flex-1 min-w-0 items-center gap-3 py-3.5 rounded-xl text-left transition-colors ${isArchived ? '' : 'cursor-pointer hover:bg-surface-soft'}`}
+                        >
+                          <time dateTime={timestamp}>
+                            <span className="sr-only">{dateLabel} </span>
+                            {time}
+                          </time>
+
+                          <div className="min-w-0 flex-1">
+                            <p className="line-clamp-2 font-medium leading-snug text-ink">
+                              {session.title}
+                            </p>
+                            {(isArchived ||
+                              session.temporary ||
+                              session.share_token) && (
+                              <div className="ui-muted flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                {isArchived && (
+                                  <span>
+                                    {t('history.archivedAt', {
+                                      time: dateLabel,
+                                    })}
+                                  </span>
+                                )}
+                                {session.temporary && (
+                                  <span className="inline-flex items-center gap-1">
+                                    <MessageCircleDashed
+                                      size={14}
+                                      aria-hidden
+                                    />
+                                    {t('letfate.temporary')}
+                                  </span>
+                                )}
+                                {session.share_token ? (
+                                  <span className="inline-flex items-center gap-1 text-primary">
+                                    <Share2 size={10} aria-hidden="true" />
+                                    {t('sidebar.shared')}
+                                  </span>
+                                ) : null}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        {isArchived ? (
+                          <Button
+                            variant="secondary"
+                            type="button"
+                            onClick={() => void handleRestore(session.id)}
+                            disabled={Boolean(restoringSessionId)}
+                            loading={restoringSessionId === session.id}
+                            icon={<RotateCcw size={15} />}
+                          >
+                            {t(
+                              restoringSessionId === session.id
+                                ? 'history.restoring'
+                                : 'history.restore',
+                            )}
+                          </Button>
+                        ) : (
+                          <Popover
+                            compact
+                            title={t('letfate.actions')}
+                            label={t('letfate.actions') + ' · ' + session.title}
+                            trigger={<Ellipsis size={19} />}
+                          >
+                            {(close) => (
+                              <>
+                                <ActionRow
+                                  icon={<Share2 size={16} />}
+                                  onClick={() => {
+                                    close();
+                                    shareSession(session.id);
+                                  }}
+                                >
+                                  {t('sharePoster.title')}
+                                </ActionRow>
+                                <ActionRow
+                                  icon={<Pencil size={16} />}
+                                  onClick={() => {
+                                    close();
+                                    startEditing(session);
+                                  }}
+                                >
+                                  {t('sidebar.modifyTitle')}
+                                </ActionRow>
+                                <ActionRow
+                                  icon={<Archive size={16} />}
+                                  onClick={() => {
+                                    close();
+                                    void handleArchive(session.id);
+                                  }}
+                                >
+                                  {t('sidebar.archiveChat')}
+                                </ActionRow>
+                              </>
+                            )}
+                          </Popover>
+                        )}
+                      </div>
+                    </Fragment>
+                  );
+                })}
+              </div>
+
+              <Pagination
+                page={currentPage}
+                pages={totalPages}
+                previousLabel={t('sidebar.previousPage')}
+                nextLabel={t('sidebar.nextPage')}
+                onChange={(value) => dispatchQuery({ type: 'page', value })}
+              />
+            </>
+          )}
+        </section>
+      )}
     </div>
   );
 }

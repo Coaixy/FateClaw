@@ -5,6 +5,8 @@ import type {
   QuestionResponse,
   ChatSessionDto,
   ChatSessionStreamTicket,
+  BoardSearchDto,
+  BoardSearchPageDto,
   OriginalBoardDto,
   SessionBoardListResponseDto,
   ChatSessionShareResponseDto,
@@ -126,6 +128,16 @@ export async function findReceipt(
   }
 }
 export const chatSessionsApi = {
+  session: (id: string, signal?: AbortSignal) =>
+    requestJson<ChatSession>('/api/chat-sessions/s/' + encodeURIComponent(id), {
+      signal,
+    }),
+  searchBoards: (input: BoardSearchDto, signal?: AbortSignal) =>
+    requestJson<BoardSearchPageDto>('/api/chat-sessions/boards/search', {
+      method: 'POST',
+      body: JSON.stringify(input),
+      signal,
+    }),
   readListSnapshot: chatSessionListRequestCache.peek,
   list: () =>
     chatSessionListRequestCache.get(() =>

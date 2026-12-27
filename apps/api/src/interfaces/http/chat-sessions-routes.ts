@@ -1,3 +1,5 @@
+import { searchOwnedBoards } from '#modules/chat/board-search';
+import type { BoardSearchDto } from '@fateclaw/contracts/chat';
 import { readTurn } from '#runtime/turns/snapshot';
 import { getDbPool } from '#infrastructure/db-pool';
 import { submitTurnOnce, isSubmissionId } from '#modules/chat/chat-submission';
@@ -22,7 +24,11 @@ import {
   shareOwnedChatSessionForUser,
   sendOwnedChatSessionMessage,
 } from '#modules/chat/chat-session-service';
-import { toQueryProcessResponseDto } from '#contracts-adapter/chat-contract';
+import { getOwnedSession } from '#modules/chat/chat-session-access';
+import {
+  toChatSessionDto,
+  toQueryProcessResponseDto,
+} from '#contracts-adapter/chat-contract';
 import { normalizeChatSessionMessageBody } from '#modules/chat/pasted-board-input';
 
 export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
@@ -41,6 +47,17 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     }
     return result.data;
   });
+
+  app.post<{ Body: BoardSearchDto }>(
+    '/boards/search',
+    async (request, reply) => {
+      await request.requireAuth();
+      const result = await searchOwnedBoards(request.user.userId, request.body);
+      if (!result.ok)
+        return reply.code(result.statusCode).send({ error: result.error });
+      return result.data;
+    },
+  );
 
   app.get('/archived', async (request, reply) => {
     await request.requireAuth();
@@ -127,6 +144,19 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     }
     return result.data;
   });
+
+  app.get<{ Params: { sessionId: string } }>(
+    '/s/:sessionId',
+    async (request, reply) => {
+      await request.requireAuth();
+      const result = await getOwnedSession(
+        request.user.userId,
+        request.params.sessionId,
+      );
+      if (!result.ok) return reply.code(404).send({ error: '会话不可用' });
+      return toChatSessionDto(result.data);
+    },
+  );
 
   // PATCH /api/chat-sessions/s/:sessionId — 更新会话标题
   app.patch<{
