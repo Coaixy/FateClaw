@@ -30,7 +30,17 @@ export function questionBlockReason(
     return '本轮排盘已经完成。请使用刚才的结果直接回答，不要重排或再次确认。';
   if (hasSelection(turn)) return '用户已选定原盘，请直接使用当前盘面。';
   if (
-    questions.some((q) => turn.questionReply?.some((a) => a.title === q.title))
+    questions.some((q) =>
+      turn.questionReply?.some(
+        (a) =>
+          a.title.normalize('NFKC').replace(/[?？!！。\s]/g, '') ===
+            q.title.normalize('NFKC').replace(/[?？!！。\s]/g, '') ||
+          (!turn.newChartPair &&
+            q.field &&
+            a.field === q.field &&
+            !['number', 'year'].includes(q.field)),
+      ),
+    )
   )
     return '这个问题已经回答过。请使用相应答案，只补问仍然缺少的信息。';
 }

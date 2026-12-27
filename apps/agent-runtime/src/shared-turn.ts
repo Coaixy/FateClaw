@@ -35,6 +35,7 @@ import {
 import { createTurnProvider } from '#agent/pi-runtime/connection';
 import { createPiCustomTools } from '#agent/pi-runtime/tools';
 import { soulToolsAvailable } from '#agent/pi-runtime/tools/soul-tool';
+import { turnReads } from '#agent/pi-runtime/turn-reads';
 import { prepareTurnBoard } from '#agent/pi-runtime/turn-board';
 import { createQuestionTool } from '#agent/pi-runtime/question-tool';
 import { buildToolProgressMessage } from '#agent/pi-runtime/progress-messages';
@@ -370,6 +371,7 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       steps = 0,
       failedForms = 0,
       closing = false;
+    const reads = turnReads();
     const coreTools = tools.map((t) => {
       // The registered tools take only arguments, signal and update. None require an editor context.
       const tool = t as unknown as AgentTool;
@@ -379,7 +381,9 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
           if (question || ++operations > 12)
             throw new Error('本轮已完成必要操作，请直接回应。');
           host.signal.throwIfAborted();
-          return tool.execute(...args);
+          return reads.run(tool.name, args[1], board.drawn ?? [], () =>
+            tool.execute(...args),
+          );
         },
       };
     });
@@ -417,7 +421,8 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       answerSessionId: sessionId,
       routingSessionId: sessionId,
     });
-    const atLimit = () => steps >= 5 || operations >= 12 || failedForms >= 2;
+    const atLimit = () =>
+      reads.endTools || steps >= 5 || operations >= 12 || failedForms >= 2;
     const config: AgentLoopConfig = {
       model: primary.model,
       sessionId,
@@ -549,6 +554,8 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       metadata: {
         steps,
         operations,
+        duplicate_reads: reads.duplicates,
+        rejected_questions: failedForms,
         questions: items,
         ...(referenced.size
           ? { memory_references: [...referenced.values()].slice(0, 100) }

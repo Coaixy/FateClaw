@@ -1603,6 +1603,43 @@ describe('V2 provider tools and board receipts', () => {
       'provider-draw',
     );
   });
+  it('ends a redundant reference loop without reading or injecting the same chapter twice', async () => {
+    const bodies: RequestBody[] = [];
+    const url = await serve(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks).toString());
+      bodies.push(body);
+      if (bodies.length <= 3)
+        return structuredCall(res, 'openai-completions', 'read', {
+          path: 'K1/SKILL.md',
+        });
+      reply(res, '使用已有资料。');
+    });
+    const { turn, host } = setup(node('repeat', url), '参考资料');
+    turn.capabilities!.skills = [
+      {
+        name: '测试',
+        id: 's',
+        revision: 'r',
+        generation: 'g',
+        checksum: 'c',
+        priority: 50,
+        scope: '解读',
+      },
+    ];
+    const readReference = vi.fn(async () => [
+      { path: 'SKILL.md', body: 'unique-test-chapter' },
+    ]);
+    const answer = await runSharedTurn(turn, { ...host, readReference });
+    expect(answer.metadata).toMatchObject({ duplicate_reads: 2 });
+    expect(readReference).toHaveBeenCalledOnce();
+    expect(bodies).toHaveLength(4);
+    expect(toolsOf(bodies[3])).toEqual([]);
+    expect(
+      JSON.stringify(bodies[3].messages).match(/unique-test-chapter/g),
+    ).toHaveLength(1);
+  });
   it('keeps fixed tools and permission-based tools independent of wording and reads no skill bodies eagerly', async () => {
     const bodies: RequestBody[] = [];
     const url = await serve(async (req, res) => {

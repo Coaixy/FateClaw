@@ -183,6 +183,7 @@ export async function freezeTurn(
       };
       input.questionReply = resolved.path.map((n, i) => ({
         title: form[n].title,
+        ...(form[n].field ? { field: form[n].field } : {}),
         answer: resolved.values[i],
       }));
       // Keep assistant-authored headings separate from user-authored values.

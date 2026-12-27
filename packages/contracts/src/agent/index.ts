@@ -183,7 +183,11 @@ export interface AgentRequestData {
   maxChargeCoins?: number;
   newChartPair?: [string, string];
   /** Verified fields from the one form answered in this turn. */
-  questionReply?: Array<{ title: string; answer: string }>;
+  questionReply?: Array<{
+    title: string;
+    answer: string;
+    field?: import('../chat/index.js').QuestionField;
+  }>;
   capabilities?: AgentCapabilities;
   memoryScope?: import('../memory/index.js').MemoryRequestScope;
   accountId: string;

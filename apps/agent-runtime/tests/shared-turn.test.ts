@@ -1,3 +1,4 @@
+import { turnReads } from '#agent/pi-runtime/turn-reads';
 import { prepareTurnBoard } from '#agent/pi-runtime/turn-board';
 import { withFigureIntroduction } from '#agent/pi-runtime/answer';
 import type { AgentEvent } from '@earendil-works/pi-agent-core';
@@ -619,4 +620,49 @@ it('binds two selected sources without ever pointing the other board at a single
   expect(
     compileSharedPrompt(input, { materials: '', toolNames: [] }).systemPrompt,
   ).toContain('甲盘与乙盘');
+});
+
+it('does not rehydrate a repeated board or skill page and invalidates the board list after a draw', async () => {
+  const reads = turnReads();
+  const run = vi.fn(async () => ({
+    content: [{ text: 'known' }],
+    details: {},
+  }));
+  await reads.run('get_session_board', { mode: 'list' }, [], run);
+  expect(
+    await reads.run('get_session_board', { mode: 'list' }, [], run),
+  ).toMatchObject({ details: { reused: true } });
+  await reads.run(
+    'get_session_board',
+    { mode: 'list' },
+    [
+      {
+        skill: 'iching-paipan',
+        source: 'official_paipan',
+        sourceMessageId: 'new',
+        promptText: '',
+      },
+    ],
+    run,
+  );
+  await reads.run('read', { path: 'K1/SKILL.md' }, [], run);
+  await reads.run('read', { path: 'K1/SKILL.md', offset: 1 }, [], run);
+  await reads.run('read', { path: 'K1/SKILL.md', offset: 16001 }, [], run);
+  expect(run).toHaveBeenCalledTimes(4);
+  expect(reads.duplicates).toBe(2);
+  expect(reads.endTools).toBe(false);
+});
+it('does not resubmit a known structured answer with changed punctuation', () => {
+  const t = turn('日期');
+  t.questionReply = [
+    { title: '提供日期？', answer: '2026-03-01', field: 'date' },
+  ];
+  expect(
+    questionBlockReason(t, undefined, [
+      { title: '日期是什么？', options: [], field: 'date' },
+    ]),
+  ).toContain('已经回答');
+  expect(
+    questionBlockReason(t, undefined, [{ title: '提供日期 ?', options: [] }]),
+  ).toContain('已经回答');
 });
