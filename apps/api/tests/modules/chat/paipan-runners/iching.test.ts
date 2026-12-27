@@ -1,3 +1,4 @@
+import { readHexagram } from '@fateclaw/contracts/chat';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -199,5 +200,65 @@ describe('iching-paipan reference alignment', () => {
       天马: ['寅'],
       天乙贵人: ['午', '寅'],
     });
+  });
+});
+
+describe('verified six-line results', () => {
+  const official = (artifactData: unknown) => ({
+    sourceMessageId: 'saved-cast',
+    source: 'official_paipan' as const,
+    skill: 'iching-paipan',
+    isCurrent: true,
+    promptText: '六爻盘',
+    artifactData,
+  });
+  it('matches every line, including static, multiple and all-moving charts, against the engine', async () => {
+    const names = new Map<string, string>();
+    let stationary = 0;
+    for (let i = 0; i < 4096; i++) {
+      const yao = i
+        .toString(4)
+        .padStart(6, '0')
+        .replace(/[0-3]/g, (c) => String(+c + 6));
+      const pan = await runPaipan({ yao });
+      const cast = readHexagram(official(pan));
+      if (
+        !cast ||
+        cast.code !== yao ||
+        cast.moving.length !==
+          Array.from(yao).filter((c) => c === '6' || c === '9').length
+      )
+        throw Error('Invalid cast: ' + yao);
+      const bits = yao.replace(/[79]/g, '1').replace(/[68]/g, '0');
+      if (names.has(bits) && names.get(bits) !== cast.name)
+        throw Error('Inconsistent name: ' + yao);
+      names.set(bits, cast.name);
+      if (!cast.changed) stationary++;
+    }
+    expect(names.size).toBe(64);
+    expect(stationary).toBe(64);
+  }, 15000);
+  it('accepts a verified receipt, never a guessed, pasted, incoherent, or ambiguous result', async () => {
+    const pan = await runPaipan({ yao: '786877' });
+    const board = official(pan);
+    expect(readHexagram(board)).toMatchObject({
+      code: '786877',
+      name: '风雷益',
+      changed: '风火家人',
+      moving: ['三爻'],
+      shi: '三爻',
+      ying: '上爻',
+    });
+    expect(
+      readHexagram({ ...board, source: 'user_pasted_board' }),
+    ).toBeUndefined();
+    expect(
+      readHexagram(official({ ...pan, yaoString: '786977' })),
+    ).toBeUndefined();
+    expect(
+      readHexagram(official({ ...pan, zhiGua: pan.benGua })),
+    ).toBeUndefined();
+    expect(readHexagram({ ...board, skill: 'qimen-paipan' })).toBeUndefined();
+    expect(readHexagram(undefined)).toBeUndefined();
   });
 });

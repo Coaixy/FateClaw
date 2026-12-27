@@ -6,6 +6,8 @@ import type {
 } from './types.js';
 
 export interface RequestScope {
+  /** Shared turns publish only bounded, public progress through the host. */
+  shared?: boolean;
   /** Completed provider-turn usage remains available if the outer watchdog fires. */
   partialUsage?: TokenUsage;
   requestId?: string;
@@ -128,7 +130,15 @@ export function appendScopedTraceEvent(
 }
 
 export function listScopedTraceEvents(scope: RequestScope): TraceEventEntry[] {
-  return [...scope.traceEvents];
+  // Only metrics consumed by the API and completion stamps for query-process
+  // cross the process boundary. Local diagnostics end with the request.
+  return scope.traceEvents.flatMap((entry): TraceEventEntry[] => {
+    if (entry.type === 'pi_turn_end')
+      return [{ type: entry.type, timestamp: entry.timestamp }];
+    return entry.type === 'agent_timing' || entry.type === 'model_usage'
+      ? [entry]
+      : [];
+  });
 }
 
 export function markRequestActivity(

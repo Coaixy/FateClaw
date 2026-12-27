@@ -1,12 +1,5 @@
-/**
- * 轻量 API 开发入口 — 仅启动 DB + Redis + API Server
- *
- * 跳过：Docker 容器、iLink 轮询、IPC Worker、后台保留策略、凭据代理
- * 用途：前端开发调试、API 接口测试
- *
- * 使用：pnpm run dev:api-only
- */
-
+import { superviseExecutor } from './executor-supervisor.js';
+import { startChartCalculators } from '#modules/chat/paipan-runtime';
 import { startApiServer } from '#interfaces/http/server';
 import { initDatabase, closeDatabase } from '#infrastructure/db';
 import { connectRedis, disconnectRedis } from '#infrastructure/redis';
@@ -24,10 +17,14 @@ async function main(): Promise<void> {
   await connectRedis();
   logger.info('Redis 已连接');
 
+  const stopCharts = startChartCalculators();
+  const stopExecutor = await superviseExecutor();
   await startApiServer();
-  logger.info('API 服务已就绪 — 跳过容器/轮询/IPC/调度');
+  logger.info('API 和共享执行器已就绪，轻量模式不启动日常后台任务');
 
   const shutdown = async () => {
+    await stopExecutor();
+    await stopCharts();
     await disconnectRedis();
     await closeDatabase();
     process.exit(0);

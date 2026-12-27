@@ -6,6 +6,7 @@
 @import './personal.css';
 @import './entry.css';
 @import './typography.css';
+@import './reading.css';
 
 @source '../../../packages/chat-ui/src';
 

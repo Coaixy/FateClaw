@@ -19,6 +19,10 @@ beforeEach(() => {
   write('pnpm-workspace.yaml', 'packages: []\n');
   write('patches/example.patch', 'fixture');
   write('scripts/apply-openai-sse-patch.mjs', '// fixture');
+  write('scripts/v2-runtime-files.mjs',`import {cpSync} from 'node:fs';
+    for(const name of ['api','agent-runtime'])cpSync('apps/'+name+'/dist',process.argv[2]+'/apps/'+name+'/dist',{recursive:true});`);
+  write('.env','ONLY_IN_THE_WORKSPACE=yes');
+  write('.npmrc','registry=https://example.invalid');
   write('scripts/pack.sh', fs.readFileSync(new URL('../scripts/pack.sh', import.meta.url)));
   write('scripts/write-release-notices.mjs', `
     import fs from 'node:fs';
@@ -149,6 +153,8 @@ it('builds contracts once before parallel targets and preserves runtime and stat
   }
   const backend = path.join(destination, path.basename(root));
   expect(JSON.parse(fs.readFileSync(path.join(backend, 'package.json'))).overrides).toEqual({ example: '1.0.0' });
+  expect(fs.existsSync(path.join(backend,'.env'))).toBe(false);
+  expect(fs.existsSync(path.join(backend,'.npmrc'))).toBe(false);
   expect(JSON.parse(fs.readFileSync(path.join(backend, 'apps/api/package.json'))).dependencies['@fateclaw/contracts']).toBe('file:../../packages/contracts');
   for (const file of ['packages/contracts/dist/index.js', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt']) {
     expect(fs.existsSync(path.join(backend, file))).toBe(true);

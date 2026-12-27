@@ -113,11 +113,7 @@ export type UserCustomSkillSummaryDto = Omit<UserCustomSkillDto, 'files'>;
 export type SubscribedSkillSummaryDto = Omit<SubscribedSkillDto, 'files'>;
 
 export type SkillContentImportStatusDto =
-  | 'pending'
-  | 'missing'
-  | 'mismatched'
-  | 'invalid'
-  | 'complete';
+  'pending' | 'missing' | 'mismatched' | 'invalid' | 'complete';
 
 export interface AdminSkillStorageDto {
   state: 'stored' | 'pending' | 'missing' | 'mismatched' | 'invalid';
@@ -141,8 +137,11 @@ export interface AdminSkillRevisionDto {
 }
 
 export interface AdminCustomSkillSummaryDto {
+  trashed_at?: string | null;
+  import_scope?: 'public' | null;
+  released_revision_id?: string | null;
   id: string;
-  user_id: string;
+  user_id: string | null;
   phone: string | null;
   skill_name: string;
   description: string;
@@ -220,10 +219,7 @@ export type SkillAccessInviteTargetTypeDto = 'skill' | 'bundle';
 
 /** 私密授权链接当前可领取状态。 */
 export type SkillAccessInviteStatusDto =
-  | 'active'
-  | 'expired'
-  | 'revoked'
-  | 'used_up';
+  'active' | 'expired' | 'revoked' | 'used_up';
 
 /** 创建私密授权链接的请求。 */
 export interface CreateSkillAccessInviteRequestDto {

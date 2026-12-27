@@ -19,6 +19,8 @@ export interface MemoryReference {
 
 /** Bound by the host at admission; model arguments cannot change identity. */
 export interface MemoryRequestScope {
+  settingsRevision?: number;
+  controlRevision?: number;
   scopeId: string;
   ownerUserId: string;
   actorKey: string;
@@ -72,6 +74,7 @@ export interface MemoryItemDto {
   fact_key: string | null;
   status: MemoryItemStatus;
   origin: 'automatic' | 'explicit' | 'manual';
+  excluded_from_recall?: boolean;
   revision: number;
   observed_at: string;
   valid_from: string | null;
@@ -172,13 +175,25 @@ export const DEFAULT_MEMORY_RUNTIME_POLICY: MemoryRuntimePolicy = {
   revision: 1,
 };
 
-export interface MemoryRuntimeStatusDto extends MemoryStatusDto {
-  model_choices: Array<{
-    id: string;
-    display_name: string;
-    model_name: string;
-  }>;
-  policy: MemoryRuntimePolicy;
+export type MemoryControl = Pick<MemoryRuntimePolicy, 'enabled' | 'revision'>;
+export interface MemoryRuntimeStatusDto extends Omit<
+  MemoryStatusDto,
+  'indexed_items'
+> {
+  policy: MemoryControl;
+  quality?: {
+    considered?: number;
+    attempts?: number;
+    acquired?: number;
+    tokens?: number;
+    profile: number;
+    preference: number;
+    experience: number;
+    recalled: number;
+    corrected: number;
+    forgotten: number;
+  };
+  by_origin: Record<MemoryItemDto['origin'], number>;
   usage_today: Array<{
     purpose: string;
     calls: number;

@@ -1,3 +1,11 @@
+import { resolveSessionContinuationState } from '#modules/chat/chat-session-continuation';
+async function checkLegacyHistory() {
+  const session = await mockGetChatSession();
+  return resolveSessionContinuationState(
+    session,
+    await mockReadMemoryPiContext(),
+  );
+}
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryRequestScope } from '@fateclaw/contracts/memory';
 
@@ -106,6 +114,12 @@ const memoryScope: MemoryRequestScope = {
   chatEditingEnabled: true,
 };
 
+vi.mock('#infrastructure/repositories/legacy-archive-repository', () => ({
+  markChatSessionPiSessionArchived: mockMarkChatSessionPiSessionArchived,
+  getChatSessionPiSessionArchive: mockGetChatSessionPiSessionArchive,
+  markChatSessionPiSessionArchiveRestored:
+    mockMarkChatSessionPiSessionArchiveRestored,
+}));
 vi.mock('#infrastructure/db', () => ({
   getRuntimeConfig: vi.fn(async () => ({ wechat_claw_enabled: false })),
   archiveChatSession: mockArchiveChatSession,
@@ -114,7 +128,6 @@ vi.mock('#infrastructure/db', () => ({
     totalCoinsExpired: 0,
   })),
   getChatSession: mockGetChatSession,
-  getChatSessionPiSessionArchive: mockGetChatSessionPiSessionArchive,
   getRecentMessages: mockGetRecentMessages,
   getSessionMessageById: mockGetSessionMessageById,
   getSessionMessages: mockGetSessionMessages,
@@ -124,9 +137,6 @@ vi.mock('#infrastructure/db', () => ({
   getUserById: mockGetUserById,
   getAccountsByUserId: mockGetAccountsByUserId,
   hasFinalAiChatSessionReply: mockHasFinalAiChatSessionReply,
-  markChatSessionPiSessionArchived: mockMarkChatSessionPiSessionArchived,
-  markChatSessionPiSessionArchiveRestored:
-    mockMarkChatSessionPiSessionArchiveRestored,
   restoreArchivedChatSession: mockRestoreArchivedChatSession,
   shareOwnedChatSession: mockShareOwnedChatSession,
   storeMessage: mockStoreMessage,
@@ -166,6 +176,10 @@ vi.mock('#runtime/resident-agent', () => ({
   dispatchAiChatPrompt: mockDispatchAiChatPrompt,
 }));
 
+vi.mock('#runtime/turns/queue', () => ({
+  activeRequest: mockRedisGet,
+  cancelTurn: mockCancelAiChatSessionRequest,
+}));
 vi.mock('#runtime/ipc-worker', () => ({
   cancelAiChatSessionRequest: mockCancelAiChatSessionRequest,
 }));
@@ -227,18 +241,17 @@ import {
   getSharedChatSessionByShareToken,
   listOwnedChatSessionBoards,
   restoreOwnedArchivedChatSession,
-  runOwnedChatSessionTurn,
   sendOwnedChatSessionMessage,
   shareOwnedChatSessionForUser,
 } from '#modules/chat/chat-session-service';
-import { BenefitAdmissionError } from '#infrastructure/repositories/benefit-repository';
+import { SessionBillingConflict } from '#modules/billing/session-billing';
 import {
   getPiSessionBase,
   getPiSessionSnapshot,
 } from '#infrastructure/repositories/pi-session-frames-repository';
 
 describe('chat-session-service selected board context', () => {
-  it('restores the latest durable frame before considering an older session archive', async () => {
+  it('legacy importer: restores the latest durable frame before considering an older session archive', async () => {
     mockHasFinalAiChatSessionReply.mockResolvedValue(true);
     mockReadPiSessionFileState.mockResolvedValueOnce({ hasSessionFile: false });
     vi.mocked(getPiSessionBase).mockResolvedValueOnce({
@@ -264,13 +277,8 @@ describe('chat-session-service selected board context', () => {
       writtenMappingFile: true,
       writtenSessionFiles: 1,
     });
-    const result = await sendOwnedChatSessionMessage('user-1', 'session-1', {
-      content: '继续',
-      inputKind: 'normal',
-      selectedBoardMessageId: undefined,
-      pastedBoard: undefined,
-    });
-    expect(result.ok).toBe(true);
+    const result = await checkLegacyHistory();
+    expect(result.blocked).toBe(false);
     expect(mockWritePiSessionSnapshotArchiveToFiles).toHaveBeenCalledWith(
       'session-1',
       snapshot,
@@ -281,6 +289,7 @@ describe('chat-session-service selected board context', () => {
   });
   beforeEach(() => {
     vi.clearAllMocks();
+    mockArchiveChatSession.mockResolvedValue(true);
     mockPrepareMemoryAdmissionScope.mockReset().mockResolvedValue(memoryScope);
     mockReadMemoryPiContext.mockReset().mockImplementation(async () => ({
       contextGeneration: 0,
@@ -440,37 +449,22 @@ describe('chat-session-service selected board context', () => {
       initialized: false,
     });
     mockHasFinalAiChatSessionReply.mockResolvedValue(true);
-    const result = await sendOwnedChatSessionMessage(
-      'user-1',
-      'session-1',
-      {
-        content: '你好',
-        inputKind: 'normal',
-        selectedBoardMessageId: undefined,
-        pastedBoard: undefined,
-      },
-      {
-        sourceMetadata: {
-          source_channel: 'wechat',
-          wechat_account_id: 'account',
-          sender_hash: 'guest',
-        },
-      },
-    );
+    const result = await sendOwnedChatSessionMessage('user-1', 'session-1', {
+      content: '你好',
+      inputKind: 'normal',
+      selectedBoardMessageId: undefined,
+      pastedBoard: undefined,
+    });
     expect(result.ok).toBe(true);
     expect(mockReadPiSessionFileState).not.toHaveBeenCalled();
     expect(mockWritePiSessionArchiveToFiles).not.toHaveBeenCalled();
-    expect(getPiSessionBase).toHaveBeenCalledWith(
-      'session-1',
-      'web:user-1',
-      'guest-audience',
-    );
+    expect(getPiSessionBase).not.toHaveBeenCalled();
     expect(mockDispatchAiChatPrompt).toHaveBeenCalledWith(
       expect.objectContaining({ memoryScope: guest }),
     );
   });
 
-  it('refuses an owner snapshot when an initialized guest audience is missing its history', async () => {
+  it('legacy importer: refuses an owner snapshot when an initialized guest audience is missing its history', async () => {
     mockPrepareMemoryAdmissionScope.mockResolvedValue({
       ...memoryScope,
       contextAudience: 'guest-audience',
@@ -499,13 +493,8 @@ describe('chat-session-service selected board context', () => {
       messageCount: 0,
       messages: [],
     });
-    const result = await sendOwnedChatSessionMessage('user-1', 'session-1', {
-      content: '继续',
-      inputKind: 'normal',
-      selectedBoardMessageId: undefined,
-      pastedBoard: undefined,
-    });
-    expect(result).toMatchObject({ ok: false, statusCode: 410 });
+    const result = await checkLegacyHistory();
+    expect(result.blocked).toBe(true);
     expect(mockWritePiSessionSnapshotArchiveToFiles).not.toHaveBeenCalled();
     expect(mockDispatchAiChatPrompt).not.toHaveBeenCalled();
   });
@@ -539,7 +528,7 @@ describe('chat-session-service selected board context', () => {
         'session-1',
         undefined,
       );
-      expect(mockRedisGet).toHaveBeenCalledWith('session:processing:session-1');
+      expect(mockRedisGet).toHaveBeenCalledWith('session-1', 'user-1');
     },
   );
 
@@ -639,27 +628,19 @@ describe('chat-session-service selected board context', () => {
     },
   );
 
-  it('archives the Pi session payload and deletes local files when archiving a chat session', async () => {
-    const result = await archiveOwnedChatSession('user-1', 'session-1');
-
-    expect(result).toEqual({
+  it('archives a shared session without reading or deleting old files', async () => {
+    expect(await archiveOwnedChatSession('user-1', 'session-1')).toEqual({
       ok: true,
       data: { success: true },
     });
-    expect(mockReadPiSessionArchiveForSession).toHaveBeenCalledWith(
-      'session-1',
-      0,
-      '',
-    );
     expect(mockArchiveChatSession).toHaveBeenCalledWith('session-1');
-    expect(mockMarkChatSessionPiSessionArchived).toHaveBeenCalledWith({
-      sessionId: 'session-1',
-      reason: 'soft_deleted',
-      payload: expect.objectContaining({ version: 1 }),
+    expect(mockReadPiSessionArchiveForSession).not.toHaveBeenCalled();
+    expect(mockDeletePiSessionFilesForSession).not.toHaveBeenCalled();
+    mockArchiveChatSession.mockResolvedValueOnce(false);
+    expect(await archiveOwnedChatSession('user-1', 'session-1')).toMatchObject({
+      ok: false,
+      statusCode: 409,
     });
-    expect(mockDeletePiSessionFilesForSession).toHaveBeenCalledWith(
-      'session-1',
-    );
   });
 
   it('restores an owned archived chat session', async () => {
@@ -686,15 +667,20 @@ describe('chat-session-service selected board context', () => {
   });
 
   it('cancels the owned active AI chat request', async () => {
-    const result = await cancelOwnedChatSessionMessage('user-1', 'session-1');
+    const result = await cancelOwnedChatSessionMessage(
+      'user-1',
+      'session-1',
+      'aichat-first',
+    );
 
     expect(result).toEqual({
       ok: true,
       data: { success: true },
     });
     expect(mockCancelAiChatSessionRequest).toHaveBeenCalledWith(
+      'user-1',
       'session-1',
-      'web:user-1',
+      'aichat-first',
     );
   });
 
@@ -711,12 +697,9 @@ describe('chat-session-service selected board context', () => {
     expect(mockDispatchAiChatPrompt).toHaveBeenCalled();
   });
 
-  it('returns a membership rejection as HTTP 403 and releases the session processing lock', async () => {
+  it('returns a session billing conflict as HTTP 409 without touching a Redis session lock', async () => {
     mockDispatchAiChatPrompt.mockRejectedValueOnce(
-      new BenefitAdmissionError(
-        '免费模型仅限有效会员使用，请开通或续费会员',
-        403,
-      ),
+      new SessionBillingConflict('请确认按量扣积分'),
     );
     const result = await sendOwnedChatSessionMessage('user-1', 'session-1', {
       content: 'Synthetic question',
@@ -725,15 +708,10 @@ describe('chat-session-service selected board context', () => {
     });
     expect(result).toEqual({
       ok: false,
-      statusCode: 403,
-      error: '免费模型仅限有效会员使用，请开通或续费会员',
+      statusCode: 409,
+      error: '请确认按量扣积分',
     });
-    expect(mockRedisEval).toHaveBeenCalledWith(
-      expect.stringContaining("redis.call('DEL', KEYS[1])"),
-      1,
-      'session:processing:session-1',
-      expect.any(String),
-    );
+    expect(mockRedisEval).not.toHaveBeenCalled();
   });
 
   it('passes all session boards and only uses selected id for current marking', async () => {
@@ -746,16 +724,7 @@ describe('chat-session-service selected board context', () => {
 
     expect(result.ok).toBe(true);
     expect(mockDispatchAiChatPrompt).toHaveBeenCalledTimes(1);
-    const claimCall = mockRedisEval.mock.calls[0] as unknown[] | undefined;
-    const claimRequestId = claimCall?.[3];
-    expect(claimRequestId).toEqual(expect.stringMatching(/^aichat-/));
-    expect(mockRedisEval).toHaveBeenCalledWith(
-      expect.stringContaining("redis.call('SET', KEYS[1], ARGV[1]"),
-      1,
-      'session:processing:session-1',
-      claimRequestId,
-      2100,
-    );
+    const claimRequestId = expect.stringMatching(/^aichat-/);
     expect(mockDispatchAiChatPrompt).toHaveBeenCalledWith(
       expect.objectContaining({
         accountId: 'web:user-1',
@@ -778,7 +747,7 @@ describe('chat-session-service selected board context', () => {
     );
   });
 
-  it('wraps the first normal question after a board insert for the runtime only', async () => {
+  it('preserves user text and sends a separate board context after a board insert', async () => {
     mockBuildStructuredInputForSession.mockImplementationOnce(
       async (_identity, userMessage: string) => ({
         userMessage,
@@ -797,30 +766,16 @@ describe('chat-session-service selected board context', () => {
 
     expect(result.ok).toBe(true);
     expect(mockGetSessionMessages).not.toHaveBeenCalled();
-    expect(mockBuildStructuredInputForSession).toHaveBeenCalledWith(
-      expect.any(Object),
-      [
-        '已生成八字排盘。你可以直接提问，后续未切换主题时会参考此盘面。',
-        '',
-        '【用户发送的问题】',
-        '看看事业',
-      ].join('\n'),
-      'session-1',
-      'gpt-4.1',
-      128_000,
-    );
     expect(mockStoreMessage).not.toHaveBeenCalled();
     expect(mockDispatchAiChatPrompt.mock.calls[0]?.[0]).toMatchObject({
       messageToPersist: { content: '看看事业', is_bot_message: false },
     });
     expect(mockDispatchAiChatPrompt).toHaveBeenCalledWith(
       expect.objectContaining({
-        userMessage: [
-          '已生成八字排盘。你可以直接提问，后续未切换主题时会参考此盘面。',
-          '',
-          '【用户发送的问题】',
-          '看看事业',
-        ].join('\n'),
+        userMessage: '看看事业',
+        sessionBoardContexts: expect.arrayContaining([
+          expect.objectContaining({ skill: 'bazi-paipan', isCurrent: true }),
+        ]),
       }),
     );
   });
@@ -846,12 +801,8 @@ describe('chat-session-service selected board context', () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(mockBuildStructuredInputForSession).toHaveBeenCalledWith(
-      expect.any(Object),
+    expect(mockDispatchAiChatPrompt.mock.calls[0][0].userMessage).toBe(
       '今天聊点别的',
-      'session-1',
-      'gpt-4.1',
-      128_000,
     );
   });
 
@@ -878,29 +829,19 @@ describe('chat-session-service selected board context', () => {
     expect(mockDispatchAiChatPrompt).not.toHaveBeenCalled();
   });
 
-  it('blocks continuation when a real AI session lost its Pi jsonl file', async () => {
+  it('legacy importer: blocks continuation when a real AI session lost its Pi jsonl file', async () => {
     mockHasFinalAiChatSessionReply.mockResolvedValueOnce(true);
     mockReadPiSessionFileState.mockResolvedValueOnce({
       hasSessionFile: false,
     });
 
-    const result = await sendOwnedChatSessionMessage('user-1', 'session-1', {
-      content: '继续分析',
-      selectedBoardMessageId: undefined,
-      inputKind: 'normal',
-      pastedBoard: undefined,
-    });
-
-    expect(result).toEqual({
-      ok: false,
-      statusCode: 410,
-      error: '此对话长期未活跃，历史上下文已归档，不支持继续追问。请新建对话。',
-    });
+    const result = await checkLegacyHistory();
+    expect(result.blocked).toBe(true);
     expect(mockStoreMessage).not.toHaveBeenCalled();
     expect(mockDispatchAiChatPrompt).not.toHaveBeenCalled();
   });
 
-  it('restores archived Pi jsonl from database before continuing', async () => {
+  it('legacy importer: restores archived Pi jsonl from database before continuing', async () => {
     mockHasFinalAiChatSessionReply.mockResolvedValueOnce(true);
     mockReadPiSessionFileState
       .mockResolvedValueOnce({ hasSessionFile: false })
@@ -926,14 +867,8 @@ describe('chat-session-service selected board context', () => {
       pi_session_archive_restored_at: null,
     });
 
-    const result = await sendOwnedChatSessionMessage('user-1', 'session-1', {
-      content: '继续分析',
-      selectedBoardMessageId: undefined,
-      inputKind: 'normal',
-      pastedBoard: undefined,
-    });
-
-    expect(result.ok).toBe(true);
+    const result = await checkLegacyHistory();
+    expect(result.blocked).toBe(false);
     expect(mockWritePiSessionArchiveToFiles).toHaveBeenCalledWith(
       'session-1',
       expect.objectContaining({ version: 1 }),
@@ -943,10 +878,10 @@ describe('chat-session-service selected board context', () => {
     expect(mockMarkChatSessionPiSessionArchiveRestored).toHaveBeenCalledWith(
       'session-1',
     );
-    expect(mockDispatchAiChatPrompt).toHaveBeenCalledTimes(1);
+    expect(mockDispatchAiChatPrompt).not.toHaveBeenCalled();
   });
 
-  it('rebuilds Pi jsonl from conversation log snapshot before continuing', async () => {
+  it('legacy importer: rebuilds Pi jsonl from conversation log snapshot before continuing', async () => {
     mockHasFinalAiChatSessionReply.mockResolvedValueOnce(true);
     mockReadPiSessionFileState
       .mockResolvedValueOnce({ hasSessionFile: false })
@@ -1025,14 +960,8 @@ describe('chat-session-service selected board context', () => {
       snapshotMessageCount: 2,
     });
 
-    const result = await sendOwnedChatSessionMessage('user-1', 'session-1', {
-      content: '继续分析',
-      selectedBoardMessageId: undefined,
-      inputKind: 'normal',
-      pastedBoard: undefined,
-    });
-
-    expect(result.ok).toBe(true);
+    const result = await checkLegacyHistory();
+    expect(result.blocked).toBe(false);
     expect(mockGetConversationLogByRequestId).toHaveBeenCalledWith('request-1');
     expect(mockWritePiSessionSnapshotArchiveToFiles).toHaveBeenCalledWith(
       'session-1',
@@ -1049,7 +978,7 @@ describe('chat-session-service selected board context', () => {
     expect(mockMarkChatSessionPiSessionArchiveRestored).toHaveBeenCalledWith(
       'session-1',
     );
-    expect(mockDispatchAiChatPrompt).toHaveBeenCalledTimes(1);
+    expect(mockDispatchAiChatPrompt).not.toHaveBeenCalled();
   });
 
   it('creates a share link for owned sessions', async () => {
@@ -1128,51 +1057,45 @@ describe('chat-session-service selected board context', () => {
     );
   });
 
-  it.each(['async', 'sync'])(
-    'returns the persisted first-question title for %s sends',
-    async (mode) => {
-      const session = {
-        id: 'session-2',
-        account_id: 'web:user-1',
-        user_id: 'user-1',
-        title: '新对话',
-        created_at: '2026-04-26T09:00:00.000Z',
-        updated_at: '2026-04-26T09:00:00.000Z',
-        deleted_at: null,
+  it('returns the persisted first-question title for async sends', async () => {
+    const session = {
+      id: 'session-2',
+      account_id: 'web:user-1',
+      user_id: 'user-1',
+      title: '新对话',
+      created_at: '2026-04-26T09:00:00.000Z',
+      updated_at: '2026-04-26T09:00:00.000Z',
+      deleted_at: null,
+    };
+    mockGetChatSession.mockResolvedValue(session);
+    mockDispatchAiChatPrompt.mockImplementationOnce(async () => {
+      mockGetChatSession.mockResolvedValue({
+        ...session,
+        title: '帮我看看最近事业运',
+      });
+      return {
+        status: 'success',
+        text: '解读结果',
+        requestId: 'request-first',
       };
-      mockGetChatSession.mockResolvedValue(session);
-      mockDispatchAiChatPrompt.mockImplementationOnce(async () => {
-        mockGetChatSession.mockResolvedValue({
-          ...session,
-          title: '帮我看看最近事业运',
-        });
-        return {
-          status: 'success',
-          text: '解读结果',
-          requestId: 'request-first',
-        };
-      });
+    });
 
-      const send =
-        mode === 'async'
-          ? sendOwnedChatSessionMessage
-          : runOwnedChatSessionTurn;
-      const result = await send('user-1', 'session-2', {
-        content: '帮我看看最近事业运',
-        selectedBoardMessageId: undefined,
-        inputKind: 'normal',
-        pastedBoard: undefined,
-      });
+    const send = sendOwnedChatSessionMessage;
+    const result = await send('user-1', 'session-2', {
+      content: '帮我看看最近事业运',
+      selectedBoardMessageId: undefined,
+      inputKind: 'normal',
+      pastedBoard: undefined,
+    });
 
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        const response =
-          'response' in result.data ? result.data.response : result.data;
-        expect(response.session_title).toBe('帮我看看最近事业运');
-      }
-      expect(mockUpdateChatSessionTitle).not.toHaveBeenCalled();
-    },
-  );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const response =
+        'response' in result.data ? result.data.response : result.data;
+      expect(response.session_title).toBe('帮我看看最近事业运');
+    }
+    expect(mockUpdateChatSessionTitle).not.toHaveBeenCalled();
+  });
 
   it('acknowledges async sends without storing final assistant messages in service', async () => {
     mockDispatchAiChatPrompt.mockResolvedValueOnce({
@@ -1208,49 +1131,41 @@ describe('chat-session-service selected board context', () => {
     );
   });
 
-  it.each(['async', 'sync'])(
-    'keeps a successful %s send when refreshing the title fails',
-    async (mode) => {
-      mockDispatchAiChatPrompt.mockImplementationOnce(async () => {
-        mockGetChatSession.mockRejectedValue(
-          new Error('Synthetic title refresh failure'),
-        );
-        return {
-          status: 'success',
-          text: '解读结果',
-          requestId: 'request-first',
-        };
-      });
-      const send =
-        mode === 'async'
-          ? sendOwnedChatSessionMessage
-          : runOwnedChatSessionTurn;
-      const result = await send('user-1', 'session-1', {
-        content: '事业运如何',
-        inputKind: 'normal',
-      });
+  it('keeps a successful async send when refreshing the title fails', async () => {
+    mockDispatchAiChatPrompt.mockImplementationOnce(async () => {
+      mockGetChatSession.mockRejectedValue(
+        new Error('Synthetic title refresh failure'),
+      );
+      return {
+        status: 'success',
+        text: '解读结果',
+        requestId: 'request-first',
+      };
+    });
+    const send = sendOwnedChatSessionMessage;
+    const result = await send('user-1', 'session-1', {
+      content: '事业运如何',
+      inputKind: 'normal',
+    });
 
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        const response =
-          'response' in result.data ? result.data.response : result.data;
-        expect(response.session_title).toBeUndefined();
-        if ('finalAssistantMessages' in result.data) {
-          expect(result.data.finalAssistantMessages[0].content).toBe(
-            '解读结果',
-          );
-        } else {
-          expect(response).toMatchObject({
-            accepted: true,
-            request_id: 'request-first',
-          });
-        }
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const response =
+        'response' in result.data ? result.data.response : result.data;
+      expect(response.session_title).toBeUndefined();
+      if ('finalAssistantMessages' in result.data) {
+        expect(result.data.finalAssistantMessages[0].content).toBe('解读结果');
+      } else {
+        expect(response).toMatchObject({
+          accepted: true,
+          request_id: 'request-first',
+        });
       }
-      expect(mockRedisEval).toHaveBeenCalledTimes(1);
-    },
-  );
+    }
+    expect(mockRedisEval).not.toHaveBeenCalled();
+  });
 
-  it('uses the user id as the Soul source for web AI chat', async () => {
+  it('only passes the request scope and fetches Soul inside execution', async () => {
     mockGetSessionMessagesWithToolContext.mockResolvedValueOnce([]);
     const result = await sendOwnedChatSessionMessage('user-1', 'session-1', {
       content: '继续分析事业',
@@ -1260,15 +1175,13 @@ describe('chat-session-service selected board context', () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(mockBuildStructuredInputForSession).toHaveBeenCalledWith(
-      expect.objectContaining({
-        runtimeId: 'web:user-1',
-        soulUserId: 'user-1',
-      }),
-      '继续分析事业',
-      'session-1',
-      'gpt-4.1',
-      128_000,
+    expect(mockBuildStructuredInputForSession).not.toHaveBeenCalled();
+    expect(mockDispatchAiChatPrompt.mock.calls[0][0]).toMatchObject({
+      memoryScope,
+      userMessage: '继续分析事业',
+    });
+    expect(mockDispatchAiChatPrompt.mock.calls[0][0]).not.toHaveProperty(
+      'personaPrompt',
     );
   });
 

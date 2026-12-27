@@ -75,31 +75,4 @@ export function getShiYingLabel(shiYing: string | undefined): '世' | '应' | ''
   return '';
 }
 
-const trigram: Record<string, string> = {
-  '111': '天',
-  '110': '泽',
-  '101': '火',
-  '100': '雷',
-  '011': '风',
-  '010': '水',
-  '001': '山',
-  '000': '地',
-};
-
-export function hexagramName(raw: unknown) {
-  if (!raw || typeof raw !== 'object') return '';
-  const { guaName, yaoList } = raw as Partial<IchingGua>;
-  if (typeof guaName !== 'string') return '';
-  if (
-    !Array.isArray(yaoList) ||
-    yaoList.length !== 6 ||
-    !guaName ||
-    guaName.length > 2
-  )
-    return guaName;
-  const lines = yaoList.map((line) => Number(line?.yaoValue) % 2).join('');
-  const upper = trigram[lines.slice(3)],
-    lower = trigram[lines.slice(0, 3)];
-  if (!upper || !lower) return guaName;
-  return upper === lower ? guaName + '为' + upper : upper + lower + guaName;
-}
+export { hexagramName } from '@fateclaw/contracts/chat';

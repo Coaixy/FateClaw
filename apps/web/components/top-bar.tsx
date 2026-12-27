@@ -178,7 +178,7 @@ export function TopBar({
   );
   return (
     <div ref={containerRef} className="flex min-w-0 items-center gap-2">
-      {/* 用量/余额胶囊;会员入口已下沉到用户菜单。 */}
+      {/* 用量和余额 */}
       {!personal && (
         <div className="ui-balance relative min-w-0">
           {billingLoading ? (

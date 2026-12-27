@@ -17,11 +17,17 @@ import {
   type ChatSessionStreamEvent,
   type Message,
 } from '../api';
+import { acknowledgeSubmission } from '../utils/submission';
+import { replayCursor, type TurnEvent } from '../utils/turn-replay';
 import { openChatStream } from '../utils/chat-stream';
 import { useChatRun } from './use-chat-run';
 import { useChatStreamMessages } from './use-chat-stream-messages';
 import { useChatViewport } from './use-chat-viewport';
-import { areMessagesEqual, isNearBottom } from '../utils/display';
+import {
+  areMessagesEqual,
+  isNearBottom,
+  isThinkingMessage,
+} from '../utils/display';
 import { shouldPollChatMessages } from '../utils/polling';
 import {
   CHAT_MESSAGE_PAGE_SIZE,
@@ -49,7 +55,7 @@ export { getAiChatStreamReconnectDelay } from '../utils/chat-stream';
 export { mergeStreamingMessageUpdates } from './use-chat-stream-messages';
 
 type ChatSessionSender = typeof chatSessionsApi.send;
-type ChatSessionSendRequestOptions = Pick<ChatSessionRequestOptions, 'signal'>;
+type ChatSessionSendRequestOptions = ChatSessionRequestOptions;
 type LoadMessagesResult =
   | {
       ok: true;
@@ -232,11 +238,14 @@ function paginationReducer(
 interface RequestStatusState {
   loading: boolean;
   sending: boolean;
+  // Only the tab that submitted this request plays the entrance.
+  liveRequestId?: string;
 }
 
 type RequestStatusAction =
   | { type: 'set-loading'; value: boolean }
   | { type: 'set-sending'; value: boolean }
+  | { type: 'admitted'; requestId?: string }
   | { type: 'reset' };
 
 function requestStatusReducer(
@@ -247,13 +256,20 @@ function requestStatusReducer(
     case 'set-loading':
       return { ...state, loading: action.value };
     case 'set-sending':
-      return { ...state, sending: action.value };
+      return {
+        ...state,
+        sending: action.value,
+        liveRequestId: action.value ? undefined : state.liveRequestId,
+      };
+    case 'admitted':
+      return { ...state, liveRequestId: action.requestId };
     case 'reset':
       return { loading: false, sending: false };
   }
 }
 
 export function useChatMessages({
+  userId,
   chatAvailable,
   selectedSession,
   selectedSessionRevision,
@@ -261,6 +277,7 @@ export function useChatMessages({
   createSession,
   touchSession,
 }: {
+  userId?: string;
   chatAvailable: boolean;
   selectedSession: string;
   selectedSessionRevision: number;
@@ -287,10 +304,8 @@ export function useChatMessages({
   const foregroundLoadRequestRef = useRef<number | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   // 请求在途状态(loading/sending)合并到 reducer,切换会话时一次 dispatch 重置。
-  const [{ loading, sending }, dispatchRequestStatus] = useReducer(
-    requestStatusReducer,
-    { loading: false, sending: false },
-  );
+  const [{ loading, sending, liveRequestId }, dispatchRequestStatus] =
+    useReducer(requestStatusReducer, { loading: false, sending: false });
   const [processing, setProcessing] = useState(false);
   const [awaitingRefresh, setAwaitingRefresh] = useState(false);
   // WS 长时间静默(见 REPLY_SILENCE_THRESHOLD_MS)时置 true，驱动"回复较慢"提示 + 同步入口。
@@ -312,6 +327,7 @@ export function useChatMessages({
   const lastPollAtRef = useRef<number | null>(null);
   const lastStreamProgressAtRef = useRef<number | null>(null);
   const streamConnectedRef = useRef(false);
+  const recoverRef = useRef<((id: string) => void) | undefined>(undefined);
   const sendingRef = useRef(false);
   const processingRef = useRef(false);
   const awaitingRefreshRef = useRef(false);
@@ -500,6 +516,7 @@ export function useChatMessages({
   }, []);
 
   const {
+    followNewReply,
     resetFollowing,
     shouldAutoScrollRef,
     followingLatest,
@@ -571,6 +588,13 @@ export function useChatMessages({
         }
 
         const nextMessages = [...data.messages].reverse();
+        for (const message of nextMessages)
+          if (message.metadata?.submission_id)
+            acknowledgeSubmission(
+              userId,
+              sessionId,
+              message.metadata.submission_id,
+            );
         const boundary =
           submissionBoundaryRef.current?.sessionId === sessionId
             ? submissionBoundaryRef.current
@@ -669,6 +693,12 @@ export function useChatMessages({
             transitionRun(sessionId, 'syncing', requestId);
           }
         }
+        if (
+          stillProcessing &&
+          data.processing_request_id &&
+          (!isBackground || !streamConnectedRef.current)
+        )
+          recoverRef.current?.(data.processing_request_id);
         return {
           ok: true,
           active: true,
@@ -696,6 +726,7 @@ export function useChatMessages({
       }
     },
     [
+      userId,
       getActiveStreamingMessageIds,
       isStreamInterrupted,
       resetStreamingMessageRefs,
@@ -873,7 +904,11 @@ export function useChatMessages({
       setMessages((previous) => {
         const visibleMessages =
           removeMessageIdSet.size > 0
-            ? previous.filter((message) => !removeMessageIdSet.has(message.id))
+            ? previous.filter(
+                (message) =>
+                  !removeMessageIdSet.has(message.id) ||
+                  isThinkingMessage(message),
+              )
             : previous;
         const latestMessage = visibleMessages[visibleMessages.length - 1];
 
@@ -977,13 +1012,24 @@ export function useChatMessages({
         return;
       }
 
-      if (payload.type === 'assistant_delta') {
+      if (
+        payload.type === 'assistant_delta' ||
+        payload.type === 'assistant_message'
+      ) {
+        const text =
+          payload.type === 'assistant_delta' ? payload.snapshot : payload.text;
+        if (!text.trim()) return;
         upsertStreamingAssistantMessage(
           sessionId,
-          payload.snapshot,
+          text,
           typeof payload.turnIndex === 'number'
             ? `turn-${payload.turnIndex}`
             : undefined,
+          {
+            kind: 'streaming',
+            request_id: payload.requestId,
+            reading: payload.reading,
+          },
         );
         updateProcessing(true);
         return;
@@ -999,17 +1045,6 @@ export function useChatMessages({
         return;
       }
 
-      if (payload.type === 'assistant_message' && payload.text.trim()) {
-        upsertStreamingAssistantMessage(
-          sessionId,
-          payload.text,
-          typeof payload.turnIndex === 'number'
-            ? `turn-${payload.turnIndex}`
-            : undefined,
-        );
-        return;
-      }
-
       if (payload.type === 'progress') {
         const metadata =
           payload.metadata &&
@@ -1017,6 +1052,17 @@ export function useChatMessages({
           !Array.isArray(payload.metadata)
             ? (payload.metadata as Record<string, unknown>)
             : null;
+        if (metadata?.kind === 'thinking') {
+          upsertThinkingMessage(
+            sessionId,
+            payload.text,
+            typeof metadata.turn_index === 'number'
+              ? metadata.turn_index
+              : undefined,
+          );
+          updateProcessing(true);
+          return;
+        }
         if (metadata?.kind === 'tool_trace') {
           const toolCallId =
             typeof metadata.tool_call_id === 'string'
@@ -1093,6 +1139,8 @@ export function useChatMessages({
       }
 
       if (payload.type === 'error') {
+        flushStreamingMessageUpdates();
+        finalizeRunningToolTraceMessages('failed');
         const activeStreamingMessageIds = getActiveStreamingMessageIds();
         resetStreamingMessageRefs();
         appendAssistantErrorMessage(
@@ -1136,6 +1184,32 @@ export function useChatMessages({
     if (!sessionId) return;
     const visit = sessionVisitRef.current;
 
+    const cursors = new Map<string, ReturnType<typeof replayCursor>>();
+    const current = () =>
+      sessionVisitRef.current === visit &&
+      activeSessionRef.current === sessionId &&
+      !isStreamInterrupted(sessionId);
+    const cursor = (id: string) => {
+      let value = cursors.get(id);
+      if (!value) {
+        value = replayCursor(id, (event: TurnEvent) => {
+          if (current()) applyStreamEvent(sessionId, event);
+        });
+        cursors.set(id, value);
+        if (cursors.size > 24) cursors.delete(cursors.keys().next().value!);
+      }
+      return value;
+    };
+    const recover = (id: string) => {
+      if (!current() || !chatSessionsApi.turn) return;
+      void cursor(id).resume(
+        (after, epoch) => chatSessionsApi.turn(sessionId, id, after, epoch),
+        () => {
+          if (current()) void loadMessages(sessionId, { background: true });
+        },
+      );
+    };
+    recoverRef.current = recover;
     disconnectStreamRef.current = openChatStream(sessionId, {
       isCurrent: () =>
         sessionVisitRef.current === visit &&
@@ -1143,6 +1217,13 @@ export function useChatMessages({
         !isStreamInterrupted(sessionId),
       onConnected: () => {
         streamConnectedRef.current = true;
+        const active = runRef.current;
+        if (
+          active.sessionId === sessionId &&
+          active.requestId &&
+          ['running', 'queued', 'syncing'].includes(active.phase)
+        )
+          recover(active.requestId);
         setMessages(withoutReconnectNoticeMessages);
       },
       onDisconnected: () => {
@@ -1157,16 +1238,32 @@ export function useChatMessages({
           updateAwaitingRefresh(true);
         }
       },
-      onEvent: (event) => applyStreamEvent(sessionId, event),
+      onEvent: (event) => {
+        if (!event.requestId || event.sequence === undefined)
+          return applyStreamEvent(sessionId, event);
+        const first = !cursors.has(event.requestId);
+        if (
+          first &&
+          event.sequence > 1 &&
+          event.type !== 'final' &&
+          event.type !== 'error'
+        )
+          recover(event.requestId);
+        cursor(event.requestId).receive(event);
+      },
     });
 
     return () => {
+      if (recoverRef.current === recover) recoverRef.current = undefined;
+      for (const item of cursors.values()) item.close();
       closeStream();
       resetStreamingMessageRefs();
     };
   }, [
     appendReconnectNoticeMessage,
     applyStreamEvent,
+    runRef,
+    loadMessages,
     closeStream,
     isStreamInterrupted,
     selectedSession,
@@ -1218,7 +1315,12 @@ export function useChatMessages({
         return false;
       targetVisit = sessionVisitRef.current;
       targetRequestId = runRef.current.requestId;
-      await chatSessionsApi.cancel(admittedSessionId);
+      if (!targetRequestId) {
+        await loadMessages(admittedSessionId, { background: true });
+        targetRequestId = runRef.current.requestId;
+      }
+      if (!targetRequestId) return false;
+      await chatSessionsApi.cancel(admittedSessionId, targetRequestId);
       if (
         activeSessionRef.current !== admittedSessionId ||
         sessionVisitRef.current !== targetVisit ||
@@ -1274,6 +1376,7 @@ export function useChatMessages({
     }
   }, [
     selectedSession,
+    loadMessages,
     transitionRun,
     flushStreamingMessageUpdates,
     resetStreamingStateForInterrupt,
@@ -1392,6 +1495,7 @@ export function useChatMessages({
             : {}),
         };
 
+        followNewReply();
         setMessages((previous) => [...previous, optimisticUser]);
         if (abortController.signal.aborted) return false;
 
@@ -1402,10 +1506,14 @@ export function useChatMessages({
               sessionId,
               content,
               sendOptions,
-              { signal: abortController.signal },
+              { signal: abortController.signal, userId },
             );
           finishAdmission();
           if (!isCurrentOperation()) return true;
+          dispatchRequestStatus({
+            type: 'admitted',
+            requestId: requestId ?? undefined,
+          });
           if (!isStreamInterrupted(sessionId)) {
             transitionRun(
               sessionId,
@@ -1556,12 +1664,14 @@ export function useChatMessages({
       appendReconnectNoticeMessage,
       chatAvailable,
       createSession,
+      followNewReply,
       isPending,
       isStreamInterrupted,
       loadMessages,
       runRef,
       selectedSession,
       shouldAutoScrollRef,
+      userId,
       touchSession,
       transitionRun,
       updateAwaitingRefresh,
@@ -1592,6 +1702,7 @@ export function useChatMessages({
   return {
     messages,
     loading,
+    liveRequestId,
     run,
     historyError,
     stopping,

@@ -1,4 +1,5 @@
 import Redis from 'ioredis';
+import { AgentReadyTimeoutError } from '#shared/ipc-errors';
 import {
   afterAll,
   afterEach,
@@ -18,17 +19,23 @@ const { holder, ready, retain } = vi.hoisted(() => ({
 vi.mock('#infrastructure/redis', () => ({
   getRedis: () => holder.redis,
 }));
-vi.mock('#modules/system/system-config', () => ({
-  getAgentConcurrencyLimit: async () => 2,
+vi.mock('#modules/system/runtime-policy', () => ({
+  GLOBAL_AGENT_CONCURRENCY: 2,
+  getLocalAgentRuntimePolicy: () => ({ maxProcesses: 4 }),
 }));
 vi.mock('#infrastructure/logger', () => ({
   logger: { warn: vi.fn() },
 }));
 vi.mock('#runtime/local-runner', () => ({
+  getLocalAgentRuntimeStatus: () => [],
   ensureLocalAgentRunning: ready,
   retainLocalAgent: retain,
   releaseLocalAgent: vi.fn(async () => {}),
 }));
+vi.mock('#runtime/ipc-worker', () => ({
+  getIpcWorkerStatus: () => ({ listenerAccounts: [], pendingAiChatCount: 0 }),
+}));
+import { collectRuntimeStatus } from '../../src/legacy/queue-audit.js';
 import {
   acquireAgentExecution,
   releaseGlobalAgentSlot,
@@ -62,16 +69,11 @@ describe.skipIf(!url)('execution scheduling with real Redis', () => {
   afterAll(async () => {
     await redis.quit();
   });
-  function submit(
-    requestId: string,
-    accountId: string,
-    priority: 'normal' | 'member' = 'normal',
-  ) {
+  function submit(requestId: string, accountId: string, timeoutMs = 30_000) {
     const task = acquireAgentExecution({
       requestId,
       accountId,
-      priority,
-      deadlineAtMs: Date.now() + 30_000,
+      deadlineAtMs: Date.now() + timeoutMs,
       shouldContinue: () => !cancelled.has(requestId),
       onRuntimeReady: () => true,
     });
@@ -79,6 +81,28 @@ describe.skipIf(!url)('execution scheduling with real Redis', () => {
     void task.catch(() => {});
     return task;
   }
+
+  it('separates local capacity and global slots and reports only live IPC queues', async () => {
+    await submit('running', 'account-a');
+    await redis.lpush('ipc:web:one:inbox', 'second', 'first');
+    await redis.lpush('ipc:web:one:ai-chat:outbox', 'reply');
+    await redis.lpush('ipc:web:one:inbox:member', 'legacy');
+    await redis.lpush('ipc:web:one:outbox', 'legacy');
+    await redis.zadd('agent:concurrency:waitq:member', 1, 'obsolete');
+    await redis.set('agent:heartbeat:web:one', 1);
+    const status = await collectRuntimeStatus();
+    expect(status.localProcessLimit).toBe(4);
+    expect(status.concurrency).toEqual({
+      activeSlots: 1,
+      limit: 2,
+      waiters: 0,
+    });
+    expect(status.queues).toEqual([
+      { key: 'ipc:web:one:inbox', depth: 2 },
+      { key: 'ipc:web:one:ai-chat:outbox', depth: 1 },
+    ]);
+    expect(status.heartbeatAccounts).toEqual(['web:one']);
+  });
 
   it('keeps startup and same-account waiting outside global execution capacity', async () => {
     let finishStartup!: () => void;
@@ -113,22 +137,47 @@ describe.skipIf(!url)('execution scheduling with real Redis', () => {
     );
   });
 
-  it('preserves member priority among runnable accounts under global saturation', async () => {
+  it('keeps a single ordered queue under saturation and ignores obsolete priorities', async () => {
     await submit('first', 'account-a');
     await submit('second', 'account-b');
-    const normal = submit('normal', 'account-c');
+    const queue = 'agent:concurrency:waitq:normal';
+    const oldQueue = 'agent:concurrency:waitq:member';
+    await redis.zadd(oldQueue, 1, 'obsolete');
+    await redis.hset(
+      'agent:concurrency:wait:heartbeat',
+      'obsolete',
+      Date.now(),
+    );
+    const earlier = submit('earlier', 'account-c');
+    await vi.waitFor(async () => expect(await redis.zcard(queue)).toBe(1));
+    const later = submit('later', 'account-d');
+    await vi.waitFor(async () =>
+      expect(await redis.zrange(queue, 0, -1)).toEqual(['earlier', 'later']),
+    );
+    await releaseGlobalAgentSlot('first');
+    await earlier;
+    expect(await redis.zscore('agent:concurrency:active', 'later')).toBeNull();
+    await releaseGlobalAgentSlot('second');
+    await later;
+    expect(await redis.zcard(queue)).toBe(0);
+    expect(await redis.zcard(oldQueue)).toBe(1);
+  });
+
+  it('clears expired global waiters and skips stale heads on the next turn', async () => {
+    await submit('first', 'account-a');
+    await submit('second', 'account-b');
+    const waiting = submit('timeout', 'account-c', 300);
     await vi.waitFor(async () =>
       expect(await redis.zcard('agent:concurrency:waitq:normal')).toBe(1),
     );
-    const member = submit('member', 'account-d', 'member');
-    await vi.waitFor(async () =>
-      expect(await redis.zcard('agent:concurrency:waitq:member')).toBe(1),
-    );
+    await expect(waiting).rejects.toThrow('请求已取消或超时');
+    expect(await redis.zcard('agent:concurrency:waitq:normal')).toBe(0);
+    expect(await redis.hlen('agent:concurrency:wait:heartbeat')).toBe(0);
+    expect(await redis.get('agent:runtime:active:account-c')).toBeNull();
     await releaseGlobalAgentSlot('first');
-    await member;
-    expect(await redis.zscore('agent:concurrency:active', 'normal')).toBeNull();
-    await releaseGlobalAgentSlot('second');
-    await normal;
+    await redis.zadd('agent:concurrency:waitq:normal', 0, 'dead');
+    await expect(submit('next', 'account-c')).resolves.toBe('next');
+    expect(await redis.zcard('agent:concurrency:waitq:normal')).toBe(0);
   });
 
   it('does not release replacement capacity when an earlier admission resumes cleanup', async () => {
@@ -162,6 +211,24 @@ describe.skipIf(!url)('execution scheduling with real Redis', () => {
     expect(await redis.get('agent:runtime:active:account-a')).toMatch(
       /^first:/,
     );
+  });
+
+  it('never retries a cancelled or nearly expired startup', async () => {
+    ready.mockImplementationOnce(async () => {
+      cancelled.add('cancelled');
+      throw new AgentReadyTimeoutError(20_000);
+    });
+    await expect(submit('cancelled', 'account-a')).rejects.toThrow(
+      '请求已取消或超时',
+    );
+    expect(ready).toHaveBeenCalledTimes(1);
+    ready.mockRejectedValueOnce(new AgentReadyTimeoutError(60_000));
+    await expect(submit('expires', 'account-a')).rejects.toBeInstanceOf(
+      AgentReadyTimeoutError,
+    );
+    expect(ready).toHaveBeenCalledTimes(2);
+    expect(await redis.get('agent:runtime:active:account-a')).toBeNull();
+    expect(await redis.zcard('agent:concurrency:active')).toBe(0);
   });
 
   it('evicts dead account waiters and releases ownership on runtime startup failure', async () => {

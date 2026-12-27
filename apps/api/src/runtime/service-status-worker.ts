@@ -35,7 +35,7 @@ let stopping = false;
 export async function runServiceStatusCheckOnce(): Promise<void> {
   if (active) return active;
   active = (async () => {
-    for (const poolKey of ['official', 'benefit'] as const) {
+    for (const poolKey of ['official'] as const) {
       if (stopping) break;
       const token = await claimServiceStatusCheck(poolKey);
       if (!token) continue;

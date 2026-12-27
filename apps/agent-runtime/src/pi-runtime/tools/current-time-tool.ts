@@ -1,5 +1,5 @@
+import { defineTool } from './define-tool.js';
 import {
-  defineTool,
   type AgentToolResult,
   type ToolDefinition as PiToolDefinition,
 } from '@earendil-works/pi-coding-agent';
@@ -31,8 +31,7 @@ const currentTimeParamsSchema = Type.Object({
   ),
   includeCalendar: Type.Optional(
     Type.Boolean({
-      description:
-        '是否返回当前时刻对应的农历、节气和干支详情；默认 false。',
+      description: '是否返回当前时刻对应的农历、节气和干支详情；默认 false。',
     }),
   ),
   eightCharProvider: eightCharProviderSchema,
@@ -76,8 +75,7 @@ interface PiCurrentTimeDetails {
  *
  * 注意：该工具返回服务器当前时刻在指定时区下的显示时间。
  */
-export interface CreatePiCurrentTimeToolOptions
-  extends PiToolRuntimeOptions {
+export interface CreatePiCurrentTimeToolOptions extends PiToolRuntimeOptions {
   now?: () => Date;
   defaultTimeZone?: string;
 }
@@ -153,7 +151,7 @@ export function createPiCurrentTimeTool(
     promptSnippet:
       'Use get_current_time when the answer depends on the real current time.',
     promptGuidelines: [
-      '需要“现在”“当前时间”“今天此刻”等真实时间时先调用本工具。',
+      '需要精确时间、其他时区或历法时使用本工具。按当前时间排盘可直接省略时间字段。',
       'timezone 必须是 IANA 时区名称；不确定用户时区时使用默认 Asia/Shanghai。',
       '需要当前农历、节气、今日干支或当前八字时，设置 includeCalendar=true。',
     ],

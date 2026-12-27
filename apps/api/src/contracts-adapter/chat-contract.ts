@@ -1,3 +1,8 @@
+import {
+  hasToolMarkup,
+  INVALID_OUTPUT_MESSAGE,
+} from '@fateclaw/contracts/chat';
+import { CHART_TITLES } from '@fateclaw/contracts/agent';
 import type {
   ChatSessionDto,
   SharedChatSessionDto,
@@ -42,11 +47,62 @@ function refreshQimenToolContext(
   return changed ? JSON.stringify(refreshed) : context;
 }
 
-/**
- * 聊天域 DTO 映射。
- * 将宿主内部消息/会话模型转换为用户态稳定协议。
- */
-export function toMessageDto(message: NewMessage): MessageDto {
+// Use the same user-visible names in old records and process receipts.
+const publicActions: Record<string, string> = {
+  consider_answer: '整理答复',
+  read: '查阅解读资料',
+  grep: '检索解读资料',
+  paipan_catalog: '查看排盘方法',
+  create_paipan: '排盘',
+  get_session_board: '核对原盘',
+  get_current_time: '核对时间',
+  get_ganzhi_by_datetime: '核对干支',
+  reverse_ganzhi: '反查干支',
+  render_visualization: '制作图表',
+  ask_user: '确认信息',
+  read_soul: '查看偏好',
+  edit_soul: '更新偏好',
+  search_memory: '回顾相关记忆',
+  get_memory_source: '核对记忆来源',
+  remember_memory: '记录记忆',
+  forget_memory: '遗忘记忆',
+  update_memory: '更新记忆',
+};
+
+export function actionTitle(name: string) {
+  return Object.hasOwn(publicActions, name) ? publicActions[name] : '处理问题';
+}
+
+// Archive compatibility. Preserve the original row and any actual charge.
+function publishedMessage(message: NewMessage): NewMessage {
+  if (!message.is_bot_message || !hasToolMarkup(message.content))
+    return message;
+  const metadata = message.metadata as MessageDto['metadata'];
+  const actions = Array.isArray(metadata?.steps) ? metadata.steps : [];
+  const charts = actions.filter((step) => step?.tool_name === 'create_paipan');
+  const content = charts.some((step) => step.tool_status === 'completed')
+    ? '这次未能完成解读，请先查看对话中已保存的盘面。'
+    : charts.some((step) => step.tool_status === 'failed')
+      ? '这次没有生成盘面，可以重新发送原问题。'
+      : INVALID_OUTPUT_MESSAGE;
+  return {
+    ...message,
+    content,
+    metadata: {
+      ...metadata,
+      kind: 'error',
+      outcome: 'invalid_output',
+      turn_complete: true,
+      question_format: undefined,
+      questions: undefined,
+      question_id: undefined,
+    },
+    tool_context: null,
+  };
+}
+
+export function toMessageDto(raw: NewMessage): MessageDto {
+  const message = publishedMessage(raw);
   const metadata =
     message.metadata &&
     typeof message.metadata === 'object' &&
@@ -54,17 +110,42 @@ export function toMessageDto(message: NewMessage): MessageDto {
       ? (message.metadata as MessageDto['metadata'])
       : null;
 
+  // Project historical diagnostics into the same public progress vocabulary
+  // as new turns. Keep the original rows in the offline source for migration.
+  const legacy =
+    message.is_bot_message &&
+    (metadata?.kind === 'thinking' || metadata?.kind === 'tool_trace');
+  const name =
+    metadata?.kind === 'thinking'
+      ? 'consider_answer'
+      : (metadata?.tool_name ?? '');
+  const action = Object.hasOwn(publicActions, name) ? name : 'other';
   return {
     id: message.id,
+    ...((message as { session_sequence?: string }).session_sequence
+      ? {
+          sequence: Number(
+            (message as { session_sequence?: string }).session_sequence,
+          ),
+        }
+      : {}),
     account_id: message.account_id,
     sender: message.sender,
     sender_name: message.sender_name,
-    content: message.content,
+    content: legacy ? actionTitle(action) : message.content,
     timestamp: message.timestamp,
     is_from_me: Boolean(message.is_from_me),
     is_bot_message: Boolean(message.is_bot_message),
-    metadata,
-    tool_context: refreshQimenToolContext(message.tool_context),
+    metadata: legacy
+      ? {
+          kind: 'tool_trace',
+          tool_name: action,
+          tool_call_id: 'history-' + message.id,
+          tool_status:
+            metadata?.tool_status === 'failed' ? 'failed' : 'completed',
+        }
+      : metadata,
+    tool_context: legacy ? null : refreshQimenToolContext(message.tool_context),
   };
 }
 
@@ -85,7 +166,30 @@ export function toChatSessionDto(session: ChatSession): ChatSessionDto {
   };
 }
 
-function toSharedMessageDto(message: NewMessage): MessageDto {
+function shareableArtifacts(raw: string | null | undefined) {
+  if (!raw) return null;
+  try {
+    const entries: unknown = JSON.parse(raw);
+    if (!Array.isArray(entries)) return null;
+    const visible = entries.filter(
+      (item) =>
+        item &&
+        typeof item.skill === 'string' &&
+        (Object.hasOwn(CHART_TITLES, item.skill) ||
+          item.skill === 'visualization' ||
+          item.skill.startsWith('user-pasted-board::')),
+    );
+    return visible.length
+      ? refreshQimenToolContext(JSON.stringify(visible))
+      : null;
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+}
+
+function toSharedMessageDto(raw: NewMessage): MessageDto {
+  const message = publishedMessage(raw);
   const sourceMetadata =
     message.metadata &&
     typeof message.metadata === 'object' &&
@@ -96,36 +200,6 @@ function toSharedMessageDto(message: NewMessage): MessageDto {
     typeof sourceMetadata?.kind === 'string'
       ? ({
           kind: sourceMetadata.kind,
-          stage:
-            typeof sourceMetadata.stage === 'string'
-              ? sourceMetadata.stage
-              : undefined,
-          workflow:
-            typeof sourceMetadata.workflow === 'string'
-              ? sourceMetadata.workflow
-              : undefined,
-          tool_call_id:
-            typeof sourceMetadata.tool_call_id === 'string'
-              ? sourceMetadata.tool_call_id
-              : undefined,
-          tool_name:
-            typeof sourceMetadata.tool_name === 'string'
-              ? sourceMetadata.tool_name
-              : undefined,
-          tool_label:
-            typeof sourceMetadata.tool_label === 'string'
-              ? sourceMetadata.tool_label
-              : undefined,
-          tool_status:
-            sourceMetadata.tool_status === 'running' ||
-            sourceMetadata.tool_status === 'completed' ||
-            sourceMetadata.tool_status === 'failed'
-              ? sourceMetadata.tool_status
-              : undefined,
-          tool_path:
-            typeof sourceMetadata.tool_path === 'string'
-              ? sourceMetadata.tool_path
-              : undefined,
           turn_complete:
             typeof sourceMetadata.turn_complete === 'boolean'
               ? sourceMetadata.turn_complete
@@ -143,7 +217,7 @@ function toSharedMessageDto(message: NewMessage): MessageDto {
     is_from_me: Boolean(message.is_from_me),
     is_bot_message: Boolean(message.is_bot_message),
     metadata,
-    tool_context: refreshQimenToolContext(message.tool_context),
+    tool_context: shareableArtifacts(message.tool_context),
   };
 }
 
@@ -156,7 +230,23 @@ export function toSharedChatSessionDto(args: {
     title: normalizeOwnedChatSessionTitle(args.session.title),
     created_at: args.session.created_at,
     updated_at: args.session.updated_at,
-    messages: args.messages.map(toSharedMessageDto),
+    messages: args.messages
+      .filter((message) => {
+        const kind = (message.metadata as { kind?: string } | null)?.kind;
+        return (
+          !kind ||
+          [
+            'user_pasted_board',
+            'final',
+            'assistant',
+            'error',
+            'board_request',
+            'board_result',
+            'visualization_result',
+          ].includes(kind)
+        );
+      })
+      .map(toSharedMessageDto),
   };
 }
 

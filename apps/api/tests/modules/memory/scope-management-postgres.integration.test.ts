@@ -1,3 +1,4 @@
+import { installOfficialAgentFixture } from '../../official-agent-fixture.js';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import {
@@ -70,6 +71,7 @@ describe.skipIf(!connectionString)(
         await client.query('BEGIN');
         await crossConversationMemoryMigration.up(client);
         await memoryReliabilityMigration.up(client);
+        await installOfficialAgentFixture(client);
         await client.query('COMMIT');
       } finally {
         client.release();

@@ -1,22 +1,24 @@
-import { readMemoryPiContext } from '#modules/memory/pi-contexts';
-import { ownerContextAudience } from './chat-session-continuation.js';
+import { prepareMemoryAdmissionScope } from '#modules/memory/repository';
+import { filterSessionContextMessages } from './session-context-access.js';
+import { activeRequest } from '#runtime/turns/queue';
 import type {
   SessionBoardListResponseDto,
   SessionMessageListResponseDto,
+  QueryProcessResponseDto,
 } from '@fateclaw/contracts/chat';
-import { toSessionMessageListResponseDto } from '#contracts-adapter/chat-contract';
 import {
-  getConversationLogByRequestId,
+  actionTitle,
+  toMessageDto,
+  toSessionMessageListResponseDto,
+} from '#contracts-adapter/chat-contract';
+import {
   getRecentMessages,
   getSessionMessageById,
   getSessionMessagesWithToolContext,
 } from '#infrastructure/db';
-import { getRedis } from '#infrastructure/redis';
-import { sessionProcessingLockKey } from '#runtime/session-processing-lock';
 import { fail, ok, type ServiceResult } from '#shared/service-result';
 import { buildSessionBoardContexts } from './active-board-context.js';
 import { getOwnedSession } from './chat-session-access.js';
-import { resolveSessionContinuationState } from './chat-session-continuation.js';
 
 export async function getOwnedChatSessionMessages(
   userId: string,
@@ -31,32 +33,19 @@ export async function getOwnedChatSessionMessages(
   }
 
   const session = sessionResult.data;
-  const [messages, processingRequestId] = await Promise.all([
-    getRecentMessages(
-      session.account_id,
-      limit,
-      before,
-      undefined,
-      session.id,
-      beforeId,
-    ),
-    getRedis().get(sessionProcessingLockKey(session.id)),
-  ]);
-  const continuation = await resolveSessionContinuationState(
-    session,
-    await readMemoryPiContext(
-      session.id,
-      userId,
-      ownerContextAudience(session),
-    ),
+  const processingRequestId = await activeRequest(session.id, userId);
+  const messages = await getRecentMessages(
+    session.account_id,
+    limit,
+    before,
+    undefined,
+    session.id,
+    beforeId,
   );
-
   return ok(
     toSessionMessageListResponseDto(messages, Boolean(processingRequestId), {
       processingRequestId,
-      continuationBlocked: continuation.blocked,
-      continuationBlockReason: continuation.reason,
-      continuationBlockMessage: continuation.message,
+      continuationBlocked: false,
     }),
   );
 }
@@ -71,10 +60,20 @@ export async function listOwnedChatSessionBoards(
   }
 
   const session = sessionResult.data;
-  const messages = await getSessionMessagesWithToolContext(
-    session.account_id,
-    session.id,
-  );
+  const scope = await prepareMemoryAdmissionScope({
+    ownerUserId: userId,
+    sessionId: session.id,
+  });
+  const messages = await filterSessionContextMessages({
+    scope,
+    sessionId: session.id,
+    accountId: session.account_id,
+    forInference: true,
+    messages: await getSessionMessagesWithToolContext(
+      session.account_id,
+      session.id,
+    ),
+  });
   const seenMessageIds = new Set<string>();
   const boards = buildSessionBoardContexts(messages).flatMap((board) => {
     if (seenMessageIds.has(board.sourceMessageId)) return [];
@@ -96,17 +95,10 @@ export async function getOwnedChatSessionQueryProcessSource(
   userId: string,
   sessionId: string,
   messageId: string,
-): Promise<
-  ServiceResult<{
-    available: boolean;
-    request_id: string | null;
-    trace_events: unknown[];
-  }>
-> {
+): Promise<ServiceResult<QueryProcessResponseDto>> {
   const sessionResult = await getOwnedSession(userId, sessionId);
-  if (!sessionResult.ok) {
-    return sessionResult;
-  }
+  // Like the turn snapshot, this read never confirms another user's message.
+  if (!sessionResult.ok) return fail(404, '消息不存在');
 
   const session = sessionResult.data;
   const message = await getSessionMessageById(
@@ -118,37 +110,35 @@ export async function getOwnedChatSessionQueryProcessSource(
     return fail(404, '消息不存在');
   }
 
-  const metadata =
-    message.metadata &&
-    typeof message.metadata === 'object' &&
-    !Array.isArray(message.metadata)
-      ? (message.metadata as Record<string, unknown>)
-      : null;
-  const requestId =
-    metadata && typeof metadata.request_id === 'string'
-      ? metadata.request_id
-      : null;
-
-  if (!requestId) {
-    return ok({
-      available: false,
-      request_id: null,
-      trace_events: [],
+  const { metadata, timestamp } = toMessageDto(message);
+  const requestId = metadata?.request_id ?? null;
+  if (
+    !requestId ||
+    !message.is_bot_message ||
+    !['final', 'error'].includes(metadata?.kind ?? '')
+  )
+    return ok({ available: false, request_id: null, timeline: [] });
+  const timeline: QueryProcessResponseDto['timeline'] = [];
+  for (const item of metadata?.steps ?? []) {
+    const tool = item.tool_name;
+    if (!tool) continue;
+    timeline.push({
+      type:
+        item.tool_status === 'failed'
+          ? 'fallback'
+          : tool === 'read' || tool === 'grep'
+            ? 'read_section'
+            : 'interpretation_start',
+      timestamp: item.at ?? timestamp,
+      title:
+        actionTitle(tool) + (item.tool_status === 'failed' ? '未完成' : ''),
     });
   }
-
-  const log = await getConversationLogByRequestId(requestId);
-  if (!log || log.account_id !== session.account_id) {
-    return ok({
-      available: false,
-      request_id: requestId,
-      trace_events: [],
-    });
-  }
-
-  return ok({
-    available: true,
-    request_id: requestId,
-    trace_events: Array.isArray(log.trace_events) ? log.trace_events : [],
+  const success = metadata?.kind === 'final';
+  timeline.push({
+    type: success ? 'completed' : 'fallback',
+    timestamp,
+    title: success ? '完成回复' : '回复已结束',
   });
+  return ok({ available: true, request_id: requestId, timeline });
 }

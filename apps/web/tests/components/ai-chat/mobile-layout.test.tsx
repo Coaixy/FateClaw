@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { MobileLayout } from '@/components/ui/mobile-layout';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { shouldDismiss } from '../../../../../packages/chat-ui/src/components/ui/panel-motion';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));
@@ -19,6 +20,44 @@ describe('mobile gestures', () => {
     expect(shouldDismiss(92, 300, 0.1)).toBe(true);
     expect(shouldDismiss(170, 880, 0.1)).toBe(true);
     expect(shouldDismiss(45, 480, 1.1)).toBe(true);
+  });
+
+  it('closes from the current slide position and holds the last frame until unmount', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const root = createRoot(document.createElement('div'));
+    function Example() {
+      const [open, setOpen] = useState(true);
+      return (
+        <BottomSheet open={open} onClose={() => setOpen(false)} title="工具">
+          六爻
+        </BottomSheet>
+      );
+    }
+    try {
+      await act(() => root.render(<Example />));
+      const panel = document.querySelector<HTMLElement>('.ui-sheet')!;
+      panel.style.transform = 'translateY(90px)';
+      const cancelledWhileVisible: boolean[] = [];
+      const animation = {
+        onfinish: () => {},
+        cancel: () => cancelledWhileVisible.push(panel.isConnected),
+      };
+      const animate = vi.fn(() => animation);
+      Object.assign(panel, { animate });
+      const close = panel.querySelector('button')!;
+      close.click();
+      close.click();
+      expect(animate).toHaveBeenCalledTimes(1);
+      expect(animate).toHaveBeenCalledWith(
+        [{ transform: 'translateY(90px)' }, expect.anything()],
+        expect.objectContaining({ fill: 'forwards' }),
+      );
+      await act(() => animation.onfinish());
+      expect(cancelledWhileVisible).toEqual([false]);
+    } finally {
+      await act(() => root.unmount());
+    }
   });
 });
 

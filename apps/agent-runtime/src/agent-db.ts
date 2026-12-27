@@ -7,29 +7,11 @@ import { createHash } from 'node:crypto';
 import pg from 'pg';
 
 import { log } from './io.js';
-import type { SkillContentRevision } from '@fateclaw/contracts/skills/content';
 
 const { Pool } = pg;
 const WEB_CHAT_RUNTIME_PREFIX = 'web:';
 
 let pool: pg.Pool | null = null;
-let concurrencyPolicy: { value: number; expiresAt: number } | null = null;
-
-/** Live admin policy; an unavailable database must not silently raise execution capacity. */
-export async function getAgentAccountConcurrency(): Promise<number> {
-  if (concurrencyPolicy && concurrencyPolicy.expiresAt > Date.now())
-    return concurrencyPolicy.value;
-  const { rows } = await getAgentDbPool().query<{
-    agent_account_concurrency: number;
-  }>("SELECT agent_account_concurrency FROM runtime_config WHERE id='default'");
-  const value = rows[0]?.agent_account_concurrency;
-  if (!Number.isInteger(value) || value < 1 || value > 100)
-    throw new Error(
-      'Agent account concurrency configuration is missing or invalid',
-    );
-  concurrencyPolicy = { value, expiresAt: Date.now() + 2000 };
-  return value;
-}
 
 export function getAgentDbPool(): pg.Pool {
   if (!pool) {
@@ -60,123 +42,10 @@ function getUserIdFromWebChatRuntimeId(value: string): string | null {
 
 /** 关闭连接池（进程退出时调用） */
 export async function closeAgentDb(): Promise<void> {
-  concurrencyPolicy = null;
   if (pool) {
     await pool.end();
     pool = null;
   }
-}
-
-// ── Skills ──
-
-export interface EffectiveUserSkill {
-  id: string;
-  dir: string;
-  name: string;
-  description: string;
-  bundle_uri: string;
-  checksum: string | null;
-  revision_id: string | null;
-  format_version: number | null;
-  install_status: 'installed' | 'missing' | 'error';
-  visibility: 'private' | 'link_shared' | 'shared';
-  source: 'self' | 'subscribed';
-  source_bundle_ids?: string[];
-}
-
-/**
- * 查询用户的有效自定义 Skill（自有 + 订阅且启用的）。
- *
- * @param userId 平台用户 ID。
- * @returns 当前用户在本轮请求中可见的自定义 Skill。
- */
-export async function queryEffectiveUserSkills(
-  userId: string,
-): Promise<EffectiveUserSkill[]> {
-  if (!userId) return [];
-  const { rows } = await getAgentDbPool().query(
-    `SELECT s.id, s.dir_name as dir, s.skill_name as name, s.description,
-            s.bundle_uri, COALESCE(r.checksum, s.checksum) as checksum,
-            r.id as revision_id, r.format_version,
-            s.install_status, s.visibility,
-            'self' as source,
-            ARRAY(
-              SELECT DISTINCT sbi.bundle_id
-              FROM skill_bundle_items sbi
-              JOIN skill_bundles b ON b.id = sbi.bundle_id
-              WHERE sbi.skill_id = s.id
-                AND b.user_id = $1
-                AND b.deleted_at IS NULL
-              ORDER BY sbi.bundle_id
-            ) as source_bundle_ids
-     FROM user_custom_skills s
-     LEFT JOIN skill_content_revisions r ON r.skill_id = s.id AND r.id = s.current_revision_id
-     WHERE s.user_id = $1 AND s.enabled = true AND s.deleted_at IS NULL AND s.install_status = 'installed'
-     UNION ALL
-    SELECT s.id, s.dir_name as dir, s.skill_name as name, s.description,
-            s.bundle_uri, COALESCE(r.checksum, s.checksum) as checksum,
-            r.id as revision_id, r.format_version,
-            s.install_status, s.visibility,
-            'subscribed' as source,
-            ARRAY(
-              SELECT DISTINCT src.bundle_id
-              FROM user_skill_subscription_bundle_sources src
-              JOIN skill_bundles b ON b.id = src.bundle_id
-              WHERE src.subscription_id = sub.id
-                AND b.deleted_at IS NULL
-              ORDER BY src.bundle_id
-            ) as source_bundle_ids
-     FROM user_skill_subscriptions sub
-     JOIN user_custom_skills s ON s.id = sub.skill_id
-     LEFT JOIN skill_content_revisions r ON r.skill_id = s.id AND r.id = s.current_revision_id
-     WHERE sub.subscriber_id = $1 AND sub.enabled = true AND sub.status = 'active'
-       AND (sub.expires_at IS NULL OR sub.expires_at > NOW())
-       AND s.deleted_at IS NULL
-       AND (
-         s.visibility IN ('link_shared', 'shared')
-         OR sub.source_kind IN ('bundle_share', 'invite', 'bundle_invite')
-       )
-       AND s.install_status = 'installed'`,
-    [userId],
-  );
-  return rows as EffectiveUserSkill[];
-}
-
-/** Read a selected immutable revision, including after another revision becomes current. */
-export async function querySkillContentRevision(
-  skillId: string,
-  revisionId: string,
-): Promise<SkillContentRevision | null> {
-  const { rows } = await getAgentDbPool().query<SkillContentRevision>(
-    `SELECT r.id AS "revisionId", r.skill_id AS "skillId", r.format_version AS "formatVersion",
-            r.checksum, r.content_length AS "contentLength", r.files
-     FROM skill_content_revisions r JOIN user_custom_skills s ON s.id = r.skill_id
-     WHERE r.skill_id = $1 AND r.id = $2 AND s.deleted_at IS NULL`,
-    [skillId, revisionId],
-  );
-  return rows[0] ?? null;
-}
-
-/**
- * 按单个 Skill id 查询用户的有效自定义 Skill（自有 + 订阅且启用的）。
- *
- * @param userId 平台用户 ID。
- * @param skillIds 请求级 Skill id 白名单。
- * @returns 交集结果——只返回用户实际拥有/订阅且启用的 Skill；无权或未启用的 id 自动丢弃。
- * @remarks 复用 queryEffectiveUserSkills 的归属/启用/安装/订阅有效期校验，
- *   再按 id 取交集；对外开放 API 用其按「单个 skill id」授权。
- */
-export async function queryEffectiveUserSkillsByIds(
-  userId: string,
-  skillIds: string[],
-): Promise<EffectiveUserSkill[]> {
-  if (!userId) return [];
-  const wanted = new Set(
-    skillIds.map((id) => id.trim()).filter((id) => id.length > 0),
-  );
-  if (wanted.size === 0) return [];
-  const all = await queryEffectiveUserSkills(userId);
-  return all.filter((skill) => wanted.has(skill.id));
 }
 
 // ── Soul ──
@@ -212,7 +81,7 @@ async function authorizeSoulRequest(
          AND context.context_generation=(r.memory_scope->>'contextGeneration')::int
          AND context.reset_revision=session.memory_context_generation
      WHERE r.request_id=$1 AND r.execution_id=$2 AND r.account_id=$3 AND r.state='running'
-       AND r.cancel_requested_at IS NULL AND r.deadline_at>clock_timestamp() AND session.deleted_at IS NULL
+       AND (r.engine='legacy' OR r.lease_until>clock_timestamp()) AND r.cancel_requested_at IS NULL AND r.deadline_at>clock_timestamp() AND session.deleted_at IS NULL
        AND r.memory_scope->>'ownerAudience'='true' AND r.session_id NOT LIKE 'session-temp-%'
        AND actor.actor_key=r.memory_scope->>'actorKey' AND actor.audience_key=r.memory_scope->>'audienceKey'
        AND actor.binding_revision=COALESCE((r.memory_scope->>'bindingRevision')::int,1)

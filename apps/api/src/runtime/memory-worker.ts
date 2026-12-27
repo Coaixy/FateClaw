@@ -20,10 +20,12 @@ export interface MemoryWorkerOptions extends MemoryJobOptions {
 }
 
 const POLL_MS = 1_000;
+const MAX_IDLE_MS = 15_000;
 const PRUNE_INTERVAL_MS = 3_600_000;
 let lastPrunedAt = 0;
 const STOP_WAIT_MS = 35_000;
 let timer: NodeJS.Timeout | undefined;
+let pollDelay = POLL_MS;
 let active: Promise<void> | undefined;
 let controller: AbortController | undefined;
 let stopping = false;
@@ -48,11 +50,15 @@ export function runMemoryWorkerOnce(
       lastPrunedAt = Date.now();
       await (options.prune ?? pruneMemoryRetention)({ signal });
     }
-    if (!policy.enabled || signal.aborted) return;
+    if (!policy.enabled || signal.aborted) {
+      pollDelay = MAX_IDLE_MS;
+      return;
+    }
     const jobs = await (options.claim ?? claimMemoryJobs)(
       policy,
       policy.worker_concurrency,
     );
+    pollDelay = jobs.length ? POLL_MS : Math.min(pollDelay * 2, MAX_IDLE_MS);
     const results = await Promise.allSettled(
       jobs.map(async (job) => {
         if (signal.aborted) return;
@@ -88,21 +94,26 @@ export function startMemoryWorker(): void {
   if (timer) return;
   stopping = false;
   const tick = () => {
-    void runMemoryWorkerOnce().catch(() => {
-      logger.warn(
-        { code: 'MEMORY.WORKER_FAILED' },
-        '记忆后台任务暂不可用，将在下一轮重试。',
-      );
-    });
+    if (stopping) return;
+    void runMemoryWorkerOnce()
+      .catch(() => {
+        pollDelay = MAX_IDLE_MS;
+        logger.warn(
+          { code: 'MEMORY.WORKER_FAILED' },
+          '记忆后台任务暂不可用，将在下一轮重试。',
+        );
+      })
+      .finally(() => {
+        if (!stopping) timer = setTimeout(tick, pollDelay).unref();
+      });
   };
-  timer = setInterval(tick, POLL_MS);
-  timer.unref();
-  tick();
+  pollDelay = POLL_MS;
+  timer = setTimeout(tick, 0).unref();
 }
 
 export async function stopMemoryWorker(): Promise<void> {
   stopping = true;
-  if (timer) clearInterval(timer);
+  if (timer) clearTimeout(timer);
   timer = undefined;
   controller?.abort();
   if (!active) return;

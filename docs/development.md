@@ -2,6 +2,8 @@
 
 Run commands from the repository root. Script names and package-manager requirements are defined in [package.json](../package.json).
 
+For an existing LetFate V2 workspace with a separate local database and provider configuration source, use the [isolated V2 runbook](letfate/implementation.md). The general development commands below require a local `DATABASE_URL` and `REDIS_URL`.
+
 ## Prerequisites
 
 - Node.js 24.15 or later in the 24.x series, matching `.nvmrc` and the repository's engine declaration.
@@ -51,9 +53,9 @@ API startup runs database migrations through `initDatabase()` in [db.ts](../apps
 
 1. Open the admin site and authenticate with the configured `MANAGER_KEY`.
 2. Configure the official model pool in admin system settings: common public prices and thinking level, then one retained primary node and optional child nodes with their own protocol, endpoint, key and routing weight.
-3. Optionally configure `/system/benefit-models` independently: free nodes, daily personal turns and execution concurrency. It starts disabled. Other execution rules are shared with paid models. See [Free model service](benefit-model-pool.md).
-4. Check the user site's model status. Users can select paid or free service in the existing composer; they cannot enter personal providers.
-5. Confirm the user's [membership and billing requirements](membership-entitlement-current.md). Free models require active membership; their daily turns and concurrency remain configurable. Then send a message in AI Chat.
+3. In `/system/agent/`, set the assistant's role and instructions. Check chart availability and publish the desired interpretation guides at `/skills/`.
+4. Check the user site's service status. Sign in, send a question and verify the response and charge in the same conversation. All new conversations use the site’s metered service.
+5. Enter the supplier's actual rates at `/billing/costs/` to track new calls. Missing supplier prices leave the margin unknown.
 
 Registration and password recovery use SMS verification; configure that integration if those flows are needed. See the authentication endpoints in the [API reference](api-reference.md).
 
@@ -105,7 +107,7 @@ JavaScript compiler API. Keep `@types/node` on the Node 24 release line.
 Pass `--conditions=development` when invoking a backend TypeScript entry directly so Node resolves package imports to source.
 
 ```bash
-pnpm --filter @fateclaw/api exec tsx --conditions=development src/app/cli.ts list
+pnpm exec tsx --conditions=development apps/api/src/app/dev-api.ts
 ```
 
 Compiled entry points run with ordinary Node.js and require the app's `package.json` alongside `dist`. The backend runtime package includes both.

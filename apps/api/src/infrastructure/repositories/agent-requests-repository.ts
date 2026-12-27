@@ -1,3 +1,4 @@
+import { freezeTurn, enqueueTurn } from '#runtime/turns/admit';
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { getDbPool } from '#infrastructure/db-pool';
@@ -14,10 +15,8 @@ import {
 } from '#modules/memory/repository';
 import { getPiSessionBase } from './pi-session-frames-repository.js';
 import { MemoryError } from '#modules/memory/domain';
-import {
-  reserveBenefitTurn,
-  ModelSelectionError,
-} from './benefit-repository.js';
+import { SessionBillingConflict } from '#modules/billing/session-billing';
+import { captureCapabilities } from '#modules/agent/capabilities';
 
 export const REQUEST_OWNER = randomUUID();
 export type StoredRuntime = Omit<LlmRuntimeSnapshot, 'apiKey' | 'poolNodes'> & {
@@ -32,8 +31,12 @@ export interface DurableRequest {
   session_id: string;
   owner_user_id: string;
   user_message_id: string | null;
+  engine?: string;
   memory_scope?: import('@fateclaw/contracts/memory').MemoryRequestScope | null;
-  input: AiChatSubmission;
+  // Old JSON documents carried the same wallet alongside retired membership flags.
+  input: AiChatSubmission & {
+    entitlementSnapshot?: AiChatSubmission['walletSnapshot'];
+  };
   runtime: StoredRuntime;
   state: string;
   deadline_at: Date | string;
@@ -52,6 +55,7 @@ export function durableSubmissionInput(
     userMessageId: input.userMessageId,
     userMessage: input.userMessage,
     inputKind: input.inputKind,
+    questionReply: input.questionReply,
     pastedBoard: input.pastedBoard,
     history: input.history,
     sessionBoardContexts: input.sessionBoardContexts,
@@ -60,8 +64,8 @@ export function durableSubmissionInput(
     assistantName: input.assistantName,
     personaPrompt: input.personaPrompt,
     memoryScope: input.memoryScope,
-    authorizedSkillIds: input.authorizedSkillIds,
-    entitlementSnapshot: input.entitlementSnapshot,
+    capabilities: input.capabilities,
+    walletSnapshot: input.walletSnapshot,
     waitForResponse: false,
   };
 }
@@ -72,7 +76,15 @@ export async function admitAgentRequest(args: {
   ownerUserId: string;
   runtime: LlmRuntimeSnapshot;
   deadlineAt: number;
+  shared?: boolean;
+  registerBilling?: (client: pg.PoolClient) => Promise<void>;
 }): Promise<string> {
+  if (
+    args.runtime.poolKey === 'benefit' ||
+    args.runtime.source !== 'official' ||
+    args.runtime.billingMode !== 'metered'
+  )
+    throw new SessionBillingConflict('当前仅支持官方按量服务');
   const { apiKey: _credential, poolNodes, ...baseRuntime } = args.runtime;
   const runtime: StoredRuntime = {
     ...baseRuntime,
@@ -84,6 +96,15 @@ export async function admitAgentRequest(args: {
   let discardClient = false;
   try {
     await client.query('BEGIN');
+    if (args.shared) {
+      // Preserve wallet -> memory -> session ordering across admission and dispatch.
+      await client.query("SET LOCAL lock_timeout='3s'");
+      const owner = await client.query(
+        'SELECT id FROM users WHERE id=$1 FOR UPDATE',
+        [args.ownerUserId],
+      );
+      if (!owner.rowCount) throw new Error('用户不存在');
+    }
     if (args.input.messageToPersist || args.input.memoryMode === 'disabled') {
       const metadata = args.input.messageToPersist?.metadata;
       const preparedScope = args.input.memoryScope;
@@ -146,14 +167,18 @@ export async function admitAgentRequest(args: {
         [args.input.sessionId, args.ownerUserId],
       );
       if (session.rows[0]?.model_pool_key !== runtime.poolKey)
-        throw new ModelSelectionError('会话模型选择已变化，请确认后重新发送');
+        throw new SessionBillingConflict(
+          '会话计费方式已变化，请确认后重新发送',
+        );
       const active = await client.query(
-        "SELECT 1 FROM agent_requests WHERE session_id=$1 AND request_id<>$2 AND state IN ('queued','dispatched','running') LIMIT 1",
+        "SELECT 1 FROM agent_requests WHERE session_id=$1 AND request_id<>$2 AND state IN ('queued','dispatched','running','result_ready') LIMIT 1",
         [args.input.sessionId, args.requestId],
       );
       if (active.rowCount)
-        throw new ModelSelectionError('会话正在处理其他请求');
+        throw new SessionBillingConflict('会话正在处理其他请求');
     }
+    args.input.capabilities = await captureCapabilities(client);
+    const decision = args.shared ? await freezeTurn(client, args) : undefined;
     const executionId = randomUUID();
     const inserted = await client.query<{ execution_id: string }>(
       `INSERT INTO agent_requests
@@ -176,23 +201,9 @@ export async function admitAgentRequest(args: {
     );
     if (!inserted.rowCount)
       throw new Error('Request has already been admitted');
-    if (runtime.poolKey === 'benefit') {
-      if (
-        runtime.billingMode !== 'none' ||
-        !runtime.benefitPolicy ||
-        !runtime.poolNodes?.length ||
-        runtime.poolNodes.some((node) => node.poolKey !== 'benefit')
-      )
-        throw new Error('Invalid benefit runtime admission');
-      await reserveBenefitTurn(
-        client,
-        args.ownerUserId,
-        args.requestId,
-        runtime.benefitPolicy,
-        args.deadlineAt,
-        runtime.poolRevision,
-      );
-    }
+    if (decision)
+      await enqueueTurn(client, args.requestId, args.ownerUserId, decision);
+    await args.registerBilling?.(client);
     if (args.input.messageToPersist) {
       await initializeChatSessionTitleFromQuestion(
         args.input.messageToPersist,
@@ -207,6 +218,12 @@ export async function admitAgentRequest(args: {
           accountId: args.input.accountId,
           sessionId: args.input.sessionId,
           content: args.input.messageToPersist.content,
+          interactiveAnswer:
+            (
+              args.input.messageToPersist.metadata as {
+                interactive_answer?: boolean;
+              } | null
+            )?.interactive_answer === true,
           observedAt: args.input.messageToPersist.timestamp,
         });
     }
@@ -260,7 +277,7 @@ export async function requestAgentCancellation(
 export async function takeRecoverableRequests(): Promise<DurableRequest[]> {
   const { rows } = await getDbPool().query<DurableRequest>(
     `WITH candidates AS (
-       SELECT request_id FROM agent_requests WHERE state <> 'completed' AND (state <> 'interrupted' OR interrupted_notified_at IS NULL)
+       SELECT request_id FROM agent_requests WHERE engine='legacy' AND state <> 'completed' AND (state <> 'interrupted' OR interrupted_notified_at IS NULL)
          AND (lease_until IS NULL OR lease_until<now())
        ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED
      ) UPDATE agent_requests r SET lease_owner=$1,lease_until=now()+interval '60 seconds'
@@ -336,11 +353,16 @@ export async function withAgentResultDelivery(
   try {
     await client.query('BEGIN');
     const admitted = await client.query<DurableRequest>(
-      'SELECT account_id,session_id,owner_user_id,user_message_id FROM agent_requests WHERE request_id=$1 FOR UPDATE',
+      'SELECT account_id,session_id,owner_user_id,user_message_id,state,engine FROM agent_requests WHERE request_id=$1 FOR UPDATE',
       [requestId],
     );
     // Legacy results have no admission row; durable results must match its owner.
     assertResultContext(admitted.rows[0], accountId, context);
+    if (
+      admitted.rows[0]?.engine === 'shared' &&
+      !['result_ready', 'completed'].includes(admitted.rows[0].state)
+    )
+      throw new InvalidAiChatPayloadError('No committed response');
     await client.query(
       `INSERT INTO agent_result_deliveries (request_id,account_id) VALUES ($1,$2)
        ON CONFLICT (request_id) DO NOTHING`,

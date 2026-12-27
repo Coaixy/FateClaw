@@ -1,108 +1,45 @@
-/**
- * 运行时状态聚合：为 admin 后台的「运行时状态」面板提供一次性快照。
- *
- * 背景：账号级 agent-runtime 掉线、队列堆积、监听器泄漏此前只能靠翻日志或等
- * 巡检告警被动发现。本模块把分散在各处的运行态（本地子进程、IPC 监听器、
- * pending 请求、Redis 队列深度、runtime 心跳、全局并发闸门）聚合成一个只读
- * 快照，让"系统现在健不健康"可以被主动看见。
- *
- * 注意：本进程内存态（子进程/监听器/pending）只反映当前 API 实例；
- * Redis 侧数据（队列/心跳/并发闸门）是全局的。
- */
+import { executorUptime } from '#app/executor-supervisor';
+import { getDbPool } from '#infrastructure/db-pool';
+import { MAX_ACTIVE_TURNS } from '#runtime/turns/queue';
 
-import { getRedis } from '#infrastructure/redis';
-import { getAgentPerformance } from './agent-performance.js';
-import {
-  getLocalAgentRuntimeStatus,
-  type LocalAgentStatusItem,
-} from './local-runner.js';
-import { getIpcWorkerStatus, type IpcWorkerStatus } from './ipc-worker.js';
-
-/** 单条 IPC 队列的深度信息。 */
-export interface QueueDepthItem {
-  key: string;
-  depth: number;
-}
-
-/** 运行时状态快照。 */
-export interface RuntimeStatusSnapshot {
-  performance: ReturnType<typeof getAgentPerformance>;
-  /** 快照生成时间（ISO 8601）。 */
-  generatedAt: string;
-  /** 本实例管理的本地 agent-runtime 子进程。 */
-  localAgents: LocalAgentStatusItem[];
-  /** 本实例的 IPC 监听器与 pending 请求计数。 */
-  ipc: IpcWorkerStatus;
-  /** 有存活心跳的 runtime 账号（全局，来自 Redis）。 */
-  heartbeatAccounts: string[];
-  /** 非空的 inbox/outbox 队列及其深度（全局，来自 Redis）。 */
-  queues: QueueDepthItem[];
-  /** 全局并发闸门占用情况（全局，来自 Redis）。 */
-  concurrency: {
-    activeSlots: number;
-    memberWaiters: number;
-    normalWaiters: number;
-  };
-}
-
-/** 扫描匹配 keyspace（游标分批），返回全部命中 key。 */
-async function scanKeys(match: string): Promise<string[]> {
-  const keys: string[] = [];
-  let cursor = '0';
-  do {
-    const [nextCursor, batch] = await getRedis().scan(
-      cursor,
-      'MATCH',
-      match,
-      'COUNT',
-      200,
-    );
-    cursor = nextCursor;
-    keys.push(...batch);
-  } while (cursor !== '0');
-  return keys;
-}
-
-/**
- * 采集一次完整的运行时状态快照。
- *
- * @returns 聚合后的只读快照；Redis 查询失败的分项以空值降级，不抛错。
- */
-export async function collectRuntimeStatus(): Promise<RuntimeStatusSnapshot> {
-  const redis = getRedis();
-
-  // 队列深度：只列非空队列，避免面板被大量空 key 淹没。
-  const queueKeys = await scanKeys('ipc:*:inbox*').then(async (inboxKeys) => [
-    ...inboxKeys,
-    ...(await scanKeys('ipc:*outbox')),
+export async function collectRuntimeStatus() {
+  const db = getDbPool();
+  const [
+    {
+      rows: [summary],
+    },
+    { rows: nodes },
+  ] = await Promise.all([
+    db.query(`SELECT
+    count(*) FILTER(WHERE state='queued')::int queued,
+    count(*) FILTER(WHERE state='running')::int running,
+    count(*) FILTER(WHERE state='result_ready')::int delivering,
+    count(*) FILTER(WHERE outcome='interrupted' AND created_at>=now()-interval '1 day')::int interrupted,
+    count(*) FILTER(WHERE outcome='success' AND state='completed')::int completed,
+    (SELECT count(*)::int FROM turn_commitments t JOIN agent_requests r USING(request_id) WHERE r.state='completed') unsettled,
+    coalesce(max(extract(epoch FROM(now()-created_at))) FILTER(WHERE state='queued'),0)::int oldest,
+    percentile_cont(0.5) WITHIN GROUP(ORDER BY (metrics->>'firstAnswerMs')::float8) FILTER(WHERE outcome='success') AS "firstAnswer",
+    percentile_cont(0.95) WITHIN GROUP(ORDER BY (metrics->>'firstAnswerMs')::float8) FILTER(WHERE outcome='success') AS "firstAnswerP95",
+    percentile_cont(0.95) WITHIN GROUP(ORDER BY (metrics->>'durationMs')::float8) FILTER(WHERE outcome='success') AS "totalTimeP95",
+    percentile_cont(0.5) WITHIN GROUP(ORDER BY (metrics->>'durationMs')::float8) FILTER(WHERE outcome='success') AS "totalTime",
+    percentile_cont(0.5) WITHIN GROUP(ORDER BY (metrics->>'queueMs')::float8) AS "queueTime"
+    FROM agent_requests WHERE engine='shared' AND (created_at>=now()-interval '1 day' OR state IN('queued','running','result_ready'))`),
+    db.query(`SELECT m.id,m.display_name AS name,
+     CASE WHEN NOT m.enabled THEN 'disabled' WHEN n.cooldown_until>now() THEN 'paused' ELSE 'normal' END AS status,
+     count(u.id) FILTER(WHERE u.attempt_status='dispatching')::int active,
+     count(u.id)::int calls,count(u.id) FILTER(WHERE u.attempt_status='failure')::int failed,
+     count(u.id) FILTER(WHERE u.failure_code IN('rate_limit','shared_pool_rate_limit'))::int limited,
+     count(u.id) FILTER(WHERE u.attempt_status<>'dispatching' AND NOT u.usage_known)::int pending,
+     percentile_cont(0.5) WITHIN GROUP(ORDER BY u.first_content_ms) AS "firstResponse"
+     FROM official_model_pool_nodes n JOIN official_model_configs m ON m.id=n.model_config_id
+     LEFT JOIN provider_usage u ON u.model_id=m.id AND u.created_at>=now()-interval '1 day'
+     WHERE n.pool_id='default' GROUP BY m.id,n.cooldown_until ORDER BY m.display_name`),
   ]);
-  const queues: QueueDepthItem[] = [];
-  for (const key of queueKeys) {
-    const depth = await redis.llen(key).catch(() => 0);
-    if (depth > 0) {
-      queues.push({ key, depth });
-    }
-  }
-  queues.sort((a, b) => b.depth - a.depth);
-
-  const heartbeatKeys = await scanKeys('agent:heartbeat:*');
-  const heartbeatAccounts = heartbeatKeys
-    .map((key) => key.slice('agent:heartbeat:'.length))
-    .sort();
-
-  const [activeSlots, memberWaiters, normalWaiters] = await Promise.all([
-    redis.zcard('agent:concurrency:active').catch(() => 0),
-    redis.zcard('agent:concurrency:waitq:member').catch(() => 0),
-    redis.zcard('agent:concurrency:waitq:normal').catch(() => 0),
-  ]);
-
   return {
-    performance: getAgentPerformance(),
+    ...summary,
+    nodes,
+    limit: MAX_ACTIVE_TURNS,
+    uptime: executorUptime(),
     generatedAt: new Date().toISOString(),
-    localAgents: getLocalAgentRuntimeStatus(),
-    ipc: getIpcWorkerStatus(),
-    heartbeatAccounts,
-    queues,
-    concurrency: { activeSlots, memberWaiters, normalWaiters },
   };
 }

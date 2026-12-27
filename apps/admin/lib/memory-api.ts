@@ -1,6 +1,6 @@
 import type {
   MemoryJobDto,
-  MemoryRuntimePolicy,
+  MemoryControl,
   MemoryRuntimeStatusDto,
 } from '@fateclaw/contracts/memory';
 
@@ -31,8 +31,8 @@ async function request<T>(
 export const adminMemoryApi = {
   status: (signal?: AbortSignal) =>
     request<MemoryRuntimeStatusDto>('/api/admin/memory', {}, signal),
-  savePolicy: (policy: MemoryRuntimePolicy, signal?: AbortSignal) =>
-    request<MemoryRuntimePolicy>(
+  savePolicy: (policy: MemoryControl, signal?: AbortSignal) =>
+    request<MemoryControl>(
       '/api/admin/memory/policy',
       { method: 'PUT', body: JSON.stringify(policy) },
       signal,

@@ -14,7 +14,6 @@ import {
   lockMemoryRoot,
   reconcileRemovedMemorySources,
 } from '#modules/memory/repository';
-import { mergePiSessionArchivePayload } from '#modules/chat/pi-session-files';
 
 /** Redis 中每个账号保留的最大历史消息条数。 */
 const HISTORY_REDIS_MAX = 500;
@@ -123,13 +122,18 @@ export async function getRecentMessages(
   }
 
   if (before) {
-    params.push(before);
-    if (beforeId) {
+    if (beforeId && sessionId) {
+      params.push(beforeId);
+      conditions.push(`(session_sequence < (SELECT anchor.session_sequence FROM messages anchor
+        WHERE anchor.account_id=$1 AND anchor.session_id=$3 AND anchor.id=$${params.length}))`);
+    } else if (beforeId) {
+      params.push(before);
       params.push(beforeId);
       conditions.push(
         `(timestamp, id) < ($${params.length - 1}, $${params.length})`,
       );
     } else {
+      params.push(before);
       conditions.push(`timestamp < $${params.length}`);
     }
   }
@@ -141,7 +145,7 @@ export async function getRecentMessages(
   const { rows } = await getDbPool().query(
     `SELECT * FROM messages
      WHERE ${conditions.join(' AND ')}
-     ORDER BY timestamp DESC, id DESC LIMIT $2`,
+     ORDER BY ${sessionId ? 'session_sequence DESC' : 'timestamp DESC, id DESC'} LIMIT $2`,
     params,
   );
   return rows as NewMessage[];
@@ -156,7 +160,7 @@ export async function getSessionMessages(
      WHERE account_id = $1
        AND session_id = $2
        AND deleted_at IS NULL
-     ORDER BY timestamp ASC`,
+     ORDER BY session_sequence ASC`,
     [accountId, sessionId],
   );
   return rows as NewMessage[];
@@ -176,7 +180,7 @@ export async function getSessionMessagesForAdmin(
     `SELECT * FROM messages
      WHERE session_id = $1
        AND deleted_at IS NULL
-     ORDER BY timestamp ASC`,
+     ORDER BY session_sequence ASC`,
     [sessionId],
   );
   return rows as NewMessage[];
@@ -213,38 +217,6 @@ export async function getSessionMessagesWithToolContext(
     [accountId, sessionId],
   );
   return rows as Array<Pick<NewMessage, 'id' | 'timestamp' | 'tool_context'>>;
-}
-
-/**
- * 判断站内 AI Chat 会话是否已经产生过真实 AI 回复。
- *
- * @param accountId - 站内运行时账号键，通常为 web:{userId}。
- * @param sessionId - chat_sessions.id。
- * @returns 有最终助手回复时返回 true；仅有排盘预览消息时返回 false。
- */
-export async function hasFinalAiChatSessionReply(
-  accountId: string,
-  sessionId: string,
-  afterTimestamp?: string,
-): Promise<boolean> {
-  const { rows } = await getDbPool().query(
-    `SELECT 1
-     FROM messages
-     WHERE account_id = $1
-       AND session_id = $2
-       ${afterTimestamp ? 'AND timestamp > $3::timestamptz' : ''}
-       AND is_bot_message = true
-       AND deleted_at IS NULL
-       AND (
-         metadata->>'kind' = 'final'
-         OR id LIKE 'aichat-%_reply%'
-       )
-     LIMIT 1`,
-    afterTimestamp
-      ? [accountId, sessionId, afterTimestamp]
-      : [accountId, sessionId],
-  );
-  return rows.length > 0;
 }
 
 export async function createChatSession(
@@ -454,13 +426,26 @@ export async function touchChatSession(
  * 注意：这里保留 deleted_at 作为数据库字段名，是为了复用现有软删除 schema；
  * 产品语义上它代表用户主动归档。
  */
-export async function archiveChatSession(id: string): Promise<void> {
-  await getDbPool().query(
-    `UPDATE chat_sessions
-     SET deleted_at = NOW(), share_token = NULL
-     WHERE id = $1`,
-    [id],
-  );
+export async function archiveChatSession(id: string): Promise<boolean> {
+  const client = await getDbPool().connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT id FROM chat_sessions WHERE id=$1 FOR UPDATE', [
+      id,
+    ]);
+    const result = await client.query(
+      `UPDATE chat_sessions SET deleted_at=NOW(),share_token=NULL
+   WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM agent_requests WHERE session_id=$1 AND engine='shared' AND state IN ('queued','running','dispatched','result_ready'))`,
+      [id],
+    );
+    await client.query('COMMIT');
+    return Boolean(result.rowCount);
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 /**
@@ -485,104 +470,6 @@ export async function restoreArchivedChatSession(input: {
     [input.sessionId, input.userId],
   );
   return rows[0] as ChatSession | undefined;
-}
-
-/** Pi session 归档状态，payload 保存可回写本地 jsonl/path 的原始内容。 */
-export interface ChatSessionPiSessionArchiveRow {
-  id: string;
-  pi_session_archived_at: string | null;
-  pi_session_archive_reason: string | null;
-  pi_session_archive_payload: unknown;
-  pi_session_archive_restored_at: string | null;
-}
-
-/**
- * 标记会话的 Pi session 已归档到数据库。
- *
- * @param input.sessionId - chat_sessions.id。
- * @param input.reason - 归档原因，用于后台区分软删除和超期清理。
- * @param input.payload - 可回写本地 jsonl/path 的归档 JSON。
- * @returns 是否实际更新到一行会话。
- */
-export async function markChatSessionPiSessionArchived(input: {
-  sessionId: string;
-  reason: 'soft_deleted' | 'inactive';
-  payload: unknown;
-}): Promise<boolean> {
-  const client = await getDbPool().connect();
-  try {
-    await client.query('BEGIN');
-    const { rows } = await client.query<{
-      pi_session_archive_payload: unknown;
-    }>(
-      'SELECT pi_session_archive_payload FROM chat_sessions WHERE id=$1 FOR UPDATE',
-      [input.sessionId],
-    );
-    const payload = mergePiSessionArchivePayload(
-      input.sessionId,
-      rows[0]?.pi_session_archive_payload,
-      input.payload,
-    );
-    const { rowCount } = await client.query(
-      `UPDATE chat_sessions
-     SET pi_session_archived_at = NOW(),
-         pi_session_archive_reason = $2,
-         pi_session_archive_payload = $3::jsonb,
-         pi_session_archive_restored_at = NULL
-     WHERE id = $1`,
-      [input.sessionId, input.reason, JSON.stringify(payload)],
-    );
-    await client.query('COMMIT');
-    return (rowCount ?? 0) > 0;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-/**
- * 读取会话的 Pi session 数据库归档。
- *
- * @param sessionId - chat_sessions.id。
- * @returns 包含可回写 payload 的归档行；不存在或无 payload 时返回 undefined。
- *
- * 注意：历史数据或人工修复可能只补了 pi_session_archive_payload，
- * 没有同步 pi_session_archived_at。恢复判断只依赖 payload 是否可回写，
- * 因此这里不能用 archived_at 作为硬条件。
- */
-export async function getChatSessionPiSessionArchive(
-  sessionId: string,
-): Promise<ChatSessionPiSessionArchiveRow | undefined> {
-  const { rows } = await getDbPool().query(
-    `SELECT id,
-            pi_session_archived_at,
-            pi_session_archive_reason,
-            pi_session_archive_payload,
-            pi_session_archive_restored_at
-	     FROM chat_sessions
-	     WHERE id = $1
-	       AND pi_session_archive_payload IS NOT NULL`,
-    [sessionId],
-  );
-  return rows[0] as ChatSessionPiSessionArchiveRow | undefined;
-}
-
-/**
- * 标记数据库归档已回写成本地 Pi session 文件。
- *
- * @param sessionId - chat_sessions.id。
- */
-export async function markChatSessionPiSessionArchiveRestored(
-  sessionId: string,
-): Promise<void> {
-  await getDbPool().query(
-    `UPDATE chat_sessions
-     SET pi_session_archive_restored_at = NOW()
-     WHERE id = $1`,
-    [sessionId],
-  );
 }
 
 /**

@@ -31,7 +31,7 @@ vi.mock('../../../agent-runtime/src/redis', () => ({
   getRedis: () => broker.runtime!,
 }));
 vi.mock('#infrastructure/db', async () => ({
-  ...(await import('#infrastructure/repositories/skills-repository')),
+  ...(await import('#infrastructure/repositories/skill-catalog-repository')),
   ...(await import('#infrastructure/repositories/client-profiles-repository')),
   getChatSession: vi.fn(),
   getUserById: vi.fn(),
@@ -89,7 +89,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       initDbPool(databaseUrl!);
       await getDbPool().query(`
       CREATE TABLE chat_sessions (id text PRIMARY KEY, account_id text, user_id text, client_id text, deleted_at timestamptz, updated_at timestamptz DEFAULT now());
-      CREATE TABLE agent_requests (request_id text PRIMARY KEY, execution_id text, account_id text, session_id text REFERENCES chat_sessions(id), owner_user_id text, state text, cancel_requested_at timestamptz, deadline_at timestamptz,memory_scope jsonb,input jsonb DEFAULT '{}',created_at timestamptz DEFAULT now());
+      CREATE TABLE agent_requests (request_id text PRIMARY KEY, execution_id text, account_id text, session_id text REFERENCES chat_sessions(id), owner_user_id text, state text, cancel_requested_at timestamptz, deadline_at timestamptz,memory_scope jsonb,input jsonb DEFAULT '{}',created_at timestamptz DEFAULT now(),engine text DEFAULT 'legacy',lease_until timestamptz);
       CREATE TABLE messages (id text, account_id text, user_id text, sender text, sender_name text, content text, timestamp timestamptz, is_from_me boolean, is_bot_message boolean, tool_context text, session_id text REFERENCES chat_sessions(id), metadata jsonb, deleted_at timestamptz, PRIMARY KEY(id, account_id));
       CREATE TABLE skill_global_config (skill_name text, globally_enabled boolean);
       CREATE TABLE client_profiles (id text, user_id text, name text, gender text, solar_date text, hour int, minute int, birthplace text, notes text, tags text[], status text, created_at timestamptz, updated_at timestamptz, deleted_at timestamptz);
@@ -294,15 +294,11 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       await expect(run()).rejects.toMatchObject({
         code: 'PAIPAN.PARAM_INVALID',
       });
-      await expect(run('dayan')).rejects.toMatchObject({
-        code: 'PAIPAN.PARAM_INVALID',
-      });
       expect((await getDbPool().query('SELECT * FROM messages')).rowCount).toBe(
         0,
       );
-      await getDbPool().query('UPDATE agent_requests SET input=$1', [
-        { userMessage: '用大衍随机起一卦' },
-      ]);
+      // An explicit structured method works even when no command string is
+      // persisted. The calculation host no longer parses the conversation.
       const [first, second] = await Promise.all([run('dayan'), run('dayan')]);
       expect(first.ok).toBe(true);
       expect(second).toEqual(first);

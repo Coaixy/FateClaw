@@ -3,9 +3,6 @@ import type {
   AdminMessagesResponse,
   AdminChatSessionsResponse,
   AdminChatSessionDetailResponse,
-  AdminPiSessionCleanupResult,
-  AdminPiSessionOrphanScanResult,
-  AdminPiSessionOrphanScanAction,
 } from './admin-api';
 
 export const adminConversationsApi = {
@@ -47,28 +44,5 @@ export const adminConversationsApi = {
   chatSessionDetail: (sessionId: string) =>
     adminRequest<AdminChatSessionDetailResponse>(
       `/api/admin/chat-sessions/${encodeURIComponent(sessionId)}`,
-    ),
-  cleanupPiSessions: (data: {
-    mode: 'soft_deleted' | 'inactive';
-    inactive_days?: number;
-  }) =>
-    adminRequest<AdminPiSessionCleanupResult>(
-      '/api/admin/chat-sessions/pi-sessions/cleanup',
-      {
-        method: 'POST',
-        body: JSON.stringify(data),
-      },
-    ),
-  scanPiSessionOrphans: (data: {
-    action?: AdminPiSessionOrphanScanAction;
-    limit?: number;
-    sample_limit?: number;
-  }) =>
-    adminRequest<AdminPiSessionOrphanScanResult>(
-      '/api/admin/chat-sessions/pi-sessions/orphans/scan',
-      {
-        method: 'POST',
-        body: JSON.stringify(data),
-      },
     ),
 };

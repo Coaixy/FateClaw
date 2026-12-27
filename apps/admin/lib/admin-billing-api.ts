@@ -8,13 +8,9 @@ import type {
   AdminBillingReservationsResponse,
   AdminBillingReconcileResult,
   AdminWalletTransactionsResponse,
-  AdminMembershipPlanConfig,
-  AdminMembershipConfigResponse,
-  AdminMembershipConfigUpdate,
   AdminRechargePaymentConfig,
   AdminRechargePaymentConfigUpdate,
 } from './admin-api';
-import type { MembershipPlanKey } from '@fateclaw/contracts/membership';
 
 export const adminBillingApi = {
   rechargeOrders: (opts?: {
@@ -79,22 +75,12 @@ export const adminBillingApi = {
       body: data ? JSON.stringify(data) : undefined,
     }),
   rechargeConfig: () =>
-    adminRequest<AdminRechargePaymentConfig>('/api/admin/recharge-config'),
+    adminRequest<AdminRechargePaymentConfig>('/api/admin/recharge-config', {
+      cache: 'no-store',
+    }),
   updateRechargeConfig: (data: AdminRechargePaymentConfigUpdate) =>
     adminRequest<AdminRechargePaymentConfig>('/api/admin/recharge-config', {
       method: 'PUT',
       body: JSON.stringify(data),
     }),
-  /** 读取全部会员套餐配置（含已停用，后台改价用）。 */
-  membershipConfig: () =>
-    adminRequest<AdminMembershipConfigResponse>('/api/admin/membership-config'),
-  /** Updates the membership configuration. */
-  updateMembershipConfig: (
-    planKey: MembershipPlanKey,
-    data: AdminMembershipConfigUpdate,
-  ) =>
-    adminRequest<AdminMembershipPlanConfig>(
-      `/api/admin/membership-config/${encodeURIComponent(planKey)}`,
-      { method: 'PATCH', body: JSON.stringify(data) },
-    ),
 };

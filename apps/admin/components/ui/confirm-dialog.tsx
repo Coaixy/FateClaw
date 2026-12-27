@@ -10,6 +10,7 @@ interface DialogState extends ConfirmOptions {
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const modalRef = useRef<HTMLDialogElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
@@ -29,6 +30,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!dialog) return;
+    const modal = modalRef.current;
+    modal?.showModal();
     // Focus the cancel button on open (safer default)
     cancelRef.current?.focus();
 
@@ -39,7 +42,9 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       }
       // Trap focus between cancel and confirm
       if (e.key === 'Tab') {
-        const els = [cancelRef.current, confirmRef.current].filter(Boolean) as HTMLElement[];
+        const els = [cancelRef.current, confirmRef.current].filter(
+          Boolean,
+        ) as HTMLElement[];
         if (els.length < 2) return;
         const first = els[0];
         const last = els[els.length - 1];
@@ -54,7 +59,10 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     };
 
     document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
+    return () => {
+      modal?.close();
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [dialog, handleClose]);
 
   const isDanger = dialog?.variant === 'danger';
@@ -63,8 +71,10 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     <ConfirmContext value={{ confirm }}>
       {children}
       {dialog && (
-        <div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-4"
+        <dialog
+          ref={modalRef}
+          onCancel={() => handleClose(false)}
+          className="fixed inset-0 m-0 w-screen h-dvh max-w-none max-h-none bg-transparent text-ink flex items-center justify-center p-4"
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="confirm-title"
@@ -87,7 +97,10 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             <h3 id="confirm-title" className="text-[15px] font-semibold mb-1.5">
               {dialog.title}
             </h3>
-            <p id="confirm-message" className="text-[13px] text-muted leading-relaxed mb-6 whitespace-pre-line">
+            <p
+              id="confirm-message"
+              className="text-[13px] text-muted leading-relaxed mb-6 whitespace-pre-line"
+            >
               {dialog.message}
             </p>
 
@@ -112,7 +125,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </ConfirmContext>
   );

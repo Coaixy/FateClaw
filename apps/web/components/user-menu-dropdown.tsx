@@ -47,7 +47,7 @@ export function UserMenuDropdown({
           {t('memory.navigation')}
         </LinkRow>
         <LinkRow
-          href="/membership"
+          href="/wallet"
           icon={<Wallet size={18} />}
           trailing={balanceLabel}
           onClick={onNavigate}

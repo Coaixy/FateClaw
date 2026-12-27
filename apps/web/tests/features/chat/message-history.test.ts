@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Message } from '@/features/chat/api';
 import {
   fetchRecentMessageWindow,
+  mergeStreamingTurnMessages,
   reconcileMessagePage,
 } from '@/features/chat/utils/message-history';
 
@@ -20,6 +21,42 @@ function message(index: number): Message {
 }
 
 describe('chat history reconciliation', () => {
+  it('inserts a committed board at its own action before a growing reply, once', () => {
+    const user = {
+      ...message(1),
+      is_bot_message: false,
+      metadata: { request_id: 'r' },
+    };
+    const tool = {
+      ...message(2),
+      metadata: { kind: 'tool_trace', tool_call_id: 'c' },
+    };
+    const board = {
+      ...message(3),
+      metadata: { kind: 'board_result', request_id: 'r', tool_call_id: 'c' },
+    };
+    const other = {
+      ...message(4),
+      metadata: { kind: 'board_result', request_id: 'prior' },
+    };
+    const reply = { ...message(5), metadata: { kind: 'streaming' } };
+    const merged = mergeStreamingTurnMessages(
+      [user, other, board],
+      [user, tool, reply],
+      [tool.id, reply.id],
+    );
+    expect(merged).toEqual([user, tool, board, reply]);
+    expect(
+      mergeStreamingTurnMessages([user, board], merged, [reply.id]),
+    ).toEqual(merged);
+    expect(
+      mergeStreamingTurnMessages([user, board], [user, tool], [tool.id]),
+    ).toEqual([user, tool, board]);
+    expect(mergeStreamingTurnMessages([user, board], merged, [])).toEqual([
+      user,
+      board,
+    ]);
+  });
   it('retains expanded history beyond the API cap and replaces only changed tail values', () => {
     const previous = Array.from({ length: 250 }, (_, index) => message(index));
     const refreshed = previous.slice(-50).map((value) => ({ ...value }));

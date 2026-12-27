@@ -1,5 +1,5 @@
+import { defineTool } from './define-tool.js';
 import {
-  defineTool,
   type AgentToolResult,
   type ToolDefinition as PiToolDefinition,
 } from '@earendil-works/pi-coding-agent';
@@ -96,8 +96,7 @@ interface PiGanzhiReverseDetails {
  *
  * 注意：反推必须限定公历年份范围，避免模型触发无界搜索。
  */
-export interface CreatePiGanzhiReverseToolOptions
-  extends PiToolRuntimeOptions {}
+export interface CreatePiGanzhiReverseToolOptions extends PiToolRuntimeOptions {}
 
 function normalizeParams(args: unknown): GanzhiReverseParams {
   if (!args || typeof args !== 'object' || Array.isArray(args)) {
@@ -231,12 +230,7 @@ export function createPiGanzhiReverseTool(
         const startYear = input.startYear!;
         const endYear = input.endYear!;
         const candidates = input.hour
-          ? new EightChar(
-              input.year!,
-              input.month!,
-              input.day!,
-              input.hour,
-            )
+          ? new EightChar(input.year!, input.month!, input.day!, input.hour)
               .getSolarTimes(startYear, endYear)
               .map(solarTimeToMatch)
           : new ThreePillars(input.year!, input.month!, input.day!)

@@ -4,7 +4,10 @@ vi.mock('#infrastructure/db-pool', () => ({
   getDbPool: getPool,
 }));
 import {
+  bindLocalModelCredentials,
+  getAdminModelKey,
   getPlatformModelRuntimeSettings,
+  type PlatformModelRuntimeSettings,
   getPlatformModelSettings,
   savePlatformModelConfig,
 } from '#infrastructure/repositories/config-repository';
@@ -100,6 +103,116 @@ describe('model pool repository', () => {
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[1][0]).toContain("'secretValue'");
   });
+  function localNode() {
+    const local = {
+      ...snapshot,
+      pool: { ...snapshot.pool, revision: 4 },
+      nodes: [
+        {
+          ...snapshot.nodes[0],
+          hasSecret: false,
+          model: { ...model, api_key_secret_key: 'runtime:' + model.id },
+        },
+      ],
+    };
+    const mocks = poolWithSnapshots(local);
+    const imported = [
+      { ...local.nodes[0], secretValue: 'synthetic-private' },
+    ] as PlatformModelRuntimeSettings['nodes'];
+    bindLocalModelCredentials(getPool(), imported);
+    return { ...mocks, local };
+  }
+  it('reads only the requested official node for the owner editor', async () => {
+    const { query } = localNode();
+    expect(await getAdminModelKey(model.id)).toEqual({
+      revision: 4,
+      api_key: 'synthetic-private',
+    });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('node.model_config_id=$2'),
+      ['default', model.id],
+    );
+    expect(await getAdminModelKey('removed')).toBeNull();
+    expect(JSON.stringify(query.mock.calls)).not.toContain('synthetic-private');
+  });
+  it('returns an editable key from a local node without the other connection fields', async () => {
+    poolWithSnapshots({
+      ...snapshot,
+      pool: { ...snapshot.pool, revision: 8 },
+      nodes: [{ ...snapshot.nodes[0], secretValue: 'local-test-key' }],
+    });
+    expect(await getAdminModelKey(model.id)).toEqual({
+      revision: 8,
+      api_key: 'local-test-key',
+    });
+  });
+  it('edits local model metadata through the normal writer and keeps the imported key in memory', async () => {
+    const { query } = localNode();
+    expect((await getPlatformModelSettings()).nodes[0]).toMatchObject({
+      hasSecret: true,
+    });
+    const result = await savePlatformModelConfig({
+      ...input,
+      revision: 4,
+      nodes: [{ ...nodeInput, modelName: 'updated-model' }],
+    });
+    expect(result.nodes[0]).not.toHaveProperty('secretValue');
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO official_model_configs'),
+      expect.arrayContaining(['updated-model', 'runtime:node-a']),
+    );
+    expect(query).toHaveBeenCalledWith(
+      'DELETE FROM provider_rates WHERE model_id=$1',
+      [model.id],
+    );
+    expect(query).not.toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO system_secrets'),
+      expect.anything(),
+    );
+    expect((await getPlatformModelRuntimeSettings()).nodes[0].secretValue).toBe(
+      'synthetic-private',
+    );
+    expect(JSON.stringify(query.mock.calls)).not.toContain('synthetic-private');
+    await expect(
+      savePlatformModelConfig({ ...input, revision: 3 }),
+    ).rejects.toThrow('配置已更新');
+  });
+  it('requires a separate local key when changing an imported connection', async () => {
+    const { query, local } = localNode();
+    const changed = { ...nodeInput, baseUrl: 'https://other.example' };
+    await expect(
+      savePlatformModelConfig({ ...input, nodes: [changed] }),
+    ).rejects.toThrow('新的 API 密钥');
+    await savePlatformModelConfig({
+      ...input,
+      nodes: [{ ...changed, secretValue: 'synthetic-local' }],
+    });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO system_secrets'),
+      ['official-model:node-a:secret', 'synthetic-local', 'admin'],
+    );
+    Object.assign(local.nodes[0].model, { base_url: changed.baseUrl });
+    expect(
+      (await getPlatformModelRuntimeSettings()).nodes[0].secretValue,
+    ).toBeNull();
+  });
+  it('promotes an enabled model and rejects an unknown primary', async () => {
+    const second = { ...snapshot.nodes[0], model: { ...model, id: 'node-b' } };
+    const { query } = poolWithSnapshots({
+      ...snapshot,
+      nodes: [...snapshot.nodes, second],
+    });
+    const nodes = [nodeInput, { ...nodeInput, id: 'node-b' }];
+    await expect(
+      savePlatformModelConfig({ ...input, nodes, primaryNodeId: 'missing' }),
+    ).rejects.toThrow('主节点');
+    await savePlatformModelConfig({ ...input, nodes, primaryNodeId: 'node-b' });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('SET primary_node_id=$2'),
+      ['default', 'node-b'],
+    );
+  });
+
   it('locks the pool, preserves omitted keys and commits all node and price updates together', async () => {
     const { query, release } = poolWithSnapshots();
     await savePlatformModelConfig(input);

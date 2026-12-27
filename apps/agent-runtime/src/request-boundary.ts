@@ -12,11 +12,7 @@ import {
   getRequestId,
   type RequestScope,
 } from './request-scope.js';
-import { traceEvent } from './trace.js';
-import {
-  ContainerInput,
-  ContainerOutput,
-} from './types.js';
+import { ContainerInput, ContainerOutput } from './types.js';
 
 function buildSessionId(sessionId?: string): string {
   if (sessionId) {
@@ -44,14 +40,6 @@ export async function executeContainerInput(
   const llmRuntime = containerInput.llmRuntime;
   const provider = llmRuntime.piApi;
   const model = llmRuntime.model;
-
-  traceEvent({
-    type: 'request_start',
-    provider,
-    model,
-    historyCount: containerInput.history.length,
-    promptPreview: containerInput.userMessage.slice(0, 300),
-  }, requestScope);
 
   log(
     `使用 provider=${provider}, model=${model}, historyCount=${containerInput.history.length}`,

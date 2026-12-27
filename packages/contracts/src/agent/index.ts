@@ -1,3 +1,15 @@
+/** Both processes use the same V2 execution deadlines, including replayed requests. */
+export const AGENT_STALL_MS = 8 * 60_000;
+export const AGENT_MAX_DURATION_MS = 25 * 60_000;
+
+export function agentInboxQueue(accountId: string): string {
+  return `ipc:${accountId}:inbox`;
+}
+
+export function agentResultQueue(accountId: string): string {
+  return `ipc:${accountId}:ai-chat:outbox`;
+}
+
 export interface HistoryMessage {
   role: 'user' | 'assistant';
   content: string;
@@ -32,6 +44,7 @@ export const PI_THINKING_LEVELS = [
 export type PiThinkingLevel = (typeof PI_THINKING_LEVELS)[number];
 
 export interface LlmRuntimeSnapshot {
+  usageRequestId?: string;
   poolKey?: import('@fateclaw/contracts/model-settings').ModelPoolKey;
   poolRevision?: number;
   benefitPolicy?: import('@fateclaw/contracts/model-settings').BenefitPolicyDto;
@@ -119,7 +132,53 @@ export interface PiSessionFrame extends Omit<PiSessionSnapshot, 'format'> {
   checkpointDepth: number;
 }
 
+export interface AgentProfile {
+  revision: number;
+  identity: string;
+  instructions: string;
+  style: string;
+  interpretation: string;
+  tools: string;
+}
+export const DEFAULT_AGENT_PROFILE: AgentProfile = {
+  revision: 1,
+  identity: '你是 LetFate 的个人助手，默认名字叫守义。',
+  instructions:
+    '先理解用户真正想解决的问题。只在缺少关键信息时追问，沿用已经确认的资料。',
+  style:
+    '回答理性、温和、直接。先回应用户最想知道的事，必要时再展开依据，少用术语和套话。',
+  interpretation:
+    '先说明盘面事实，再讲解读依据与不确定性，最后给出可操作的建议。用户点名流派时优先采用该流派。',
+  tools: '普通聊天无需起盘。解读时先查最相关的技能，已有盘面优先复用。',
+};
+export interface OfficialSkillRef {
+  /** Empty means use the title and scope to infer relevance. */
+  chart?: string;
+  aliases?: string[];
+  isDefault?: boolean;
+  references?: string[];
+  routingRevision?: number;
+  id: string;
+  revision: string;
+  checksum: string;
+  name: string;
+  scope: string;
+  priority: number;
+  generation: string;
+}
+export interface AgentCapabilities {
+  profile: AgentProfile;
+  /** All published entries available to the turn, without file bodies. */
+  skills: OfficialSkillRef[];
+  /** Optional recommendations, not grants. An empty match does not hide the catalogue. */
+  suggestedSkillIds?: string[];
+  charts: string[];
+}
+
 export interface AgentRequestData {
+  /** Verified fields from the one form answered in this turn. */
+  questionReply?: Array<{ title: string; answer: string }>;
+  capabilities?: AgentCapabilities;
   memoryScope?: import('../memory/index.js').MemoryRequestScope;
   accountId: string;
   userMessage: string;
@@ -131,7 +190,6 @@ export interface AgentRequestData {
   userName?: string;
   assistantName?: string;
   personaPrompt?: string;
-  authorizedSkillIds?: string[];
   outboxQueue?: string;
   piSessionBase?: PiSessionBase | null;
   acceptedAtMs?: number;
@@ -144,3 +202,6 @@ export type {
   ResponseIpcPayload,
   SendMessageIpcPayload,
 } from './ipc.js';
+
+export type { TurnRequest, TurnHost, RunSharedTurn } from './turn.js';
+export { CHART_TITLES, skillCatalogue } from './routing.js';

@@ -1,5 +1,7 @@
+import { acknowledgeSubmission, beginSubmission } from './utils/submission';
 import type {
   ChatInputKindDto,
+  QuestionResponse,
   ChatSessionDto,
   ChatSessionStreamTicket,
   SessionBoardListResponseDto,
@@ -29,14 +31,15 @@ export type ChatInputKind = ChatInputKindDto;
 export type UserPastedBoardInput = UserPastedBoardInputDto;
 
 type NormalChatSessionSendOptions = {
-  expectedPool?: 'official' | 'benefit';
   selectedBoardMessageId?: string;
   inputKind?: 'normal';
+  interactiveAnswer?: boolean;
+  questionId?: string;
+  questionAnswers?: QuestionResponse[];
   pastedBoard?: never;
 };
 
 type UserPastedBoardChatSessionSendOptions = {
-  expectedPool?: 'official' | 'benefit';
   selectedBoardMessageId?: string;
   inputKind: 'user_pasted_board';
   pastedBoard: UserPastedBoardInput;
@@ -47,6 +50,7 @@ export type ChatSessionSendOptions =
 
 export type ChatSessionRequestOptions = {
   signal?: AbortSignal;
+  userId?: string;
 };
 
 export type {
@@ -170,10 +174,19 @@ export const chatSessionsApi = {
       `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/stream-ticket`,
       { method: 'POST', signal: options.signal, timeoutMs: 15_000 },
     ),
-  cancel: (sessionId: string) =>
+  turn: (sessionId: string, id: string, after: number, epoch: number) =>
+    requestJson<import('./utils/turn-replay').ReplySnapshot>(
+      `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/turns/${encodeURIComponent(id)}?after_seq=${after}&epoch=${epoch}`,
+      { timeoutMs: 5000 },
+    ),
+  cancel: (sessionId: string, requestId: string) =>
     requestJson<SuccessResponse>(
       `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/messages/cancel`,
-      { method: 'POST', timeoutMs: 15_000 },
+      {
+        method: 'POST',
+        body: JSON.stringify({ request_id: requestId }),
+        timeoutMs: 15_000,
+      },
     ),
   boards: (sessionId: string) =>
     requestJson<SessionBoardListResponseDto>(
@@ -190,7 +203,7 @@ export const chatSessionsApi = {
       `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/messages?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}${before && beforeId ? `&before_id=${encodeURIComponent(beforeId)}` : ''}`,
       { timeoutMs: 15_000 },
     ),
-  send: (
+  send: async (
     sessionId: string,
     content: string,
     options?: ChatSessionSendOptions,
@@ -214,11 +227,17 @@ export const chatSessionsApi = {
         content,
         selected_board_message_id: options?.selectedBoardMessageId,
         input_kind: options?.inputKind,
+        interactive_answer: options?.interactiveAnswer,
+        question_id: options?.questionId,
+        question_answers: options?.questionAnswers,
       };
     }
 
-    if (options?.expectedPool) body.expected_pool = options.expectedPool;
-    const submissionId = globalThis.crypto?.randomUUID?.();
+    const submissionId = await beginSubmission(
+      requestOptions?.userId,
+      sessionId,
+      JSON.stringify(body),
+    );
     if (submissionId) body.submission_id = submissionId;
     const fetchOptions: Parameters<typeof requestJson>[1] = {
       method: 'POST',
@@ -236,9 +255,37 @@ export const chatSessionsApi = {
       fetchOptions.signal = requestOptions.signal;
     }
 
-    return requestJson<ChatSessionSendResponseDto>(
-      `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/messages`,
-      fetchOptions,
-    ).finally(clearChatSessionsCache);
+    const path = `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/messages`;
+    const clear = () =>
+      acknowledgeSubmission(requestOptions?.userId, sessionId, submissionId);
+    try {
+      const received = await requestJson<ChatSessionSendResponseDto>(
+        path,
+        fetchOptions,
+      );
+      clear();
+      return received;
+    } catch (error) {
+      const status = (error as { status?: number }).status;
+      if (status && status < 500) clear();
+      if (
+        submissionId &&
+        !requestOptions?.signal?.aborted &&
+        (!status || status >= 500)
+      ) {
+        // Only look up the existing submission when acknowledgement was lost.
+        const receipt = await requestJson<ChatSessionSendResponseDto>(
+          path + '/receipts/' + submissionId,
+          { signal: requestOptions?.signal, timeoutMs: 5000 },
+        ).catch(() => null);
+        if (receipt?.accepted && receipt.request_id) {
+          clear();
+          return receipt;
+        }
+      }
+      throw error;
+    } finally {
+      clearChatSessionsCache();
+    }
   },
 };

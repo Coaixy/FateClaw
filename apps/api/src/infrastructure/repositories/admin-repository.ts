@@ -22,7 +22,6 @@ let adminGlobalStatsCache:
 
 export interface AdminGlobalStats {
   total_users: number;
-  active_memberships: number;
   total_recharge_orders: number;
   paid_recharge_orders: number;
   pending_recharge_orders: number;
@@ -48,6 +47,19 @@ export interface AdminGlobalStats {
   today_output_tokens: number;
   today_total_tokens: number;
   recent_signups_7d: number;
+  usage_series: {
+    date: string;
+    messages: number;
+    tokens: number;
+    active_users: number;
+  }[];
+  recent_activity: {
+    start: string;
+    finish: string;
+    requests: number;
+    tokens: number;
+    active_users: number;
+  }[];
   recharge_period: AdminRechargePeriodStats;
 }
 
@@ -217,201 +229,11 @@ export async function getChatSessionsForAdmin(opts: {
   return { sessions: rows as AdminChatSessionRow[], total };
 }
 
-/** 管理后台清理 Pi session 文件时使用的会话候选行。 */
-export interface AdminChatSessionPiCleanupCandidate {
-  memory_context_generation?: number;
-  id: string;
-  account_id: string;
-  updated_at: string;
-  deleted_at: string | null;
-  pi_session_archived_at: string | null;
-}
-
-export interface AdminChatSessionPiArchiveState {
-  id: string;
-  pi_session_archived_at: string | null;
-  has_pi_session_archive_payload: boolean;
-}
-
-/**
- * 查询需要清理 Pi session 文件的网页会话。
- *
- * @param opts - 清理条件；softDeleted 为 true 时包含软删除会话，inactiveBefore 为未活跃截止时间。
- * @returns 最多 limit 条候选会话。
- */
-export async function getChatSessionPiCleanupCandidates(opts: {
-  softDeleted?: boolean;
-  inactiveBefore?: string;
-  limit?: number;
-  cursor?: string;
-}): Promise<AdminChatSessionPiCleanupCandidate[]> {
-  const limit = Math.min(Math.max(opts.limit ?? 1000, 1), 5000);
-  if (opts.softDeleted) {
-    const params: unknown[] = [];
-    let paramIdx = 1;
-    if (opts.cursor) params.push(opts.cursor);
-    params.push(limit);
-    const { rows } = await pool.query(
-      `SELECT id, account_id, updated_at, deleted_at, pi_session_archived_at,memory_context_generation
-       FROM chat_sessions s
-       WHERE deleted_at IS NOT NULL
-         ${opts.cursor ? `AND id > $${paramIdx++}` : ''}
-         AND (
-           pi_session_archived_at IS NULL
-           OR pi_session_archive_payload IS NOT NULL
-         )
-         AND NOT EXISTS (
-           SELECT 1
-           FROM user_memberships m
-           WHERE m.user_id = s.user_id
-             AND m.status = 'active'
-             AND m.current_period_end > NOW()
-         )
-       ORDER BY id ASC
-       LIMIT $${paramIdx}`,
-      params,
-    );
-    return rows as AdminChatSessionPiCleanupCandidate[];
-  }
-
-  if (!opts.inactiveBefore) {
-    return [];
-  }
-
-  const params: unknown[] = [opts.inactiveBefore];
-  let paramIdx = 2;
-  if (opts.cursor) {
-    params.push(opts.cursor);
-    paramIdx += 1;
-  }
-  params.push(limit);
-
-  const { rows } = await pool.query(
-    `SELECT id, account_id, updated_at, deleted_at, pi_session_archived_at,memory_context_generation
-     FROM chat_sessions s
-     WHERE deleted_at IS NULL
-       AND updated_at < $1
-       ${opts.cursor ? `AND id > $${paramIdx - 1}` : ''}
-       AND (
-         pi_session_archived_at IS NULL
-         OR pi_session_archive_payload IS NOT NULL
-       )
-       AND NOT EXISTS (
-         SELECT 1
-         FROM user_memberships m
-         WHERE m.user_id = s.user_id
-           AND m.status = 'active'
-         AND m.current_period_end > NOW()
-     )
-     ORDER BY updated_at ASC, id ASC
-     LIMIT $${paramIdx}`,
-    params,
-  );
-
-  return rows as AdminChatSessionPiCleanupCandidate[];
-}
-
-/**
- * 批量读取 chat session 的 Pi session 归档状态。
- *
- * @param sessionIds - 从文件名中保守解析出的 chat session id。
- * @returns 已存在 session 的归档状态；不存在的 id 不返回。
- */
-export async function getChatSessionPiArchiveStates(
-  sessionIds: string[],
-): Promise<AdminChatSessionPiArchiveState[]> {
-  const ids = [...new Set(sessionIds.filter((id) => id.trim()))];
-  if (ids.length === 0) {
-    return [];
-  }
-
-  const { rows } = await pool.query(
-    `SELECT id,
-            pi_session_archived_at,
-            pi_session_archive_payload IS NOT NULL AS has_pi_session_archive_payload
-     FROM chat_sessions
-     WHERE id = ANY($1::text[])`,
-    [ids],
-  );
-  return rows as AdminChatSessionPiArchiveState[];
-}
-
-/** 管理后台增量清理 Pi session 时保存的扫描水位。 */
-export interface AdminPiSessionCleanupCursorRow {
-  mode: 'soft_deleted' | 'inactive';
-  cursor_session_id: string | null;
-  scanned_sessions: number;
-  updated_at: string;
-}
-
-/**
- * 读取 Pi session 清理扫描水位。
- *
- * @param mode - 清理模式。
- * @returns 当前水位；首次运行时返回 undefined。
- */
-export async function getPiSessionCleanupCursor(
-  mode: 'soft_deleted' | 'inactive',
-): Promise<AdminPiSessionCleanupCursorRow | undefined> {
-  const { rows } = await pool.query(
-    `SELECT mode, cursor_session_id, scanned_sessions, updated_at
-     FROM pi_session_cleanup_cursors
-     WHERE mode = $1`,
-    [mode],
-  );
-  return rows[0] as AdminPiSessionCleanupCursorRow | undefined;
-}
-
-/**
- * 更新 Pi session 清理扫描水位。
- *
- * @param input.mode - 清理模式。
- * @param input.cursorSessionId - 本批扫描的最后一个 session id。
- * @param input.scannedSessions - 本批扫描数量。
- */
-export async function upsertPiSessionCleanupCursor(input: {
-  mode: 'soft_deleted' | 'inactive';
-  cursorSessionId: string;
-  scannedSessions: number;
-}): Promise<void> {
-  await pool.query(
-    `INSERT INTO pi_session_cleanup_cursors (
-       mode, cursor_session_id, scanned_sessions, updated_at
-     )
-     VALUES ($1, $2, $3, NOW())
-     ON CONFLICT (mode) DO UPDATE SET
-       cursor_session_id = EXCLUDED.cursor_session_id,
-       scanned_sessions =
-         pi_session_cleanup_cursors.scanned_sessions + EXCLUDED.scanned_sessions,
-       updated_at = NOW()`,
-    [input.mode, input.cursorSessionId, input.scannedSessions],
-  );
-}
-
-/**
- * 重置 Pi session 清理扫描水位。
- *
- * @param mode - 清理模式。
- */
-export async function resetPiSessionCleanupCursor(
-  mode: 'soft_deleted' | 'inactive',
-): Promise<void> {
-  await pool.query(
-    `INSERT INTO pi_session_cleanup_cursors (
-       mode, cursor_session_id, scanned_sessions, updated_at
-     )
-     VALUES ($1, NULL, 0, NOW())
-     ON CONFLICT (mode) DO UPDATE SET
-       cursor_session_id = NULL,
-       scanned_sessions = 0,
-       updated_at = NOW()`,
-    [mode],
-  );
-}
-
 export type AdminCustomSkillRow = AdminCustomSkillDto;
 
 const ADMIN_SKILL_COLUMNS = `
+  release.revision_id AS released_revision_id,trash.trashed_at,
+  CASE WHEN s.user_id IS NULL THEN s.audit_metadata->>'import_scope' END AS import_scope,
   s.id, s.user_id, u.phone, s.skill_name, s.description,
   CASE WHEN r.id IS NULL THEN s.bundle_uri ELSE 'db://skill-content-revisions/' || r.id END AS bundle_uri,
   COALESCE(r.checksum, s.checksum) AS checksum, s.install_status,
@@ -431,18 +253,22 @@ const ADMIN_SKILL_COLUMNS = `
   ) AS storage`;
 
 const ADMIN_SKILL_FROM = `FROM user_custom_skills s
-  JOIN users u ON u.id = s.user_id
+  LEFT JOIN platform_skill_releases release ON release.skill_id=s.id
+  LEFT JOIN platform_skill_trash trash ON trash.skill_id=s.id
+  LEFT JOIN users u ON u.id = s.user_id
   LEFT JOIN skill_content_revisions r ON r.skill_id = s.id AND r.id = s.current_revision_id
   LEFT JOIN skill_content_imports i ON i.skill_id = s.id`;
 
 export async function getCustomSkillsForAdmin(opts: {
   userId?: string;
+  trashed?: boolean;
 }): Promise<AdminCustomSkillSummaryDto[]> {
   const { rows } = await pool.query(
     `SELECT ${ADMIN_SKILL_COLUMNS}
      ${ADMIN_SKILL_FROM}
      WHERE s.deleted_at IS NULL ${opts.userId ? 'AND s.user_id = $1' : ''}
-     ORDER BY s.created_at DESC, s.id`,
+       AND trash.skill_id IS ${opts.trashed ? 'NOT NULL' : 'NULL'}
+     ORDER BY trash.trashed_at DESC, s.created_at DESC, s.id`,
     opts.userId ? [opts.userId] : [],
   );
   return rows as AdminCustomSkillSummaryDto[];
@@ -463,7 +289,7 @@ export async function getCustomSkillForAdmin(
          ) revision
        ), '[]'::jsonb) AS revisions
      ${ADMIN_SKILL_FROM}
-     WHERE s.id = $1 AND s.deleted_at IS NULL`,
+     WHERE s.id = $1 AND s.deleted_at IS NULL AND trash.skill_id IS NULL`,
     [id],
   );
   return rows[0] as AdminCustomSkillRow | undefined;
@@ -607,9 +433,10 @@ export async function getAdminGlobalStats(
     todayUsage,
     recentSignups,
     rechargeStats,
-    membershipStats,
     balanceStats,
     billingReservationStats,
+    usageSeries,
+    recentActivity,
   ] = await Promise.all([
     pool.query('SELECT COUNT(*) as cnt FROM users'),
     pool.query(
@@ -659,12 +486,6 @@ export async function getAdminGlobalStats(
       rechargeStatsParams,
     ),
     pool.query(
-      `SELECT COUNT(DISTINCT user_id) FILTER (
-         WHERE status = 'active' AND current_period_end > NOW()
-       )::int AS active
-       FROM user_memberships`,
-    ),
-    pool.query(
       `SELECT
          COALESCE(SUM(purchased_coins), 0)::float8 AS purchased,
          COALESCE(SUM(bonus_coins), 0)::float8 AS bonus,
@@ -680,6 +501,39 @@ export async function getAdminGlobalStats(
          COUNT(*) FILTER (WHERE hold_state = 'held')::int AS held,
          COUNT(*) FILTER (WHERE charge_state = 'pending')::int AS pending
        FROM billing_request_reservations`,
+    ),
+    pool.query(
+      `WITH days AS (
+         SELECT to_char($1::date - n, 'YYYY-MM-DD') AS date FROM generate_series(0,29) AS n
+       )
+       SELECT d.date, COALESCE(SUM(u.msg_count),0)::float8 AS messages,
+          COALESCE(SUM(u.total_tokens),0)::float8 AS tokens,
+          COUNT(DISTINCT u.user_id) FILTER (WHERE u.msg_count>0)::int AS active_users
+       FROM days d LEFT JOIN daily_usage u ON u.date=d.date GROUP BY d.date ORDER BY d.date`,
+      [today],
+    ),
+    // One indexed window of summary rows. Neither prompts nor raw traces
+    // are needed to aggregate recent web traffic.
+    pool.query(
+      `WITH recent AS (
+         SELECT date_bin(interval '5 minutes',created_at,timestamptz 'epoch') AS bucket,
+                count(*)::int AS requests, count(distinct account_id)::int AS active_users,
+                SUM(CASE WHEN jsonb_typeof(usage->'totalTokens')='number'
+                         THEN (usage->>'totalTokens')::float8 ELSE 0 END) AS tokens
+         FROM conversation_logs
+         WHERE created_at >= now()-interval '2 hours' AND created_at < now()
+           AND account_id LIKE 'web:%'
+         GROUP BY 1
+       )
+       SELECT greatest(t, now()-interval '2 hours') AS start,
+              least(t + interval '5 minutes', now()) AS finish,
+              COALESCE(requests,0) AS requests, COALESCE(tokens,0) AS tokens,
+              COALESCE(active_users,0) AS active_users
+       FROM generate_series(
+         date_bin(interval '5 minutes', now()-interval '2 hours', timestamptz 'epoch'),
+         now()-interval '1 microsecond', interval '5 minutes'
+       ) AS t
+       LEFT JOIN recent ON bucket=t ORDER BY t`,
     ),
   ]);
 
@@ -708,7 +562,6 @@ export async function getAdminGlobalStats(
     period_paid_users: number;
     period_coins: number;
   };
-  const ms = membershipStats.rows[0] as { active: number };
   const bs = balanceStats.rows[0] as {
     purchased: number;
     bonus: number;
@@ -722,8 +575,9 @@ export async function getAdminGlobalStats(
   };
 
   const stats: AdminGlobalStats = {
+    usage_series: usageSeries.rows as AdminGlobalStats['usage_series'],
+    recent_activity: recentActivity.rows as AdminGlobalStats['recent_activity'],
     total_users: Number((userCount.rows[0] as { cnt: string }).cnt),
-    active_memberships: Number(ms.active),
     total_recharge_orders: Number(rs.total_orders),
     paid_recharge_orders: Number(rs.paid_orders),
     pending_recharge_orders: Number(rs.pending_orders),

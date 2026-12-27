@@ -1,3 +1,7 @@
+import {
+  isQuestionResponseList,
+  type QuestionResponse,
+} from '@fateclaw/contracts/chat';
 import type {
   ChatInputKindDto,
   ChatSessionSendRequestDto,
@@ -10,6 +14,9 @@ export type UserPastedBoardInput = UserPastedBoardInputDto;
 export interface NormalizedChatSessionMessageInput {
   expectedPool?: 'official' | 'benefit';
   content: string;
+  interactiveAnswer?: boolean;
+  questionId?: string;
+  questionAnswers?: QuestionResponse[];
   selectedBoardMessageId?: string;
   inputKind: ChatInputKind;
   pastedBoard?: UserPastedBoardInput;
@@ -69,7 +76,7 @@ export function normalizeChatSessionMessageBody(
     return { ok: false, statusCode: 400, error: '未知消息输入类型' };
   }
 
-  if (inputKind === 'user_pasted_board') {
+  if (typedBody.input_kind === 'user_pasted_board') {
     const pastedBoardResult = normalizePastedBoard(
       (body as Record<string, unknown>).pasted_board,
     );
@@ -86,6 +93,19 @@ export function normalizeChatSessionMessageBody(
     };
   }
 
+  if (
+    typedBody.question_id !== undefined &&
+    (typeof typedBody.question_id !== 'string' ||
+      !/^aichat-[\w-]{1,100}$/.test(typedBody.question_id) ||
+      !typedBody.interactive_answer)
+  )
+    return { ok: false, statusCode: 400, error: '问题编号有误' };
+  if (
+    typedBody.question_answers !== undefined &&
+    (!typedBody.question_id ||
+      !isQuestionResponseList(typedBody.question_answers))
+  )
+    return { ok: false, statusCode: 400, error: '请检查问题卡中选择的答案。' };
   const content = trimOptionalString(typedBody.content);
   if (!content) {
     return { ok: false, statusCode: 400, error: '消息内容不能为空' };
@@ -95,10 +115,18 @@ export function normalizeChatSessionMessageBody(
     ok: true,
     data: {
       content,
+      ...(typedBody.question_answers
+        ? { questionAnswers: typedBody.question_answers }
+        : {}),
+      ...(typedBody.question_id ? { questionId: typedBody.question_id } : {}),
       selectedBoardMessageId: trimOptionalString(
         typedBody.selected_board_message_id,
       ),
       inputKind: 'normal',
+      ...('interactive_answer' in typedBody &&
+      typedBody.interactive_answer === true
+        ? { interactiveAnswer: true }
+        : {}),
       ...(pool ? { expectedPool: pool } : {}),
       pastedBoard: undefined,
     },

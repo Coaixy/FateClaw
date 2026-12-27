@@ -36,7 +36,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node ../../scripts/copy-shared-assets.mjs api",
+    "build": "node ../../scripts/clean-build-dist.mjs api && tsc -p tsconfig.json && node ../../scripts/copy-shared-assets.mjs api",
     "start": "node dist/app/index.js",
     "dev": "pnpm --dir ../.. exec tsx watch --conditions=development apps/api/src/app/index.ts",
     "dev:api-only": "pnpm --dir ../.. exec tsx watch --conditions=development apps/api/src/app/dev-api.ts",
@@ -47,10 +47,7 @@
     "lint": "pnpm --dir ../.. exec eslint apps/api/src/ apps/api/tests/",
     "lint:fix": "pnpm --dir ../.. exec eslint apps/api/src/ apps/api/tests/ --fix",
     "test": "pnpm --dir ../.. exec vitest run apps/api/tests",
-    "test:watch": "pnpm --dir ../.. exec vitest apps/api/tests",
-    "login": "pnpm --dir ../.. exec tsx --conditions=development apps/api/src/app/cli.ts login",
-    "accounts": "pnpm --dir ../.. exec tsx --conditions=development apps/api/src/app/cli.ts list",
-    "account:remove": "pnpm --dir ../.. exec tsx --conditions=development apps/api/src/app/cli.ts remove"
+    "test:watch": "pnpm --dir ../.. exec vitest apps/api/tests"
   },
   "dependencies": {
     "@alicloud/credentials": "^2.4.7",

@@ -1,6 +1,5 @@
-import { redirect } from 'next/navigation';
+import { WalletWorkspace } from '@/components/settings/wallet/wallet-workspace';
 
-/** Preserve the wallet entry point by opening the balance and top-up tab. */
 export default function WalletPage() {
-  redirect('/membership#recharge');
+  return <WalletWorkspace />;
 }

@@ -14,8 +14,7 @@ import { queryOne, queryRows } from '#infrastructure/typed-query';
 import { IssueError } from '#modules/issues/issue-errors';
 
 export type IssueActor =
-  | { kind: 'user'; userId: string }
-  | { kind: 'official' };
+  { kind: 'user'; userId: string } | { kind: 'official' };
 export interface IssueRow {
   id: number;
   author_user_id: string;

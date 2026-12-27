@@ -1,5 +1,2 @@
-import { ApiKeysWorkspace } from '@/components/settings/api-keys-workspace';
-
-export default function ApiKeysPage() {
-  return <ApiKeysWorkspace />;
-}
+import {redirect} from 'next/navigation';
+export default function RetiredEntry(){redirect('/ai-chat')}

@@ -2,7 +2,7 @@ import type { Api, Model, StreamFunction } from '@earendil-works/pi-ai';
 import type { MemoryRuntimePolicy } from '@fateclaw/contracts/memory';
 import type { RuntimeModelPoolNode } from '@fateclaw/contracts/model-settings';
 
-export type MemoryModelPurpose = 'memory.extract';
+export type MemoryModelPurpose = 'memory.extract' | 'agent.preview';
 
 export interface MemoryModelUsage {
   inputTokens: number;
@@ -68,6 +68,7 @@ export type MemoryTextRunner = (request: MemoryTextRequest) => Promise<{
 }>;
 
 export interface MemoryModelOptions {
+  attemptId?: string;
   policy: MemoryRuntimePolicy;
   signal?: AbortSignal;
   resolveModel?: MemoryModelResolver;
@@ -87,7 +88,7 @@ export const resolveMemoryModel: MemoryModelResolver = async (
   signal.throwIfAborted();
   const { resolveOfficialLlmRuntime } =
     await import('#modules/system/system-config');
-  const runtime = await resolveOfficialLlmRuntime('official');
+  const runtime = await resolveOfficialLlmRuntime();
   signal.throwIfAborted();
   // The canonical resolver orders enabled nodes with the primary first.
   const node = modelConfigId
@@ -224,7 +225,7 @@ async function providerStream(
   }
 }
 
-const defaultTextRunner: MemoryTextRunner = async (request) => {
+export const defaultTextRunner: MemoryTextRunner = async (request) => {
   const { normalizeContext } = await import('@earendil-works/pi-ai');
   const { connection } = request;
   const model: Model<Api> = {
@@ -344,6 +345,16 @@ export async function runMemoryText(
         signal,
       );
       signal.throwIfAborted();
+      if (args.attemptId && args.purpose === 'memory.extract') {
+        const { startBackgroundAttempt } =
+          await import('#modules/billing/model-attempts');
+        await startBackgroundAttempt(
+          'memory:' + args.attemptId,
+          connection,
+          'memory',
+        );
+        signal.throwIfAborted();
+      }
       const result = await (args.runner ?? defaultTextRunner)({
         purpose: args.purpose,
         connection,

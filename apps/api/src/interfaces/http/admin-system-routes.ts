@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { runtimeConfigRoutes } from './runtime-config-routes.js';
 import {
   getAdminGlobalStats,
+  getAdminModelKey,
   getSystemConfigOverview,
   saveOfficialModelSettings,
   getAdminStatusOverview,
@@ -128,6 +128,7 @@ const OfficialModelSettingsSchema = z
       .int()
       .min(0)
       .max(1_000_000),
+    primary_node_id: z.string().trim().min(1).max(120).optional(),
     nodes: z.array(OfficialModelPoolNodeSchema).min(1).max(20),
     revision: z.number().int().positive().optional(),
   })
@@ -142,23 +143,7 @@ const OfficialModelSettingsSchema = z
     }
   });
 
-const BenefitModelSettingsSchema = z.strictObject({
-  display_name: z.string().trim().min(1).max(120),
-  thinking_level: z.enum(PI_THINKING_LEVELS),
-  input_token_price_per_million_coins: z.literal(0),
-  output_token_price_per_million_coins: z.literal(0),
-  revision: z.number().int().positive(),
-  enabled: z.boolean(),
-  nodes: z.array(OfficialModelPoolNodeSchema).max(20),
-  benefit_policy: z.strictObject({
-    daily_turns: z.number().int().min(1).max(100),
-    concurrency_limit: z.number().int().min(1).max(10),
-  }),
-});
-
 export async function adminSystemRoutes(app: FastifyInstance): Promise<void> {
-  // GET /api/admin/runtime-status — 运行时状态快照（本地子进程 / IPC 监听 /
-  // 队列深度 / runtime 心跳 / 并发闸门），用于主动发现掉线与堆积。
   app.get('/runtime-status', async () => {
     return collectRuntimeStatus();
   });
@@ -179,25 +164,19 @@ export async function adminSystemRoutes(app: FastifyInstance): Promise<void> {
   // GET /api/admin/status — 管理后台完整运行状态统计
   app.get('/status', async () => getAdminStatusOverview());
 
-  await app.register(runtimeConfigRoutes);
   app.get('/system-config', async () => getSystemConfigOverview());
-  app.get('/system-config/benefit', async () =>
-    getSystemConfigOverview('benefit'),
+  app.get<{ Params: { id: string } }>(
+    '/system-config/model/:id/key',
+    async (request, reply) => {
+      reply.header('Cache-Control', 'private, no-store');
+      if (request.adminPrincipal?.role !== 'owner')
+        return reply.code(403).send({ error: '无权编辑模型' });
+      const key = await getAdminModelKey(request.params.id);
+      if (!key)
+        return reply.code(404).send({ error: '模型已移除，请刷新列表' });
+      return key;
+    },
   );
-  app.put('/system-config/benefit', async (request, reply) => {
-    const parsed = BenefitModelSettingsSchema.safeParse(request.body, {
-      error: () => '免费模型配置参数不正确',
-    });
-    if (!parsed.success)
-      return reply.code(400).send({
-        error: parsed.error.issues[0]?.message || '免费模型配置参数不正确',
-      });
-    return saveOfficialModelSettings(
-      { ...parsed.data, actor: 'manager' },
-      'benefit',
-    );
-  });
-
   app.put('/system-config/model', async (request, reply) => {
     const parsed = OfficialModelSettingsSchema.safeParse(request.body, {
       error: () => '模型配置参数不正确',

@@ -1,14 +1,8 @@
+import { insertBillingRequestReservation } from '#infrastructure/repositories/model-billing-repository';
 import {
-  expireUserBonusBalanceBefore,
   getBillingRequestReservationByRequestId,
-  getMembershipConfig,
-  getMembershipPlanConfigs,
-  updateMembershipConfig,
-  getMembershipOverview,
-  getMembershipOverviewsByUserIds,
   getMonthlyModelChargeCoins,
   getMonthlyModelChargeCoinsByUserIds,
-  getUserById,
   reserveUserBalanceCoins,
   settleUserModelChargeCoins,
 } from '#infrastructure/db';
@@ -18,17 +12,11 @@ import {
 } from '#infrastructure/daily-usage';
 import { logger } from '#infrastructure/logger';
 import type { LlmRuntimeSnapshot } from '#runtime/ipc-payloads';
+import { roundCoinsToCents } from '#shared/balance-coins';
 import {
-  calculateAvailableSpendableCoins,
-  isSpendableBalanceInArrears,
-  roundCoinsToCents,
-  type SpendableBalanceState,
-} from '#shared/balance-coins';
-import {
-  MEMBERSHIP_PLAN_KEY,
-  type MembershipPlanKey,
-} from '@fateclaw/contracts/membership';
-import { fail, ok, type ServiceResult } from '#shared/service-result';
+  getRequestWalletSnapshot,
+  type WalletBalanceSummary,
+} from './wallet.js';
 
 export interface BillingReservation {
   userId: string;
@@ -38,43 +26,12 @@ export interface BillingReservation {
   yearMonth: string;
 }
 
-export interface WalletBalanceSummary {
-  purchasedCoins: number;
-  bonusCoins: number;
-  reservedCoins: number;
-  availableCoins: number;
-  inArrears: boolean;
-}
-
 export interface MonthlyMeteredBillingSummary {
   usedTokens: number;
   chargedCoins: number;
 }
 
-export interface MembershipBillingSummary {
-  enabled: boolean;
-  active: boolean;
-  planKey: MembershipPlanKey | null;
-  monthlyPriceCoins: number;
-  displayPriceCoins: number;
-  currentPeriodStart: string | null;
-  currentPeriodEnd: string | null;
-}
-
-export interface MembershipPlanSummary {
-  planKey: MembershipPlanKey;
-  name: string;
-  enabled: boolean;
-  monthlyPriceCoins: number;
-  displayPriceCoins: number;
-  updatedAt: string;
-}
-
-/**
- * 单次计费结算摘要，用于前端展示积分实扣。
- *
- * @remarks 单层化后会员不含 AI 免费额度，故无会员抵扣字段。
- */
+/** 实际结算金额和原始计量金额。 */
 export interface BillingSettlementSummary {
   actualChargeCoins: number;
   rawChargeCoins: number;
@@ -110,85 +67,19 @@ function calculateTokenCostCoins(input: {
   return roundCoinsToCents(inputCost + outputCost);
 }
 
-/**
- * 非会员专家模式加价系数。
- *
- * 专家模式（AI 解读）已对非会员放开：非会员可发起，但平台官方计费模型按此倍率
- * 抬高 token 单价——既扩大散户转化漏斗，又保住会员的价格落差。会员仍享原价。
- *
- * @remarks MVP 以常量固化；后续若需运营自助调价，再迁到配置表 / 环境变量。
- */
-export const NON_MEMBER_PRICE_MULTIPLIER = 1.5;
-
-/**
- * 对非会员请求的平台计费模型应用加价系数，返回价格抬高后的新 runtime 快照。
- *
- * 设计要点：加价被「烙进」runtime 快照的 token 单价字段。由于该快照贯穿
- * reserve（写入预留 metadata）→ settle（直接复用 pending.llmRuntime）→
- * sweeper recover（读回 metadata 价格）三处，**一处加价即三处自动一致**，
- * 无需在每个计费函数里各自传系数。
- *
- * 豁免（原样返回、不加价）：
- *  - 会员（membershipActive === true）：享原价；
- *  - BYOK 自配模型（runtime.source === 'custom'）：结算恒 0，加价无意义；
- *  - 非计费模型（runtime.billingMode !== 'metered'）：本就不扣费。
- *
- * @param runtime 待计费的 LLM 运行时快照。
- * @param membershipActive 是否为有效会员（取自 entitlement 快照）。
- * @returns 会员 / 豁免场景返回原 runtime；非会员计费模型返回价格 ×系数 的新快照。
- */
-export function applyNonMemberPricingMarkup(
-  runtime: LlmRuntimeSnapshot,
-  membershipActive: boolean,
-): LlmRuntimeSnapshot {
-  // 豁免（原价返回）：会员享原价；BYOK 自配（custom）结算恒 0、加价无意义；
-  // 非计费模型（billingMode!=='metered'）本就不扣费。任一命中即原样返回。
-  if (
-    membershipActive ||
-    runtime.source === 'custom' ||
-    runtime.billingMode !== 'metered'
-  ) {
-    return runtime;
-  }
-  // 非会员 metered 官方模型：input/output 单价同步 ×系数，返回新快照
-  //（不原地改 runtime，避免共享引用被意外污染）。单价可选，以 ?? 0 兜底后再乘，
-  // 与 reserve/settle 里既有的 `?? 0` 口径保持一致。
-  return {
-    ...runtime,
-    inputTokenPricePerMillionCoins:
-      (runtime.inputTokenPricePerMillionCoins ?? 0) *
-      NON_MEMBER_PRICE_MULTIPLIER,
-    outputTokenPricePerMillionCoins:
-      (runtime.outputTokenPricePerMillionCoins ?? 0) *
-      NON_MEMBER_PRICE_MULTIPLIER,
-  };
-}
-
 export async function reserveBillingForRequest(input: {
   userId: string;
   requestId: string;
   runtime: LlmRuntimeSnapshot;
-  entitlementSnapshot?: {
-    membershipActive: boolean;
-    availableCoins: number;
-    wallet?: SpendableBalanceState & { inArrears?: boolean };
-  };
+  wallet?: WalletBalanceSummary;
+  client?: import('pg').PoolClient;
 }): Promise<BillingReservation | null> {
   if (input.runtime.billingMode !== 'metered') {
     return null;
   }
-  let walletState = input.entitlementSnapshot?.wallet;
-  if (!walletState) {
-    await expireUserBonusBalanceBefore(input.userId, new Date().toISOString());
-    const user = await getUserById(input.userId);
-    if (!user) {
-      throw new Error('用户不存在');
-    }
-    walletState = user;
-  }
-  const inArrears =
-    walletState.inArrears ?? isSpendableBalanceInArrears(walletState);
-  if (inArrears) {
+  const wallet =
+    input.wallet ?? (await getRequestWalletSnapshot(input.userId)).wallet;
+  if (wallet.inArrears) {
     throw new Error(BILLING_ARREARS_MESSAGE);
   }
 
@@ -217,7 +108,7 @@ export async function reserveBillingForRequest(input: {
   }
 
   const yearMonth = currentYearMonth();
-  await reserveUserBalanceCoins({
+  const registration = {
     userId: input.userId,
     amountCoins: 0,
     requestId: input.requestId,
@@ -233,9 +124,16 @@ export async function reserveBillingForRequest(input: {
       // 避免管理员事后改价导致补结算金额与用户实际请求时不一致。
       inputTokenPricePerMillionCoins: inputPrice,
       outputTokenPricePerMillionCoins: outputPrice,
-      entitlementSnapshot: input.entitlementSnapshot ?? null,
+      wallet,
     },
-  });
+  };
+  if (input.client)
+    await insertBillingRequestReservation(input.client, {
+      ...registration,
+      reservedCoins: 0,
+      holdState: 'none',
+    });
+  else await reserveUserBalanceCoins(registration);
 
   return {
     userId: input.userId,
@@ -247,7 +145,7 @@ export async function reserveBillingForRequest(input: {
 }
 
 /**
- * 按模型 Token 用量完成计费结算，并返回原始费用、会员免费额度抵扣和积分实扣明细。
+ * 按模型 Token 用量完成计费结算，返回原始费用和积分实扣明细。
  */
 export async function settleBillingReservationDetailed(input: {
   requestId: string;
@@ -408,193 +306,4 @@ export async function getMonthlyMeteredBillingSummariesByUserIds(
       },
     ]),
   );
-}
-
-export async function getMembershipBillingSummary(
-  userId: string,
-): Promise<MembershipBillingSummary> {
-  const overview = await getMembershipOverview(userId);
-
-  return {
-    enabled: overview.config.enabled,
-    active: overview.active,
-    planKey: overview.membership?.plan_key ?? null,
-    monthlyPriceCoins: overview.config.monthly_price_coins,
-    displayPriceCoins: overview.config.display_price_coins,
-    currentPeriodStart: overview.active
-      ? (overview.membership?.current_period_start ?? null)
-      : null,
-    currentPeriodEnd: overview.active
-      ? (overview.membership?.current_period_end ?? null)
-      : null,
-  };
-}
-
-function membershipOverviewToBillingSummary(
-  overview: Awaited<ReturnType<typeof getMembershipOverview>>,
-): MembershipBillingSummary {
-  return {
-    enabled: overview.config.enabled,
-    active: overview.active,
-    planKey: overview.membership?.plan_key ?? null,
-    monthlyPriceCoins: overview.config.monthly_price_coins,
-    displayPriceCoins: overview.config.display_price_coins,
-    currentPeriodStart: overview.active
-      ? (overview.membership?.current_period_start ?? null)
-      : null,
-    currentPeriodEnd: overview.active
-      ? (overview.membership?.current_period_end ?? null)
-      : null,
-  };
-}
-
-/**
- * 批量读取用户会员结算摘要。
- *
- * @param userIds 当前页用户 ID 列表。
- * @returns userId 到会员状态摘要的映射。
- */
-export async function getMembershipBillingSummariesByUserIds(
-  userIds: string[],
-): Promise<Map<string, MembershipBillingSummary>> {
-  const overviews = await getMembershipOverviewsByUserIds(userIds);
-  return new Map(
-    userIds.map((userId) => {
-      const overview = overviews.get(userId);
-      if (!overview) {
-        return [
-          userId,
-          {
-            enabled: false,
-            active: false,
-            planKey: null,
-            monthlyPriceCoins: 0,
-            displayPriceCoins: 0,
-            currentPeriodStart: null,
-            currentPeriodEnd: null,
-          } satisfies MembershipBillingSummary,
-        ] as const;
-      }
-      return [userId, membershipOverviewToBillingSummary(overview)] as const;
-    }),
-  );
-}
-
-export async function getMembershipPlanSummaries(): Promise<
-  MembershipPlanSummary[]
-> {
-  const configs = await getMembershipPlanConfigs();
-  return configs.map((config) => ({
-    planKey: config.id,
-    name: config.name,
-    enabled: config.enabled,
-    monthlyPriceCoins: config.monthly_price_coins,
-    displayPriceCoins: config.display_price_coins,
-    updatedAt: config.updated_at,
-  }));
-}
-
-/** Returns the membership configuration, including when sales are disabled. */
-export async function getMembershipPlanConfigsForAdmin(): Promise<
-  MembershipPlanSummary[]
-> {
-  const config = await getMembershipConfig();
-  return [
-    {
-      planKey: config.id,
-      name: config.name,
-      enabled: config.enabled,
-      monthlyPriceCoins: config.monthly_price_coins,
-      displayPriceCoins: config.display_price_coins,
-      updatedAt: config.updated_at,
-    },
-  ];
-}
-
-/** Updates the membership configuration without accepting unknown identities. */
-export async function updateMembershipPlanConfig(
-  planKey: string,
-  patch: {
-    monthlyPriceCoins?: number;
-    displayPriceCoins?: number;
-    name?: string;
-    enabled?: boolean;
-  },
-): Promise<ServiceResult<MembershipPlanSummary>> {
-  if (planKey !== MEMBERSHIP_PLAN_KEY) {
-    return fail(404, '会员套餐配置不存在');
-  }
-
-  if (
-    patch.monthlyPriceCoins !== undefined &&
-    (!Number.isFinite(patch.monthlyPriceCoins) || patch.monthlyPriceCoins < 0)
-  ) {
-    return fail(400, '月费积分不能为负数');
-  }
-  if (
-    patch.displayPriceCoins !== undefined &&
-    (!Number.isFinite(patch.displayPriceCoins) || patch.displayPriceCoins < 0)
-  ) {
-    return fail(400, '展示价积分不能为负数');
-  }
-
-  // 展示价不得低于月费：只传其一时，与 DB 当前值交叉校验。
-  if (
-    patch.monthlyPriceCoins !== undefined ||
-    patch.displayPriceCoins !== undefined
-  ) {
-    const current = await getMembershipConfig();
-    const finalMonthly = patch.monthlyPriceCoins ?? current.monthly_price_coins;
-    const finalDisplay = patch.displayPriceCoins ?? current.display_price_coins;
-    if (finalDisplay < finalMonthly) {
-      return fail(400, '展示价积分不能低于月费积分');
-    }
-  }
-
-  if (patch.name !== undefined && patch.name.trim().length === 0) {
-    return fail(400, '套餐名称不能为空');
-  }
-
-  const updated = await updateMembershipConfig({
-    id: MEMBERSHIP_PLAN_KEY,
-    monthlyPriceCoins: patch.monthlyPriceCoins,
-    displayPriceCoins: patch.displayPriceCoins,
-    name: patch.name?.trim(),
-    enabled: patch.enabled,
-  });
-
-  if (!updated) {
-    return fail(404, '会员套餐配置不存在');
-  }
-
-  return ok({
-    planKey: updated.id,
-    name: updated.name,
-    enabled: updated.enabled,
-    monthlyPriceCoins: updated.monthly_price_coins,
-    displayPriceCoins: updated.display_price_coins,
-    updatedAt: updated.updated_at,
-  });
-}
-
-export async function getWalletBalanceSummary(
-  userId: string,
-): Promise<WalletBalanceSummary> {
-  const user = await getUserById(userId);
-  if (!user) {
-    return {
-      purchasedCoins: 0,
-      bonusCoins: 0,
-      reservedCoins: 0,
-      availableCoins: 0,
-      inArrears: false,
-    };
-  }
-  return {
-    purchasedCoins: user.purchased_coins,
-    bonusCoins: user.bonus_coins,
-    reservedCoins: user.reserved_coins,
-    availableCoins: calculateAvailableSpendableCoins(user),
-    inArrears: isSpendableBalanceInArrears(user),
-  };
 }

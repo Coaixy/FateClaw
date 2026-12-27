@@ -1,13 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  CircleDot,
-  LockKeyhole,
-  MessageSquare,
-  RefreshCw,
-} from 'lucide-react';
+import { ArrowLeft, CircleDot, LockKeyhole, MessageSquare } from 'lucide-react';
 import type {
   AdminIssueDetailDto,
   AdminIssueListDto,
@@ -16,6 +10,7 @@ import type {
 import { ISSUE_LABELS } from '@fateclaw/contracts';
 import { adminIssues } from '@/lib/admin-issues-api';
 import { refreshIssueAwaiting } from '@/lib/use-issue-awaiting';
+import { PageHeading } from '@/components/ui/workspace';
 import { IssueMarkdown } from '@/components/issues/issue-markdown';
 
 const labels = {
@@ -177,23 +172,13 @@ export default function AdminIssuesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">问题与建议</h1>
-          <p className="mt-2 text-sm text-muted">
-            处理公开反馈，查看账号关联并管理讨论。
-          </p>
-        </div>
-        <button
-          className={button}
-          disabled={loading || busy}
-          onClick={() => setRevision((value) => value + 1)}
-        >
-          <RefreshCw size={14} />
-          刷新
-        </button>
-      </div>
+    <div className="desk-stack">
+      <PageHeading
+        title="问题与建议"
+        icon={CircleDot}
+        busy={loading || busy}
+        onRefresh={() => setRevision((v) => v + 1)}
+      />
       {selected !== null && (
         <button
           className="inline-flex items-center gap-2 text-sm text-muted"

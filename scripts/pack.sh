@@ -234,6 +234,8 @@ pack_backend_source() {
     --exclude='.idea' \
     --exclude='.vscode' \
     --exclude='.fateclaw' \
+    --exclude='.env' \
+    --exclude='.env.local' \
     --exclude='.tmp-*' \
     --exclude='*.keys.json' \
     --exclude='*.tar.gz' \
@@ -280,20 +282,12 @@ pack_backend_runtime() {
     cp pnpm-lock.yaml "$app_dir/pnpm-lock.yaml"
   fi
   cp -R patches "$app_dir/patches"
-  if [ -f .npmrc ]; then
-    cp .npmrc "$app_dir/.npmrc"
-  fi
-  if [ -f .env ]; then
-    cp .env "$app_dir/.env"
-  else
-    echo "⚠️ 未找到 .env，后端生产运行包不会携带环境配置"
-  fi
+  # Credentials and deployment settings stay outside the reusable application archive.
   cp apps/api/package.json "$app_dir/apps/api/package.json"
   rewrite_runtime_package_for_npm "$app_dir/apps/api/package.json"
-  cp -R apps/api/dist "$app_dir/apps/api/dist"
   cp apps/agent-runtime/package.json "$app_dir/apps/agent-runtime/package.json"
   rewrite_runtime_package_for_npm "$app_dir/apps/agent-runtime/package.json"
-  cp -R apps/agent-runtime/dist "$app_dir/apps/agent-runtime/dist"
+  node scripts/v2-runtime-files.mjs "$app_dir"
   cp packages/contracts/package.json "$app_dir/packages/contracts/package.json"
   # Contracts package exports resolve to compiled dist modules at runtime.
   cp -R packages/contracts/dist "$app_dir/packages/contracts/dist"

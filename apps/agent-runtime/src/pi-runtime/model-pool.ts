@@ -11,7 +11,6 @@ import {
   classifyModelFailure,
   formatModelFailure,
   isOpenCodeGoBaseUrl,
-  modelPoolCooldown,
   type ModelFailure,
   type ModelFailureKind,
   type RuntimeModelPoolNode,
@@ -21,15 +20,14 @@ import {
   databaseModelPoolHealth,
   type ModelPoolHealthStore,
   type ModelPoolClaim,
-  type BenefitAttemptUsage,
 } from '#agent/model-pool-health';
-import { markBenefitAnswerVisible } from '#agent/benefit-execution';
+import { getAgentDbPool } from '#agent/agent-db';
 import { redactRuntimeSensitiveValues } from '#agent/public-error';
 import {
-  createPiProviderRuntime,
   requiresDisabledThinking,
-  type PiProviderRuntime,
-} from './provider.js';
+  type TurnProvider,
+  createTurnProvider,
+} from './connection.js';
 
 const FIRST_CONTENT_TIMEOUT_MS = 45_000;
 const STREAM_IDLE_TIMEOUT_MS = 60_000;
@@ -189,9 +187,11 @@ async function nextEvent(
 
 /** Install at the model-call boundary so tools and the enclosing session are never replayed. */
 export function installModelPool(
-  primary: PiProviderRuntime,
+  primary: TurnProvider,
   runtime: LlmRuntimeSnapshot,
   options: {
+    host?: import('@fateclaw/contracts/agent').TurnHost;
+    openedSkills?: Set<string>;
     health?: ModelPoolHealthStore;
     random?: () => number;
     trace?: (event: Record<string, unknown>) => void;
@@ -201,18 +201,11 @@ export function installModelPool(
     routingSessionId?: string;
   } = {},
 ): void {
-  if (
-    runtime.poolKey === 'benefit' &&
-    (runtime.source !== 'official' ||
-      runtime.billingMode !== 'none' ||
-      !runtime.poolNodes?.length ||
-      !runtime.benefitRequestId)
-  )
-    throw new Error('Benefit execution requires an admitted benefit pool');
+  if (runtime.poolKey === 'benefit')
+    throw new Error('旧额度已停用，请确认按量计费。');
   if (runtime.source !== 'official' || !runtime.poolNodes?.length) return;
   const nodes = runtime.poolNodes;
   const routingSessionId = options.routingSessionId ?? randomUUID();
-  const representativeIsOpenCodeGo = isOpenCodeGoBaseUrl(primary.model.baseUrl);
   const health = options.health ?? databaseModelPoolHealth;
   const nodeContext = (node: RuntimeModelPoolNode) => ({
     poolKey: runtime.poolKey ?? 'official',
@@ -221,32 +214,72 @@ export function installModelPool(
     providerKey: node.providerKey,
     model: node.model,
   });
+  const startedAttempts = new Set<string>();
+  const firstContent = new Map<string, number>();
+  let requests = 0;
   const finishHealth = async (
     node: RuntimeModelPoolNode,
     claim: ModelPoolClaim,
     outcome: 'success' | 'failure' | 'release',
-    usage?: BenefitAttemptUsage,
+    usage: Usage | undefined,
+    attemptId: string,
+    receipt?: {
+      outcome: 'cancelled' | 'failure';
+      failureCode?: ModelFailureKind;
+    },
   ) => {
     try {
-      if (claim.benefitAttemptId)
-        await health.finish(node, claim, outcome, usage);
-      else await health.finish(node, claim, outcome);
+      const cost = options.host
+        ? startedAttempts.delete(attemptId)
+          ? options.host.afterModel({
+              attemptId,
+              outcome: receipt?.outcome ?? 'success',
+              failureCode: receipt?.failureCode,
+              input:
+                (usage?.input ?? 0) +
+                (usage?.cacheRead ?? 0) +
+                (usage?.cacheWrite ?? 0),
+              output: usage?.output ?? 0,
+              known: Boolean(usage?.totalTokens),
+              firstContentMs: firstContent.get(attemptId),
+            })
+          : undefined
+        : runtime.usageRequestId
+          ? getAgentDbPool().query(
+              `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known)
+        VALUES($1,$2,$3,'chat',$4,$5,$6) ON CONFLICT DO NOTHING`,
+              [
+                attemptId,
+                node.modelConfigId,
+                runtime.usageRequestId,
+                (usage?.input ?? 0) +
+                  (usage?.cacheRead ?? 0) +
+                  (usage?.cacheWrite ?? 0),
+                usage?.output ?? 0,
+                Boolean(usage?.totalTokens),
+              ],
+            )
+          : undefined;
+      // A health-store outage must not let an outstanding receipt race settlement.
+      const finished = await Promise.allSettled([
+        health.finish(node, claim, outcome),
+        cost,
+      ]);
+      for (const result of finished)
+        if (result.status === 'rejected') throw result.reason;
     } catch (error) {
       options.trace?.({
         type: 'model_pool_health_update_failed',
-        level: claim.benefitAttemptId ? 'error' : 'warn',
+        level: 'warn',
         message: '模型池健康状态或用量登记失败',
         ...nodeContext(node),
         outcome,
         // Database messages may contain private row values; retain only error metadata.
         error: errorDetails(error, runtime, false),
       });
-      if (claim.benefitAttemptId)
-        // eslint-disable-next-line preserve-caught-error -- Database errors can contain private values; expose only the public failure.
-        throw new Error('免费用量登记失败，请稍后重试');
     }
   };
-  const providers = new Map<string, Promise<PiProviderRuntime>>();
+  const providers = new Map<string, Promise<TurnProvider>>();
   // Each user request installs its own pool. Compaction uses a separate session ID.
   let answeringNode: RuntimeModelPoolNode | undefined;
   primary.modelRuntime.streamSimple = (
@@ -257,8 +290,7 @@ export function installModelPool(
     const output = createAssistantMessageEventStream();
     let accumulated = emptyUsage();
     let currentNode: RuntimeModelPoolNode | undefined;
-    let phase: 'claim' | 'provider' | 'answer_visibility' | 'settlement' =
-      'claim';
+    let phase: 'claim' | 'provider' | 'settlement' = 'claim';
     const fallbackError = (
       aborted: boolean,
       usage: Usage = accumulated,
@@ -278,13 +310,10 @@ export function installModelPool(
       ...(!aborted ? { modelFailure } : {}),
     });
     const run = async () => {
-      const benefitRequestId =
-        runtime.poolKey === 'benefit' ? runtime.benefitRequestId : undefined;
       // SDK compaction has its own routing ID and does not publish an answer.
       const answerCall =
         options.answerSessionId !== undefined &&
         requestOptions?.sessionId === options.answerSessionId;
-      let answerVisible = false;
       const attemptedNodeIds: string[] = [];
       const skippedNodeIds: string[] = [];
       const failureKinds = new Set<ModelFailureKind>();
@@ -297,9 +326,7 @@ export function installModelPool(
       // continuation in non-thinking mode when Pi cannot replay its reasoning.
       const withoutThinking = new Set(
         requestOptions?.reasoning
-          ? nodes.filter((node) =>
-              requiresDisabledThinking(node, context),
-            )
+          ? nodes.filter((node) => requiresDisabledThinking(node, context))
           : [],
       );
       const candidates = [
@@ -308,8 +335,7 @@ export function installModelPool(
         ...alternatives.filter((node) => withoutThinking.has(node)),
       ];
       for (const node of candidates) {
-        if (runtime.poolKey === 'benefit' && node.poolKey !== 'benefit')
-          continue;
+        if (node.poolKey === 'benefit') continue;
         if (requestOptions?.signal?.aborted) {
           output.push({
             type: 'error',
@@ -320,7 +346,8 @@ export function installModelPool(
         }
         currentNode = node;
         phase = 'claim';
-        const claim = await health.claim(node, randomUUID(), benefitRequestId);
+        const attemptId = randomUUID();
+        const claim = await health.claim(node, attemptId);
         if (!claim) {
           skippedNodeIds.push(node.modelConfigId);
           options.trace?.({
@@ -340,22 +367,50 @@ export function installModelPool(
             : {}),
         });
         const controller = new AbortController();
-        const signal = requestOptions?.signal
-          ? AbortSignal.any([requestOptions.signal, controller.signal])
-          : controller.signal;
+        const signal = AbortSignal.any([
+          controller.signal,
+          ...(requestOptions?.signal ? [requestOptions.signal] : []),
+          ...(options.host ? [options.host.signal] : []),
+        ]);
         const buffered: AssistantMessageEvent[] = [];
         let published = false;
         let latest: AssistantMessage | undefined;
         let status: number | undefined;
-        let retryAfter: string | undefined;
+
         let transportError: unknown;
         let terminal: AssistantMessageEvent | undefined;
         const startedAt = Date.now();
         let activityAt = startedAt;
         try {
+          if (options.host) {
+            options.host.signal.throwIfAborted();
+            if (requests >= 8) throw new Error('本轮调用次数已达上限');
+            const admitted = await options.host.beforeModel({
+              attemptId,
+              node,
+              skillIds: [...(options.openedSkills ?? [])],
+              // Use bytes plus framing as a conservative reservation, never as billable usage.
+              estimatedInput:
+                Buffer.byteLength(JSON.stringify(context), 'utf8') +
+                256 +
+                16 * context.messages.length,
+              maxOutput: Math.min(
+                requestOptions?.maxTokens ?? 16384,
+                runtime.maxOutputTokens ?? 16384,
+              ),
+            });
+            if (admitted === 'busy') {
+              skippedNodeIds.push(node.modelConfigId);
+              await finishHealth(node, claim, 'release', undefined, attemptId);
+              continue;
+            }
+            requests++;
+            startedAttempts.add(attemptId);
+            signal.throwIfAborted();
+          }
           let provider = providers.get(node.modelConfigId);
           if (!provider) {
-            provider = createPiProviderRuntime(
+            provider = createTurnProvider(
               {
                 ...runtime,
                 ...node,
@@ -367,6 +422,21 @@ export function installModelPool(
             providers.set(node.modelConfigId, provider);
           }
           const selected = await provider;
+          signal.throwIfAborted();
+          // The direct pi-ai adapters consume final headers. Transform only the
+          // selected node's headers, without forwarding the primary node's auth.
+          const headers = {
+            ...((await requestOptions?.transformHeaders?.({
+              ...selected.model.headers,
+            })) ?? selected.model.headers),
+          };
+          if (!isOpenCodeGoBaseUrl(selected.model.baseUrl)) {
+            for (const key of Object.keys(headers)) {
+              if (/^x-opencode-(session|client)$/i.test(key))
+                delete headers[key];
+            }
+          }
+          signal.throwIfAborted();
           const stream = selected.modelRuntime.streamSimple(
             selected.model,
             context,
@@ -375,24 +445,9 @@ export function installModelPool(
               ...(withoutThinking.has(node) ? { reasoning: undefined } : {}),
               // SDK compaction may carry the representative node's auth. Resolve each attempt's own credential.
               apiKey: node.apiKey,
-              headers: undefined,
+              headers,
               env: undefined,
-              async transformHeaders(headers) {
-                const transformed =
-                  (await requestOptions?.transformHeaders?.(headers)) ??
-                  headers;
-                if (
-                  !representativeIsOpenCodeGo ||
-                  isOpenCodeGoBaseUrl(selected.model.baseUrl)
-                )
-                  return transformed;
-
-                // Pi adds these for the representative model, even after switching providers.
-                const selectedHeaders = { ...transformed };
-                delete selectedHeaders['x-opencode-session'];
-                delete selectedHeaders['x-opencode-client'];
-                return selectedHeaders;
-              },
+              transformHeaders: undefined,
               signal,
               maxRetries: 0,
               ...(node.piApi !== 'google-generative-ai'
@@ -407,8 +462,7 @@ export function installModelPool(
                           requestOptions?.fetch ?? globalThis.fetch
                         )(input, init);
                         status = response.status;
-                        retryAfter =
-                          response.headers.get('retry-after') ?? undefined;
+
                         return response;
                       } catch (error) {
                         transportError = error;
@@ -420,7 +474,7 @@ export function installModelPool(
               timeoutMs: options.idleTimeoutMs ?? STREAM_IDLE_TIMEOUT_MS,
               async onResponse(response, model) {
                 status = response.status;
-                retryAfter = response.headers['retry-after'];
+
                 await requestOptions?.onResponse?.(response, model);
               },
             },
@@ -456,34 +510,13 @@ export function installModelPool(
                 );
               if (!event.message.content.length)
                 throw new Error('Provider returned an empty response');
-              if (
-                benefitRequestId &&
-                answerCall &&
-                !answerVisible &&
-                event.message.content.some(
-                  (block) => block.type === 'text' && block.text.length > 0,
-                )
-              ) {
-                phase = 'answer_visibility';
-                await markBenefitAnswerVisible(benefitRequestId);
-                phase = 'provider';
-                answerVisible = true;
-              }
               phase = 'settlement';
               await finishHealth(
                 node,
                 claim,
                 'success',
-                benefitRequestId
-                  ? {
-                      inputTokens:
-                        event.message.usage.input +
-                        event.message.usage.cacheRead +
-                        event.message.usage.cacheWrite,
-                      outputTokens: event.message.usage.output,
-                      known: event.message.usage.totalTokens > 0,
-                    }
-                  : undefined,
+                event.message.usage,
+                attemptId,
               );
               if (answerCall) answeringNode = node;
               phase = 'provider';
@@ -505,23 +538,12 @@ export function installModelPool(
               return;
             }
             if (!published && hasContent(event)) {
+              firstContent.set(attemptId, Date.now() - startedAt);
               published = true;
               for (const pending of buffered) output.push(pending);
               buffered.length = 0;
             }
             if (published) {
-              if (
-                benefitRequestId &&
-                answerCall &&
-                !answerVisible &&
-                event.type === 'text_delta' &&
-                event.delta.length
-              ) {
-                phase = 'answer_visibility';
-                await markBenefitAnswerVisible(benefitRequestId);
-                phase = 'provider';
-                answerVisible = true;
-              }
               output.push(event);
               activityAt = Date.now();
             } else buffered.push(event);
@@ -531,7 +553,9 @@ export function installModelPool(
           const failure = transportError ?? error;
           const failureMessage =
             failure instanceof Error ? failure.message : String(failure);
-          const aborted = Boolean(requestOptions?.signal?.aborted);
+          const aborted = Boolean(
+            requestOptions?.signal?.aborted || options.host?.signal.aborted,
+          );
           const modelFailure: ModelFailure = {
             kinds: [
               phase === 'provider'
@@ -541,6 +565,7 @@ export function installModelPool(
           };
           if (!aborted) failureKinds.add(modelFailure.kinds[0]);
           const retryable =
+            (!options.host || startedAttempts.has(attemptId)) &&
             !aborted &&
             phase === 'provider' &&
             isProviderFailure(status, failureMessage);
@@ -551,10 +576,6 @@ export function installModelPool(
             transportError === undefined;
           accumulated = addUsage(accumulated, latest?.usage ?? emptyUsage());
           const attemptUsage = latest?.usage;
-          const cooldown =
-            benefitRequestId && providerFailure
-              ? modelPoolCooldown(status, failureMessage, retryAfter)
-              : undefined;
           options.trace?.({
             type: 'model_pool_attempt_completed',
             level: aborted ? 'debug' : 'warn',
@@ -579,19 +600,11 @@ export function installModelPool(
             node,
             claim,
             providerFailure ? 'failure' : 'release',
-            benefitRequestId
-              ? {
-                  inputTokens: attemptUsage
-                    ? attemptUsage.input +
-                      attemptUsage.cacheRead +
-                      attemptUsage.cacheWrite
-                    : 0,
-                  outputTokens: attemptUsage?.output ?? 0,
-                  known: Boolean(attemptUsage?.totalTokens),
-                  retryAfterSeconds: cooldown?.seconds,
-                  cooldownReason: cooldown?.reason,
-                }
-              : undefined,
+            attemptUsage,
+            attemptId,
+            aborted
+              ? { outcome: 'cancelled' }
+              : { outcome: 'failure', failureCode: modelFailure.kinds[0] },
           );
           if (aborted || published || !retryable) {
             const final = terminal?.type === 'error' ? terminal.error : latest;

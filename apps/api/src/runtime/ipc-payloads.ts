@@ -36,20 +36,11 @@ export interface InboxRequestResult {
 export type { LlmRuntimeSnapshot } from '@fateclaw/contracts/agent';
 import type { LlmRuntimeSnapshot } from '@fateclaw/contracts/agent';
 
-export type InboxPriority = 'normal' | 'member';
-
 export interface PendingInboxRequest {
   accountId: string;
   /** 请求归属的平台用户。站内 AI Chat 用运行时键，不再从 accounts 反查。 */
   ownerUserId?: string;
-  toUserId?: string;
-  contextToken?: string;
-  autoDeliver: boolean;
-  /**
-   * AI 对话会话 ID。autoDeliver=false 时，agent 通过 send_message 推出的
-   * 中间消息会带上该 sessionId 存入 messages 表，web 前端能 reload 看到；
-   * autoDeliver=true（微信场景）时为 undefined。
-   */
+  /** 站内对话的中间消息和最终回复写入同一会话。 */
   sessionId?: string;
   /** 本轮用户消息 ID；最终 assistant 消息用它派生稳定 ID，避免重复落库。 */
   userMessageId?: string;
@@ -57,7 +48,6 @@ export interface PendingInboxRequest {
   sessionProcessingRequestId?: string;
   llmRuntime?: LlmRuntimeSnapshot;
   billingReservation?: BillingReservation | null;
-  priority?: InboxPriority;
   /** 全局并发槽位 ID；请求进入 agent 后持有，最终响应、取消或超时时释放。 */
   concurrencySlotId?: string;
   /** Opaque lease for the exact local child; released on completion, cancellation or timeout. */
@@ -65,7 +55,6 @@ export interface PendingInboxRequest {
   capacityToken?: string;
   /** 请求提交到本机运行时的毫秒时间戳，用于计算最终回复耗时。 */
   startedAtMs?: number;
-  timings?: Array<{ type: 'agent_timing'; stage: string; durationMs: number }>;
   resolve: (result: InboxRequestResult) => void;
   reject: (error: Error) => void;
   timeout: NodeJS.Timeout;

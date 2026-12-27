@@ -9,7 +9,6 @@ import {
   SERVICE_CHECK_INTERVAL_SECONDS,
   SERVICE_STATUS_STALE_SECONDS,
 } from '#infrastructure/repositories/service-status-repository';
-import { getBenefitSupply } from '#infrastructure/repositories/benefit-repository';
 
 export function publicServiceStatus(
   history: ServiceStatusSampleDto[],
@@ -36,27 +35,15 @@ export function publicServiceStatus(
 }
 
 export async function getPublicServiceStatus(): Promise<ServiceStatusOverviewDto> {
-  const [paidHistory, benefitHistory, supply, tokenUsage] = await Promise.all([
+  const [history, tokenUsage] = await Promise.all([
     listServiceStatusChecks(),
-    listServiceStatusChecks('benefit'),
-    getBenefitSupply(),
     getServiceTokenUsage(),
   ]);
-  const official = publicServiceStatus(paidHistory);
-  const benefit = publicServiceStatus(benefitHistory);
+  const official = publicServiceStatus(history);
   return {
     ...official,
     probe_kind: 'http_head',
     token_usage: tokenUsage,
-    services: [
-      { ...official, pool_key: 'official', display_name: '付费模型服务' },
-      {
-        ...benefit,
-        pool_key: 'benefit',
-        display_name: '免费模型服务',
-        supply,
-        supply_checked_at: new Date().toISOString(),
-      },
-    ],
+    services: [{ ...official, pool_key: 'official', display_name: '对话服务' }],
   };
 }

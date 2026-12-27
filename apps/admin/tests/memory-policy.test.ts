@@ -1,33 +1,31 @@
-import { describe, expect, it } from 'vitest';
-import { DEFAULT_MEMORY_RUNTIME_POLICY } from '@fateclaw/contracts/memory';
-
-import {
-  createMemoryPolicyDraft,
-  parseMemoryPolicyDraft,
-} from '@/components/memory/memory-policy';
-
-describe('memory policy form', () => {
-  it('round-trips a saved policy, keeping the CAS revision', () => {
-    const policy = {
-      ...DEFAULT_MEMORY_RUNTIME_POLICY,
-      extraction_model_id: 'configured-provider-1',
-      revision: 7,
-    };
-    expect(parseMemoryPolicyDraft(createMemoryPolicyDraft(policy))).toEqual(
-      policy,
-    );
+import { describe, it, expect } from 'vitest';
+import { summarizeUsage } from '@/components/memory/memory-policy';
+describe('memory summary', () => {
+  it('shows zero without a fabricated percentage', () => {
+    expect(summarizeUsage([])).toEqual({
+      calls: 0,
+      input: 0,
+      output: 0,
+      tokens: 0,
+      inputShare: 0,
+    });
   });
-
-  it('rejects empty, nonpositive, fractional, or unsafe numeric values', () => {
-    const draft = createMemoryPolicyDraft(DEFAULT_MEMORY_RUNTIME_POLICY);
-    for (const key of ['daily_token_budget', 'recall_token_budget'] as const) {
-      for (const invalid of ['', '0', '-1', '0.5', 'NaN', '9007199254740992']) {
-        expect(parseMemoryPolicyDraft({ ...draft, [key]: invalid })).toBeNull();
-      }
-    }
-    expect(
-      parseMemoryPolicyDraft({ ...draft, daily_token_budget: '10000' })
-        ?.daily_token_budget,
-    ).toBe(10_000);
+  it('sums usage across tasks before computing proportions', () => {
+    const use = summarizeUsage([
+      {
+        purpose: 'memory.extract',
+        input_tokens: 12,
+        output_tokens: 2,
+        calls: 1,
+      },
+      { purpose: 'other', calls: 2, input_tokens: 3, output_tokens: 3 },
+    ]);
+    expect(use).toEqual({
+      calls: 3,
+      input: 15,
+      output: 5,
+      tokens: 20,
+      inputShare: 75,
+    });
   });
 });

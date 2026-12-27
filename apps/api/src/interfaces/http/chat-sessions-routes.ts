@@ -1,9 +1,8 @@
+import { readTurn } from '#runtime/turns/snapshot';
+import { getDbPool } from '#infrastructure/db-pool';
 import { submitTurnOnce, isSubmissionId } from '#modules/chat/chat-submission';
 import { FastifyInstance } from 'fastify';
-import type {
-  ChatSessionSendRequestDto,
-  QueryProcessStepDto,
-} from '@fateclaw/contracts/chat';
+import type { ChatSessionSendRequestDto } from '@fateclaw/contracts/chat';
 
 import {
   archiveOwnedChatSession,
@@ -24,72 +23,6 @@ import {
 } from '#modules/chat/chat-session-service';
 import { toQueryProcessResponseDto } from '#contracts-adapter/chat-contract';
 import { normalizeChatSessionMessageBody } from '#modules/chat/pasted-board-input';
-
-interface TraceLikeEntry {
-  type?: unknown;
-  timestamp?: unknown;
-  tool?: unknown;
-  toolName?: unknown;
-  args?: unknown;
-}
-
-function toTraceEntries(value: unknown): TraceLikeEntry[] {
-  return Array.isArray(value)
-    ? value.filter(
-        (item): item is TraceLikeEntry =>
-          !!item && typeof item === 'object' && !Array.isArray(item),
-      )
-    : [];
-}
-
-function buildUserQueryProcess(traceEvents: unknown): QueryProcessStepDto[] {
-  const events = toTraceEntries(traceEvents).sort((a, b) => {
-    const left = typeof a.timestamp === 'string' ? Date.parse(a.timestamp) : 0;
-    const right = typeof b.timestamp === 'string' ? Date.parse(b.timestamp) : 0;
-    return left - right;
-  });
-
-  const steps: QueryProcessStepDto[] = [];
-
-  for (const event of events) {
-    const timestamp =
-      typeof event.timestamp === 'string'
-        ? event.timestamp
-        : new Date().toISOString();
-
-    if (event.type === 'tool_call') {
-      const tool = typeof event.toolName === 'string' ? event.toolName : '';
-      if (tool !== 'read') {
-        continue;
-      }
-      const toolArgs =
-        event.args && typeof event.args === 'object'
-          ? (event.args as Record<string, unknown>)
-          : {};
-      const path =
-        typeof toolArgs.path === 'string' ? toolArgs.path : undefined;
-      steps.push({
-        type: 'read_section',
-        timestamp,
-        title: '查阅 Skill',
-        detail: path,
-        sectionTitle: path,
-      });
-      continue;
-    }
-
-    if (event.type === 'pi_turn_end') {
-      steps.push({
-        type: 'completed',
-        timestamp,
-        title: '完成回复',
-      });
-      continue;
-    }
-  }
-
-  return steps;
-}
 
 export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
   // GET /api/chat-sessions — 列出当前用户的站内 AI Chat 会话；可选 ?client_id= 只看某客户
@@ -313,19 +246,7 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
       if (!result.ok) {
         return reply.code(result.statusCode).send({ error: result.error });
       }
-      if (!result.data.available || result.data.request_id == null) {
-        return toQueryProcessResponseDto({
-          available: false,
-          request_id: null,
-          timeline: [],
-        });
-      }
-      const timeline = buildUserQueryProcess(result.data.trace_events);
-      return toQueryProcessResponseDto({
-        available: timeline.length > 0,
-        request_id: result.data.request_id,
-        timeline,
-      });
+      return toQueryProcessResponseDto(result.data);
     },
   );
 
@@ -361,12 +282,12 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
             )
           : await submitTurnOnce(
               { userId, sessionId, submissionId, input: normalized.data },
-              (reservedRequestId) =>
+              (reservedRequestId, submission) =>
                 sendOwnedChatSessionMessage(
                   userId,
                   sessionId,
                   normalized.data,
-                  { reservedRequestId },
+                  { reservedRequestId, submission },
                 ),
             );
       if (!result.ok) {
@@ -376,14 +297,69 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
+  app.get<{
+    Params: { sessionId: string; id: string };
+    Querystring: { after_seq?: string; epoch?: string };
+  }>('/s/:sessionId/turns/:id', async (request, reply) => {
+    await request.requireAuth();
+    const cursor = Number(request.query.after_seq ?? 0);
+    const epoch =
+      request.query.epoch === undefined
+        ? undefined
+        : Number(request.query.epoch);
+    if (
+      !Number.isInteger(cursor) ||
+      cursor < 0 ||
+      cursor > 2147483647 ||
+      (epoch !== undefined && (!Number.isSafeInteger(epoch) || epoch < 0))
+    )
+      return reply.code(400).send({ error: '进度位置有误' });
+    const snapshot = await readTurn(
+      request.user.userId,
+      request.params.sessionId,
+      request.params.id,
+      cursor,
+      epoch,
+    );
+    return snapshot ?? reply.code(404).send({ error: '未找到本轮对话' });
+  });
+  app.get<{ Params: { sessionId: string; id: string } }>(
+    '/s/:sessionId/messages/receipts/:id',
+    async (request, reply) => {
+      await request.requireAuth();
+      if (!isSubmissionId(request.params.id))
+        return reply.code(400).send({ error: '无效的提交编号' });
+      const {
+        rows: [receipt],
+      } = await getDbPool().query(
+        `SELECT r.request_id FROM chat_submissions c JOIN agent_requests r
+       ON r.request_id=c.request_id AND r.session_id=c.session_id AND r.owner_user_id=c.user_id
+       JOIN chat_sessions s ON s.id=r.session_id AND s.user_id=r.owner_user_id AND s.deleted_at IS NULL
+       WHERE c.user_id=$1 AND c.session_id=$2 AND c.submission_id=$3`,
+        [request.user.userId, request.params.sessionId, request.params.id],
+      );
+      return receipt
+        ? { accepted: true, text: '', request_id: receipt.request_id }
+        : reply.code(404).send({ error: '还未收到这条消息' });
+    },
+  );
+
   // POST /api/chat-sessions/s/:sessionId/messages/cancel — 中断当前 AI Chat 输出
   app.post<{
     Params: { sessionId: string };
+    Body: { request_id?: string };
   }>('/s/:sessionId/messages/cancel', async (request, reply) => {
     await request.requireAuth();
+    const id = request.body?.request_id;
+    if (
+      id !== undefined &&
+      (typeof id !== 'string' || !/^aichat-[\w-]{1,100}$/.test(id))
+    )
+      return reply.code(400).send({ error: '轮次编号有误' });
     const result = await cancelOwnedChatSessionMessage(
       request.user.userId,
       request.params.sessionId,
+      id,
     );
     if (!result.ok) {
       return reply.code(result.statusCode).send({ error: result.error });

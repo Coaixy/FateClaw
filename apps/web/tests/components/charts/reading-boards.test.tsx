@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import BaziChart from '@/components/charts/bazi-chart';
+import JingzhanChart from '@/components/charts/jingzhan-chart';
 import LiuyaoChart from '@/components/charts/liuyao-chart';
 import MeihuaChart from '@/components/charts/meihua-chart';
 
@@ -252,3 +253,34 @@ it('shows the missing relative and only the two corresponding changes in 既济�
   expect(rows[1].nextElementSibling?.textContent).toContain('月冲');
   expect(rows[5].nextElementSibling?.textContent).toContain('日冲');
 });
+
+it.each([1, 4, 5])(
+  'uses the indicated scripture lines when %i positions change',
+  (count) => {
+    const benGua = {
+      yaoList: lines.map((line, i) =>
+        i < count ? { ...line, isMoving: true, yaoValue: 9 as const } : line,
+      ),
+      yaoCi: lines.map((x) => '本辞' + x.position),
+    };
+    const zhiGua = {
+      yaoList: lines,
+      yaoCi: lines.map((x) => '变辞' + x.position),
+    };
+    const host = render(
+      <JingzhanChart
+        data={{ method: 'dayan', benGua, zhiGua, dongYaoCount: count }}
+      />,
+    );
+    expect(host.textContent).toContain('大衍法');
+    expect(host.textContent).not.toContain('dayan');
+    if (count === 1) {
+      expect(host.textContent).toContain('本辞1');
+      expect(host.textContent).not.toContain('变辞');
+    } else {
+      expect(host.textContent).not.toContain('本辞');
+      expect(host.textContent).toContain('变辞6');
+      expect(host.textContent?.includes('变辞5')).toBe(count === 4);
+    }
+  },
+);

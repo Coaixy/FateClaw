@@ -1,3 +1,4 @@
+import { installOfficialAgentFixture } from '../../official-agent-fixture.js';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import {
@@ -22,10 +23,12 @@ import {
   getWechatAccessibleSession,
   ensureWechatSessionActor,
 } from '#modules/chat/wechat-session-access';
-import {
-  buildWechatSenderHash,
-  handleWechatChatCommand,
-} from '#modules/chat/wechat-chat-session-service';
+import { createHash } from 'node:crypto';
+const buildWechatSenderHash = (account: string, sender: string) =>
+  createHash('sha256')
+    .update(account + ':' + sender)
+    .digest('hex')
+    .slice(0, 32);
 import { withActiveConversationRequest } from '#infrastructure/repositories/conversation-tool-repository';
 import { applyClientProfilePrefill } from '#modules/chat/client-profile-service';
 import type { Account } from '#shared/types';
@@ -96,7 +99,7 @@ describe.skipIf(!connectionString)(
       CREATE TABLE chat_sessions(id text PRIMARY KEY,user_id text REFERENCES users(id),account_id text NOT NULL,title text,client_id text REFERENCES client_profiles(id),share_token text,model_pool_key text DEFAULT 'official',created_at timestamptz DEFAULT clock_timestamp(),updated_at timestamptz DEFAULT clock_timestamp(),deleted_at timestamptz);
       CREATE TABLE messages(id text NOT NULL,account_id text NOT NULL,user_id text,session_id text REFERENCES chat_sessions(id),content text NOT NULL,timestamp timestamptz NOT NULL,is_from_me boolean,is_bot_message boolean,metadata jsonb,deleted_at timestamptz,PRIMARY KEY(id,account_id));
       CREATE TABLE runtime_config(id text PRIMARY KEY,revision int DEFAULT 1,updated_at timestamptz DEFAULT clock_timestamp());
-      CREATE TABLE agent_requests(request_id text PRIMARY KEY,execution_id text,account_id text,owner_user_id text,session_id text REFERENCES chat_sessions(id),state text,cancel_requested_at timestamptz,deadline_at timestamptz);
+      CREATE TABLE agent_requests(request_id text PRIMARY KEY,execution_id text,account_id text,owner_user_id text,session_id text REFERENCES chat_sessions(id),state text,cancel_requested_at timestamptz,deadline_at timestamptz,engine text DEFAULT 'legacy',lease_until timestamptz);
       CREATE TABLE wechat_chat_session_links(account_id text REFERENCES accounts(id),sender_hash text,user_id text REFERENCES users(id),session_id text REFERENCES chat_sessions(id),created_at timestamptz DEFAULT clock_timestamp(),updated_at timestamptz DEFAULT clock_timestamp(),last_used_at timestamptz DEFAULT clock_timestamp(),PRIMARY KEY(account_id,sender_hash));
       INSERT INTO runtime_config(id)VALUES('default');
     `);
@@ -106,6 +109,7 @@ describe.skipIf(!connectionString)(
         await client.query('BEGIN');
         await crossConversationMemoryMigration.up(client);
         await memoryReliabilityMigration.up(client);
+        await installOfficialAgentFixture(client);
         await client.query('COMMIT');
       } finally {
         client.release();
@@ -211,68 +215,19 @@ describe.skipIf(!connectionString)(
       ).rejects.toMatchObject({ code: 'MEMORY.ACTOR_DENIED' });
     });
 
-    it('allows explicit owner sharing but rechecks stale cached targets after revocation', async () => {
+    it('revokes access to legacy records when an owner stops sharing', async () => {
       await shareOwner();
-      const listed = await handleWechatChatCommand({
-        account,
-        owner: { id: 'owner' },
-        sender: 'sender-a',
-        content: '/sessions',
-      });
-      expect(listed.replyText).toContain('OWNER_PRIVATE_TITLE');
+      expect(
+        await getWechatAccessibleSession(identity('sender-a'), 'owner-private'),
+      ).not.toBeNull();
       await getDbPool().query(
         'UPDATE memory_scopes SET share_subject_memory=false,binding_revision=binding_revision+1 WHERE actor_key=$1',
         [actor('sender-a')],
       );
-      const resumed = await handleWechatChatCommand({
-        account,
-        owner: { id: 'owner' },
-        sender: 'sender-a',
-        content: '/resume 1',
-      });
-      expect(resumed.replyText).not.toContain('OWNER_PRIVATE_TITLE');
-      expect(resumed.replyText).toContain('/memory');
-      expect(
-        (await getDbPool().query('SELECT * FROM wechat_chat_session_links'))
-          .rows,
-      ).toEqual([]);
-      await shareOwner();
-      const accepted = await handleWechatChatCommand({
-        account,
-        owner: { id: 'owner' },
-        sender: 'sender-a',
-        content: '/resume 1',
-      });
-      expect(accepted.replyText).toContain('OWNER_PRIVATE_TITLE');
-      expect(
-        (
-          await getDbPool().query(
-            'SELECT session_id FROM wechat_chat_session_links',
-          )
-        ).rows[0].session_id,
-      ).toBe('owner-private');
-    });
-
-    it('uses a generic title for a current link without proof of the sender original title', async () => {
-      await getDbPool().query(
-        "INSERT INTO wechat_chat_session_links(account_id,sender_hash,user_id,session_id) VALUES('bot-a',$1,'owner','owner-private')",
-        [identity('sender-a').senderHash],
-      );
       expect(
         await getWechatAccessibleSession(identity('sender-a'), 'owner-private'),
-      ).toMatchObject({ title: '微信对话' });
-      const where = await handleWechatChatCommand({
-        account,
-        owner: { id: 'owner' },
-        sender: 'sender-a',
-        content: '/where',
-      });
-      expect(where.replyText).toBe('当前接续：微信对话');
-      expect(
-        await getWechatAccessibleSession(identity('sender-b'), 'owner-private'),
       ).toBeNull();
     });
-
     async function admitted(sender?: string): Promise<{
       requestId: string;
       executionId: string;

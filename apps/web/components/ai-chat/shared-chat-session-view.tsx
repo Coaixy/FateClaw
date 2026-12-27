@@ -13,7 +13,7 @@ import { filterProgressMessages } from '@/features/chat/utils/display';
 
 type SharedResult = SharedChatSession | 'invalid' | 'unavailable';
 
-const modern = process.env.NEXT_PUBLIC_CHAT_LAYOUT !== 'classic';
+const modern = true;
 
 export function SharedChatSessionView() {
   const token = useSearchParams().get('token')?.trim() ?? '';

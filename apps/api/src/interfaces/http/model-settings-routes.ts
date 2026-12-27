@@ -1,15 +1,9 @@
 import type { FastifyInstance } from 'fastify';
-import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
 import { getUserModelSettingsOverview } from '#modules/system/system-config';
-import { saveModelPoolPreference } from '#infrastructure/repositories/benefit-repository';
+import { getDbPool } from '#infrastructure/db-pool';
 import { getChatSession } from '#infrastructure/repositories/chat-repository';
-import {
-  claimOrRefreshSessionProcessingLock,
-  releaseSessionProcessingLock,
-} from '#runtime/session-processing-lock';
-
 export async function modelSettingsRoutes(app: FastifyInstance): Promise<void> {
   app.addHook('onRequest', async (request) => {
     await request.requireAuth();
@@ -18,40 +12,25 @@ export async function modelSettingsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/', async (request) =>
     getUserModelSettingsOverview(request.user.userId),
   );
-  app.put('/preference', async (request, reply) => {
-    const parsed = z
-      .strictObject({
-        pool_key: z.enum(['official', 'benefit']),
-        session_id: z.string().min(1).max(200).optional(),
-      })
-      .safeParse(request.body);
-    if (!parsed.success)
-      return reply.code(400).send({ error: '模型选择参数不正确' });
-    const sessionId = parsed.data.session_id;
-    if (sessionId) {
-      const session = await getChatSession(sessionId);
-      if (
-        !session ||
-        session.user_id !== request.user.userId ||
-        session.deleted_at
-      )
-        return reply.code(404).send({ error: '会话不存在或无权访问' });
-    }
-    const owner = `model-switch:${randomUUID()}`;
+  app.put('/confirm-metered', async (request, reply) => {
+    const { session_id: sessionId } = z
+      .strictObject({ session_id: z.string().min(1).max(200) })
+      .parse(request.body);
+    const session = await getChatSession(sessionId);
     if (
-      sessionId &&
-      !(await claimOrRefreshSessionProcessingLock(sessionId, owner, 30))
+      !session ||
+      session.user_id !== request.user.userId ||
+      session.deleted_at
     )
-      return reply.code(409).send({ error: '请等待当前回复结束后再切换模型' });
-    try {
-      await saveModelPoolPreference(
-        request.user.userId,
-        parsed.data.pool_key,
-        sessionId,
-      );
-      return getUserModelSettingsOverview(request.user.userId);
-    } finally {
-      if (sessionId) await releaseSessionProcessingLock(sessionId, owner);
-    }
+      return reply.code(404).send({ error: '会话不存在或无权访问' });
+    const result = await getDbPool().query(
+      `UPDATE chat_sessions SET model_pool_key='official'
+       WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND NOT EXISTS(
+         SELECT 1 FROM agent_requests WHERE session_id=$1 AND state IN ('queued','dispatched','running','result_ready'))`,
+      [sessionId, request.user.userId],
+    );
+    if (!result.rowCount)
+      return reply.code(409).send({ error: '请等待当前回复结束后再确认' });
+    return getUserModelSettingsOverview(request.user.userId);
   });
 }

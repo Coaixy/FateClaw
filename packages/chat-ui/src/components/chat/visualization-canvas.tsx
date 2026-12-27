@@ -1,14 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { VisualizationArtifact } from '@fateclaw/contracts/visualization';
+import type { VisualizationInput } from '@fateclaw/contracts/visualization';
 import { useI18n } from '../../lib/i18n';
 import { mountVisualization } from './visualization-runtime';
 
 export default function VisualizationCanvas({
   artifact,
 }: {
-  artifact: VisualizationArtifact;
+  artifact: VisualizationInput;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(

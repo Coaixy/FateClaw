@@ -12,6 +12,8 @@ import {
   escapeMemoryLike,
   isoDate,
   memoryLexicalScore,
+  inactiveAutomaticMemory,
+  memoryStatementText,
   memoryQueryTerms,
   type MemoryItemRow,
 } from './domain.js';
@@ -216,6 +218,7 @@ async function hydrateItem(
   const item = rows[0];
   if (
     !item ||
+    inactiveAutomaticMemory(item) ||
     (item.subject_id !== scope.subjectId && item.kind !== 'preference')
   )
     return null;
@@ -297,6 +300,8 @@ async function hydrateSource(
     (frozen.bindingRevision ?? 1) === (scope.bindingRevision ?? 1);
   const restrictedProof = !owner && !ownOriginal;
   let visibleContent = await memoryRecallSourceContent(source, db);
+  if (source.source_role === 'user')
+    visibleContent = memoryStatementText(visibleContent);
   if (restrictedProof) {
     // Another actor's message discloses only the quote ranges that support a readable fact.
     const authorized = await db.query<{

@@ -1,16 +1,28 @@
-import { ModelRuntime } from '@earendil-works/pi-coding-agent';
-import { InMemoryCredentialStore } from '@earendil-works/pi-ai';
+import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
+// Compatibility for the offline SDK session reader and provider fixtures.
+import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
+import {
+  InMemoryCredentialStore,
+  type Api,
+  type Model,
+} from '@earendil-works/pi-ai';
 import {
   isOpenCodeGoBaseUrl,
   openCodeGoHeaders,
 } from '@fateclaw/contracts/model-settings';
 import { createHash, randomUUID } from 'node:crypto';
-import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
-import type { Api, Model, Context } from '@earendil-works/pi-ai';
-
 import type { LlmRuntimeSnapshot } from '#agent/types';
-
+import {
+  resolvePiProvider,
+  resolveBaseUrl,
+  resolvePiCompat,
+} from './connection.js';
+export {
+  createTurnProvider,
+  requiresDisabledThinking,
+  type TurnProvider,
+} from './connection.js';
 /**
  * 请求级模型/凭据运行时。
  *
@@ -21,16 +33,6 @@ import type { LlmRuntimeSnapshot } from '#agent/types';
 export interface PiProviderRuntime {
   modelRuntime: ModelRuntime;
   model: Model<Api>;
-}
-
-function resolvePiApi(runtime: LlmRuntimeSnapshot): Api {
-  return runtime.piApi;
-}
-
-function resolvePiProvider(
-  runtime: Pick<LlmRuntimeSnapshot, 'piApi' | 'providerKey'>,
-): string {
-  return `fateclaw-${runtime.piApi}-${runtime.providerKey}`;
 }
 
 function stripIpv6Brackets(hostname: string): string {
@@ -130,7 +132,6 @@ function requirePublicHttpBaseUrl(value: string): string {
   try {
     parsed = new URL(value);
   } catch {
-    // eslint-disable-next-line preserve-caught-error -- URL parse errors can contain embedded credentials.
     throw new Error('自配模型 Base URL 格式不正确');
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
@@ -191,72 +192,8 @@ export async function assertCustomBaseUrlIsPublic(
   }
 }
 
-function resolveBaseUrl(runtime: LlmRuntimeSnapshot): string {
-  if (runtime.baseUrl) {
-    return runtime.source === 'custom'
-      ? requirePublicHttpBaseUrl(runtime.baseUrl)
-      : runtime.baseUrl;
-  }
-  switch (runtime.piApi) {
-    case 'anthropic-messages':
-      return 'https://api.anthropic.com';
-    case 'google-generative-ai':
-      return 'https://generativelanguage.googleapis.com';
-    case 'openai-completions':
-    case 'openai-responses':
-      return 'https://api.openai.com/v1';
-  }
-}
-
-type ModelIdentity = Pick<
-  LlmRuntimeSnapshot,
-  'piApi' | 'providerKey' | 'model'
->;
-
-function isDeepSeekMessages(runtime: ModelIdentity): boolean {
-  return (
-    runtime.piApi === 'anthropic-messages' &&
-    /(?:^|\/)deepseek(?:[-/]|$)/i.test(runtime.model)
-  );
-}
-
-/** Pi only replays thinking from the same provider, API and model. */
-export function requiresDisabledThinking(
-  runtime: ModelIdentity,
-  context: Context,
-): boolean {
-  if (!isDeepSeekMessages(runtime)) return false;
-  const usesTools =
-    context.tools?.length ||
-    context.messages.some(
-      (message) =>
-        message.role === 'toolResult' ||
-        (message.role === 'system' && message.toolsAdded?.length),
-    );
-  if (!usesTools) return false;
-  const provider = resolvePiProvider(runtime);
-  return context.messages.some(
-    (message) =>
-      message.role === 'assistant' &&
-      message.stopReason !== 'error' &&
-      message.stopReason !== 'aborted' &&
-      (message.api !== runtime.piApi ||
-        message.model !== runtime.model ||
-        message.provider !== provider ||
-        !message.content.some(
-          (block) =>
-            block.type === 'thinking' && block.thinking.trim().length > 0,
-        )),
-  );
-}
-
-function resolvePiCompat(runtime: LlmRuntimeSnapshot): Model<Api>['compat'] {
-  if (isDeepSeekMessages(runtime)) return { allowEmptySignature: true };
-  if (runtime.piApi !== 'openai-completions') return undefined;
-  return {
-    supportsStrictMode: false,
-    supportsDeveloperRole: false,
-  };
+function resolvePiApi(runtime: LlmRuntimeSnapshot): Api {
+  return runtime.piApi;
 }
 
 export async function createPiProviderRuntime(
@@ -265,7 +202,10 @@ export async function createPiProviderRuntime(
 ): Promise<PiProviderRuntime> {
   const provider = resolvePiProvider(runtime);
   const api = resolvePiApi(runtime);
-  const baseUrl = resolveBaseUrl(runtime);
+  const baseUrl =
+    runtime.source === 'custom' && runtime.baseUrl
+      ? requirePublicHttpBaseUrl(runtime.baseUrl)
+      : resolveBaseUrl({ ...runtime, source: 'official' });
   // Keep the routing ID stable without forwarding FateClaw's internal session ID.
   const headers = isOpenCodeGoBaseUrl(baseUrl)
     ? openCodeGoHeaders(
@@ -276,6 +216,7 @@ export async function createPiProviderRuntime(
     : undefined;
 
   // 内存凭据存储 + 关闭目录刷新/网络模型目录：本 provider 完全由请求参数静态构造。
+  const { ModelRuntime } = await import('@earendil-works/pi-coding-agent');
   const modelRuntime = await ModelRuntime.create({
     credentials: new InMemoryCredentialStore(),
     // null 表示不读 ~/.pi/agent/models.json，避免读到宿主机用户配置。

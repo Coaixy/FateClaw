@@ -35,6 +35,7 @@ function legacyChecksum(
 
 export async function importLegacySkillContent(
   db: Pick<pg.Pool, 'query' | 'connect'>,
+  ids: readonly string[],
 ): Promise<{
   migrated: number;
   missing: number;
@@ -46,8 +47,11 @@ export async function importLegacySkillContent(
   for (;;) {
     const { rows } = await db.query<LegacySkill>(
       `SELECT id, bundle_uri, checksum, updated_at::text AS updated_at FROM user_custom_skills
-       WHERE current_revision_id IS NULL AND deleted_at IS NULL AND id > $1 ORDER BY id LIMIT 100`,
-      [cursor],
+       WHERE current_revision_id IS NULL AND deleted_at IS NULL AND visibility='shared'
+         AND id=ANY($2::text[]) AND id > $1
+         AND NOT EXISTS(SELECT 1 FROM platform_skill_trash WHERE skill_id=user_custom_skills.id)
+       ORDER BY id LIMIT 100`,
+      [cursor, ids],
     );
     if (rows.length === 0) return result;
     for (const skill of rows) {
@@ -59,7 +63,8 @@ export async function importLegacySkillContent(
         const recorded = await db.query(
           `INSERT INTO skill_content_imports (skill_id, status, error_code, checked_at)
           SELECT id, $2, $3, NOW() FROM user_custom_skills
-          WHERE id = $1 AND current_revision_id IS NULL AND deleted_at IS NULL
+          WHERE id = $1 AND current_revision_id IS NULL AND deleted_at IS NULL AND visibility='shared'
+          AND NOT EXISTS(SELECT 1 FROM platform_skill_trash WHERE skill_id=user_custom_skills.id)
           ON CONFLICT (skill_id) DO UPDATE SET status = EXCLUDED.status,
             error_code = EXCLUDED.error_code, checked_at = EXCLUDED.checked_at
           WHERE skill_content_imports.status <> 'complete'`,
@@ -67,14 +72,14 @@ export async function importLegacySkillContent(
         );
         result[status] += recorded.rowCount ?? 0;
       };
-      let files;
+      let files, content;
       try {
         files = readLegacySkillFiles(skill.bundle_uri);
         if (!files.length) {
           await recordFailure('missing', 'legacy_files_missing');
           continue;
         }
-        prepareSkillContent(files);
+        content = prepareSkillContent(files);
       } catch (err) {
         if (!(err instanceof SkillContentValidationError)) throw err;
         await recordFailure('invalid', 'legacy_content_invalid');
@@ -89,13 +94,13 @@ export async function importLegacySkillContent(
         await recordFailure('mismatched', 'legacy_checksum_mismatch');
         continue;
       }
-      const content = prepareSkillContent(files);
       const client = await db.connect();
       try {
         await client.query('BEGIN');
         const locked = await client.query(
           `SELECT id FROM user_custom_skills
-          WHERE id = $1 AND current_revision_id IS NULL AND deleted_at IS NULL
+          WHERE id = $1 AND current_revision_id IS NULL AND deleted_at IS NULL AND visibility='shared'
+          AND NOT EXISTS(SELECT 1 FROM platform_skill_trash WHERE skill_id=user_custom_skills.id)
             AND bundle_uri = $2 AND checksum IS NOT DISTINCT FROM $3 AND updated_at = $4::timestamptz
           FOR UPDATE`,
           [skill.id, skill.bundle_uri, skill.checksum, skill.updated_at],

@@ -7,7 +7,7 @@ const LEGACY_TAB_REDIRECT: Record<string, string> = {
   personal: '/profile#account',
   account: '/profile#account',
   appearance: '/profile#appearance',
-  wallet: '/membership#recharge',
+  wallet: '/wallet#recharge',
 };
 
 function SettingsRedirectInner() {

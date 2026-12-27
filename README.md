@@ -4,9 +4,9 @@
 
 ## English
 
-FateClaw is an open-source Chinese metaphysics AI agent: a workspace for chart calculation, AI interpretation, and reusable personal knowledge. Use it to explore your own charts, organize readings for clients, or integrate chart calculation and Agent conversations into another application.
+FateClaw is an open-source AI assistant for Chinese metaphysics. In LetFate V2, people ask questions, supply missing details and revisit a chart in the same conversation. The site owner publishes the interpretation material and sets a single metered price schedule.
 
-Chart data comes from local TypeScript algorithms. The agent reads that data, can consult your authorized Skills, and discusses the result with you. Chart calculation runs independently of the model; AI interpretation requires a configured model provider.
+Local TypeScript algorithms calculate the charts. A configured provider handles AI interpretation. For the isolated V2 environment with its own database and two local sites, see the [V2 runbook](docs/letfate/implementation.md).
 
 [Quickstart](#quickstart) · [Deployment](#deployment) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
@@ -22,7 +22,7 @@ Chart data comes from local TypeScript algorithms. The agent reads that data, ca
 | Qimen Dunjia | Rotating and Mingfa flying charts, both using the Chabu ju method |
 | Da Liu Ren | Calendar-based or specified monthly-general casting, four lessons, and three transmissions |
 
-Charts appear as structured cards in the conversation, with full-screen reading and text copying. The [chart catalog and Open API reference](docs/open-api.md#chart-calculation) describe accepted parameters and outputs.
+Charts appear as structured cards in the conversation, with full-screen reading and text copying. See the [internal API reference](docs/api-reference.md) for parameters and outputs.
 
 ### From chart to conversation
 
@@ -37,7 +37,7 @@ flowchart LR
     Details[Birth details or casting parameters] --> Chart[Chart calculation]
     Chart --> Chat[AI interpretation and follow-up]
     Pasted[Existing chart text] --> Chat
-    Skills[Your authorized Skills] --> Chat
+    Skills[Owner-published Skills] --> Chat
     Chat --> History[Saved conversation and sharing]
 ```
 
@@ -47,12 +47,11 @@ For example, choose Bazi, enter a birth date and time, and preview the four pill
 
 | Capability | How it helps |
 | --- | --- |
-| Personal knowledge and Skills | Write Markdown Skills containing your methods and reference material for the agent to search and read. Publish or share Skills, subscribe to others, and organize them into Bundles. |
-| Client records | Save birth details, tags, and client status; associate reading sessions with a client and keep follow-up notes. |
+| Agent and skills | The owner controls instructions, chart switches and versioned Markdown guides. Each turn can consult the published files it needs. |
+| Memory | Turn on learning, review sources, correct or forget facts and use temporary conversations. |
 | History and sharing | Revisit saved conversations, archive them, or share a read-only conversation through a link and a downloadable poster. |
 | Soul personalization | Explicitly maintain the persona and long-term preferences supplied to the agent. This is user-maintained context, not automatic cross-conversation learning. |
-| Model and service management | Configure paid and free model pools, provider nodes, routing and failover, public prices, and usage through a separate admin app. |
-| Open API | Use API keys to calculate charts and create stateful Agent sessions under `/api/v1`. See the [integration guide](docs/open-api.md). |
+| Models and billing | Manage provider nodes, routing, public token prices and supplier costs in the admin site. Users can review each charge. |
 
 ### Quickstart
 
@@ -117,9 +116,9 @@ curl --fail http://localhost:3000/api/paipan/preview \
 2. At `/system/models`, configure the official paid model pool: model, protocol, provider endpoint and credential, plus the platform's input/output token prices.
 3. Register or sign in on the user site. For a new account, the SMS integration must be configured first.
 4. Preview a chart and start an interpretation conversation, or paste an existing chart and a question. Check that the final reply appears and remains after refreshing the page.
-5. Optionally configure and enable the separate free model pool at `/system/benefit-models`, including its daily allowance and concurrency.
+5. In the admin site, customize the assistant at `/system/agent/`, manage charts and interpretations at `/skills/` and set supplier rates at `/billing/costs/`.
 
-Paid AI usage is billed by token and does **not** require membership; the wallet must not be in arrears. Non-members pay 1.5 times the configured member prices. The free model service is disabled by default and requires active membership when enabled; its configured allowance does not consume wallet credit. Users select platform models rather than entering personal provider keys. See [membership and billing](docs/membership-entitlement-current.md) and [free model service](docs/benefit-model-pool.md).
+The service charges a single input and output token tariff. Users with an outstanding balance must clear it before sending a new request. Continuing a legacy allowance conversation requires explicit confirmation. See [V2 behavior](docs/letfate/backend-refactor.md).
 
 ### Deployment
 
@@ -129,7 +128,6 @@ The user site and admin site are separate static exports. The API runs as a Node
 flowchart LR
     Web[User site · Next.js] --> API[API · Fastify]
     Admin[Admin site · Next.js] --> API
-    External[External clients · Open API] --> API
     API <--> DB[(PostgreSQL)]
     API <--> Redis[(Redis · IPC)]
     Redis <--> Agent[Agent Runtime · Pi SDK]
@@ -150,15 +148,13 @@ NEXT_PUBLIC_API_BASE=https://api.example.com pnpm run pack
 
 Use the [deployment guide](docs/deployment-split.md) for runtime installation, persistent storage, origins, reverse proxy configuration, process management, and upgrades. Database upgrade behavior is documented in [database migrations](docs/database-migrations.md).
 
-The retained WeChat/iLink integration is disabled by default, and the current user site has no account-binding page. It is not a ready-to-use onboarding path; see [integration status and requirements](docs/openclaw-integration.md).
-
 ### Documentation and contributions
 
 | Need | Start here |
 | --- | --- |
 | Local setup and development commands | [Local development](docs/development.md) |
 | Production installation and packaging | [Deployment](docs/deployment-split.md) |
-| External chart and conversation integration | [Open API](docs/open-api.md) |
+| Agent, skills and billing | [V2 operations](docs/letfate/backend-refactor.md) |
 | Browse all topic references | [Documentation index](docs/README.md) |
 
 Contributions are welcome through the [contribution guide](CONTRIBUTING.md). Please follow the [Code of Conduct](CODE_OF_CONDUCT.md); report vulnerabilities through the [security policy](SECURITY.md).
@@ -169,9 +165,9 @@ Licensed under [GPL-3.0-only](LICENSE). See [NOTICE](NOTICE) for attribution. Co
 
 ## 简体中文
 
-FateClaw（命枢）是一个开源玄学 AI Agent，把排盘、AI 解读和个人术数知识放在同一个工作区。你可以研究自己的盘面、整理客户的解读记录，也可以把排盘和 Agent 对话接入其他应用。
+FateClaw（命枢）是一款开源的术数对话助手。LetFate V2 支持直接提问、补充参数、核对原盘和连续追问。站长统一管理解读方法和计费，用户按实际用量付费。
 
-盘面数据由本地 TypeScript 算法计算，Agent 读取这些数据，并可检索你授权的 Skill 作为解读参考，再与你继续讨论。排盘计算独立于大模型运行；AI 解读需要配置模型服务。
+本地 TypeScript 算法负责排盘，配置的模型供应商负责解读。使用独立前后台和数据库的本机环境见 [V2 运行说明](docs/letfate/implementation.md)。
 
 [快速开始](#快速开始) · [部署概览](#部署概览) · [项目文档](docs/README.md) · [贡献指南](CONTRIBUTING.md)
 
@@ -187,7 +183,7 @@ FateClaw（命枢）是一个开源玄学 AI Agent，把排盘、AI 解读和个
 | 奇门遁甲 | 转盘与鸣法飞盘，均采用拆补定局 |
 | 大六壬 | 按时间或指定月将起课，四课、三传等课式数据 |
 
-盘面以结构化卡片显示在对话中，支持全屏阅读和文本复制。各体系的参数和输出可查阅[排盘目录与 Open API 文档](docs/open-api.md#chart-calculation)。
+盘面以结构化卡片显示在对话中，支持全屏阅读和文本复制。参数和输出见[站内接口文档](docs/api-reference.md)。
 
 ### 从排盘到解读
 
@@ -202,7 +198,7 @@ flowchart LR
     Details[出生信息或起盘参数] --> Chart[算法排盘]
     Chart --> Chat[AI 解读与继续追问]
     Pasted[已有盘面文本] --> Chat
-    Skills[你授权的 Skill] --> Chat
+    Skills[站长发布的解读技能] --> Chat
     Chat --> History[保存会话与分享]
 ```
 
@@ -212,12 +208,11 @@ flowchart LR
 
 | 能力 | 可以做什么 |
 | --- | --- |
-| 个人知识库与 Skill | 用 Markdown 编写自己的判断方法和参考资料，供 Agent 检索、阅读；支持发布、链接分享、订阅，以及用 Bundle 组合多个 Skill。 |
-| 客户档案 | 保存出生资料、标签和客户状态，关联解读会话，并记录后续跟进。 |
+| Agent 与技能 | 站长管理角色指令、排盘开关和解读资料。Agent 按本轮问题查阅已发布版本。 |
+| 记忆 | 自主开启自动记忆、查看原文、纠正或忘记，也可使用临时对话。 |
 | 历史与分享 | 回看、归档已有对话，通过链接分享只读会话，也可以下载分享海报。 |
 | Soul 个性化 | 主动维护提供给 Agent 的人格和长期偏好；这是用户维护的上下文，不代表自动跨会话学习。 |
-| 模型与服务管理 | 通过独立后台配置付费和免费模型池、供应节点、路由与故障切换、公开价格，并管理用量。 |
-| Open API | 使用 API Key，通过 `/api/v1` 调用排盘和有状态 Agent 会话，详见[接入文档](docs/open-api.md)。 |
+| 模型与计费 | 站长配置供应商、路由、售价和成本。用户可逐笔查看费用。 |
 
 ### 快速开始
 
@@ -282,9 +277,9 @@ curl --fail http://localhost:3000/api/paipan/preview \
 2. 在 `/system/models` 配置官方付费模型池，包括模型、协议、上游地址与凭据，以及平台输入、输出 Token 价格。
 3. 在用户站注册或登录；新用户注册前，需要先完成短信服务配置。
 4. 预览盘面并开启解读会话，或粘贴已有盘面和问题。确认最终回复能够显示，并且刷新页面后仍然存在。
-5. 如需提供免费模型服务，再到 `/system/benefit-models` 单独配置节点、每日次数与并发，并启用服务。
+5. 在管理站 `/system/agent/` 调整角色与表达，前往 `/skills/` 管理排盘和解读技能，前往 `/billing/costs/` 填写供应商成本单价。
 
-付费 AI 按 Token 计费，**不要求会员**，但钱包不能处于欠费状态；非会员按配置会员价的 1.5 倍计费。免费模型服务默认关闭，启用后需要有效会员，并受后台配置的额度限制，不消耗钱包积分。普通用户选择平台提供的模型，不自行填写上游 Key。详见[会员与计费](docs/membership-entitlement-current.md)和[免费模型服务](docs/benefit-model-pool.md)。
+所有用户按同一套输入、输出 Token 单价结算。欠费时需补足余额。旧额度会话需本人确认改为按量计费后才能继续。详见 [V2 运行说明](docs/letfate/backend-refactor.md)。
 
 ### 部署概览
 
@@ -294,7 +289,6 @@ curl --fail http://localhost:3000/api/paipan/preview \
 flowchart LR
     Web[用户站 · Next.js] --> API[API · Fastify]
     Admin[管理后台 · Next.js] --> API
-    External[外部应用 · Open API] --> API
     API <--> DB[(PostgreSQL)]
     API <--> Redis[(Redis · IPC)]
     Redis <--> Agent[Agent Runtime · Pi SDK]
@@ -315,15 +309,13 @@ NEXT_PUBLIC_API_BASE=https://api.example.com pnpm run pack
 
 运行包安装、持久化目录、跨域、反向代理、进程管理和升级步骤见[部署指南](docs/deployment-split.md)。数据库升级规则见[数据库迁移](docs/database-migrations.md)。
 
-仓库保留的微信 / iLink 集成默认关闭，当前用户站也没有账号绑定页面，尚不能作为开箱即用的接入方式；具体状态和要求见[集成说明](docs/openclaw-integration.md)。
-
 ### 文档与贡献
 
 | 需求 | 入口 |
 | --- | --- |
 | 本地安装、配置和开发命令 | [本地开发](docs/development.md) |
 | 生产安装和打包 | [部署指南](docs/deployment-split.md) |
-| 外部排盘与对话接入 | [Open API](docs/open-api.md) |
+| Agent、技能与计费 | [V2 运行说明](docs/letfate/backend-refactor.md) |
 | 浏览全部专题文档 | [文档索引](docs/README.md) |
 
 欢迎按照[贡献指南](CONTRIBUTING.md)参与项目，并遵守[行为准则](CODE_OF_CONDUCT.md)。安全问题请通过[安全政策](SECURITY.md)中的渠道反馈。

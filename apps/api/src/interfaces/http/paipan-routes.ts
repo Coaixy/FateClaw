@@ -29,13 +29,11 @@ async function paipanPublicRateLimit(
   );
   if (!allowed) {
     reply.header('Retry-After', String(retryAfterSec));
-    await reply
-      .code(unavailable ? 503 : 429)
-      .send({
-        error: unavailable
-          ? '限流服务暂时不可用，请稍后重试'
-          : '请求过于频繁，请稍后再试',
-      });
+    await reply.code(unavailable ? 503 : 429).send({
+      error: unavailable
+        ? '限流服务暂时不可用，请稍后重试'
+        : '请求过于频繁，请稍后再试',
+    });
   }
 }
 

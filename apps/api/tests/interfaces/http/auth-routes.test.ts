@@ -26,18 +26,6 @@ vi.mock('#modules/user/sms-captcha-service', () => ({
   getSMSCaptchaPublicMessage: vi.fn(),
   sendSMSCaptcha,
 }));
-vi.mock('#infrastructure/repositories/registration-invites-repository', () => ({
-  assertRegistrationInviteValid: vi.fn(),
-  createRegistrationInvite: vi.fn(),
-  getRegistrationInvitePolicy: vi.fn(),
-  getRegistrationInviteSummary: vi.fn(),
-  listCompletedRechargeRefunds: vi.fn(),
-  listRegistrationInvites: vi.fn(),
-  recordCompletedRechargeRefund: vi.fn(),
-  revokeRegistrationInvite: vi.fn(),
-  saveRegistrationInvitePolicy: vi.fn(),
-  updateRegistrationInviteAccount: vi.fn(),
-}));
 vi.mock('#interfaces/http/captcha', () => ({
   generateCaptcha: vi.fn(),
   verifyCaptcha: vi.fn(async () => ({ ok: true })),
@@ -128,7 +116,6 @@ describe('authentication HTTP routes', () => {
           'password123',
           '123456',
           '127.0.0.1',
-          undefined,
         );
       } else {
         expect(sendSMSCaptcha).toHaveBeenCalledWith({
@@ -141,7 +128,7 @@ describe('authentication HTTP routes', () => {
     },
   );
 
-  it('passes the registration invitation to SMS validation', async () => {
+  it('ignores legacy membership invites on SMS validation', async () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/auth/send-sms-captcha',
@@ -159,7 +146,6 @@ describe('authentication HTTP routes', () => {
       type: 1,
       phoneNumber: '13800138000',
       clientIp: '127.0.0.1',
-      inviteCode: '0123456789ABCDEF01234567',
     });
   });
 
@@ -275,7 +261,6 @@ describe('authentication HTTP routes', () => {
         payload.password,
         '123456',
         '127.0.0.1',
-        '0123456789ABCDEF01234567',
       );
     } else {
       expect(services.loginUser).toHaveBeenCalledWith(

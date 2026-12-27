@@ -182,7 +182,7 @@ it('keeps an active execution in the drain when Redis redelivers its request', a
     .mockResolvedValueOnce({ rowCount: 1 });
   const consumer = createInboxConsumer({
     accountId,
-    getConcurrency: async () => 2,
+    concurrency: 2,
     pop: vi
       .fn<() => Promise<typeof envelope>>()
       .mockResolvedValueOnce(envelope)
@@ -456,7 +456,7 @@ describe('daemon fatal error response', () => {
       userMessageId: 'user-msg-1',
       ownerUserId: 'owner-1',
       userMessage: 'hi',
-      outboxQueue: 'ipc:web:user-1:outbox',
+      outboxQueue: 'ipc:web:user-1:ai-chat:outbox',
       llmRuntime: VALID_LLM_RUNTIME,
       memoryScope: VALID_MEMORY_SCOPE,
     } as never;

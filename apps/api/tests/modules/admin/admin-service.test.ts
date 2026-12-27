@@ -1,8 +1,11 @@
+import {
+  cleanupPiSessionFilesForAdmin,
+  scanPiSessionOrphanFilesForAdmin,
+} from '../../../src/legacy/session-archive.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   mockCreateUser,
-  mockCancelUserMembershipsForAdmin,
   mockDeletePiSessionFilesForSession,
   mockDeletePiSessionOrphanFiles,
   mockGetChatSessionPiArchiveStates,
@@ -10,7 +13,6 @@ const {
   mockGetChatSessionPiSessionArchive,
   mockGetConversationLogByRequestId,
   mockGetPiSessionHealthPolicy,
-  mockGetMembershipEntitlements,
   mockGetPiSessionCleanupCursor,
   mockGetRecentMessages,
   mockGetUserById,
@@ -22,13 +24,11 @@ const {
   mockReadPiSessionArchiveForSession,
   mockResetPiSessionCleanupCursor,
   mockScanPiSessionOrphanFiles,
-  mockSetUserMembershipForAdmin,
   mockWritePiSessionSnapshotArchiveToFiles,
   mockUpdateUserPasswordHash,
   mockUpsertPiSessionCleanupCursor,
 } = vi.hoisted(() => ({
   mockCreateUser: vi.fn(),
-  mockCancelUserMembershipsForAdmin: vi.fn(),
   mockDeletePiSessionFilesForSession: vi.fn(),
   mockDeletePiSessionOrphanFiles: vi.fn(),
   mockGetChatSessionPiArchiveStates: vi.fn(),
@@ -36,7 +36,6 @@ const {
   mockGetChatSessionPiSessionArchive: vi.fn(),
   mockGetConversationLogByRequestId: vi.fn(),
   mockGetPiSessionHealthPolicy: vi.fn(),
-  mockGetMembershipEntitlements: vi.fn(),
   mockGetPiSessionCleanupCursor: vi.fn(),
   mockGetRecentMessages: vi.fn(),
   mockGetUserById: vi.fn(),
@@ -48,21 +47,23 @@ const {
   mockReadPiSessionArchiveForSession: vi.fn(),
   mockResetPiSessionCleanupCursor: vi.fn(),
   mockScanPiSessionOrphanFiles: vi.fn(),
-  mockSetUserMembershipForAdmin: vi.fn(),
   mockWritePiSessionSnapshotArchiveToFiles: vi.fn(),
   mockUpdateUserPasswordHash: vi.fn(),
   mockUpsertPiSessionCleanupCursor: vi.fn(),
 }));
 
-vi.mock('#infrastructure/db', () => ({
-  cancelUserMembershipsForAdmin: mockCancelUserMembershipsForAdmin,
-  createUser: mockCreateUser,
-  getChatSessionPiArchiveStates: mockGetChatSessionPiArchiveStates,
+vi.mock('#infrastructure/repositories/legacy-archive-repository', () => ({
   getChatSessionPiCleanupCandidates: mockGetChatSessionPiCleanupCandidates,
-  getChatSessionPiSessionArchive: mockGetChatSessionPiSessionArchive,
-  getConversationLogByRequestId: mockGetConversationLogByRequestId,
-  getMembershipEntitlements: mockGetMembershipEntitlements,
+  getChatSessionPiArchiveStates: mockGetChatSessionPiArchiveStates,
   getPiSessionCleanupCursor: mockGetPiSessionCleanupCursor,
+  upsertPiSessionCleanupCursor: mockUpsertPiSessionCleanupCursor,
+  resetPiSessionCleanupCursor: mockResetPiSessionCleanupCursor,
+  markChatSessionPiSessionArchived: mockMarkChatSessionPiSessionArchived,
+  getChatSessionPiSessionArchive: mockGetChatSessionPiSessionArchive,
+}));
+vi.mock('#infrastructure/db', () => ({
+  createUser: mockCreateUser,
+  getConversationLogByRequestId: mockGetConversationLogByRequestId,
   getRecentMessages: mockGetRecentMessages,
   getUserById: mockGetUserById,
   getUserByPhone: mockGetUserByPhone,
@@ -70,11 +71,7 @@ vi.mock('#infrastructure/db', () => ({
     mockListBillingRequestReservationsPageForAdmin,
   listRechargeOrdersForAdmin: mockListRechargeOrdersForAdmin,
   listWalletTransactionsForAdmin: mockListWalletTransactionsForAdmin,
-  markChatSessionPiSessionArchived: mockMarkChatSessionPiSessionArchived,
-  resetPiSessionCleanupCursor: mockResetPiSessionCleanupCursor,
-  setUserMembershipForAdmin: mockSetUserMembershipForAdmin,
   updateUserPasswordHash: mockUpdateUserPasswordHash,
-  upsertPiSessionCleanupCursor: mockUpsertPiSessionCleanupCursor,
 }));
 
 vi.mock('#modules/chat/pi-session-files', () => ({
@@ -99,17 +96,17 @@ vi.mock('#modules/chat/pi-session-files', () => ({
     mockWritePiSessionSnapshotArchiveToFiles,
 }));
 
-vi.mock('#modules/system/system-config', () => ({
+vi.mock('#modules/system/runtime-policy', () => ({
   getPiSessionHealthPolicy: mockGetPiSessionHealthPolicy,
+}));
+vi.mock('#modules/system/system-config', () => ({
   getSystemConfigOverview: vi.fn(),
   saveOfficialModelSettings: vi.fn(),
 }));
 
 import {
-  cleanupPiSessionFilesForAdmin,
   createAdminUser,
   resetAdminUserPassword,
-  scanPiSessionOrphanFilesForAdmin,
 } from '#modules/admin/admin-service';
 
 describe('createAdminUser', () => {
@@ -506,7 +503,7 @@ describe('cleanupPiSessionFilesForAdmin', () => {
   });
 
   it('uses runtime policy days when inactive cleanup omits inactiveDays', async () => {
-    mockGetPiSessionHealthPolicy.mockResolvedValueOnce({
+    mockGetPiSessionHealthPolicy.mockReturnValueOnce({
       enabled: true,
       inactiveCleanupDays: 45,
       orphanGraceDays: 30,
@@ -530,7 +527,7 @@ describe('cleanupPiSessionFilesForAdmin', () => {
 describe('scanPiSessionOrphanFilesForAdmin', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetPiSessionHealthPolicy.mockResolvedValue({
+    mockGetPiSessionHealthPolicy.mockReturnValue({
       enabled: true,
       inactiveCleanupDays: 30,
       orphanGraceDays: 30,

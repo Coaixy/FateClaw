@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { getRedis } from '#infrastructure/redis';
+import { logger } from '#infrastructure/logger';
+import { AgentReadyTimeoutError } from '#shared/ipc-errors';
 
-import { getAgentConcurrencyLimit } from '#modules/system/system-config';
-import { MAX_REQUEST_TIMEOUT_MS } from '#shared/timeout-chain';
+import { GLOBAL_AGENT_CONCURRENCY } from '#modules/system/runtime-policy';
+import { AI_CHAT_REQUEST_TIMEOUT_MS } from '#shared/timeout-chain';
 import {
   ensureLocalAgentRunning,
   retainLocalAgent,
@@ -10,184 +12,85 @@ import {
 } from './local-runner.js';
 import { capacityChanged, CAPACITY_CHANNEL } from './capacity-signal.js';
 
-const GLOBAL_AGENT_CONCURRENCY_KEY = 'agent:concurrency:active';
-const GLOBAL_AGENT_MEMBER_WAIT_QUEUE = 'agent:concurrency:waitq:member';
-const GLOBAL_AGENT_NORMAL_WAIT_QUEUE = 'agent:concurrency:waitq:normal';
+export const GLOBAL_AGENT_CONCURRENCY_KEY = 'agent:concurrency:active';
+// Keep the existing V2 Redis key so requests stay in the same queue across upgrades.
+export const GLOBAL_AGENT_WAIT_QUEUE = 'agent:concurrency:waitq:normal';
 const GLOBAL_AGENT_WAIT_HEARTBEAT_KEY = 'agent:concurrency:wait:heartbeat';
 const CAPACITY_RECONCILE_MS = 5_000;
 const GLOBAL_AGENT_WAITER_HEARTBEAT_STALE_MS = 15_000;
-const GLOBAL_AGENT_LIMIT_CACHE_MS = 2_000;
-let cachedGlobalAgentConcurrencyLimit: {
-  value: number;
-  expiresAtMs: number;
-} | null = null;
-async function resolveGlobalAgentConcurrencyLimit(): Promise<number> {
-  if (
-    cachedGlobalAgentConcurrencyLimit &&
-    cachedGlobalAgentConcurrencyLimit.expiresAtMs > Date.now()
-  ) {
-    return cachedGlobalAgentConcurrencyLimit.value;
-  }
-  const value = await getAgentConcurrencyLimit();
-  cachedGlobalAgentConcurrencyLimit = {
-    value,
-    expiresAtMs: Date.now() + GLOBAL_AGENT_LIMIT_CACHE_MS,
-  };
-  return value;
-}
 
-async function enqueueGlobalAgentWaiter(
-  queueKey: string,
-  requestId: string,
-): Promise<void> {
+// Enqueue, refresh liveness and try to acquire in one atomic round trip.
+// NX preserves the original ordering across wakes and missed notifications.
+async function tryAcquireGlobalAgentSlot(requestId: string): Promise<boolean> {
   const now = Date.now();
-  await getRedis().eval(
+  const result = await getRedis().eval(
     `
-    redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
-    redis.call('ZADD', KEYS[1], ARGV[2], ARGV[1])
-    return redis.call('PEXPIRE', KEYS[2], ARGV[3])`,
-    2,
-    queueKey,
+    redis.call('HSET', KEYS[3], ARGV[1], ARGV[2])
+    redis.call('ZADD', KEYS[2], 'NX', ARGV[2], ARGV[1])
+    redis.call('PEXPIRE', KEYS[3], ARGV[3])
+    redis.call('PEXPIRE', KEYS[2], ARGV[3])
+    redis.call('ZREMRANGEBYSCORE', KEYS[1], 0, tonumber(ARGV[2]) - tonumber(ARGV[3]))
+    if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[4]) then return 0 end
+    for i = 1, 10 do
+      local head = redis.call('ZRANGE', KEYS[2], 0, 0)[1]
+      if not head then return 0 end
+      if tonumber(ARGV[2]) - tonumber(redis.call('HGET', KEYS[3], head) or '0') <= tonumber(ARGV[5]) then
+        if head ~= ARGV[1] then return 0 end
+        redis.call('ZREM', KEYS[2], head)
+        redis.call('HDEL', KEYS[3], head)
+        redis.call('ZADD', KEYS[1], ARGV[2], head)
+        return 1
+      end
+      redis.call('ZREM', KEYS[2], head)
+      redis.call('HDEL', KEYS[3], head)
+    end
+    return 0`,
+    3,
+    GLOBAL_AGENT_CONCURRENCY_KEY,
+    GLOBAL_AGENT_WAIT_QUEUE,
     GLOBAL_AGENT_WAIT_HEARTBEAT_KEY,
     requestId,
     now,
-    MAX_REQUEST_TIMEOUT_MS,
-  );
-}
-
-async function removeGlobalAgentWaiter(
-  queueKey: string,
-  requestId: string,
-): Promise<void> {
-  const redis = getRedis();
-  await redis.zrem(queueKey, requestId);
-  await redis.hdel(GLOBAL_AGENT_WAIT_HEARTBEAT_KEY, requestId);
-}
-
-async function tryAcquireQueuedGlobalAgentSlot(input: {
-  requestId: string;
-  limit: number;
-}): Promise<{ acquired: boolean; reason: string }> {
-  const result = await getRedis().eval(
-    `
-    redis.call('HSET', KEYS[4], ARGV[4], ARGV[2])
-    redis.call('ZREMRANGEBYSCORE', KEYS[1], 0, ARGV[3])
-    local now = tonumber(ARGV[2])
-    local hbStale = tonumber(ARGV[5])
-    local function liveHead(zkey)
-      for i = 1, 10 do
-        local head = redis.call('ZRANGE', zkey, 0, 0)[1]
-        if not head then return nil end
-        local hb = tonumber(redis.call('HGET', KEYS[4], head) or '0')
-        if now - hb <= hbStale then return head end
-        redis.call('ZREM', zkey, head)
-        redis.call('HDEL', KEYS[4], head)
-      end
-      return redis.call('ZRANGE', zkey, 0, 0)[1]
-    end
-    if redis.call('ZCARD', KEYS[1]) >= tonumber(ARGV[1]) then
-      return {0, 'busy'}
-    end
-    local memberHead = liveHead(KEYS[2])
-    if memberHead then
-      if memberHead ~= ARGV[4] then
-        return {0, 'not_turn'}
-      end
-      redis.call('ZREM', KEYS[2], ARGV[4])
-      redis.call('HDEL', KEYS[4], ARGV[4])
-      redis.call('ZADD', KEYS[1], ARGV[2], ARGV[4])
-      return {1, 'member'}
-    end
-    local normalHead = liveHead(KEYS[3])
-    if normalHead then
-      if normalHead ~= ARGV[4] then
-        return {0, 'not_turn'}
-      end
-      redis.call('ZREM', KEYS[3], ARGV[4])
-      redis.call('HDEL', KEYS[4], ARGV[4])
-      redis.call('ZADD', KEYS[1], ARGV[2], ARGV[4])
-      return {1, 'normal'}
-    end
-    return {0, 'missing'}
-    `,
-    4,
-    GLOBAL_AGENT_CONCURRENCY_KEY,
-    GLOBAL_AGENT_MEMBER_WAIT_QUEUE,
-    GLOBAL_AGENT_NORMAL_WAIT_QUEUE,
-    GLOBAL_AGENT_WAIT_HEARTBEAT_KEY,
-    input.limit,
-    Date.now(),
-    Date.now() - MAX_REQUEST_TIMEOUT_MS,
-    input.requestId,
+    AI_CHAT_REQUEST_TIMEOUT_MS,
+    GLOBAL_AGENT_CONCURRENCY,
     GLOBAL_AGENT_WAITER_HEARTBEAT_STALE_MS,
   );
-  if (Array.isArray(result)) {
-    return {
-      acquired: result[0] === 1,
-      reason: typeof result[1] === 'string' ? result[1] : 'unknown',
-    };
-  }
-  if (result === 1) {
-    return { acquired: true, reason: 'legacy_success' };
-  }
-  return { acquired: false, reason: 'unknown' };
-}
-
-function waitQueueForPriority(priority: 'member' | 'normal'): string {
-  return priority === 'member'
-    ? GLOBAL_AGENT_MEMBER_WAIT_QUEUE
-    : GLOBAL_AGENT_NORMAL_WAIT_QUEUE;
-}
-
-export async function dequeueGlobalAgentWaiter(): Promise<string | null> {
-  const memberHead = await getRedis().zrange(
-    GLOBAL_AGENT_MEMBER_WAIT_QUEUE,
-    0,
-    0,
-  );
-  if (memberHead[0]) return memberHead[0];
-  const normalHead = await getRedis().zrange(
-    GLOBAL_AGENT_NORMAL_WAIT_QUEUE,
-    0,
-    0,
-  );
-  return normalHead[0] ?? null;
+  return result === 1;
 }
 
 async function acquireGlobalAgentSlot(input: {
   requestId: string;
-  priority: 'member' | 'normal';
-  shouldContinue?: () => boolean;
+  deadlineAtMs: number;
+  shouldContinue: () => boolean;
   onAcquired?: (slotId: string) => void;
 }): Promise<string> {
-  const queue = waitQueueForPriority(input.priority);
   const assertActive = () => {
-    if (input.shouldContinue && !input.shouldContinue()) {
+    if (!input.shouldContinue() || Date.now() >= input.deadlineAtMs)
       throw new Error('请求已取消或超时');
-    }
   };
-  assertActive();
-  await enqueueGlobalAgentWaiter(queue, input.requestId);
   try {
     while (true) {
       const revision = capacityChanged.revision;
       assertActive();
-      const acquired = await tryAcquireQueuedGlobalAgentSlot({
-        requestId: input.requestId,
-        limit: await resolveGlobalAgentConcurrencyLimit(),
-      });
-      if (acquired.acquired) {
+      if (await tryAcquireGlobalAgentSlot(input.requestId)) {
         input.onAcquired?.(input.requestId);
         assertActive();
         return input.requestId;
       }
-      if (acquired.reason === 'missing') {
-        await enqueueGlobalAgentWaiter(queue, input.requestId);
-      }
-      await capacityChanged.wait(CAPACITY_RECONCILE_MS, revision);
+      await capacityChanged.wait(
+        Math.min(
+          CAPACITY_RECONCILE_MS,
+          Math.max(1, input.deadlineAtMs - Date.now()),
+        ),
+        revision,
+      );
     }
   } catch (err) {
-    await removeGlobalAgentWaiter(queue, input.requestId).catch(() => {});
+    const redis = getRedis();
+    await redis.zrem(GLOBAL_AGENT_WAIT_QUEUE, input.requestId).catch(() => {});
+    await redis
+      .hdel(GLOBAL_AGENT_WAIT_HEARTBEAT_KEY, input.requestId)
+      .catch(() => {});
     throw err;
   }
 }
@@ -222,7 +125,6 @@ export async function releaseGlobalAgentSlot(
 export async function acquireAgentExecution(input: {
   requestId: string;
   accountId: string;
-  priority: 'member' | 'normal';
   deadlineAtMs: number;
   shouldContinue: () => boolean;
   onRuntimeReady: (leaseId: string, capacityToken: string) => boolean;
@@ -280,7 +182,7 @@ export async function acquireAgentExecution(input: {
         Date.now(),
         Math.max(1, input.deadlineAtMs - Date.now()),
         GLOBAL_AGENT_WAITER_HEARTBEAT_STALE_MS,
-        MAX_REQUEST_TIMEOUT_MS,
+        AI_CHAT_REQUEST_TIMEOUT_MS,
         capacityToken,
       );
       if (acquired === 1) break;
@@ -295,10 +197,25 @@ export async function acquireAgentExecution(input: {
     assertActive();
     input.onTiming?.('account_wait', Date.now() - stageStartedAt);
     stageStartedAt = Date.now();
-    await ensureLocalAgentRunning(input.accountId, {
-      deadlineAtMs: input.deadlineAtMs,
-      isCancelled: () => !input.shouldContinue(),
-    });
+    const startRuntime = () =>
+      ensureLocalAgentRunning(input.accountId, {
+        deadlineAtMs: input.deadlineAtMs,
+        isCancelled: () => !input.shouldContinue(),
+      });
+    try {
+      await startRuntime();
+    } catch (error) {
+      // No inbox write or model call has happened. The runner waits for the
+      // timed-out child to exit before starting its replacement.
+      if (!(error instanceof AgentReadyTimeoutError)) throw error;
+      assertActive();
+      if (input.deadlineAtMs - Date.now() < error.timeoutMs) throw error;
+      logger.warn(
+        { requestId: input.requestId, timeoutMs: error.timeoutMs },
+        'Agent 启动超时，派发前重新启动一次',
+      );
+      await startRuntime();
+    }
     assertActive();
     const leaseId = retainLocalAgent(input.accountId);
     if (!leaseId)
@@ -331,17 +248,7 @@ export async function acquireAgentExecution(input: {
 }
 
 export function resetAgentScheduler(): void {
-  cachedGlobalAgentConcurrencyLimit = null;
   capacityChanged.reset();
 }
 
 export const stopAgentScheduler = () => capacityChanged.reset();
-
-export async function getAgentConcurrencyKeys() {
-  return {
-    activeKey: GLOBAL_AGENT_CONCURRENCY_KEY,
-    memberQueue: GLOBAL_AGENT_MEMBER_WAIT_QUEUE,
-    normalQueue: GLOBAL_AGENT_NORMAL_WAIT_QUEUE,
-    limit: await resolveGlobalAgentConcurrencyLimit(),
-  };
-}

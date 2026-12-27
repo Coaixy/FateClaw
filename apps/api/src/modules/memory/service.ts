@@ -38,6 +38,7 @@ import {
   memorySpaceId,
   lockMemoryRoot,
   memoryItemDto,
+  memoryItemDtos,
   memorySettingsDto,
   readableMemorySpaces,
   revokeMemorySource,
@@ -209,7 +210,7 @@ export async function listMemory(
   );
   const selected = rows.slice(0, limit);
   return {
-    items: await Promise.all(selected.map((item) => memoryItemDto(item))),
+    items: await memoryItemDtos(selected),
     subjects: subjects.rows,
     next_cursor:
       rows.length > limit
@@ -652,7 +653,7 @@ async function activeRequest(
   }>(
     `SELECT r.memory_scope,r.session_id,r.user_message_id FROM agent_requests r JOIN chat_sessions s ON s.id=r.session_id
      WHERE r.request_id=$1 AND r.account_id=$2 AND r.execution_id=$3 AND r.state='running'
-       AND r.cancel_requested_at IS NULL AND r.deadline_at>clock_timestamp() AND s.deleted_at IS NULL
+       AND (r.engine='legacy' OR r.lease_until>clock_timestamp()) AND r.cancel_requested_at IS NULL AND r.deadline_at>clock_timestamp() AND s.deleted_at IS NULL
        AND r.owner_user_id=s.user_id AND r.account_id=s.account_id AND s.id NOT LIKE 'session-temp-%'
        AND EXISTS(SELECT 1 FROM pi_session_contexts c WHERE c.session_id=s.id
          AND c.context_audience=COALESCE(r.memory_scope->>'contextAudience','')
@@ -721,6 +722,20 @@ async function readWithinDeadline(
         }, policy.recall_timeout_ms);
       }),
     ]);
+    const ids = hydration.excerpts
+      .filter((x) => x.reference.kind === 'item')
+      .map((x) => x.reference.id);
+    if (ids.length && scope) {
+      // A day-level marker on an existing fact, never another transcript or a prerequisite for recall.
+      void getDbPool()
+        .query(
+          `UPDATE memory_items SET last_recalled_at=now()
+       WHERE owner_user_id=$1 AND id=ANY($2::text[]) AND status='active'
+       AND (last_recalled_at IS NULL OR last_recalled_at<now()-interval '1 day')`,
+          [scope.ownerUserId, ids],
+        )
+        .catch(() => logger.debug('记忆引用统计暂不可用'));
+    }
     return { ok: true, mode: operation.mode, hydration };
   } catch (error) {
     const timedOut =
@@ -894,24 +909,38 @@ export function memoryJobDto(job: MemoryJobRow): MemoryJobDto {
   };
 }
 
+type OriginCounts = Record<MemoryItemDto['origin'], number>;
+export function memoryStatus(): Promise<
+  MemoryStatusDto & { by_origin: OriginCounts }
+>;
+export function memoryStatus(ownerUserId: string): Promise<MemoryStatusDto>;
 export async function memoryStatus(
   ownerUserId?: string,
-): Promise<MemoryStatusDto> {
+): Promise<MemoryStatusDto & { by_origin?: OriginCounts }> {
   const db = getDbPool();
   const count = await db.query<{
     pending_jobs: string;
     failed_jobs: string;
     active_items: string;
+    by_origin: OriginCounts;
     indexed_items: string;
   }>(
     `SELECT (SELECT count(*) FROM memory_jobs WHERE ($1::text IS NULL OR owner_user_id=$1) AND state IN ('pending','running'))::text AS pending_jobs,
       (SELECT count(*) FROM memory_jobs WHERE ($1::text IS NULL OR owner_user_id=$1) AND state='failed')::text AS failed_jobs,
-      (SELECT count(*) FROM memory_items WHERE ($1::text IS NULL OR owner_user_id=$1) AND status='active')::text AS active_items,
-      (SELECT count(DISTINCT object_id) FROM memory_index_entries WHERE ($1::text IS NULL OR owner_user_id=$1) AND object_kind='item')::text AS indexed_items`,
+      count(*)::text AS active_items,
+      CASE WHEN $1::text IS NULL THEN jsonb_build_object(
+        'automatic',count(*) FILTER(WHERE origin='automatic'),
+        'explicit',count(*) FILTER(WHERE origin='explicit'),
+        'manual',count(*) FILTER(WHERE origin='manual')
+      ) END AS by_origin,
+      (SELECT count(DISTINCT object_id) FROM memory_index_entries WHERE owner_user_id=$1 AND object_kind='item')::text AS indexed_items
+     FROM memory_items WHERE ($1::text IS NULL OR owner_user_id=$1) AND status='active'`,
     [ownerUserId ?? null],
   );
   const jobs = await db.query<MemoryJobRow>(
-    "SELECT * FROM memory_jobs WHERE ($1::text IS NULL OR owner_user_id=$1) ORDER BY CASE WHEN kind='backfill' AND state IN ('pending','running','paused') THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 20",
+    `SELECT id,kind,state,attempts,processed_count,total_count,error_code,created_at,updated_at
+    FROM memory_jobs WHERE ($1::text IS NULL AND state='failed') OR owner_user_id=$1
+    ORDER BY CASE WHEN kind='backfill' AND state IN ('pending','running','paused') THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 20`,
     [ownerUserId ?? null],
   );
   const row = count.rows[0];
@@ -919,6 +948,7 @@ export async function memoryStatus(
     pending_jobs: Number(row.pending_jobs),
     failed_jobs: Number(row.failed_jobs),
     active_items: Number(row.active_items),
+    ...(ownerUserId === undefined ? { by_origin: row.by_origin } : {}),
     indexed_items: Number(row.indexed_items),
     recent_jobs: jobs.rows.map(memoryJobDto),
   };

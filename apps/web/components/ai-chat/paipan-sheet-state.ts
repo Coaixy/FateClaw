@@ -9,14 +9,12 @@ const { buildInitialDraftForSkill, setValueAtPath } = PAIPAN_SHEET_HELPERS;
 // The sheet owns the draft and its preview so editing cannot commit an obsolete chart.
 type PaipanSheetState = {
   selectedSkill: string;
-  selectedClientId: string | null;
   draft: Record<string, unknown>;
   previewResult: PaipanPreviewResponse | null;
   drafts: Record<
     string,
     {
       draft: Record<string, unknown>;
-      clientId: string | null;
       advancedOpen: boolean;
     }
   >;
@@ -31,11 +29,6 @@ type PaipanSheetAction =
       type: 'changeManyDraft';
       changes: Array<{ path: string[]; value: unknown }>;
     }
-  | {
-      type: 'selectClient';
-      clientId: string | null;
-      changes?: Array<{ path: string[]; value: unknown }>;
-    }
   | { type: 'previewSuccess'; result: PaipanPreviewResponse }
   | { type: 'setSubmitting'; value: boolean }
   | { type: 'toggleAdvanced' }
@@ -44,7 +37,6 @@ type PaipanSheetAction =
 
 export const INITIAL_PAIPAN_SHEET_STATE: PaipanSheetState = {
   selectedSkill: '',
-  selectedClientId: null,
   draft: {},
   previewResult: null,
   drafts: {},
@@ -69,7 +61,6 @@ export function paipanSheetReducer(
       if (state.selectedSkill)
         drafts[state.selectedSkill] = {
           draft: state.draft,
-          clientId: state.selectedClientId,
           advancedOpen: state.advancedOpen,
         };
       const item = action.item;
@@ -80,7 +71,6 @@ export function paipanSheetReducer(
       return {
         ...INITIAL_PAIPAN_SHEET_STATE,
         selectedSkill: item.skill,
-        selectedClientId: saved?.clientId ?? null,
         advancedOpen: saved?.advancedOpen ?? false,
         draft,
         drafts,
@@ -103,25 +93,6 @@ export function paipanSheetReducer(
           state.draft,
         ),
       };
-    case 'selectClient': {
-      // A client change always invalidates the previous preview.
-      const next: PaipanSheetState = {
-        ...state,
-        ...PREVIEW_RESET,
-        selectedClientId: action.clientId,
-      };
-      if (action.changes && action.changes.length > 0) {
-        return {
-          ...next,
-          draft: action.changes.reduce(
-            (nextDraft, change) =>
-              setValueAtPath(nextDraft, change.path, change.value),
-            next.draft,
-          ),
-        };
-      }
-      return next;
-    }
     case 'previewSuccess':
       return {
         ...state,

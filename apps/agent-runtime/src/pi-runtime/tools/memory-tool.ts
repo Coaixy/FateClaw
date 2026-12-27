@@ -1,7 +1,5 @@
-import {
-  defineTool,
-  type ToolDefinition,
-} from '@earendil-works/pi-coding-agent';
+import { defineTool } from './define-tool.js';
+import { type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import {
   isMemoryIsoInstant,

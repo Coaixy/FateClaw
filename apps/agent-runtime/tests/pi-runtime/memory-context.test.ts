@@ -21,10 +21,8 @@ import {
   memoryReferenceKey,
   type RequestMemoryExcerpts,
 } from '#agent/memory-client';
-import {
-  createManagedMemoryCompactionExtension,
-  installManagedMemoryProjection,
-} from '#agent/pi-runtime/memory-context';
+import { createManagedMemoryCompactionExtension } from '#agent/pi-runtime/memory-compaction';
+import { installManagedMemoryProjection } from '#agent/pi-runtime/memory-context';
 import {
   createPiManagedMemoryTools,
   MEMORY_RESULT_FORMAT,

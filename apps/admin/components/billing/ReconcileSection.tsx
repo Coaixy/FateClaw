@@ -26,27 +26,27 @@ export function ReconcileSection({
 }) {
   return (
     <section className="rounded-xl border border-hairline bg-surface-card p-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-3 ">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Wrench size={14} className="text-muted" />
-            <h3 className="text-[14px] font-semibold">修复陈旧预留</h3>
+            <h3 className="text-[14px] font-semibold">释放超时预留</h3>
           </div>
           <p className="mt-1 text-[12px] leading-5 text-muted">
-            手动释放超过陈旧阈值仍冻结中的计费预留，成功后会刷新统计、余额流水和预约列表。
+            仅释放已超时、仍冻结的计费预留。操作会影响用户的可用余额。
           </p>
         </div>
         <div className="grid gap-2 sm:grid-cols-[130px_110px_auto] sm:items-end">
           <label className="min-w-0">
             <span className="mb-1 block text-[12px] text-muted">
-              陈旧分钟数
+              冻结时长（分钟）
             </span>
             <input
               type="number"
               min={1}
               value={staleMinutes}
               onChange={(event) => onStaleMinutesChange(event.target.value)}
-              placeholder="后端默认"
+              placeholder="系统默认"
               className="h-9 w-full rounded-md border border-hairline bg-canvas px-2.5 text-[13px] outline-none focus:border-hairline"
             />
           </label>
@@ -73,7 +73,7 @@ export function ReconcileSection({
             ) : (
               <ShieldAlert size={13} />
             )}
-            修复陈旧预留
+            释放超时预留
           </button>
         </div>
       </div>

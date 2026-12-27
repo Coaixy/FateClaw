@@ -75,15 +75,16 @@ describe('local result recovery', () => {
     query.mockResolvedValue({ rowCount: 1 });
     const push = vi.fn().mockResolvedValue(1);
     await replayDurableResults('a', push);
-    expect(push).toHaveBeenCalledWith('ipc:a:outbox', JSON.stringify(response));
+    expect(push).toHaveBeenCalledWith(
+      'ipc:a:ai-chat:outbox',
+      JSON.stringify(response),
+    );
     expect(await readSpooledResults('a')).toEqual([]);
   });
   it('retains an unconfirmed result when the database still shows queued', async () => {
-    query
-      .mockResolvedValueOnce({ rowCount: 0 })
-      .mockResolvedValueOnce({
-        rows: [{ execution_id: 'e', account_id: 'a', state: 'queued' }],
-      });
+    query.mockResolvedValueOnce({ rowCount: 0 }).mockResolvedValueOnce({
+      rows: [{ execution_id: 'e', account_id: 'a', state: 'queued' }],
+    });
     const push = vi.fn();
     await deliverDurableResult(request, response, push);
     expect(await readSpooledResults('a')).toHaveLength(1);

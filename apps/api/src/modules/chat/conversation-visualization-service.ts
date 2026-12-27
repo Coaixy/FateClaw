@@ -162,6 +162,12 @@ export async function executeConversationVisualization(
         },
         db,
       );
+      if (owner.shared)
+        await db.query(
+          `INSERT INTO conversation_actions(request_id,action_id,kind,fingerprint,result_id)
+        VALUES($1,$2,'visualization',$3,$4)`,
+          [request.requestId, 'visualization:' + inputHash, inputHash, id],
+        );
       await db.query('UPDATE chat_sessions SET updated_at=now() WHERE id=$1', [
         owner.sessionId,
       ]);

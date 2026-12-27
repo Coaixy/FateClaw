@@ -1,37 +1,23 @@
 /**
  * 账号 HTTP 场景服务层。
  *
- * 负责账号归属校验、账号绑定流程和运行时停启编排，
+ * 负责账号归属校验与固定资料，
  * 让 route 只保留请求解析和响应映射。
  */
 
-import type {
-  AccountDto,
-  AccountSoulDto,
-  QrCodeResultDto,
-  QrCodeStatusResultDto,
-} from '@fateclaw/contracts/account';
+import type { AccountDto, AccountSoulDto } from '@fateclaw/contracts/account';
 import {
   deleteAccount,
-  bindAccountToUser,
   getAccount,
-  getAccountsByUserId,
   getUserById,
+  getAccountsByUserId,
   getUserSoulEditEnabled,
   getUserSoulContent,
   updateSoulContent,
   updateUserSoulContent,
   updateUserSoulEditEnabled,
-  updateAccount,
 } from '#infrastructure/db';
-import { getLoginQrCode, getQrCodeStatus } from '#infrastructure/ilink';
-import { WECHAT_DEVICE_BINDING_DISABLED_MESSAGE } from './account-service.js';
-import { removeAccountListener } from '#runtime/ipc-worker';
-import { stopLocalAgent } from '#runtime/local-runner';
-import { stopAccountPolling } from '#runtime/poller';
-import { activateAccount } from '#runtime/wechat-runtime';
 import { fail, ok, type ServiceResult } from '#shared/service-result';
-import { getRuntimeEntitlementSnapshot } from '#modules/billing/entitlements';
 import {
   toAccountDto,
   toAccountSoulDto,
@@ -39,20 +25,6 @@ import {
 
 const MAX_SOUL_CHARS = 50_000;
 const SOUL_TOO_LONG = '固定资料不能超过 50000 字符';
-
-export async function checkAccountBindingLimit(
-  userId: string,
-): Promise<string | null> {
-  const user = await getUserById(userId);
-  if (!user) return '用户不存在';
-  const entitlement = await getRuntimeEntitlementSnapshot(user.id);
-  if (!entitlement.canUseWechatClaw) {
-    return WECHAT_DEVICE_BINDING_DISABLED_MESSAGE;
-  }
-  const accounts = await getAccountsByUserId(user.id);
-  if (accounts.length >= 1) return '会员当前最多绑定 1 个微信 Claw';
-  return null;
-}
 
 export async function listSafeAccountsForUser(
   userId: string,
@@ -117,7 +89,7 @@ export async function updateOwnedSoulContent(
 /**
  * 更新当前用户的用户级 Soul 自定义人格。
  *
- * 保存后新的站内 AI Chat 请求会通过 Pi Runtime context 注入这份内容。
+ * 保存后新的站内 AI Chat 请求会在获得本人授权后读取这份内容。
  */
 export async function updateOwnedUserSoulContent(
   userId: string,
@@ -155,27 +127,6 @@ export async function updateOwnedUserSoulEditEnabled(
   return ok({ success: true });
 }
 
-export async function bindAccountForUser(
-  userId: string,
-  accountId: string,
-): Promise<ServiceResult<{ success: true }>> {
-  const limit = await checkAccountBindingLimit(userId);
-  if (limit) {
-    return fail(limit === '用户不存在' ? 404 : 403, limit);
-  }
-  const account = await getAccount(accountId);
-  if (!account) {
-    return fail(404, '账号不存在');
-  }
-  if (account.owner_id && account.owner_id !== userId) {
-    return fail(403, '账号已被其他用户绑定');
-  }
-  await bindAccountToUser(account.id, userId);
-  await updateAccount(account.id, { enabled: true });
-  await activateAccount({ ...account, owner_id: userId, enabled: true });
-  return ok({ success: true });
-}
-
 export async function deleteOwnedAccountAndRuntime(
   userId: string,
   accountId: string,
@@ -184,64 +135,8 @@ export async function deleteOwnedAccountAndRuntime(
   if (!account || account.owner_id !== userId) {
     return fail(404, '账号不存在');
   }
-  stopAccountPolling(account.id);
-  removeAccountListener(account.id);
-  stopLocalAgent(account.id);
   await updateSoulContent(account.id, '');
   await deleteAccount(account.id);
 
   return ok({ success: true });
-}
-
-export async function requestAccountBindingQrCode(
-  userId: string,
-): Promise<ServiceResult<QrCodeResultDto>> {
-  const limit = await checkAccountBindingLimit(userId);
-  if (limit) {
-    return fail(limit === '用户不存在' ? 404 : 403, limit);
-  }
-  const qrcode = await getLoginQrCode();
-  return ok({
-    qrcode: qrcode.qrcode,
-    qrcode_url: qrcode.qrcode_img_content,
-  });
-}
-
-export async function getAccountBindingQrCodeStatus(
-  userId: string,
-  qrcode: string,
-): Promise<ServiceResult<QrCodeStatusResultDto>> {
-  const limit = await checkAccountBindingLimit(userId);
-  if (limit) {
-    return fail(limit === '用户不存在' ? 404 : 403, limit);
-  }
-  const status = await getQrCodeStatus(qrcode);
-  if (status.status !== 'confirmed') {
-    return ok({ status: status.status });
-  }
-  if (!status.ilink_bot_id || !status.ilink_user_id || !status.bot_token) {
-    return fail(502, '微信授权结果缺少账号信息');
-  }
-  const account = await getAccount(status.ilink_bot_id);
-  if (account?.owner_id && account.owner_id !== userId) {
-    return fail(403, '账号已被其他用户绑定');
-  }
-  if (account) {
-    await bindAccountToUser(account.id, userId);
-    await updateAccount(account.id, { enabled: true });
-    await activateAccount({ ...account, owner_id: userId, enabled: true });
-  } else {
-    const { addAccount } = await import('./account-service.js');
-    const created = await addAccount(
-      status.ilink_user_id.split('@')[0] ?? '微信用户',
-      status.ilink_user_id,
-      status.bot_token,
-      status.ilink_bot_id,
-      status.baseurl,
-    );
-    await bindAccountToUser(created.id, userId);
-    await updateAccount(created.id, { enabled: true });
-    await activateAccount({ ...created, owner_id: userId, enabled: true });
-  }
-  return ok({ status: 'confirmed' });
 }

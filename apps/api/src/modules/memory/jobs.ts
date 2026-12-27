@@ -11,6 +11,10 @@ import {
   MemoryError,
   isoDate,
   memoryHash,
+  durableMemoryStatement,
+  inactiveAutomaticMemory,
+  memorySourceHasNoStatement,
+  memoryStatementText,
   type MemoryItemRow,
   type MemoryJobRow,
   type MemoryScopeRow,
@@ -319,31 +323,25 @@ async function activeFacts(
   scope: MemoryRequestScope,
   subjectIds: string[],
   db: DbQueryable,
-  itemIds?: string[],
+  limit: number,
 ): Promise<MemoryItemRow[]> {
   const { rows } = await db.query<MemoryItemRow>(
     `SELECT i.* FROM memory_items i JOIN memory_entities e ON e.id=i.subject_id
        LEFT JOIN client_profiles c ON c.id=e.client_id
      WHERE i.scope_id=$1 AND i.owner_user_id=$2 AND i.subject_id=ANY($3::text[])
        AND i.status='active' AND i.epoch=$4 AND i.assertion_type<>'inferred'
-       AND ($5::text[] IS NULL OR i.id=ANY($5::text[]))
        AND e.owner_user_id=$2 AND e.deleted_at IS NULL AND (e.client_id IS NULL OR c.user_id=$2 AND c.deleted_at IS NULL)
        AND NOT EXISTS(SELECT 1 FROM memory_exclusions x WHERE x.scope_id=i.scope_id AND x.owner_user_id=$2
          AND (x.subject_id IS NULL OR x.subject_id=i.subject_id)
          AND (x.family_id=i.family_id OR x.content_hash=i.content_hash OR x.fact_key=i.fact_key)
          AND (x.persistent OR i.observed_at<=x.cutoff_at))
-     ORDER BY i.observed_at DESC,i.source_sequence DESC,i.id LIMIT 128`,
-    [
-      memorySpaceId(scope),
-      scope.ownerUserId,
-      subjectIds,
-      scope.epoch,
-      itemIds ?? null,
-    ],
+     ORDER BY i.observed_at DESC,i.source_sequence DESC,i.id LIMIT $5`,
+    [memorySpaceId(scope), scope.ownerUserId, subjectIds, scope.epoch, limit],
   );
   const supported: MemoryItemRow[] = [];
   for (const item of rows)
-    if (await supportedItem(item, db)) supported.push(item);
+    if (!inactiveAutomaticMemory(item) && (await supportedItem(item, db)))
+      supported.push(item);
   return supported;
 }
 
@@ -382,7 +380,7 @@ async function budgeted<T extends MemoryModelResult>(
   policy: MemoryRuntimePolicy,
   purpose: string,
   tokens: number,
-  run: () => Promise<T>,
+  run: (reservationId: string) => Promise<T>,
 ): Promise<T> {
   const reservationArgs = {
     ownerUserId: job.owner_user_id,
@@ -396,7 +394,7 @@ async function budgeted<T extends MemoryModelResult>(
   const started = performance.now();
   let result: T;
   try {
-    result = await run();
+    result = await run(reservation.id);
   } catch (error) {
     await settleMemoryBudget(reservation, {
       purpose,
@@ -517,49 +515,6 @@ function existingFact(item: MemoryItemRow): MemoryExistingFact {
   };
 }
 
-const SHORT_ANSWER_CHARS = 40;
-const ASSISTANT_TAIL_CHARS = 300;
-
-/**
- * A short answer such as "1990年" means nothing without the question it answers. Only the
- * assistant reply to the same audience is used, so one WeChat sender never sees another's turn.
- */
-async function previousAssistantTail(
-  source: CurrentSource,
-  db: DbQueryable,
-): Promise<string | undefined> {
-  if (
-    source.source_kind !== 'message' ||
-    !source.session_id ||
-    [...source.content.trim()].length > SHORT_ANSWER_CHARS
-  )
-    return undefined;
-  // Only the message immediately before the answer, so a later unrelated short message never
-  // inherits an old question.
-  const { rows } = await db.query<{
-    content: string;
-    is_bot_message: boolean | null;
-    kind: string | null;
-    audience: string | null;
-  }>(
-    `SELECT m.content,m.is_bot_message,m.metadata->>'kind' AS kind,
-       COALESCE(r.memory_scope->>'contextAudience','') AS audience
-     FROM messages m LEFT JOIN agent_requests r ON r.request_id=m.metadata->>'request_id'
-     WHERE m.session_id=$1 AND m.deleted_at IS NULL AND m.timestamp<$2::timestamptz
-     ORDER BY m.timestamp DESC,m.id DESC LIMIT 1`,
-    [source.session_id, source.observed_at],
-  );
-  const previous = rows[0];
-  if (
-    !previous?.is_bot_message ||
-    previous.kind === 'error' ||
-    previous.audience !== (source.identity_snapshot?.contextAudience ?? '')
-  )
-    return undefined;
-  const text = previous.content.trim();
-  return text ? [...text].slice(-ASSISTANT_TAIL_CHARS).join('') : undefined;
-}
-
 /** Only complete paragraphs or sentences are eligible extraction batches. */
 export function splitMemoryExtractionSource(
   source: MemorySourceInput,
@@ -594,7 +549,7 @@ export function splitMemoryExtractionSource(
     for (const sentence of sentences) {
       if (!fits(sentence))
         throw new MemoryError(
-          '单条完整陈述超过记忆模型输入预算，请提高预算或手工拆分。',
+          '这段话太长，请分段保存需要记住的内容。',
           422,
           'MEMORY.SOURCE_TOO_LARGE',
         );
@@ -633,19 +588,53 @@ async function processExtract(
     source.subject_kind === 'unresolved'
   )
     throw new StaleMemoryJob('MEMORY.INELIGIBLE_SOURCE');
+  if (
+    source.source_role === 'user' &&
+    memorySourceHasNoStatement(source.content)
+  ) {
+    await applyJob(job, options, true, async (client) => {
+      await client.query(
+        'UPDATE memory_sources SET extracted_revision=$2 WHERE id=$1 AND revision=$2',
+        [source.id, source.revision],
+      );
+      return { state: 'succeeded' };
+    });
+    return;
+  }
   // Fails before the existing-fact queries; the reservation below stays the authoritative check.
   await assertMemoryBudgetOpen(policy);
   const supported = await activeFacts(
     scope,
     [...new Set([scope.subjectId, actorSubjectId(scope)])],
     db,
+    policy.recall_max_results,
   );
   const existing = supported.map(existingFact);
-  const previousAssistant = await previousAssistantTail(source, db);
-  const input = {
-    ...sourceInput(source, scope),
-    ...(previousAssistant ? { previousAssistant } : {}),
-  };
+  const input = sourceInput(
+    source,
+    scope,
+    source.source_role === 'user'
+      ? memoryStatementText(source.content)
+      : source.content,
+  );
+  const retained = input.content.trim().replace(/\s+/g, ' ');
+  if (
+    source.source_role === 'user' &&
+    existing.some(
+      (x) =>
+        x.subjectId === source.subject_id &&
+        x.content.trim().replace(/\s+/g, ' ') === retained,
+    )
+  ) {
+    await applyJob(job, options, true, async (client) => {
+      await client.query(
+        'UPDATE memory_sources SET extracted_revision=$2 WHERE id=$1 AND revision=$2',
+        [source.id, source.revision],
+      );
+      return { state: 'succeeded' };
+    });
+    return;
+  }
   // Existing facts are optional context; canonical source statements are never cropped.
   while (
     existing.length &&
@@ -676,7 +665,7 @@ async function processExtract(
         'MEMORY.INVALID_CURSOR',
       );
     spans = storedBatches;
-    batches = spans.map((span) => source.content.slice(span.start, span.end));
+    batches = spans.map((span) => input.content.slice(span.start, span.end));
   } else {
     batches = splitMemoryExtractionSource(input, [], policy);
     let start = 0;
@@ -690,6 +679,25 @@ async function processExtract(
   if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor >= batches.length)
     throw new MemoryError('记忆提炼进度无效。', 409, 'MEMORY.INVALID_CURSOR');
   const batch = { ...input, content: batches[cursor] };
+  if (!batch.content.trim()) {
+    await applyJob(job, options, true, async (client) => {
+      if (cursor + 1 < spans.length)
+        return {
+          state: 'pending',
+          payload: {
+            ...job.payload,
+            extractionBatches: spans,
+            extractionCursor: cursor + 1,
+          },
+        };
+      await client.query(
+        'UPDATE memory_sources SET extracted_revision=$2 WHERE id=$1 AND revision=$2',
+        [source.id, source.revision],
+      );
+      return { state: 'succeeded' };
+    });
+    return;
+  }
   while (
     existing.length &&
     estimateMemoryExtractionInput([batch], existing) >
@@ -701,7 +709,7 @@ async function processExtract(
     policy.extraction_input_tokens
   )
     throw new MemoryError(
-      '已保存的完整分段超过当前输入预算，请调整预算后重试。',
+      '这段话太长，请分段保存需要记住的内容。',
       422,
       'MEMORY.SOURCE_TOO_LARGE',
     );
@@ -711,13 +719,17 @@ async function processExtract(
     'memory.extract',
     estimateMemoryExtractionInput([batch], existing) +
       policy.extraction_output_tokens,
-    () =>
+    (reservationId) =>
       (options.processors?.extract ?? extractMemoryCandidates)({
         sources: [batch],
         existing,
         policy,
         signal: options.signal,
         runner: options.modelOptions?.runner,
+        attemptId:
+          options.modelOptions?.runner || options.modelOptions?.resolveModel
+            ? undefined
+            : reservationId,
         resolveModel: options.modelOptions?.resolveModel,
       }),
   );
@@ -740,6 +752,11 @@ async function processExtract(
           'MEMORY.INVALID_EVIDENCE',
         );
       try {
+        if (
+          source.source_role === 'user' &&
+          !durableMemoryStatement(candidate.quote)
+        )
+          continue;
         await insertMemoryItem(client, {
           scope: currentScope,
           subjectId: candidate.subjectId,
@@ -1073,6 +1090,7 @@ async function processBackfill(
        AND ($10::timestamptz IS NULL OR m.timestamp>$10)
        AND ($12::text[] IS NULL OR historical_scope.id=ANY($12::text[]))
        AND NOT m.is_from_me AND m.is_bot_message IS NOT TRUE
+       AND m.metadata->>'interactive_answer' IS DISTINCT FROM 'true'
      ORDER BY m.timestamp,m.account_id,m.id LIMIT $11`,
     [
       job.owner_user_id,
@@ -1093,6 +1111,7 @@ async function processBackfill(
   await applyJob(job, options, true, async (db) => {
     for (const message of rows) {
       options.signal?.throwIfAborted();
+      if (memorySourceHasNoStatement(message.content)) continue;
       let identity: Awaited<ReturnType<typeof backfillScope>>;
       try {
         identity = await backfillScope(db, job, message);

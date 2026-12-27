@@ -30,8 +30,7 @@ const BRANCHES = [
   '戌',
   '亥',
 ];
-const GANZHI_PATTERN =
-  /[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]/u;
+const GANZHI_PATTERN = /[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]/u;
 const VALID_SIXTY_CYCLES = new Set(
   Array.from({ length: 60 }, (_, index) => {
     return `${STEMS[index % STEMS.length]}${BRANCHES[index % BRANCHES.length]}`;
@@ -62,9 +61,7 @@ function normalizePillar(value: unknown): string | undefined {
   return VALID_SIXTY_CYCLES.has(pillar) ? pillar : undefined;
 }
 
-function normalizeRequest(
-  raw: unknown,
-): PaipanGanzhiReverseRequestDto | null {
+function normalizeRequest(raw: unknown): PaipanGanzhiReverseRequestDto | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const source = raw as Record<string, unknown>;
   const startYear = readInteger(source.startYear);

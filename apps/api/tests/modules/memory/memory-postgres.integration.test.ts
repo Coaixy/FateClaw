@@ -1,3 +1,4 @@
+import { installOfficialAgentFixture } from '../../official-agent-fixture.js';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import {
@@ -76,7 +77,7 @@ const connectionString = process.env.FATECLAW_TEST_TEXT_MEMORY_DATABASE_URL;
 const schema = `memory_test_${randomUUID().replace(/-/g, '')}`;
 const runtime: LlmRuntimeSnapshot = {
   source: 'official',
-  billingMode: 'none',
+  billingMode: 'metered',
   modelConfigId: 'synthetic',
   piApi: 'openai-completions',
   model: 'synthetic',
@@ -122,6 +123,7 @@ describe.skipIf(!connectionString)(
         await client.query('BEGIN');
         await crossConversationMemoryMigration.up(client);
         await memoryReliabilityMigration.up(client);
+        await installOfficialAgentFixture(client);
         await client.query('COMMIT');
       } finally {
         client.release();
@@ -133,7 +135,7 @@ describe.skipIf(!connectionString)(
         'TRUNCATE users,agent_requests,agent_result_deliveries,memory_daily_budgets CASCADE',
       );
       await getDbPool().query(
-        "UPDATE runtime_config SET memory_policy=$1::jsonb WHERE id='default'",
+        "UPDATE memory_control SET enabled=($1::jsonb->>'enabled')::boolean,revision=($1::jsonb->>'revision')::int WHERE id='default'",
         [JSON.stringify(DEFAULT_MEMORY_RUNTIME_POLICY)],
       );
       await getDbPool().query(
@@ -279,8 +281,70 @@ describe.skipIf(!connectionString)(
       ).toBe(1);
     });
 
+    it('pauses the whole service without changing a personal preference or queuing deferred work', async () => {
+      await getDbPool().query(`UPDATE memory_control SET enabled=false`);
+      const paused = await turn('session-a', '我喜欢喝咖啡。');
+      expect(paused.scope).toMatchObject({
+        learningEnabled: false,
+        recallEnabled: false,
+        chatEditingEnabled: false,
+      });
+      expect((await listMemory('owner')).settings.learning_enabled).toBe(true);
+      expect(
+        (await getDbPool().query('SELECT id FROM memory_jobs')).rows,
+      ).toEqual([]);
+    });
+    it('keeps an old automatic fragment manageable without injecting it or its original message', async () => {
+      const a = await turn('session-a', '我打算考研');
+      const source = await getCurrentMemorySource(
+        (
+          await getDbPool().query(
+            'SELECT id FROM memory_sources WHERE message_id=$1',
+            [a.messageId],
+          )
+        ).rows[0].id,
+      );
+      const item = await withMemoryTransaction((db) =>
+        insertMemoryItem(db, {
+          scope: a.scope,
+          content: '我打算考研',
+          kind: 'plan',
+          origin: 'automatic',
+          source: source!,
+          quote: '我打算考研',
+        }),
+      );
+      expect((await listMemory('owner')).items[0]).toMatchObject({
+        id: item.id,
+        excluded_from_recall: true,
+      });
+      const b = await turn('session-b', '我以前有什么计划？');
+      expect(
+        (
+          await prepare(
+            b.scope,
+            'session-b',
+            [
+              { kind: 'item', id: item.id, revision: item.revision },
+              { kind: 'source', id: source!.id, revision: 1 },
+            ],
+            '考研',
+          )
+        ).excerpts,
+      ).toEqual([]);
+      const explicit = await createManualMemory('owner', {
+        content: '我打算考研',
+        kind: 'plan',
+      });
+      expect(explicit.excluded_from_recall).toBeUndefined();
+      expect(
+        (await prepare(b.scope, 'session-b')).excerpts.some(
+          (row) => row.text === '我打算考研',
+        ),
+      ).toBe(true);
+    });
     it('atomically captures submitted user statements and private identity before any assistant completion', async () => {
-      const a = await turn('session-a', '我准备参加考研。');
+      const a = await turn('session-a', '我在杭州读研。');
       expect(a.scope.learningEnabled).toBe(true);
       const admitted = (
         await getDbPool().query(
@@ -308,7 +372,7 @@ describe.skipIf(!connectionString)(
       const b = await turn('session-b', '我应该怎样安排学习？');
       const hydrated = await prepare(b.scope, 'session-b');
       expect(
-        hydrated.excerpts.some((row) => row.text.includes('我准备参加考研')),
+        hydrated.excerpts.some((row) => row.text.includes('我在杭州读研')),
       ).toBe(true);
       expect(
         hydrated.excerpts.some((row) => row.text.includes('怎样安排')),
@@ -367,6 +431,10 @@ describe.skipIf(!connectionString)(
       expect(
         recalled.excerpts.some((excerpt) => excerpt.text.includes('咖啡')),
       ).toBe(true);
+      expect(await memoryStatus()).toMatchObject({
+        active_items: 1,
+        by_origin: { automatic: 1, manual: 0, explicit: 0 },
+      });
       expect(await memoryStatus('owner')).toMatchObject({
         active_items: 1,
         indexed_items: 1,
@@ -469,7 +537,7 @@ describe.skipIf(!connectionString)(
     });
 
     it('does not echo the current conversation back as a remembered source', async () => {
-      const a = await turn('session-a', '我下周三要去体检。');
+      const a = await turn('session-a', '我每年三月都会体检。');
       const sourceText = (hydration: MemoryHydration) =>
         hydration.excerpts.filter(
           (excerpt) =>
@@ -669,7 +737,7 @@ describe.skipIf(!connectionString)(
     });
 
     it('does not resume old learning after an off/on cycle and still permits direct user edits', async () => {
-      const a = await turn('session-a', '我在准备考试。');
+      const a = await turn('session-a', '我在医院工作。');
       await getDbPool().query(
         "UPDATE memory_jobs SET state='running',lease_token='old-lease',lease_until=clock_timestamp()+interval '1 minute' WHERE request_id=$1",
         [a.requestId],
@@ -1835,7 +1903,10 @@ describe.skipIf(!connectionString)(
         executionId: a.executionId,
         operation: {
           mode: 'prepare',
-          references: [400, 800, 1200, 1600, 1800].map(page),
+          references: Array.from({ length: 40 }, (_, i) => ({
+            ...page(400 + i),
+            limit: 1,
+          })),
         },
       });
       if (!result.ok || result.mode !== 'prepare')
@@ -1843,7 +1914,12 @@ describe.skipIf(!connectionString)(
       const offsets = result.hydration.excerpts
         .filter((excerpt) => !excerpt.automatic)
         .map((excerpt) => excerpt.reference.offset);
-      expect(offsets).toEqual([1200, 1600, 1800]);
+      expect(offsets.length).toBeGreaterThan(0);
+      expect(offsets.every((offset) => offset! >= 404)).toBe(true);
+      expect(offsets.at(-1)).toBe(439);
+      expect((await getMemoryRuntimePolicy()).recall_max_results).toBe(
+        DEFAULT_MEMORY_RUNTIME_POLICY.recall_max_results,
+      );
       await updateMemorySettings('owner', {
         revision: (await listMemory('owner')).settings.revision,
         recall_enabled: false,

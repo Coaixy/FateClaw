@@ -1,4 +1,8 @@
-import { hexagramName } from '../../utils/chart/iching-utils';
+import {
+  hexagramName,
+  castMethodName,
+  movingLineNames,
+} from '@fateclaw/contracts/chat';
 import { ChevronRight } from 'lucide-react';
 import { ChartGlyph } from '../ui/chart-glyph';
 
@@ -15,9 +19,9 @@ export function chartSummary(skill: string, raw: unknown, title: string) {
   ) {
     const start = hexagramName(data.benGua),
       end = hexagramName(data.zhiGua);
-    const moving = Array.from(yao).flatMap((v, i) =>
-      v === '6' || v === '9' ? ['初二三四五上'[i] + '爻'] : [],
-    );
+    const moving = movingLineNames(yao);
+    const method = castMethodName(data.method);
+    const movement = moving.length ? moving.join('、') + '动' : '静卦';
     const month = text(record(data.ganZhiMonth).gz);
     const day = text(record(data.ganZhiDay).gz);
     const calendar = [
@@ -34,14 +38,13 @@ export function chartSummary(skill: string, raw: unknown, title: string) {
           : start
         : title,
       yao,
-      detail:
-        skill === 'iching-paipan' && calendar
-          ? [calendar, moving.length ? moving.length + ' 爻动' : '静卦'].join(
-              ' · ',
-            )
-          : [title, skill === 'jingzhan-paipan' && moving.join('、'), yao]
-              .filter(Boolean)
-              .join(' · '),
+      detail: [
+        method,
+        movement,
+        skill === 'iching-paipan' && calendar ? calendar : yao,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     };
   }
   if (skill === 'qimen-paipan' && text(data.排局)) {

@@ -10,6 +10,7 @@ import {
   setAdminKey,
 } from '@/lib/admin-api';
 import { replaceAdminDocument } from '@/lib/admin-navigation';
+import { BrandSeal } from '@fateclaw/chat-ui/components/brand/brand-marks';
 import { Loader2 } from 'lucide-react';
 
 export default function AdminLoginPage() {
@@ -76,11 +77,13 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <div className="min-h-dvh flex items-center justify-center p-4">
-      <div className="w-full max-w-[340px] px-4 sm:px-0">
+    <div className="desk-login min-h-dvh flex items-center justify-center p-4">
+      <div className="desk-panel w-full max-w-[410px] p-8">
         <div className="mb-8">
           <div className="mb-6">
-            <span className="text-sm font-semibold">命枢 Admin</span>
+            <span className="desk-brand">
+              <BrandSeal className="size-9" /> 守义
+            </span>
           </div>
           <h1 className="text-xl font-semibold tracking-tight">管理后台</h1>
           <p className="text-[13px] text-muted mt-1">输入管理密钥以访问</p>
@@ -97,7 +100,7 @@ export default function AdminLoginPage() {
               onChange={(e) => setKey(e.target.value)}
               required
               className="w-full h-9 px-3 rounded-md border border-hairline bg-canvas text-sm placeholder:text-muted focus:outline-none focus:border-hairline transition-colors duration-100"
-              placeholder="MANAGER_KEY / USER_MANAGER_KEY"
+              placeholder="输入密钥"
               autoFocus
             />
           </div>
@@ -109,7 +112,7 @@ export default function AdminLoginPage() {
               onChange={(e) => setRemember(e.target.checked)}
               className="h-4 w-4 rounded border border-hairline bg-canvas accent-primary"
             />
-            默认记住此设备
+            记住此设备
           </label>
 
           {error && <p className="text-[13px] text-error">{error}</p>}

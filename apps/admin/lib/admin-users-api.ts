@@ -5,9 +5,7 @@ import type {
   WalletTransaction,
   AdminBalanceGrant,
   UserDetail,
-  AdminMembershipState,
 } from './admin-api';
-import type { MembershipPlanKey } from '@fateclaw/contracts/membership';
 
 export const adminUsersApi = {
   users: (params?: { page?: number; page_size?: number; q?: string }) => {
@@ -40,22 +38,6 @@ export const adminUsersApi = {
         method: 'POST',
         body: JSON.stringify({ password }),
       },
-    ),
-  setUserMembership: (
-    id: string,
-    data: { plan_key: MembershipPlanKey; current_period_end: string },
-  ) =>
-    adminRequest<AdminMembershipState>(
-      `/api/admin/users/${encodeURIComponent(id)}/membership`,
-      {
-        method: 'POST',
-        body: JSON.stringify(data),
-      },
-    ),
-  cancelUserMembership: (id: string) =>
-    adminRequest<AdminMembershipState>(
-      `/api/admin/users/${encodeURIComponent(id)}/membership`,
-      { method: 'DELETE' },
     ),
   adjustPurchasedBalance: (
     id: string,

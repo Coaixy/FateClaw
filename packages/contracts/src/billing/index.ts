@@ -62,9 +62,7 @@ export interface BillingStatusDto {
   bonus_coins: number;
   reserved_coins: number;
   available_coins: number;
-  membership: MembershipStatusDto;
-  membership_entitlements: MembershipEntitlementDto[];
-  membership_plans: MembershipPlanDto[];
+
 }
 
 /** 会员权益时间轴片段，按实际生效顺序返回给前端展示。 */

@@ -1,3 +1,4 @@
+import { chartPool } from './chart-pool.js';
 import type {
   PaipanCatalogItemDto,
   SkillContextEntryDto,
@@ -301,6 +302,16 @@ function validateDirectPaipanInput(
   return data;
 }
 
+let calculators: ReturnType<typeof chartPool> | undefined;
+export function startChartCalculators() {
+  calculators ??= chartPool(2);
+  return async () => {
+    const active = calculators;
+    calculators = undefined;
+    await active?.close();
+  };
+}
+
 async function executeInternalPaipan(args: {
   skill: PaipanRegistryEntry;
   input: Record<string, unknown>;
@@ -318,6 +329,8 @@ async function executeInternalPaipan(args: {
     args.skill.parameters,
   );
   try {
+    if (calculators)
+      return await calculators.compute(args.skill.dir, validatedInput);
     return await args.skill.runner(validatedInput);
   } catch (error) {
     if (error instanceof DirectPaipanError) throw error;

@@ -4,6 +4,7 @@ import {
   quarantineAiChatResult,
   processingOutboxKey,
 } from './reliable-ai-chat-outbox.js';
+import { agentResultQueue } from '@fateclaw/contracts/agent';
 import { decodeRuntimeIpc, encodeRuntimeIpc } from './ipc-security.js';
 import { InvalidRuntimeIpcError } from '@fateclaw/contracts/runtime-ipc';
 /**
@@ -71,16 +72,8 @@ interface StaleInboxPayload {
   timestamp?: unknown;
 }
 
-/**
- * 判断堆积消息是否是可以安全按站内 AI Chat 逻辑清理的请求。
- *
- * inbox 队列同时被通用 resident agent 调度（微信等场景，`type` 也可能是
- * `'chat'`）复用，两者 payload 形状不同。这里用三重校验兜底：`requestId`
- * 前缀（站内 AI Chat 固定 `aichat-` 开头，见 `chat-session-service.ts` 的
- * `createAiChatRequestId`）+ `accountId` + 非空 `sessionId`（微信
- * autoDeliver=true 场景没有 sessionId）。三者都满足才认为形状匹配，
- * 否则只告警、不动数据，避免误处理非 AI Chat 消息。
- */
+// Historical inboxes can contain non-chat envelopes. Only recover a recognized
+// web turn with a stable session and request identity.
 function isRecoverableAiChatInboxPayload(payload: StaleInboxPayload): boolean {
   return (
     payload.type === 'chat' &&
@@ -279,11 +272,11 @@ async function sweepInboxQueue(queueKey: string): Promise<void> {
     `,
       2,
       queueKey,
-      `ipc:${accountId}:ai-chat:outbox`,
+      agentResultQueue(accountId),
       raw,
       encodeRuntimeIpc(
         accountId,
-        `ipc:${accountId}:ai-chat:outbox`,
+        agentResultQueue(accountId),
         JSON.stringify(failure),
       ),
     );

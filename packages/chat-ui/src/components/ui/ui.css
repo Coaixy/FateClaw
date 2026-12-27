@@ -441,26 +441,44 @@
   position: absolute;
   inset: 0;
   background: var(--ui-overlay);
-
-  animation: ui-fade 0.22s backwards;
   transition: opacity var(--ui-exit) ease-out;
 }
-.ui-overlay:has(.ui-sheet[data-closing]) .ui-scrim {
+@starting-style {
+  .ui-scrim {
+    opacity: 0;
+  }
+}
+.ui-scrim:has(+ .ui-sheet[data-closing]) {
   opacity: 0;
 }
-.ui-sheet:not([data-full='true']),
+/* Blur one stationary layer, never the sliding sheet. WebKit can report
+   backdrop support but omit the blur behind a fixed overlay. */
+@supports not (-webkit-backdrop-filter: blur(1px)) {
+  .ui-scrim:has(+ .ui-sheet[data-full='false']) {
+    backdrop-filter: var(--ui-underlay-filter);
+  }
+}
+@supports (-webkit-backdrop-filter: blur(1px)) {
+  body:has(> .ui-overlay > .ui-sheet[data-full='false']:not([data-closing]))
+    > [inert]:has(#main-content) {
+    filter: var(--ui-underlay-filter);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    body > [inert]:has(#main-content) {
+      transition: filter var(--ui-exit) ease-out;
+    }
+  }
+}
+.ui-sheet[data-full='false'] {
+  background: color-mix(in srgb, var(--ui-glass) 55%, var(--lf-sheet));
+  box-shadow: var(--ui-glass-highlight), var(--ui-shadow);
+}
 .ui-popover,
 .ui-notice {
   background: var(--ui-glass);
   -webkit-backdrop-filter: var(--ui-glass-filter);
   backdrop-filter: var(--ui-glass-filter);
   box-shadow: var(--ui-glass-highlight), var(--ui-shadow);
-}
-/* A static underlay protects text on WebKit when nested backdrop filters
-   are unavailable. Only the obscured layer is filtered. */
-body:has(> [data-ui-overlay] > .ui-sheet[data-full='false'])
-  > [inert]:has(#main-content) {
-  filter: var(--ui-underlay-filter);
 }
 .ui-sheet[data-closing] {
   pointer-events: none;

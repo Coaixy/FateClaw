@@ -111,6 +111,45 @@ describe('processAiChatOutboxPayload', () => {
     );
   });
 
+  it('publishes the same interactive choices as the stored final while retaining its text', async () => {
+    const text = '想先聊什么？\n- 工作｜入职时间\n- 学业';
+    const questions = [
+      {
+        title: '想先聊什么？',
+        options: [{ label: '工作', detail: '入职时间' }, { label: '学业' }],
+      },
+    ];
+    await processAiChatOutboxPayload(
+      {
+        type: 'response',
+        requestId: 'ask',
+        metadata: { question_format: 'native', questions },
+        accountId: 'web:user-1',
+        sessionId: 'session-1',
+        status: 'success',
+        text,
+      },
+      'web:user-1',
+      new Map(),
+    );
+    expect(mockStoreMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.stringContaining(text),
+        metadata: expect.objectContaining({ kind: 'final', questions }),
+      }),
+      mockTransaction,
+    );
+    const event = decodeRuntimeIpc(
+      'web:user-1',
+      mockPublish.mock.calls[0][0],
+      mockPublish.mock.calls[0][1],
+    );
+    expect(JSON.parse(event!)).toMatchObject({
+      type: 'final',
+      metadata: { questions },
+    });
+  });
+
   it('skips a stale synthetic notice after an actual result wins the row lock', async () => {
     mockInterruption.mockResolvedValueOnce(null);
     await processAiChatOutboxPayload(
@@ -171,7 +210,6 @@ describe('processAiChatOutboxPayload', () => {
           ownerUserId: 'user-1',
           sessionId: 'session-1',
           userMessageId: 'u',
-          autoDeliver: false,
           resolve: mockResolve,
           reject: mockReject,
           timeout,
@@ -261,7 +299,6 @@ describe('processAiChatOutboxPayload', () => {
           ownerUserId: 'user-1',
           sessionId: 'session-1',
           userMessageId: 'u',
-          autoDeliver: false,
           resolve: mockResolve,
           reject: mockReject,
           timeout,
@@ -317,7 +354,6 @@ describe('processAiChatOutboxPayload', () => {
         {
           accountId: 'web:user-1',
           ownerUserId: 'user-1',
-          autoDeliver: false,
           sessionId: 'session-1',
           userMessageId: 'user-msg-1',
           startedAtMs: Date.now() - 1234,
@@ -420,7 +456,6 @@ describe('processAiChatOutboxPayload', () => {
         {
           accountId: 'web:user-1',
           ownerUserId: 'user-1',
-          autoDeliver: false,
           sessionId: 'session-2',
           llmRuntime: {
             source: 'official',
@@ -502,7 +537,6 @@ describe('processAiChatOutboxPayload', () => {
         {
           accountId: 'web:user-1',
           ownerUserId: 'user-1',
-          autoDeliver: false,
           sessionId: 'session-3',
           resolve: mockResolve,
           reject: mockReject,
@@ -598,7 +632,6 @@ describe('processAiChatOutboxPayload', () => {
         {
           accountId: 'web:user-1',
           ownerUserId: 'user-1',
-          autoDeliver: false,
           llmRuntime: {
             source: 'official',
             billingMode: 'metered',

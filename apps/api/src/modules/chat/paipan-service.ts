@@ -8,7 +8,6 @@ import type {
   SkillContextEntryDto,
 } from '@fateclaw/contracts/chat';
 
-import { getPreferredModelPool } from '#infrastructure/repositories/benefit-repository';
 import { getChatSession } from '#infrastructure/db';
 import {
   appendDirectPaipanToSession,
@@ -335,7 +334,7 @@ async function commitStoredPreview(
           userId,
           title: preview.sessionTitle,
           clientId: preview.clientId ?? clientId,
-          modelPoolKey: await getPreferredModelPool(userId),
+          modelPoolKey: 'official',
         },
         messages,
       });

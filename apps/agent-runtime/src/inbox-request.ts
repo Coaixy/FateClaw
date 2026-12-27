@@ -1,4 +1,9 @@
 import {
+  agentResultQueue,
+  AGENT_MAX_DURATION_MS,
+  AGENT_STALL_MS,
+} from '@fateclaw/contracts/agent';
+import {
   claimDurableExecution,
   deliverDurableResult,
   startDurableExecutionHeartbeat,
@@ -27,25 +32,8 @@ export interface InboxRequestState {
   activeRequests: Map<string, { request: InboxRequest; scope: RequestScope }>;
 }
 
-// 无进展 watchdog：Pi 每次流式 delta、回合切换、工具事件都会刷新活动时间。
-// 连续超过该时长没有任何事件，才判定 Provider/工具 await 真正卡住；不再把正常推进的
-// 多技能长任务按「请求总时长」误杀。
-const AGENT_REQUEST_STALL_TIMEOUT_MS = Math.max(
-  60_000,
-  Math.trunc(Number(process.env.AGENT_RUNTIME_REQUEST_TIMEOUT_MS ?? '')) ||
-    8 * 60 * 1000,
-);
-// 活跃但失控的无限循环仍需绝对上限。默认 25 分钟，小于宿主 API 的 30 分钟兜底，
-// 为 abort、写 outbox、落库和释放锁预留 5 分钟。宿主通过 agent-env.ts 注入同一事实源。
-const AGENT_REQUEST_MAX_DURATION_MS = Math.max(
-  AGENT_REQUEST_STALL_TIMEOUT_MS + 60_000,
-  Math.trunc(Number(process.env.AGENT_RUNTIME_REQUEST_MAX_DURATION_MS ?? '')) ||
-    25 * 60 * 1000,
-);
-const WATCHDOG_CHECK_INTERVAL_MS = Math.min(
-  1_000,
-  Math.max(100, Math.floor(AGENT_REQUEST_STALL_TIMEOUT_MS / 4)),
-);
+// Streaming deltas and tool activity reset the stall watchdog only.
+const WATCHDOG_CHECK_INTERVAL_MS = 1_000;
 
 type RequestWatchdogResult = 'stall_timeout' | 'max_duration';
 
@@ -72,15 +60,12 @@ function createRequestWatchdog(
     const check = () => {
       if (stopped) return;
       const now = Date.now();
-      if (now - startedAtMs >= AGENT_REQUEST_MAX_DURATION_MS) {
+      if (now - startedAtMs >= AGENT_MAX_DURATION_MS) {
         stopped = true;
         resolve('max_duration');
         return;
       }
-      if (
-        now - getLastRequestActivityAt(scope) >=
-        AGENT_REQUEST_STALL_TIMEOUT_MS
-      ) {
+      if (now - getLastRequestActivityAt(scope) >= AGENT_STALL_MS) {
         stopped = true;
         resolve('stall_timeout');
         return;
@@ -275,7 +260,10 @@ export async function processInboxMessage(
             accountId,
             executionId: request.executionId,
             sessionId: request.sessionId,
-            llmRuntime: request.llmRuntime,
+            llmRuntime: {
+              ...request.llmRuntime,
+              usageRequestId: request.requestId,
+            },
             userMessage: request.userMessage,
             inputKind: request.inputKind,
             pastedBoard: request.pastedBoard,
@@ -287,7 +275,7 @@ export async function processInboxMessage(
             userName: request.userName,
             assistantName: request.assistantName,
             personaPrompt: request.personaPrompt,
-            authorizedSkillIds: request.authorizedSkillIds,
+            capabilities: request.capabilities,
             outboxQueue: request.outboxQueue,
           },
           requestScope,
@@ -321,8 +309,8 @@ export async function processInboxMessage(
         .catch(() => {});
       const detail =
         raced === 'stall_timeout'
-          ? `请求连续 ${Math.round(AGENT_REQUEST_STALL_TIMEOUT_MS / 1000)}s 无进展，判定处理停滞`
-          : `请求总时长超过 ${Math.round(AGENT_REQUEST_MAX_DURATION_MS / 1000)}s`;
+          ? `请求连续 ${Math.round(AGENT_STALL_MS / 1000)}s 无进展，判定处理停滞`
+          : `请求总时长超过 ${Math.round(AGENT_MAX_DURATION_MS / 1000)}s`;
       throw new AgentRequestTimeoutError(detail);
     }
     const output = raced;
@@ -358,7 +346,8 @@ export async function processInboxMessage(
     };
 
     // 写入指定的 outbox 队列（或默认队列）
-    const outboxQueue = request.outboxQueue ?? `ipc:${accountId}:outbox`;
+    const outboxQueue =
+      request.outboxQueue ?? agentResultQueue(request.accountId);
     generatedResult = true;
     await deliverDurableResult(request, response, pushEncryptedOutbox);
 

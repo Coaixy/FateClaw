@@ -16,6 +16,7 @@ interface SessionMessageIdentity {
 
 interface ContextMessageProvenance {
   id: string;
+  direct_board: boolean;
   request_snapshot: unknown;
   source_snapshot: unknown;
 }
@@ -54,6 +55,8 @@ export async function filterSessionContextMessages<
   sessionId: string;
   messages: readonly T[];
   selectedBoardMessageId?: string;
+  /** History display and model input have different authorization requirements. */
+  forInference?: boolean;
   db?: PoolClient;
 }): Promise<T[]> {
   // Board visibility follows actor attribution, not memory settings or the discussed subject.
@@ -73,7 +76,9 @@ export async function filterSessionContextMessages<
     let allowed = new Set<string>();
     if (ids.length) {
       const { rows } = await db.query<ContextMessageProvenance>(
-        `SELECT m.id,r.memory_scope AS request_snapshot,src.identity_snapshot AS source_snapshot
+        `SELECT m.id, (m.metadata->>'kind'='board_result' AND m.metadata->>'workflow'='direct_paipan'
+           AND m.user_id=c.user_id AND NOT (m.metadata ? 'request_id')) AS direct_board,
+           r.memory_scope AS request_snapshot,src.identity_snapshot AS source_snapshot
          FROM messages m JOIN chat_sessions c ON c.id=m.session_id AND c.account_id=m.account_id
          LEFT JOIN agent_requests r ON r.request_id=m.metadata->>'request_id'
            AND r.session_id=c.id AND r.account_id=c.account_id AND r.owner_user_id=c.user_id
@@ -91,11 +96,18 @@ export async function filterSessionContextMessages<
       allowed = new Set(
         rows
           .filter((row) => {
-            if (owner) return true;
+            if (owner && !args.forInference) return true;
             const snapshots = [
               row.source_snapshot,
               row.request_snapshot,
             ].filter(hasSnapshot);
+            if (
+              owner &&
+              args.forInference &&
+              row.direct_board &&
+              snapshots.length === 0
+            )
+              return true;
             // A conflicting or partial frozen identity must not fall back to a weaker proof.
             return (
               snapshots.length > 0 &&

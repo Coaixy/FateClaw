@@ -180,7 +180,6 @@ export function BaziFlow({
   helpers,
   onChange,
   onManyChanges,
-  prefillContent,
   finalContent,
   enableGanzhiReverse = true,
 }: BaziFlowProps) {
@@ -309,7 +308,6 @@ export function BaziFlow({
 
   return (
     <PaipanForm finalContent={finalContent}>
-      {prefillContent}
       {enableGanzhiReverse && (
         <BaziModeSwitch mode={inputMode} onChange={setInputMode} />
       )}

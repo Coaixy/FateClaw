@@ -1,14 +1,11 @@
 import { FastifyInstance } from 'fastify';
 
 import {
-  bindAccountForUser,
   deleteOwnedAccountAndRuntime,
-  getAccountBindingQrCodeStatus,
   getOwnedSoulContent,
   getOwnedUserSoulContent,
   getSafeOwnedAccount,
   listSafeAccountsForUser,
-  requestAccountBindingQrCode,
   updateOwnedSoulContent,
   updateOwnedUserSoulEditEnabled,
   updateOwnedUserSoulContent,
@@ -137,19 +134,6 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // POST /api/account/:id/bind — bind existing account to current user
-  app.post<{ Params: { id: string } }>('/:id/bind', async (request, reply) => {
-    await request.requireAuth();
-    const result = await bindAccountForUser(
-      request.user.userId,
-      request.params.id,
-    );
-    if (!result.ok) {
-      return reply.code(result.statusCode).send({ error: result.error });
-    }
-    return result.data;
-  });
-
   // DELETE /api/account/:id — unbind and delete account
   app.delete<{ Params: { id: string } }>('/:id', async (request, reply) => {
     await request.requireAuth();
@@ -162,37 +146,4 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     }
     return result.data;
   });
-
-  // ─── WeChat QR code binding flow ─────────────────────────────────────
-
-  // POST /api/account/qrcode — get a new QR code for binding
-  app.post('/qrcode', async (request, reply) => {
-    await request.requireAuth();
-    const result = await requestAccountBindingQrCode(request.user.userId);
-    if (!result.ok) {
-      return reply.code(result.statusCode).send({ error: result.error });
-    }
-    return result.data;
-  });
-
-  // POST /api/account/qrcode/status — poll QR code status
-  app.post<{ Body: { qrcode: string } }>(
-    '/qrcode/status',
-    async (request, reply) => {
-      await request.requireAuth();
-      const { qrcode } = request.body as { qrcode: string };
-      if (!qrcode) {
-        return reply.code(400).send({ error: '缺少 qrcode 参数' });
-      }
-
-      const result = await getAccountBindingQrCodeStatus(
-        request.user.userId,
-        qrcode,
-      );
-      if (!result.ok) {
-        return reply.code(result.statusCode).send({ error: result.error });
-      }
-      return result.data;
-    },
-  );
 }

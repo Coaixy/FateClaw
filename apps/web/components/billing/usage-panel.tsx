@@ -1,11 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import {
-  Crown,
-  RefreshCw,
-  Wallet,
-} from 'lucide-react';
+import { RefreshCw, Wallet } from 'lucide-react';
 
 import type { BillingStatus } from '@/features/billing/api';
 import { formatCoins } from '@/lib/soft-currency';
@@ -17,7 +13,7 @@ import { formatCoins } from '@/lib/soft-currency';
  * @param props.refreshing 是否正在刷新积分。
  * @param props.onRefresh 用户手动刷新积分时的回调。
  * @param props.onNavigate 点击面板内路由入口后的关闭回调。
- * @returns 仅包含积分概览和积分/会员分流入口的弹层。
+ * @returns 仅包含积分概览和钱包入口的弹层。
  */
 export function UsagePanel({
   status,
@@ -42,9 +38,7 @@ export function UsagePanel({
       <div className="border-b border-hairline/40 px-4 pb-3 pt-3.5">
         <div className="flex items-center justify-between">
           <div className="min-w-0">
-            <div className="text-[12px] font-semibold text-ink">
-              积分概览
-            </div>
+            <div className="text-[12px] font-semibold text-ink">积分概览</div>
             <div className="mt-1 max-w-[250px] text-[10px] leading-4 text-muted">
               AI Chat 使用积分余额计费，自带 API Key 不计费
             </div>
@@ -63,9 +57,7 @@ export function UsagePanel({
       <div className="space-y-3 p-3">
         <section className="rounded-lg border border-hairline/50 bg-canvas/50 p-3">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] font-medium text-muted">
-              积分余额
-            </span>
+            <span className="text-[11px] font-medium text-muted">积分余额</span>
             <Wallet size={14} className="text-primary" />
           </div>
           <div className="mt-1 text-[20px] font-semibold leading-tight tabular-nums text-ink">
@@ -80,12 +72,12 @@ export function UsagePanel({
 
       <div className="border-t border-hairline/40 p-2">
         <Link
-          href="/membership"
+          href="/wallet"
           onClick={onNavigate}
           className="flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary/15 px-3 text-[11px] font-medium text-primary transition-colors hover:bg-primary/25"
         >
-          <Crown size={12} />
-          订阅与计费
+          <Wallet size={12} />
+          余额与账单
         </Link>
       </div>
     </div>

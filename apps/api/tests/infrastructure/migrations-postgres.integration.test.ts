@@ -25,9 +25,11 @@ describe.skipIf(!connectionString)(
 
     async function withDatabase(
       work: (client: pg.PoolClient, pool: pg.Pool) => Promise<void>,
+      cloneRestoredSnapshot = false,
     ) {
       const name = `fateclaw_migrations_test_${randomUUID().replaceAll('-', '')}`;
-      await admin.query(`CREATE DATABASE "${name}"`);
+      const template = cloneRestoredSnapshot ? ' TEMPLATE postgres' : '';
+      await admin.query(`CREATE DATABASE "${name}"${template}`);
       const url = new URL(connectionString!);
       url.pathname = `/${name}`;
       const pool = new pg.Pool({
@@ -107,7 +109,12 @@ describe.skipIf(!connectionString)(
       const extensions = await client.query(
         'SELECT extname, extversion FROM pg_extension ORDER BY extname',
       );
+      const triggers =
+        await client.query(`SELECT t.tgname,pg_get_triggerdef(t.oid) definition,pg_get_functiondef(t.tgfoid) body
+        FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+        WHERE c.relnamespace='public'::regnamespace AND NOT t.tgisinternal ORDER BY c.relname,t.tgname`);
       return {
+        triggers: triggers.rows,
         columns: columns.rows,
         constraints: constraints.rows,
         indexes: indexes.rows,
@@ -126,7 +133,9 @@ describe.skipIf(!connectionString)(
       for (const { tablename } of rows) {
         const table = `public."${tablename.replaceAll('"', '""')}"`;
         const result = await client.query<{ fingerprint: string }>(`
-        SELECT md5(COALESCE(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text)::text, '[]')) AS fingerprint
+        -- Compare pre-upgrade payloads. New monotonic positions are checked separately.
+        SELECT md5(COALESCE(jsonb_agg(CASE WHEN to_jsonb(t)->'closed_account_id'='null'::jsonb
+          THEN to_jsonb(t)-'closed_account_id' ELSE to_jsonb(t)-'session_sequence' END ORDER BY (to_jsonb(t)-'session_sequence'-'closed_account_id')::text)::text, '[]')) AS fingerprint
         FROM ${table} t
       `);
         fingerprints[tablename] = result.rows[0].fingerprint;
@@ -155,6 +164,128 @@ describe.skipIf(!connectionString)(
             MIGRATIONS.map((migration) => migration.id),
           );
         });
+      });
+    }, 30000);
+
+    // The rehearsal command has restored a consistent local snapshot to the
+    // disposable cluster. Even here, migrate a clone, never the admin database.
+    if (process.env.FATECLAW_TEST_V2_RESTORED === '1') {
+      it('migrates the restored local snapshot twice without losing business records', async () => {
+        await withDatabase(async (client) => {
+          const totals = async () =>
+            (
+              await client.query(`
+            SELECT (SELECT count(*) FROM users) AS users,
+              (SELECT sum(purchased_coins) FROM users) AS balance,
+              (SELECT count(*) FROM wallet_transactions) AS transactions,
+              (SELECT count(*) FROM chat_sessions) AS sessions,
+              (SELECT count(*) FROM messages) AS messages,
+              (SELECT count(*) FROM direct_paipan_commits) AS charts,
+              (SELECT count(*) FROM skill_content_revisions) AS revisions
+          `)
+            ).rows[0];
+          const before = await totals();
+          await runDatabaseMigrations(client);
+          expect(await totals()).toEqual(before);
+          const upgraded = await readSeedFingerprints(client);
+          await runDatabaseMigrations(client);
+          expect(await readSeedFingerprints(client)).toEqual(upgraded);
+          const { rows } = await client.query(
+            'SELECT id FROM schema_migrations ORDER BY id',
+          );
+          expect(rows.map((row) => row.id)).toEqual(
+            MIGRATIONS.map((m) => m.id),
+          );
+        }, true);
+      }, 60_000);
+    }
+
+    it('upgrades populated V1 data to V2 once without publishing skills or enrolling owners in memory', async () => {
+      await withDatabase(async (client) => {
+        const boundary = '0104_failed_model_charge';
+        await replayHistory(client, boundary);
+        await client.query(`
+          INSERT INTO users(id,created_at,soul_content,purchased_coins)
+            VALUES ('reader',now(),'keep-persona',123.45),('author',now(),'',0);
+          INSERT INTO user_memberships(user_id,plan_key,status,current_period_start,current_period_end)
+            VALUES ('reader','membership','active',now(),now()+interval '1 month');
+          INSERT INTO wallet_transactions(id,user_id,kind,amount_coins)
+            VALUES ('entry','reader','recharge',123.45);
+          INSERT INTO chat_sessions(id,user_id,account_id,title,model_pool_key)
+            VALUES ('chart','reader','web:reader','旧盘','benefit');
+          INSERT INTO messages(id,account_id,user_id,session_id,sender,sender_name,content,"timestamp",metadata)
+            VALUES ('question','web:reader','reader','chart','user','用户','起卦',now(),'{}'),
+                   ('answer','web:reader','reader','chart','assistant','守义','原盘',now(),'{"chart":"saved"}');
+          INSERT INTO direct_paipan_commits(preview_id,user_id,session_id,request_message_id,result_message_id)
+            VALUES (gen_random_uuid(),'reader','chart','question','answer');
+          INSERT INTO user_custom_skills(id,user_id,skill_name,dir_name,visibility,enabled)
+            VALUES ('custom','author','旧技能','custom','shared',true);
+          INSERT INTO skill_content_revisions(id,skill_id,format_version,checksum,files,content_length)
+            VALUES ('rev','custom',1,repeat('a',64),'[{"path":"SKILL.md","content":"original"}]',8);
+          UPDATE user_custom_skills SET current_revision_id='rev' WHERE id='custom';
+          INSERT INTO user_skill_subscriptions(id,subscriber_id,skill_id)
+            VALUES ('sub','reader','custom');
+        `);
+        const before = await readSeedFingerprints(client);
+        const chart = async () =>
+          (
+            await client.query(`
+            SELECT s.id,s.title,s.user_id,s.model_pool_key,c.preview_id,c.request_message_id,c.result_message_id
+            FROM chat_sessions s JOIN direct_paipan_commits c ON c.session_id=s.id
+          `)
+          ).rows;
+        const original = await chart();
+        expect(original).toHaveLength(1);
+        await runDatabaseMigrations(client);
+        const upgraded = await readSeedFingerprints(client);
+        for (const table of [
+          'users',
+          'user_memberships',
+          'wallet_transactions',
+          'messages',
+          'user_custom_skills',
+          'skill_content_revisions',
+          'user_skill_subscriptions',
+        ]) {
+          expect(upgraded[table], table).toEqual(before[table]);
+        }
+        expect(await chart()).toEqual(original);
+        expect(
+          (
+            await client.query(
+              'SELECT session_sequence::int pos FROM messages WHERE session_id IS NOT NULL ORDER BY timestamp,id',
+            )
+          ).rows,
+        ).toEqual([{ pos: 1 }, { pos: 2 }]);
+        expect(
+          (await client.query('SELECT appended FROM direct_paipan_commits'))
+            .rows,
+        ).toEqual([{ appended: false }]);
+        expect(
+          (await client.query('SELECT skill_id FROM platform_skill_releases'))
+            .rows,
+        ).toEqual([]);
+        expect(
+          (
+            await client.query(
+              'SELECT owner_user_id FROM memory_scopes WHERE NOT learning_enabled AND NOT recall_enabled ORDER BY owner_user_id',
+            )
+          ).rows,
+        ).toEqual([{ owner_user_id: 'author' }, { owner_user_id: 'reader' }]);
+        const ledger = async () =>
+          (
+            await client.query(
+              'SELECT id,applied_at FROM schema_migrations WHERE id > $1 ORDER BY id',
+              [boundary],
+            )
+          ).rows;
+        const applied = await ledger();
+        expect(applied.map((row) => row.id)).toEqual(
+          MIGRATIONS.filter(({ id }) => id > boundary).map(({ id }) => id),
+        );
+        await runDatabaseMigrations(client);
+        expect(await ledger()).toEqual(applied);
+        expect(await readSeedFingerprints(client)).toEqual(upgraded);
       });
     }, 30000);
 

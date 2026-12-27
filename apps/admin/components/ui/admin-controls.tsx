@@ -173,8 +173,8 @@ export function AdminCopyButton({
     <button
       type="button"
       onClick={() => void handleCopy()}
-      title="复制"
-      aria-label="复制"
+      title={label || '复制'}
+      aria-label={copied ? '已复制' : label || '复制'}
       className={`inline-flex items-center gap-1 rounded p-0.5 align-middle text-muted transition-colors hover:text-primary ${className}`}
     >
       {copied ? (

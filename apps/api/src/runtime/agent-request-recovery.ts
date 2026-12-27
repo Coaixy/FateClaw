@@ -19,6 +19,7 @@ import { logger } from '#infrastructure/logger';
 
 let timer: NodeJS.Timeout | undefined;
 let active: Promise<void> | undefined;
+let renewal: Promise<void> | undefined;
 let stopping = false;
 
 function failure(row: DurableRequest, unknown = false) {
@@ -29,8 +30,8 @@ function failure(row: DurableRequest, unknown = false) {
     userMessageId: row.user_message_id ?? undefined,
     ownerUserId: row.owner_user_id,
     publicErrorText: unknown
-      ? 'The agent was interrupted. Please send your message again.'
-      : 'This request could not be started. Please send your message again.',
+      ? '这次回复中断了，请重新发送。'
+      : '上次请求未能开始，请重新发送。',
     error: unknown
       ? 'Agent execution interrupted; outcome unknown'
       : 'Request expired, cancelled, or runtime configuration changed',
@@ -73,6 +74,9 @@ export async function recoverAgentRequest(row: DurableRequest): Promise<void> {
     return;
   }
   if (
+    row.runtime.source !== 'official' ||
+    row.runtime.poolKey === 'benefit' ||
+    row.runtime.billingMode !== 'metered' ||
     !row.memory_scope ||
     !row.input.memoryScope ||
     row.cancel_requested_at ||
@@ -84,10 +88,7 @@ export async function recoverAgentRequest(row: DurableRequest): Promise<void> {
   }
   let current: Awaited<ReturnType<typeof resolveUserLlmRuntime>>;
   try {
-    current = await resolveUserLlmRuntime(
-      row.owner_user_id,
-      row.runtime.poolKey ?? 'official',
-    );
+    current = await resolveUserLlmRuntime(row.owner_user_id);
   } catch (error) {
     if (
       !(error instanceof Error) ||
@@ -129,8 +130,11 @@ export async function recoverAgentRequest(row: DurableRequest): Promise<void> {
     return;
   }
   await releaseGlobalAgentSlot(row.request_id);
+  const { entitlementSnapshot, ...input } = row.input;
+  const wallet = input.walletSnapshot?.wallet ?? entitlementSnapshot?.wallet;
   await submitAiChatInboxRequest({
-    ...row.input,
+    ...input,
+    walletSnapshot: wallet ? { userId: row.owner_user_id, wallet } : undefined,
     memoryScope: row.memory_scope,
     requestId: row.request_id,
     accountId: row.account_id,
@@ -141,13 +145,16 @@ export async function recoverAgentRequest(row: DurableRequest): Promise<void> {
     llmRuntime: {
       ...current,
       ...row.runtime,
+      poolKey: 'official',
+      source: 'official',
+      billingMode: 'metered',
       secret: current.secret,
       poolNodes: current.poolNodes,
       baseUrl: row.runtime.baseUrl ?? null,
       contextWindowTokens:
         row.runtime.contextWindowTokens ?? current.contextWindowTokens,
       maxOutputTokens: row.runtime.maxOutputTokens ?? current.maxOutputTokens,
-      thinkingLevel: current.thinkingLevel,
+      thinkingLevel: row.runtime.thinkingLevel ?? current.thinkingLevel,
       inputTokenPricePerMillionCoins:
         row.runtime.inputTokenPricePerMillionCoins ?? 0,
       outputTokenPricePerMillionCoins:
@@ -160,7 +167,6 @@ export async function recoverAgentRequest(row: DurableRequest): Promise<void> {
 export async function runAgentRequestRecoveryOnce(): Promise<void> {
   if (active) return active;
   active = (async () => {
-    await renewAgentRequestLeases([...getPendingAiChatRequests().keys()]);
     for (let count = 0; count < 32 && !stopping; count += 1) {
       const [request] = await takeRecoverableRequests();
       if (!request) break;
@@ -184,22 +190,23 @@ export async function runAgentRequestRecoveryOnce(): Promise<void> {
 export function startAgentRequestRecovery(): void {
   if (timer) return;
   stopping = false;
-  let renewing = false;
   const tick = () => {
-    // Lease renewal must not wait behind a slow recovery of another account.
-    if (!renewing) {
-      renewing = true;
-      void renewAgentRequestLeases([...getPendingAiChatRequests().keys()])
-        .catch((err) =>
-          logger.error({ err }, 'Agent admission lease renewal failed'),
-        )
-        .finally(() => {
-          renewing = false;
-        });
-    }
-    void runAgentRequestRecoveryOnce().catch((err) =>
-      logger.error({ err }, 'Agent request recovery scan failed'),
-    );
+    // Renew once per tick, even when delivery of an earlier result is still running.
+    // A fresh scan must not claim this instance's own pending requests first.
+    if (renewal || stopping) return;
+    renewal = renewAgentRequestLeases([...getPendingAiChatRequests().keys()])
+      .then(() => {
+        if (active || stopping) return;
+        void runAgentRequestRecoveryOnce().catch((err) =>
+          logger.error({ err }, 'Agent request recovery scan failed'),
+        );
+      })
+      .catch((err) =>
+        logger.error({ err }, 'Agent admission lease renewal failed'),
+      )
+      .finally(() => {
+        renewal = undefined;
+      });
   };
   timer = setInterval(tick, 10_000);
   timer.unref();
@@ -210,5 +217,5 @@ export async function stopAgentRequestRecovery(): Promise<void> {
   stopping = true;
   if (timer) clearInterval(timer);
   timer = undefined;
-  await active;
+  await Promise.all([renewal, active]);
 }

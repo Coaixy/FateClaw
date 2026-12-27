@@ -23,24 +23,18 @@ import { resolveProjectRoot } from '#infrastructure/project-root';
 import { accountRoutes } from './account-routes.js';
 import { memoryRoutes } from './memory-routes.js';
 import { adminRoutes } from './admin-routes.js';
-import { apiKeysRoutes } from './api-keys-routes.js';
 import { authRoutes } from './auth-routes.js';
-import { registrationInviteRoutes } from './registration-invite-routes.js';
 import { billingRoutes } from './billing-routes.js';
 import { chatSessionsRoutes } from './chat-sessions-routes.js';
-import { clientProfilesRoutes } from './client-profiles-routes.js';
 import { messagesRoutes } from './messages-routes.js';
 import { modelSettingsRoutes } from './model-settings-routes.js';
 import { serviceStatusRoutes } from './service-status-routes.js';
 import { issuesRoutes } from './issues-routes.js';
 import { announcementRoutes } from './announcements-routes.js';
-import { openApiRoutes } from './open-api-routes.js';
-import { openSessionsAdminRoutes } from './open-sessions-admin-routes.js';
 import { paipanRoutes } from './paipan-routes.js';
 import { registerAiChatStreamWebSocket } from '#runtime/ai-chat-stream';
 
 import { normalizeHttpError } from './http-error.js';
-import { skillsRoutes } from './skills-routes.js';
 import { resolveStaticExportRequest } from './static-export.js';
 const API_PORT = parseInt(process.env.API_PORT || '3000', 10);
 const API_HOST = process.env.API_HOST || '0.0.0.0';
@@ -331,28 +325,16 @@ export async function createApiServer(): Promise<FastifyInstance> {
   // Register routes
   await app.register(adminRoutes, { prefix: '/api/admin' });
   await app.register(authRoutes, { prefix: '/api/auth' });
-  await app.register(registrationInviteRoutes, { prefix: '/api/auth/invites' });
   await app.register(accountRoutes, { prefix: '/api/account' });
   await app.register(memoryRoutes, { prefix: '/api/memory' });
   await app.register(chatSessionsRoutes, { prefix: '/api/chat-sessions' });
-  await app.register(clientProfilesRoutes, { prefix: '/api/client-profiles' });
   await app.register(messagesRoutes, { prefix: '/api/messages' });
   await app.register(modelSettingsRoutes, { prefix: '/api/model-settings' });
   await app.register(serviceStatusRoutes, { prefix: '/api/service-status' });
   await app.register(issuesRoutes, { prefix: '/api/issues' });
   await app.register(announcementRoutes, { prefix: '/api/announcements' });
   await app.register(paipanRoutes, { prefix: '/api/paipan' });
-  await app.register(skillsRoutes, { prefix: '/api/skills' });
-
   await app.register(billingRoutes, { prefix: '/api/billing' });
-
-  // 对外开放 API：会员用 api-key 程序化调用排盘/Agent。
-  // /api/api-keys 是站内管理面（JWT 鉴权）；/api/v1 是对外调用面（api-key 鉴权 + OpenAI 风格错误体）。
-  // 挂在 /api/v1 而非顶层 /v1：与全站 /api/* 一致，天然走现有 dev 代理与生产反代规则，无需额外配置。
-  await app.register(apiKeysRoutes, { prefix: '/api/api-keys' });
-  // 站内「API 使用详情」面板：用户查看自己经 API Key 创建的会话与对话（JWT 鉴权）。
-  await app.register(openSessionsAdminRoutes, { prefix: '/api/open-sessions' });
-  await app.register(openApiRoutes, { prefix: '/api/v1' });
 
   // Liveness：进程是否存活，不依赖外部组件，k8s livenessProbe 用
   app.get('/api/health', async () => ({ status: 'ok' }));

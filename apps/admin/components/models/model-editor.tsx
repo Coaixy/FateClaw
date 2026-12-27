@@ -1,0 +1,452 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { Cable, Save, Trash2 } from 'lucide-react';
+import {
+  admin,
+  formatAdminErrorMessage,
+  type AdminSystemConfigOverview,
+  type AdminModelSettingsUpdate,
+} from '@/lib/admin-api';
+import { useConfirm } from '@/lib/use-confirm';
+import { SidePanel } from '@/components/ui/workspace';
+import { AdminAlert } from '@/components/ui/admin-states';
+import { SettingSwitch } from '@/components/ui/setting-switch';
+import {
+  allocation,
+  levels,
+  protocols,
+  toDraft,
+  type NodeInput,
+} from './model-settings';
+
+export function ModelEditor({
+  settings,
+  index,
+  onSaved,
+  onClose,
+}: {
+  settings: AdminSystemConfigOverview;
+  index: number | 'pool';
+  onSaved: (next: AdminSystemConfigOverview) => void;
+  onClose: () => void;
+}) {
+  const { confirm } = useConfirm();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [draft, setDraft] = useState(() => toDraft(settings));
+  const creating = index === settings.nodes.length;
+  const original = index !== 'pool' ? settings.nodes[index] : undefined;
+  const [node, setNode] = useState<NodeInput>(
+    () =>
+      (index !== 'pool' && draft.nodes[index]) || {
+        display_name: '',
+        model_name: '',
+        enabled: true,
+        pi_api: 'openai-completions',
+        base_url: null,
+        context_window_tokens: null,
+        weight: 1,
+      },
+  );
+  const savedId = original?.has_secret ? original.id : undefined;
+  const [savedKey, setSavedKey] = useState<string | null>(savedId ? null : '');
+  const [keyError, setKeyError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!savedId) return;
+    const controller = new AbortController();
+    setKeyError('');
+    admin
+      .modelKey(savedId, controller.signal)
+      .then(({ api_key, revision }) => {
+        if (controller.signal.aborted) return;
+        if (settings.revision !== undefined && revision !== settings.revision) {
+          setKeyError('模型已更新，请关闭并刷新列表');
+          return;
+        }
+        setSavedKey(api_key);
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted)
+          setKeyError(formatAdminErrorMessage(e, '读取密钥失败'));
+      });
+    return () => controller.abort();
+  }, [savedId, settings.revision, attempt]);
+  const nodes = draft.nodes.slice();
+  if (index !== 'pool') nodes[index] = node;
+  const share = index === 'pool' ? 0 : allocation(nodes)[index];
+  const changed =
+    creating ||
+    JSON.stringify({ ...draft, nodes }) !== JSON.stringify(toDraft(settings));
+  const patch = (p: Partial<NodeInput>) => {
+    setError('');
+    if (p.enabled === false && draft.primary_node_id === node.id)
+      setDraft({ ...draft, primary_node_id: undefined });
+    setNode({ ...node, ...p });
+  };
+  const changedConnection =
+    !!original &&
+    (original.pi_api !== node.pi_api ||
+      original.base_url !== (node.base_url?.trim() || null) ||
+      (original.pi_api === 'anthropic-messages' &&
+        original.auth_mode !== (node.auth_mode ?? 'anthropic_api_key')));
+  // The saved key is for display only. A settings edit should never
+  // copy a provider reference into local storage or change another node.
+  const keyValue = node.api_key ?? (changedConnection ? '' : (savedKey ?? ''));
+  const needsKey = node.enabled || !!original?.has_secret;
+  const loadingKey = savedKey === null;
+  async function save(remove = false) {
+    if (busy || (!remove && loadingKey)) return;
+    const next: AdminModelSettingsUpdate = {
+      ...draft,
+      nodes: remove ? nodes.filter((_, i) => i !== index) : nodes,
+    };
+    if (remove) delete next.primary_node_id;
+    if (!next.nodes.some((n) => n.enabled)) {
+      setError('至少需要一个启用的节点。');
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      if (
+        remove &&
+        !(await confirm({
+          title: '移除节点',
+          message: '移除「' + original?.display_name + '」？',
+          confirmLabel: '移除',
+          variant: 'danger',
+        }))
+      )
+        return;
+      onSaved(await admin.updateModelSettings(next));
+    } catch (e) {
+      setError(formatAdminErrorMessage(e, '保存失败，请检查填写的内容。'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <SidePanel
+      title={
+        index === 'pool' ? '对话与计费' : creating ? '新建模型' : '编辑模型'
+      }
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
+      <form
+        className="desk-stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <fieldset className="model-form" disabled={busy}>
+          {index === 'pool' ? (
+            <>
+              <label className="agent-field">
+                服务名称
+                <input
+                  required
+                  maxLength={120}
+                  value={draft.display_name}
+                  onChange={(e) =>
+                    setDraft({ ...draft, display_name: e.target.value })
+                  }
+                />
+              </label>
+              <label className="agent-field">
+                思考强度
+                <select
+                  value={draft.thinking_level}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      thinking_level: e.target
+                        .value as AdminModelSettingsUpdate['thinking_level'],
+                    })
+                  }
+                >
+                  {Object.entries(levels).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="agent-pair">
+                {(
+                  [
+                    'input_token_price_per_million_coins',
+                    'output_token_price_per_million_coins',
+                  ] as const
+                ).map((key, i) => (
+                  <label key={key} className="agent-field">
+                    {i ? '输出单价' : '输入单价'}
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      max={1000000}
+                      value={Number.isNaN(draft[key]) ? '' : draft[key]}
+                      onChange={(e) =>
+                        setDraft({ ...draft, [key]: e.target.valueAsNumber })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              <p className="desk-muted">
+                按每百万 Token 的积分数填写，保存后用于新请求。
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="agent-toolbar">
+                <div className="desk-actions">
+                  <strong>启用模型</strong>
+                  <SettingSwitch
+                    label="启用模型"
+                    checked={node.enabled}
+                    onChange={(enabled) => patch({ enabled })}
+                  />
+                </div>
+                {original?.is_primary ? (
+                  <span className="agent-tag">主节点</span>
+                ) : (
+                  original &&
+                  node.enabled && (
+                    <label className="desk-actions">
+                      <input
+                        type="checkbox"
+                        checked={draft.primary_node_id === node.id}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            primary_node_id: e.target.checked
+                              ? node.id
+                              : undefined,
+                          })
+                        }
+                      />
+                      设为主节点
+                    </label>
+                  )
+                )}
+              </div>
+              <div className="agent-pair">
+                <label className="agent-field">
+                  显示名称
+                  <input
+                    required
+                    maxLength={120}
+                    value={node.display_name}
+                    onChange={(e) => patch({ display_name: e.target.value })}
+                  />
+                </label>
+                <label className="agent-field">
+                  分配权重
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    max={1000}
+                    value={Number.isNaN(node.weight) ? '' : node.weight}
+                    onChange={(e) => patch({ weight: e.target.valueAsNumber })}
+                  />
+                </label>
+              </div>
+              <div>
+                <div className="agent-meter">
+                  <span style={{ width: share + '%' }} />
+                </div>
+                <p className="desk-muted mt-2">预计分配 {share.toFixed(1)}%</p>
+              </div>
+              <div className="agent-toolbar model-sub">
+                <h3>
+                  <Cable size={17} />
+                  模型连接
+                </h3>
+              </div>
+              <div className="agent-pair">
+                <label className="agent-field">
+                  模型标识
+                  <input
+                    required
+                    maxLength={120}
+                    value={node.model_name}
+                    onChange={(e) => patch({ model_name: e.target.value })}
+                  />
+                </label>
+                <label className="agent-field">
+                  接口协议
+                  <select
+                    value={node.pi_api}
+                    onChange={(e) =>
+                      patch({
+                        pi_api: e.target.value as NodeInput['pi_api'],
+                        auth_mode: undefined,
+                      })
+                    }
+                  >
+                    {Object.entries(protocols).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {node.pi_api === 'anthropic-messages' && (
+                <label className="agent-field">
+                  认证方式
+                  <select
+                    value={node.auth_mode || 'anthropic_api_key'}
+                    onChange={(e) =>
+                      patch({
+                        auth_mode: e.target.value as NodeInput['auth_mode'],
+                      })
+                    }
+                  >
+                    <option value="anthropic_api_key">API 密钥</option>
+                    <option value="claude_code_oauth_token">
+                      Claude Code OAuth
+                    </option>
+                  </select>
+                </label>
+              )}
+              <label className="agent-field">
+                接口地址
+                <input
+                  type="url"
+                  maxLength={500}
+                  placeholder="供应商默认地址"
+                  value={node.base_url ?? ''}
+                  onChange={(e) => patch({ base_url: e.target.value || null })}
+                />
+              </label>
+              <label className="agent-field">
+                API 密钥
+                <input
+                  className="desk-key"
+                  type="text"
+                  required={needsKey}
+                  disabled={loadingKey}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={2000}
+                  placeholder={
+                    keyError
+                      ? ''
+                      : loadingKey
+                        ? '读取中…'
+                        : changedConnection
+                          ? '填写新连接的密钥'
+                          : '填写供应商密钥'
+                  }
+                  value={keyValue}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    const next = { ...node };
+                    if (!changedConnection && value.trim() === savedKey)
+                      delete next.api_key;
+                    else next.api_key = value;
+                    setNode(next);
+                    setError('');
+                  }}
+                />
+              </label>
+              {keyError && (
+                <div className="agent-toolbar">
+                  <span className="text-error" role="alert">
+                    {keyError}
+                  </span>
+                  <button
+                    className="desk-button"
+                    type="button"
+                    onClick={() => setAttempt((v) => v + 1)}
+                  >
+                    重试
+                  </button>
+                </div>
+              )}
+              <label className="agent-field">
+                上下文窗口（Token）
+                <input
+                  type="number"
+                  min={8192}
+                  max={2000000}
+                  value={node.context_window_tokens ?? ''}
+                  placeholder="自动识别"
+                  onChange={(e) =>
+                    patch({
+                      context_window_tokens: e.target.valueAsNumber || null,
+                    })
+                  }
+                />
+              </label>
+              {!!original?.failure_count && (
+                <p className="desk-muted">
+                  连续失败 {original.failure_count} 次
+                  {original.cooldown_until
+                    ? ' · ' +
+                      new Date(original.cooldown_until).toLocaleString(
+                        'zh-CN',
+                      ) +
+                      ' 后可重试'
+                    : ''}
+                </p>
+              )}
+            </>
+          )}
+        </fieldset>
+        {error && (
+          <AdminAlert tone="error">
+            <span role="alert">{error}</span>
+          </AdminAlert>
+        )}
+        <div className="agent-toolbar model-save">
+          {original && !original.is_primary ? (
+            <button
+              className="desk-button text-error"
+              type="button"
+              disabled={busy}
+              onClick={() => void save(true)}
+            >
+              <Trash2 size={15} />
+              移除节点
+            </button>
+          ) : (
+            <span />
+          )}
+          <div className="desk-actions">
+            <button
+              className="desk-button"
+              type="button"
+              disabled={busy}
+              onClick={onClose}
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              className="desk-button solid"
+              disabled={
+                busy ||
+                !changed ||
+                loadingKey ||
+                (index !== 'pool' && needsKey && !keyValue.trim())
+              }
+            >
+              <Save size={15} />
+              {busy ? '保存中…' : creating ? '创建模型' : '保存'}
+            </button>
+          </div>
+        </div>
+      </form>
+    </SidePanel>
+  );
+}

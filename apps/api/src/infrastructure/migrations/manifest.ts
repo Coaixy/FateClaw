@@ -1,3 +1,11 @@
+import { memoryAttemptsMigration } from '#infrastructure/migrations/versions/0119-memory-attempts';
+import { historyAndSectionsMigration } from '#infrastructure/migrations/versions/0118-history-and-sections';
+import { capabilityReleasesMigration } from '#infrastructure/migrations/versions/0117-capability-releases';
+import { sharedTurnsMigration } from '#infrastructure/migrations/versions/0116-shared-turns';
+import { independentLedgersMigration } from '#infrastructure/migrations/versions/0115-independent-ledgers';
+import { initialProfileMigration } from '#infrastructure/migrations/versions/0114-agent-initial-profile';
+import { memoryFeedbackMigration } from '#infrastructure/migrations/versions/0113-memory-feedback';
+import { officialAgentMigration } from '#infrastructure/migrations/versions/0112-official-agent';
 import type { DatabaseBaseline, DatabaseMigration } from './types.js';
 import { currentSchemaBaseline } from '#infrastructure/migrations/baselines/0077-current-schema';
 import { legacySchemaMigration } from '#infrastructure/migrations/versions/0001-core-baseline';
@@ -37,6 +45,9 @@ import { serviceNetworkStatusMigration } from '#infrastructure/migrations/versio
 import { directPaipanCommitsMigration } from '#infrastructure/migrations/versions/0103-direct-paipan-commits';
 import { failedModelChargeMigration } from '#infrastructure/migrations/versions/0104-failed-model-charge';
 import { crossConversationMemoryMigration } from '#infrastructure/migrations/versions/0105-cross-conversation-memory';
+import { platformSkillTrashMigration } from '#infrastructure/migrations/versions/0111-platform-skill-trash';
+import { siteSkillDraftsMigration } from '#infrastructure/migrations/versions/0110-site-skill-drafts';
+import { platformSkillsMigration } from '#infrastructure/migrations/versions/0109-platform-skills';
 import { chatSubmissionsMigration } from '#infrastructure/migrations/versions/0108-submissions';
 import { previewDestinationsMigration } from '#infrastructure/migrations/versions/0107-preview-destinations';
 import { memoryReliabilityMigration } from '#infrastructure/migrations/versions/0106-memory-reliability';
@@ -83,6 +94,17 @@ export const MIGRATIONS: readonly DatabaseMigration[] = [
   memoryReliabilityMigration,
   previewDestinationsMigration,
   chatSubmissionsMigration,
+  platformSkillsMigration,
+  siteSkillDraftsMigration,
+  platformSkillTrashMigration,
+  officialAgentMigration,
+  memoryFeedbackMigration,
+  initialProfileMigration,
+  independentLedgersMigration,
+  sharedTurnsMigration,
+  capabilityReleasesMigration,
+  historyAndSectionsMigration,
+  memoryAttemptsMigration,
 ];
 
 export const BASELINES: readonly DatabaseBaseline[] = [currentSchemaBaseline];

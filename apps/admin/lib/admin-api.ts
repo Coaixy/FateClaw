@@ -8,18 +8,10 @@ import type {
   MessageDto,
 } from '@fateclaw/contracts/chat';
 import type {
-  AdminSkillCommentDto,
   AdminCustomSkillDto,
   AdminCustomSkillSummaryDto,
-  AdminSkillCommentsResponseDto,
-  AdminSkillCommentStatusDto,
 } from '@fateclaw/contracts/skills';
-import type {
-  AdminStatusStatsDto,
-  MembershipEntitlementDto,
-  MembershipPlanDto,
-  MembershipStatusDto,
-} from '@fateclaw/contracts/billing';
+import type { AdminStatusStatsDto } from '@fateclaw/contracts/billing';
 
 import { adminSystemApi } from './admin-system-api';
 import { adminBillingApi } from './admin-billing-api';
@@ -58,7 +50,6 @@ export interface AdminUser {
   created_at: string;
   account_count: number;
   usage: UsageStats;
-  membership: MembershipStatusDto;
   monthly_tokens_used: number;
   monthly_charged_coins: number;
   purchased_coins: number;
@@ -142,19 +133,10 @@ export interface UserDetail {
   user: AdminUser;
   accounts: AdminAccount[];
   usage: UsageStats;
-  membership: MembershipStatusDto;
-  membership_entitlements: MembershipEntitlementDto[];
-  membership_plans: MembershipPlanDto[];
 }
-
-export type AdminMembershipState = Pick<
-  UserDetail,
-  'membership' | 'membership_entitlements' | 'membership_plans'
->;
 
 export interface GlobalStats {
   total_users: number;
-  active_memberships: number;
   total_recharge_orders: number;
   paid_recharge_orders: number;
   pending_recharge_orders: number;
@@ -180,6 +162,19 @@ export interface GlobalStats {
   today_output_tokens: number;
   today_total_tokens: number;
   recent_signups_7d: number;
+  usage_series: {
+    date: string;
+    messages: number;
+    tokens: number;
+    active_users: number;
+  }[];
+  recent_activity: {
+    start: string;
+    finish: string;
+    requests: number;
+    tokens: number;
+    active_users: number;
+  }[];
   recharge_period: AdminRechargePeriodStats;
 }
 
@@ -307,96 +302,16 @@ export interface AdminChatSessionDetailResponse {
   client?: ClientProfileDto;
 }
 
-/** 管理后台会员套餐配置视图（复用 contracts 的 MembershipPlanDto，含已停用套餐）。 */
-export type AdminMembershipPlanConfig = MembershipPlanDto;
-
-/** 管理后台会员套餐配置列表响应。 */
-export interface AdminMembershipConfigResponse {
-  plans: AdminMembershipPlanConfig[];
-}
-
-/** 管理后台更新会员套餐配置请求体（字段均可选，至少传一个）。 */
-export interface AdminMembershipConfigUpdate {
-  monthly_price_coins?: number;
-  display_price_coins?: number;
-  name?: string;
-  enabled?: boolean;
-}
-
-/** 管理后台 Pi session 文件清理结果。 */
-export interface AdminPiSessionCleanupResult {
-  success: boolean;
-  mode: 'soft_deleted' | 'inactive';
-  inactive_days: number | null;
-  cutoff_at: string | null;
-  cursor_before: string | null;
-  cursor_after: string | null;
-  cursor_reset: boolean;
-  scanned_sessions: number;
-  archived_sessions: number;
-  payload_restored_from_snapshot: number;
-  unarchivable_sessions: number;
-  already_archived_sessions: number;
-  touched_sessions: number;
-  deleted_jsonl_files: number;
-  deleted_path_files: number;
-  missing_jsonl_files: number;
-  skipped_unsafe_files: string[];
-}
-
-export interface AdminPiSessionOrphanScanResult {
-  success: boolean;
-  action: 'audit' | 'delete';
-  grace_days: number;
-  session_dir: string;
-  total_files: number;
-  scanned_files: number;
-  truncated: boolean;
-  scanned_path_files: number;
-  scanned_jsonl_files: number;
-  dangling_path_files: number;
-  unmapped_jsonl_files: number;
-  unknown_files: number;
-  unsafe_path_files: number;
-  safe_deletable_files: number;
-  deleted_path_files: number;
-  deleted_jsonl_files: number;
-  skipped_recent_files: number;
-  skipped_unarchived_files: number;
-  skipped_unmapped_session_files: number;
-  samples: {
-    dangling_path_files: string[];
-    unmapped_jsonl_files: string[];
-    unknown_files: string[];
-    unsafe_path_files: string[];
-    safe_deletable_files: string[];
-    skipped_recent_files: string[];
-    skipped_unarchived_files: string[];
-    skipped_unmapped_session_files: string[];
-  };
-}
-
-export type AdminPiSessionOrphanScanAction = 'audit' | 'delete';
-
 export interface AdminSkillGlobalConfig {
   skill_name: string;
   globally_enabled: boolean;
   updated_at: string;
-  updated_by: string | null;
-  dir?: string;
+  description: string;
+  dir: string;
 }
 
 export type AdminCustomSkill = AdminCustomSkillDto;
 export type AdminCustomSkillSummary = AdminCustomSkillSummaryDto;
-
-/** 管理后台 Skill 评论审核行。 */
-export type AdminSkillComment = AdminSkillCommentDto;
-
-/** 管理后台 Skill 评论审核状态。 */
-export type AdminSkillCommentStatus = AdminSkillCommentStatusDto;
-
-/** 管理后台 Skill 评论审核列表响应。 */
-export interface AdminSkillCommentsResponse extends AdminSkillCommentsResponseDto {}
 
 export interface AdminRechargePaymentConfig {
   enabled: boolean;
@@ -426,27 +341,31 @@ export type AdminModelSettingsUpdate = AdminModelSettingsUpdateDto;
 /** 运行时基础设施状态快照（对应 GET /api/admin/runtime-status）。 */
 export interface AdminRuntimeStatus {
   generatedAt: string;
-  localAgents: Array<{
-    accountId: string;
-    busyCount: number;
-    lastUsedAt: number;
-    pid?: number;
-    stopping: boolean;
-    alive: boolean;
-  }>;
-  ipc: {
-    listenerAccounts: string[];
-    pinnedListenerCount: number;
-    pendingInboxCount: number;
-    pendingAiChatCount: number;
-  };
-  heartbeatAccounts: string[];
-  queues: Array<{ key: string; depth: number }>;
-  concurrency: {
-    activeSlots: number;
-    memberWaiters: number;
-    normalWaiters: number;
-  };
+  uptime: number | null;
+  limit: number;
+  queued: number;
+  running: number;
+  delivering: number;
+  unsettled: number;
+  oldest: number;
+  interrupted: number;
+  completed: number;
+  firstAnswer: number | null;
+  firstAnswerP95: number | null;
+  totalTimeP95: number | null;
+  totalTime: number | null;
+  queueTime: number | null;
+  nodes: {
+    id: string;
+    name: string;
+    active: number;
+    calls: number;
+    failed: number;
+    limited: number;
+    pending: number;
+    firstResponse: number | null;
+    status: 'normal' | 'paused' | 'disabled';
+  }[];
 }
 
 export const admin = {
@@ -457,152 +376,32 @@ export const admin = {
   ...adminSkillsApi,
 };
 
-// Conversation Logs (re-use types from user API)
-export interface TranscriptEvent {
-  type: 'assistant' | 'tool_use' | 'tool_result';
-  text?: string;
-  invocation?: {
-    id: string;
-    toolName: string;
-    args: Record<string, unknown>;
-  };
-  invocationId?: string;
-  ok?: boolean;
-  output?: string;
-  modelOutput?: string;
-  artifactId?: string;
-}
-
-/**
- * 结构化 trace 事件。agent-runtime 的 traceEvent() 写入这些条目，
- * 在请求完成时随 ContainerOutput 一起回传，落库到 conversation_logs.trace_events。
- *
- * 18 种事件 type 的 schema 各不相同，此处用松类型，运行时由
- * TRACE_EVENT_META 根据 type 字段分派渲染。
- */
-export type TraceEventEntry = Record<string, unknown> & {
-  type: string;
-  timestamp: string;
-  requestId?: string;
-  accountId?: string;
-};
-
-export interface AgentTaskNode {
-  id: string;
-  kind: 'root' | 'specialist';
-  status: 'completed' | 'running' | 'blocked' | 'failed';
-  source: 'supervisor' | 'runtime_guard';
-  specialist?: string;
-  goal: string;
-  category?: string;
-  startedAt: string;
-  completedAt?: string;
-  outputPreview?: string;
-}
-
-export interface AgentEvidenceNode {
-  id: string;
-  source: 'history' | 'artifact' | 'assistant_reply';
-  category?: string;
-  producer?: string;
-  title: string;
-  contentPreview: string;
-  createdAt: string;
-  artifactId?: string;
-  payload?: unknown;
-}
-
-export interface AgentGraphEdge {
-  id: string;
-  fromNodeId: string;
-  toNodeId: string;
-  relation: 'uses' | 'delegates' | 'produces' | 'responds_with';
-}
-
-export interface AgentGraphSummary {
-  category?: string;
-  needsBoard: boolean;
-  needsInterpretation: boolean;
-  usedRuntimeGuards: boolean;
-  specialistSequence: string[];
-  taskCount: number;
-  evidenceCount: number;
-  finalTextPreview?: string;
-}
-
-export interface AgentTaskGraph {
-  version: 1;
-  requestId: string;
-  accountId: string;
-  sessionId?: string;
-  rootTaskId: string;
-  tasks: AgentTaskNode[];
-  evidence: AgentEvidenceNode[];
-  edges: AgentGraphEdge[];
-  summary: AgentGraphSummary;
-}
-
-export interface ConversationLog {
-  id: string;
-  account_id: string;
-  request_id: string;
-  transcript: TranscriptEvent[];
-  trace_events: TraceEventEntry[] | null;
-  agent_graph: AgentTaskGraph | null;
-  agent_graph_summary: AgentGraphSummary | null;
-  capability_ledger: unknown | null;
-  usage: {
-    promptTokens: number;
-    completionTokens: number;
-    totalTokens: number;
-  } | null;
-  model: string | null;
-  provider: string | null;
-  created_at: string;
-}
-
-/**
- * 列表场景的轻量版：不含 transcript / trace_events 正文，
- * 只有元数据 + 事件计数。admin logs 页的 LogCard 用这个渲染 header，
- * 展开时调 adminLogs.get(id) 懒加载完整 ConversationLog。
- */
-export interface ConversationLogSummary {
-  id: string;
-  account_id: string;
-  request_id: string;
-  agent_graph_summary: AgentGraphSummary | null;
-  usage: {
-    promptTokens: number;
-    completionTokens: number;
-    totalTokens: number;
-  } | null;
-  model: string | null;
-  provider: string | null;
-  created_at: string;
-  tool_call_count: number;
-  transcript_event_count: number;
-  trace_event_count: number;
-}
+export type ConversationLogSummary =
+  import('@fateclaw/contracts/chat').AdminConversationLogDto;
 
 export const adminLogs = {
-  list: (accountId: string, limit = 20, before?: string) => {
-    const params = new URLSearchParams({ accountId, limit: String(limit) });
-    if (before) params.set('before', before);
+  list: (filters: {
+    accountId?: string;
+    q?: string;
+    source?: string;
+    result?: string;
+    charge?: string;
+    minMs?: string;
+    chart?: string;
+    since?: string;
+    limit: number;
+    offset: number;
+  }) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters))
+      if (value) params.set(key, String(value));
     return adminRequest<ConversationLogSummary[]>(
       `/api/admin/logs?${params.toString()}`,
     );
   },
-  get: (logId: string) =>
-    adminRequest<ConversationLog>(
-      `/api/admin/logs/${encodeURIComponent(logId)}`,
-    ),
   clearUser: (userId: string) =>
     adminRequest<{ success: boolean; deleted_count: number }>(
       `/api/admin/users/${encodeURIComponent(userId)}/logs`,
       { method: 'DELETE' },
-    ),
-  getByRequestId: (requestId: string) =>
-    adminRequest<ConversationLog>(
-      `/api/admin/logs/by-request/${encodeURIComponent(requestId)}`,
     ),
 };

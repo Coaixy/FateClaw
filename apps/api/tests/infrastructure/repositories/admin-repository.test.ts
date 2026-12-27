@@ -1,3 +1,7 @@
+import {
+  getChatSessionPiCleanupCandidates,
+  getChatSessionPiArchiveStates,
+} from '#infrastructure/repositories/legacy-archive-repository';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockGetDbPool } = vi.hoisted(() => ({ mockGetDbPool: vi.fn() }));
@@ -8,8 +12,6 @@ vi.mock('#infrastructure/db-pool', () => ({
 
 import {
   getAdminGlobalStats,
-  getChatSessionPiArchiveStates,
-  getChatSessionPiCleanupCandidates,
   getCustomSkillsForAdmin,
   getMessagesForAdmin,
 } from '#infrastructure/repositories/admin-repository';
@@ -149,7 +151,6 @@ describe('admin repository', () => {
           period_coins: 70,
         },
       ],
-      [{ active: 2 }],
       [
         {
           purchased: 100,
@@ -160,6 +161,16 @@ describe('admin repository', () => {
         },
       ],
       [{ held: 3, pending: 4 }],
+      [{ date: '2026-05-30', messages: 4, tokens: 800, active_users: 2 }],
+      [
+        {
+          start: '2026-05-30T07:00:00Z',
+          finish: '2026-05-30T07:05:00Z',
+          requests: 3,
+          tokens: 640,
+          active_users: 2,
+        },
+      ],
     ]);
 
     await expect(
@@ -169,7 +180,18 @@ describe('admin repository', () => {
         rechargeEndDate: '2026-05-30',
       }),
     ).resolves.toMatchObject({
-      active_memberships: 2,
+      recent_activity: [
+        {
+          start: '2026-05-30T07:00:00Z',
+          finish: '2026-05-30T07:05:00Z',
+          requests: 3,
+          tokens: 640,
+          active_users: 2,
+        },
+      ],
+      usage_series: [
+        { date: '2026-05-30', messages: 4, tokens: 800, active_users: 2 },
+      ],
       failed_recharge_orders: 1,
       paid_recharge_users: 2,
       total_recharge_coins: 120,
@@ -192,13 +214,20 @@ describe('admin repository', () => {
     expect(rechargeStatsSql).toContain('SUM(amount_coins)');
     expect(rechargeStatsSql).toContain('AS period_coins\n       FROM');
     expect(rechargeStatsSql).not.toContain('amount_cents');
-    expect(calls[6]?.sql).toContain('COUNT(DISTINCT user_id)');
+    expect(calls.some(({ sql }) => sql.includes('user_memberships'))).toBe(
+      false,
+    );
     expect(calls[5]?.params).toEqual([
       expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       '2026-05-01',
       '2026-05-31',
     ]);
 
+    expect(calls[9].sql).toContain("created_at >= now()-interval '2 hours'");
+    expect(calls[9].sql).toContain("created_at,timestamptz 'epoch'");
+    expect(calls[9].sql).not.toMatch(
+      /trace_events|conversation_log_payloads|transcript/,
+    );
     const queryCount = calls.length;
     await expect(
       getAdminGlobalStats({

@@ -1,3 +1,4 @@
+import { getChatSessionPiSessionArchive } from '#infrastructure/repositories/legacy-archive-repository';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
@@ -29,7 +30,6 @@ vi.mock('#modules/memory/repository', () => ({
 
 import {
   getArchivedChatSessionsByUserId,
-  getChatSessionPiSessionArchive,
   getChatSessionsByUserId,
   getRecentMessages,
   resetUserMessages,
@@ -173,10 +173,10 @@ describe('chat repository', () => {
     try {
       database.exec(`CREATE TABLE messages (
         id TEXT, account_id TEXT, session_id TEXT,
-        timestamp TEXT, deleted_at TEXT
+        timestamp TEXT, deleted_at TEXT, session_sequence INTEGER
       )`);
       const insert = database.prepare(
-        'INSERT INTO messages VALUES (?, ?, ?, ?, ?)',
+        'INSERT INTO messages (id,account_id,session_id,timestamp,deleted_at) VALUES (?, ?, ?, ?, ?)',
       );
       const timestamp = '2026-10-17T08:00:00.000Z';
       const tiedIds = Array.from(
@@ -196,6 +196,8 @@ describe('chat repository', () => {
       insert.run('other-owner', 'account-2', 'session-1', timestamp, null);
       insert.run('other-session', 'account-1', 'session-2', timestamp, null);
       insert.run('deleted', 'account-1', 'session-1', timestamp, timestamp);
+      database.exec(`WITH ranked AS (SELECT rowid r,row_number() OVER(PARTITION BY session_id ORDER BY timestamp,id,account_id) AS n FROM messages)
+        UPDATE messages SET session_sequence=(SELECT n FROM ranked WHERE r=messages.rowid)`);
       mockGetDbPool.mockReturnValue({
         async query(sql: string, params: SQLInputValue[]) {
           const bindings = Object.fromEntries(

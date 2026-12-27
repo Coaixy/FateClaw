@@ -1,6 +1,5 @@
 import type { DbQueryable } from './db-pool.js';
 import { getDbPool } from './db.js';
-import { getRedis } from './redis.js';
 
 export interface DailyUsageRow {
   date: string;
@@ -39,7 +38,6 @@ export interface PublicStatusTokenUsagePoint {
   total_tokens: number;
 }
 
-const PROCESSING_SESSION_KEY_PATTERN = 'session:processing:*';
 const PUBLIC_STATUS_TOKEN_USAGE_DAYS = 7;
 
 function resolveMonthRange(yearMonth: string): { start: string; end: string } {
@@ -69,24 +67,12 @@ function recentUtcDateKeys(days: number): string[] {
 }
 
 async function countProcessingSessions(): Promise<number> {
-  const redis = getRedis();
-  let cursor = '0';
-  let total = 0;
-
-  do {
-    // 状态页只需要数量，使用 SCAN 分批遍历，避免 KEYS 阻塞 Redis。
-    const [nextCursor, keys] = await redis.scan(
-      cursor,
-      'MATCH',
-      PROCESSING_SESSION_KEY_PATTERN,
-      'COUNT',
-      100,
-    );
-    cursor = nextCursor;
-    total += keys.length;
-  } while (cursor !== '0');
-
-  return total;
+  const {
+    rows: [row],
+  } = await getDbPool()
+    .query(`SELECT count(*)::integer active FROM agent_requests
+   WHERE engine='shared' AND state IN ('queued','running','result_ready')`);
+  return row.active;
 }
 
 async function getPublicStatusTokenUsageSeries(

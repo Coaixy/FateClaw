@@ -201,11 +201,10 @@ describe('evidence-bound memory extraction', () => {
     },
   );
 
-  it('refuses a bare confirmation of an assistant question but keeps a stated value', async () => {
-    const previousAssistant = '请问您是哪一年出生的？是1990年吗？';
+  it('refuses confirmations and context-dependent bare answers', async () => {
     const confirm = await extractMemoryCandidates({
       ...args,
-      sources: [{ ...source, content: '对。', previousAssistant }],
+      sources: [{ ...source, content: '对。' }],
       runner: output({
         candidates: [
           {
@@ -223,7 +222,7 @@ describe('evidence-bound memory extraction', () => {
     expect(confirm.rejected).toEqual({ CONFIRMATION: 1 });
     const value = await extractMemoryCandidates({
       ...args,
-      sources: [{ ...source, content: '1990年', previousAssistant }],
+      sources: [{ ...source, content: '1990年' }],
       runner: output({
         candidates: [
           {
@@ -236,17 +235,15 @@ describe('evidence-bound memory extraction', () => {
         ],
       }),
     });
-    expect(value.candidates).toMatchObject([
-      { content: '1990年', factKey: 'birth_date' },
-    ]);
+    expect(value.candidates).toEqual([]);
+    expect(value.rejected).toEqual({ NOT_DURABLE: 1 });
   });
 
   it.each([
     '我在「腾讯」工作。',
     '我从事算命行业十年了。',
     '我对海鲜过敏，要是吃了会起疹子。',
-    '我可能是O型血。',
-    '我以前找人算过命，但我不信。',
+    '我长期住在成都。',
   ])('accepts the user’s own statement: %s', async (content) => {
     const result = await extractMemoryCandidates({
       ...args,
@@ -293,7 +290,7 @@ describe('evidence-bound memory extraction', () => {
   it('keeps the speaker distinct from a client and requires an explicit allowed subject', async () => {
     const ownerSource: MemorySourceInput = {
       ...source,
-      content: '我最近也在找工作。',
+      content: '我在成都工作。',
       subjectId: 'client',
       speakerSubjectId: 'owner',
       subjectName: '合成客户',

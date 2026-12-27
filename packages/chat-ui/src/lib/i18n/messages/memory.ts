@@ -53,6 +53,9 @@ export const zhCNMemoryMessages = {
   },
   settingsSaved: '记忆设置已保存',
   itemsTitle: '已保存的记忆',
+  inactiveTitle: '已暂停引用的旧记忆',
+  inactiveHint:
+    '这些片段缺少上下文，已停止在对话里引用。编辑并保存后可以重新使用。',
   create: '添加记忆',
   createTitle: '添加记忆',
   editTitle: '修改记忆',
@@ -229,6 +232,9 @@ export const zhTWMemoryMessages = {
   },
   settingsSaved: '記憶設定已儲存',
   itemsTitle: '已儲存的記憶',
+  inactiveTitle: '已暫停引用的舊記憶',
+  inactiveHint:
+    '這些片段缺少上下文，已停止在對話中引用。編輯並儲存後可以重新使用。',
   create: '新增記憶',
   createTitle: '新增記憶',
   editTitle: '修改記憶',
@@ -407,6 +413,9 @@ export const enMemoryMessages = {
   },
   settingsSaved: 'Memory settings saved',
   itemsTitle: 'Saved memories',
+  inactiveTitle: 'Older memories excluded from chat',
+  inactiveHint:
+    'These snippets lack context. Edit and save a memory to use it in chat again.',
   create: 'Add memory',
   createTitle: 'Add memory',
   editTitle: 'Edit memory',

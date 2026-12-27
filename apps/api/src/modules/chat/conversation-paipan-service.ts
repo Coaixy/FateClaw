@@ -1,4 +1,4 @@
-import { authorizedChartInput } from './authorized-chart.js';
+import { chartToolInput } from './chart-input.js';
 import { createHash } from 'node:crypto';
 import type {
   PaipanIpcRequest,
@@ -58,7 +58,9 @@ export async function executeConversationPaipan(
     async (owner, db) => {
       const operation = request.operation;
       if (operation.mode === 'catalog') {
-        const catalog = await listDirectPaipanCatalog(owner.userId, db);
+        const catalog = (
+          await listDirectPaipanCatalog(owner.userId, db)
+        ).filter((item) => !owner.charts || owner.charts.includes(item.skill));
         return {
           ok: true,
           mode: 'catalog',
@@ -68,32 +70,54 @@ export async function executeConversationPaipan(
         };
       }
 
-      // The request row is already locked. Use the durable user input and
-      // acceptance time, never an approval or clock supplied by the model.
+      let proposed = operation.input;
       const controlled =
         operation.skill === 'iching-paipan' ||
         operation.skill === 'qimen-paipan';
-      let proposed = operation.input;
-      if (controlled) {
+      if (owner.shared || controlled) {
+        // withActiveConversationRequest holds the request row lock through
+        // computation, action and message commit. A retry cannot fork the turn.
         const {
-          rows: [source],
-        } = await db.query<{ question: string; created_at: Date }>(
-          `SELECT input->>'userMessage' AS question,created_at FROM agent_requests WHERE request_id=$1 AND execution_id=$2`,
+          rows: [grant],
+        } = await db.query(
+          owner.shared
+            ? `SELECT created_at, input->>'inputKind'='user_pasted_board'
+          OR input->'sessionBoardContexts' @> '[{"selectedByUser":true}]'::jsonb AS read_only,
+          decision->>'boardOrigin'='created' AS created, decision->>'chart' AS chart
+          FROM agent_requests WHERE request_id=$1 AND execution_id=$2`
+            : 'SELECT created_at FROM agent_requests WHERE request_id=$1 AND execution_id=$2',
           [request.requestId, request.executionId],
         );
-        proposed = authorizedChartInput(
+        if (
+          !grant ||
+          grant.read_only ||
+          (grant.created && grant.chart !== operation.skill)
+        )
+          return {
+            ok: false,
+            code: 'PAIPAN.CALL_CONFLICT',
+            error: '已有指定或已保存的盘面，请读取原盘。',
+          };
+        proposed = chartToolInput(
           operation.skill,
           operation.input,
-          source.question ?? '',
-          source.created_at,
+          grant.created_at,
         );
       }
+      if (owner.charts && !owner.charts.includes(operation.skill))
+        return {
+          ok: false,
+          code: 'PAIPAN.SKILL_NOT_ENABLED',
+          error: '此排盘本轮未启用',
+        };
       const messageId = `paipan-tool-${createHash('sha256')
         .update(
           JSON.stringify([
             accountId,
             request.requestId,
-            controlled ? { skill: operation.skill } : operation.toolCallId,
+            controlled || owner.shared
+              ? { skill: operation.skill }
+              : operation.toolCallId,
           ]),
         )
         .digest('hex')}`;
@@ -172,6 +196,21 @@ export async function executeConversationPaipan(
         },
         db,
       );
+      if (owner.shared) {
+        await db.query(
+          `INSERT INTO conversation_actions(request_id,action_id,kind,fingerprint,result_id)
+        VALUES($1,$2,'chart',$3,$4)`,
+          [request.requestId, 'chart:' + operation.skill, inputHash, messageId],
+        );
+        // Record the result in the same transaction as the action. Even
+        // when a retry sees the same six lines this is a distinct board id.
+        await db.query(
+          `UPDATE agent_requests
+           SET decision = decision || jsonb_build_object('board',$2::text,'chart',$3::text,'boardOrigin','created')
+           WHERE request_id=$1`,
+          [request.requestId, messageId, operation.skill],
+        );
+      }
       await db.query('UPDATE chat_sessions SET updated_at=now() WHERE id=$1', [
         owner.sessionId,
       ]);

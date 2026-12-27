@@ -2,7 +2,6 @@ import {
   getPlatformModelSettings,
   getPlatformModelRuntimeSettings,
   savePlatformModelConfig,
-  getRuntimeConfig,
 } from '#infrastructure/db';
 import {
   ModelConfigurationError,
@@ -27,36 +26,20 @@ import type {
   ModelAuthModeDto,
   ModelSettingsOverviewDto,
   OfficialModelDto,
-  ModelPoolKey,
-  BenefitPolicyDto,
 } from '@fateclaw/contracts/model-settings';
-import {
-  getBenefitAllowance,
-  getBenefitSupply,
-  getPreferredModelPool,
-} from '#infrastructure/repositories/benefit-repository';
-import { getRuntimeEntitlementSnapshot } from '#modules/billing/entitlements';
-import { NON_MEMBER_PRICE_MULTIPLIER } from '#modules/billing/plans';
-import type { SkillBundleLimitsDto } from '@fateclaw/contracts/skills';
 
 type RuntimeSecretSource = 'database' | 'missing';
 export class ModelUnavailableError extends Error {
   readonly code = 'MODEL_UNAVAILABLE';
 }
 export type ProviderAuthMode = ModelAuthModeDto;
-// Historical billing snapshots can still contain custom model requests.
-export type LlmRuntimeSource = 'custom' | 'official';
-export type LlmBillingMode = 'none' | 'metered';
 export const DEFAULT_PI_THINKING_LEVEL: PiThinkingLevel = 'medium';
-export type SkillBundleLimitsPolicy = SkillBundleLimitsDto;
 
 export interface EffectiveLlmRuntimeConfig {
-  poolKey?: ModelPoolKey;
+  poolKey?: 'official';
   poolRevision?: number;
-  benefitPolicy?: BenefitPolicyDto;
-  benefitRequestId?: string;
-  source: LlmRuntimeSource;
-  billingMode: LlmBillingMode;
+  source: 'official';
+  billingMode: 'metered';
   modelConfigId: string;
   providerKey: string;
   piApi: ModelProviderType;
@@ -72,12 +55,6 @@ export interface EffectiveLlmRuntimeConfig {
   inputTokenPricePerMillionCoins: number;
   outputTokenPricePerMillionCoins: number;
   poolNodes?: RuntimeModelPoolNode[];
-}
-
-export interface PiSessionHealthPolicy {
-  enabled: boolean;
-  inactiveCleanupDays: number;
-  orphanGraceDays: number;
 }
 
 function normalizeThinkingLevel(value: unknown): PiThinkingLevel {
@@ -114,7 +91,7 @@ function configuredNodes(settings: PlatformModelSettings) {
   );
 }
 
-export async function listServiceStatusNodes(poolKey: ModelPoolKey) {
+export async function listServiceStatusNodes(poolKey: 'official') {
   const settings = await getPlatformModelSettings(poolKey);
   return configuredNodes(settings).map(({ model: { pi_api, base_url } }) => ({
     pi_api,
@@ -135,9 +112,7 @@ function publicPoolModel(settings: PlatformModelSettings): OfficialModelDto {
     id: settings.pool.public_model_id,
     model_key: settings.pool.model_key,
     display_name: settings.pool.display_name,
-    description: settings.pool.benefit_policy
-      ? '有效会员专享，使用每日免费额度，不扣积分；限制每日对话次数与并发。'
-      : '由平台统一调度可用模型节点，按公开 Token 价格计费。',
+    description: '由平台统一调度可用模型节点，按公开 Token 价格计费。',
     model_name: settings.pool.model_key,
     context_window_tokens: nodes.length
       ? Math.min(...nodes.map(({ model }) => nodeContextWindow(model)))
@@ -156,11 +131,6 @@ function adminOverview(
   return {
     revision: settings.pool.revision,
     enabled: settings.pool.enabled,
-    ...(settings.pool.benefit_policy
-      ? {
-          benefit_policy: settings.pool.benefit_policy,
-        }
-      : {}),
     model: publicPoolModel(settings),
     thinking_level: normalizeThinkingLevel(settings.pool.thinking_level),
     nodes: settings.nodes.map(
@@ -186,7 +156,7 @@ function adminOverview(
 
 function resolvePlatformRuntime(
   settings: PlatformModelRuntimeSettings,
-  poolKey: ModelPoolKey = 'official',
+  poolKey: 'official' = 'official',
 ): EffectiveLlmRuntimeConfig | null {
   const eligible = new Set(
     configuredNodes(settings).map((entry) => entry.model.id),
@@ -210,10 +180,7 @@ function resolvePlatformRuntime(
     source: 'official',
     poolKey,
     poolRevision: settings.pool.revision,
-    ...(settings.pool.benefit_policy
-      ? { benefitPolicy: settings.pool.benefit_policy }
-      : {}),
-    billingMode: poolKey === 'benefit' ? 'none' : 'metered',
+    billingMode: 'metered',
     modelConfigId: settings.pool.public_model_id,
     providerKey: settings.pool.model_key,
     piApi: model.pi_api,
@@ -249,95 +216,29 @@ function resolvePlatformRuntime(
   };
 }
 
-export async function resolveOfficialLlmRuntime(
-  poolKey: ModelPoolKey = 'official',
-): Promise<EffectiveLlmRuntimeConfig | null> {
-  return resolvePlatformRuntime(
-    await (poolKey === 'official'
-      ? getPlatformModelRuntimeSettings()
-      : getPlatformModelRuntimeSettings(poolKey)),
-    poolKey,
-  );
-}
-
-/** API clients identify the pool by its stable public alias, never a node ID. */
-export async function resolveOfficialRuntimeByModelKey(
-  modelKey?: string,
-): Promise<EffectiveLlmRuntimeConfig | null> {
-  const settings = await getPlatformModelRuntimeSettings();
-  if (modelKey !== undefined && settings.pool.model_key !== modelKey)
-    return null;
-  return resolvePlatformRuntime(settings);
+export async function resolveOfficialLlmRuntime(): Promise<EffectiveLlmRuntimeConfig | null> {
+  return resolvePlatformRuntime(await getPlatformModelRuntimeSettings());
 }
 
 export async function resolveUserLlmRuntime(
   _userId: string,
-  poolKey: ModelPoolKey = 'official',
 ): Promise<EffectiveLlmRuntimeConfig> {
-  const runtime = await resolveOfficialLlmRuntime(poolKey);
+  const runtime = await resolveOfficialLlmRuntime();
   if (!runtime)
-    throw new ModelUnavailableError(
-      poolKey === 'benefit'
-        ? '免费模型暂不可用，请稍后重试或主动选择付费模型。'
-        : '官方模型暂不可用，请联系管理员。',
-    );
+    throw new ModelUnavailableError('对话服务暂不可用，请稍后重试。');
   return runtime;
 }
 
-export async function listPublicOfficialModels(): Promise<
-  Array<{ model_key: string; display_name: string }>
-> {
-  const settings = await getPlatformModelSettings();
-  return configuredNodes(settings).length
-    ? [
-        {
-          model_key: settings.pool.model_key,
-          display_name: settings.pool.display_name,
-        },
-      ]
-    : [];
-}
-
-export async function getSystemConfigOverview(
-  poolKey: ModelPoolKey = 'official',
-): Promise<AdminModelSettingsOverviewDto> {
-  return adminOverview(
-    await (poolKey === 'official'
-      ? getPlatformModelSettings()
-      : getPlatformModelSettings(poolKey)),
-  );
+export async function getSystemConfigOverview(): Promise<AdminModelSettingsOverviewDto> {
+  return adminOverview(await getPlatformModelSettings());
 }
 
 export async function getUserModelSettingsOverview(
-  userId?: string,
+  _userId?: string,
 ): Promise<ModelSettingsOverviewDto> {
   const settings = await getPlatformModelSettings();
-  const benefit = await getPlatformModelSettings('benefit');
-  const policy = benefit.pool.benefit_policy!;
-  const model = configuredNodes(settings).length
-    ? publicPoolModel(settings)
-    : null;
-  const membershipActive = userId
-    ? (await getRuntimeEntitlementSnapshot(userId)).membershipActive
-    : false;
-  if (model && userId && !membershipActive) {
-    model.input_token_price_per_million_coins *= NON_MEMBER_PRICE_MULTIPLIER;
-    model.output_token_price_per_million_coins *= NON_MEMBER_PRICE_MULTIPLIER;
-  }
   return {
-    model,
-    preferred_pool: userId ? await getPreferredModelPool(userId) : 'official',
-    benefit: {
-      model: configuredNodes(benefit).length ? publicPoolModel(benefit) : null,
-      enabled: benefit.pool.enabled,
-      eligible: membershipActive,
-      supply: await getBenefitSupply(),
-      daily_turns: policy.daily_turns,
-      ...(await getBenefitAllowance(
-        membershipActive ? userId : undefined,
-        policy.daily_turns,
-      )),
-    },
+    model: configuredNodes(settings).length ? publicPoolModel(settings) : null,
   };
 }
 
@@ -363,27 +264,16 @@ function normalizeOfficialBaseUrl(value: string | null): string | null {
 
 export async function saveOfficialModelSettings(
   input: AdminModelSettingsUpdateDto & { actor?: string },
-  poolKey: ModelPoolKey = 'official',
 ): Promise<AdminModelSettingsOverviewDto> {
-  if (poolKey === 'benefit') {
-    if (!input.benefit_policy)
-      throw new ModelConfigurationError('请配置免费额度与执行上限');
-    if (input.enabled && !input.nodes.some((node) => node.enabled))
-      throw new ModelConfigurationError(
-        '开放免费服务前，请配置至少一个启用的节点',
-      );
-  }
   const updated = await savePlatformModelConfig({
-    poolKey,
+    poolKey: 'official',
     revision: input.revision,
+    ...(input.primary_node_id ? { primaryNodeId: input.primary_node_id } : {}),
     enabled: input.enabled,
-    benefitPolicy: input.benefit_policy,
     displayName: input.display_name.trim(),
     thinkingLevel: input.thinking_level,
-    inputTokenPricePerMillionCoins:
-      poolKey === 'benefit' ? 0 : input.input_token_price_per_million_coins,
-    outputTokenPricePerMillionCoins:
-      poolKey === 'benefit' ? 0 : input.output_token_price_per_million_coins,
+    inputTokenPricePerMillionCoins: input.input_token_price_per_million_coins,
+    outputTokenPricePerMillionCoins: input.output_token_price_per_million_coins,
     nodes: input.nodes.map((node) => ({
       id: node.id,
       displayName: node.display_name.trim(),
@@ -402,42 +292,4 @@ export async function saveOfficialModelSettings(
     actor: input.actor,
   });
   return adminOverview(updated);
-}
-
-export async function getAgentConcurrencyLimit(): Promise<number> {
-  return (await getRuntimeConfig()).agent_concurrency_limit;
-}
-
-export async function getLocalAgentRuntimePolicy(): Promise<{
-  maxProcesses: number;
-  idleTtlMs: number;
-}> {
-  const config = await getRuntimeConfig();
-  return {
-    maxProcesses: config.local_agent_max_processes,
-    idleTtlMs: config.local_agent_idle_ttl_ms,
-  };
-}
-
-export async function getPiSessionHealthPolicy(): Promise<PiSessionHealthPolicy> {
-  const config = await getRuntimeConfig();
-  return {
-    enabled: config.pi_session_health_enabled,
-    inactiveCleanupDays: config.pi_session_inactive_cleanup_days,
-    orphanGraceDays: config.pi_session_orphan_grace_days,
-  };
-}
-
-export async function getSkillBundleLimitsPolicy(): Promise<SkillBundleLimitsPolicy> {
-  const config = await getRuntimeConfig();
-  return {
-    max_files: config.skill_bundle_max_files,
-    max_file_chars: config.skill_bundle_max_file_chars,
-    max_total_chars: config.skill_bundle_max_total_chars,
-    max_zip_bytes: config.skill_bundle_max_zip_bytes,
-  };
-}
-
-export async function getUserSkillLimitPolicy(): Promise<number> {
-  return (await getRuntimeConfig()).user_skill_max_count;
 }

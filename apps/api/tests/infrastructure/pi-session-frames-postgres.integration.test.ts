@@ -39,7 +39,7 @@ describe.skipIf(!connectionString)(
       try {
         await durableAgentRequestsMigration.up(client);
         await client.query(
-          'ALTER TABLE agent_requests ADD COLUMN memory_scope jsonb',
+          'ALTER TABLE agent_requests ADD COLUMN memory_scope jsonb, ADD COLUMN engine text',
         );
         await piSessionFramesMigration.up(client);
       } finally {
@@ -131,7 +131,7 @@ describe.skipIf(!connectionString)(
       expect(second.kind).toBe('delta');
       await deliver('second', second);
       const log = await getConversationLogByRequestId('second');
-      expect(log?.trace_events).toContainEqual({
+      expect(log?.trace_events).not.toContainEqual({
         type: 'agent_timing',
         stage: 'generation',
         durationMs: 42,

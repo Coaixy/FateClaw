@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,9 +17,10 @@ import {
   CheckCircle2,
   ChevronRight,
   Copy,
-  Crown,
+  Wallet,
   Globe,
   Loader2,
+  RotateCcw,
   Search,
 } from 'lucide-react';
 
@@ -26,6 +28,16 @@ import { BrandSeal } from '../brand/brand-marks';
 import { AiChatEmptyState } from './ai-chat-start';
 import { ArtifactDebug } from '../chat/artifact-debug';
 import { ChartSummary, chartSummary } from './chart-summary';
+import { InteractiveBoard } from '../reading/interactive-board';
+import { boardData, boardTerms } from '../reading/board-data';
+import {
+  type BoardBinding,
+  bindReading,
+  createThread,
+  OriginalText,
+  ReadingContext,
+  ThreadContext,
+} from '../reading/thread';
 import { BottomSheet } from '../ui/bottom-sheet';
 import { Button } from '../ui/button';
 import { SheetActions } from '../ui/controls';
@@ -42,6 +54,8 @@ import { useI18n } from '../../lib/i18n';
 import { sanitizeToolPath } from '../../features/chat/utils/tool-path';
 import {
   PAIPAN_SKILLS,
+  visibleQuestionHistory,
+  type QuestionDisplayMessage,
   canHostToolTraceFooter,
   formatChatCostLabels,
   formatChatDuration,
@@ -51,6 +65,12 @@ import {
   isThinkingMessage,
   isTrajectoryBlockMessage,
 } from '../../features/chat/utils/display';
+import {
+  expandTurnSteps,
+  placeBoardSteps,
+  composeReplies,
+  type ComposedReply,
+} from '../../features/chat/utils/compose-replies';
 import { parseToolContext } from '../../features/chat/utils/tool-context';
 import { splitFinalTurnMarker } from '../../features/chat/utils/markers';
 import {
@@ -70,6 +90,8 @@ const MESSAGE_BODY_TEXT =
 
 export const AiChatMessageList = memo(function AiChatMessageList({
   messages,
+  liveRequestId,
+  newBoardId,
   loading,
   sending,
   progressLabel,
@@ -89,9 +111,13 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   readOnly = false,
   modern,
   onSelectBoard,
+  onRestoreQuestion,
+  questionCard,
   renderMessageContext,
 }: {
   messages: Message[];
+  liveRequestId?: string;
+  newBoardId?: string;
   loading: boolean;
   sending: boolean;
   progressLabel: string | null;
@@ -112,29 +138,49 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   readOnly?: boolean;
   modern?: boolean;
   onSelectBoard?: (id: string, title: string) => void;
+  onRestoreQuestion?: (question: string) => void;
+  questionCard?: React.ReactNode;
   renderMessageContext?: (message: Message) => React.ReactNode;
 }) {
   const { t } = useI18n();
   const latestMessageNoticeRef = useRef<HTMLDivElement | null>(null);
+  const thread = useMemo(() => createThread(), [selectedSession]);
+  const byId = useMemo(
+    () => new Map(messages.map((m) => [m.id, m])),
+    [messages],
+  );
   const visualizationContexts = JSON.stringify(
     messages
       .filter((message) => message.is_bot_message && message.tool_context)
-      .map((message) => message.tool_context),
+      .map((message) => [
+        message.id,
+        message.metadata?.kind,
+        message.tool_context,
+      ]),
   );
-  const visualizationEntries = useMemo(() => {
+  const { visualizationEntries, boards } = useMemo(() => {
+    const boards = new Map<string, BoardBinding>();
     const entries = new Map<
       string,
       ReturnType<typeof parseToolContext>[number]
     >();
-    for (const raw of JSON.parse(visualizationContexts) as string[]) {
+    for (const [id, kind, raw] of JSON.parse(visualizationContexts) as [
+      string,
+      string | null,
+      string,
+    ][]) {
       for (const entry of parseToolContext(raw)) {
+        if (modern && kind === 'board_result' && !boards.has(id)) {
+          const data = boardData(entry);
+          if (data) boards.set(id, { id, data, terms: boardTerms(data) });
+        }
         if (entry.artifactType !== 'visualization') continue;
         const artifact = parseVisualizationArtifact(entry.artifactData);
         if (artifact) entries.set(artifact.id, entry);
       }
     }
-    return entries;
-  }, [visualizationContexts]);
+    return { visualizationEntries: entries, boards };
+  }, [visualizationContexts, modern]);
   const visualizationContext = useMemo(
     () => ({ entries: visualizationEntries, pending: sending }),
     [visualizationEntries, sending],
@@ -147,20 +193,12 @@ export const AiChatMessageList = memo(function AiChatMessageList({
         message.metadata.tool_name === 'render_visualization' &&
         message.metadata.tool_status === 'running',
     );
-  const {
-    rows,
-    pendingTrajectory,
-    hasStreamingAssistantMessage,
-    hasThinkingMessage,
-    hasCompletedAssistantTurn,
-  } = useMemo(
+  const { rows, pendingTrajectory, hasCompletedAssistantTurn } = useMemo(
     () => ({
-      ...buildDisplayRows(messages, sending),
-      hasStreamingAssistantMessage: messages.some(isStreamingAssistantMessage),
-      hasThinkingMessage: messages.some(isThinkingMessage),
+      ...buildDisplayRows(messages, sending, modern),
       hasCompletedAssistantTurn: hasFinalAssistantAfterLatestUser(messages),
     }),
-    [messages, sending],
+    [messages, sending, modern],
   );
 
   useEffect(() => {
@@ -204,88 +242,215 @@ export const AiChatMessageList = memo(function AiChatMessageList({
     return <ChatLoadingState modern={modern} count={4} />;
   }
 
-  // 回答正文还没开始流式输出时，把"挂起的过程时间线 + 思考中"作为流式态展示；
-  // 一旦回答开始流式（streaming 消息成为 host），过程块会上移挂到回答上方，此处不再显示。
+  // A previous turn's thinking or streaming rows must not hide the current one.
+  const lastRow = rows.at(-1);
+  const waiting = sending && !hasCompletedAssistantTurn;
+  const process = lastRow?.trajectoryOnly
+    ? lastRow
+    : lastRow?.message.metadata?.kind === 'board_result' &&
+        rows.at(-2)?.trajectoryOnly
+      ? rows.at(-2)
+      : undefined;
   const showStreamingTrajectory =
-    !hasCompletedAssistantTurn &&
-    sending &&
-    !hasStreamingAssistantMessage &&
-    (pendingTrajectory.length > 0 || !hasThinkingMessage);
+    waiting &&
+    !process &&
+    (pendingTrajectory.length > 0 ||
+      !lastRow ||
+      !isStreamingAssistantMessage(lastRow.message));
+
+  // Only offer the last plain question. Chart requests and pasted boards
+  // carry extra context that cannot be restored from their text alone.
+  const priorRow = rows.at(-2);
+  const question = (priorRow?.trajectoryOnly ? rows.at(-3) : priorRow)?.message;
+  const restoreQuestion =
+    modern &&
+    !readOnly &&
+    !sending &&
+    onRestoreQuestion &&
+    rows.at(-1)?.message.metadata?.kind === 'error' &&
+    question &&
+    !question.is_bot_message &&
+    !question.metadata?.kind &&
+    question.content.trim()
+      ? () => onRestoreQuestion(question.content)
+      : undefined;
 
   return (
-    <VisualizationContext value={visualizationContext}>
-      <div className="chat-content space-y-6 pb-4 sm:space-y-8">
-        {loadingOlder && (
-          <div className="flex justify-center py-1.5">
-            <Loader2 size={15} className="animate-spin text-muted" />
-          </div>
-        )}
-        {rows.map((row, index) =>
-          row.trajectoryOnly ? (
-            <div
-              key={row.message.id}
-              className="mx-auto flex w-full max-w-3xl justify-start px-2.5 sm:px-3 animate-message-in"
-            >
-              <div className="flex min-w-0 w-full flex-col items-start">
-                {renderMessageContext &&
-                  row.trajectory.map((message) => (
-                    <div key={message.id}>{renderMessageContext(message)}</div>
-                  ))}
-                <TrajectoryTimeline blocks={row.trajectory} completed />
+    <ThreadContext value={modern ? thread : null}>
+      <VisualizationContext value={visualizationContext}>
+        <div className="chat-content space-y-6 pb-4 sm:space-y-8">
+          {loadingOlder && (
+            <div className="flex justify-center py-1.5">
+              <Loader2 size={15} className="animate-spin text-muted" />
+            </div>
+          )}
+          {rows.map((row, index) => {
+            if (modern && row.trajectoryOnly) {
+              const active = waiting && row === process;
+              return (
+                <div
+                  key={traceKey(rows[index - 1], selectedSession)}
+                  className="lf-process mx-auto w-full"
+                  data-active={active || undefined}
+                  data-casting={
+                    (active &&
+                      row.trajectory.some(
+                        (m) =>
+                          m.metadata?.tool_name === 'create_paipan' &&
+                          m.metadata.tool_status === 'running',
+                      )) ||
+                    undefined
+                  }
+                >
+                  <TrajectoryTimeline
+                    modern
+                    blocks={row.trajectory}
+                    completed={!active}
+                  />
+                </div>
+              );
+            }
+            return row.trajectoryOnly ? (
+              <div
+                key={row.message.id}
+                className="mx-auto flex w-full max-w-3xl justify-start px-2.5 sm:px-3 animate-message-in"
+              >
+                <div className="flex min-w-0 w-full flex-col items-start">
+                  {renderMessageContext &&
+                    row.trajectory.map((message) => (
+                      <div key={message.id}>
+                        {renderMessageContext(message)}
+                      </div>
+                    ))}
+                  <TrajectoryTimeline blocks={row.trajectory} completed />
+                </div>
               </div>
+            ) : (
+              <AiChatMessageRow
+                key={row.message.id}
+                message={row.message}
+                board={boards.get(row.message.id)}
+                reference={boards.get(
+                  row.message.metadata?.reading?.boardMessageId ?? '',
+                )}
+                sourceUser={byId.get(
+                  row.message.metadata?.reading?.userMessageId ?? '',
+                )}
+                live={
+                  !readOnly &&
+                  (newBoardId === row.message.id ||
+                    (!!liveRequestId &&
+                      row.message.metadata?.request_id === liveRequestId))
+                }
+                questionCard={
+                  modern &&
+                  !readOnly &&
+                  !sending &&
+                  row === lastRow &&
+                  row.message.is_bot_message &&
+                  row.message.metadata?.kind === 'final' ? (
+                    questionCard && row.message.beforeCard ? (
+                      <>
+                        <div className="lf-message-body mb-4">
+                          <CollapsibleMessage
+                            isBot
+                            content={row.message.beforeCard}
+                          />
+                        </div>
+                        {questionCard}
+                      </>
+                    ) : (
+                      questionCard
+                    )
+                  ) : undefined
+                }
+                trajectory={row.trajectory}
+                animationIndex={Math.min(index, 4)}
+                readOnly={readOnly}
+                modern={modern}
+                hasProcessHeader={
+                  modern &&
+                  (rows[index - 1]?.trajectoryOnly ||
+                    (rows[index - 1]?.message.metadata?.kind ===
+                      'board_result' &&
+                      rows[index - 2]?.trajectoryOnly))
+                }
+                onSelectBoard={onSelectBoard}
+                restoreQuestion={
+                  index === rows.length - 1 ? restoreQuestion : undefined
+                }
+                renderMessageContext={renderMessageContext}
+              />
+            );
+          })}
+
+          {rows.length > 0 && latestMessageNotice && (
+            <LatestMessageBillingNotice containerRef={latestMessageNoticeRef} />
+          )}
+
+          {showStreamingTrajectory &&
+            (modern ? (
+              <div className="lf-thinking mx-auto px-4" role="status">
+                <AssistantByline />
+                <span className="lf-live-label">
+                  {progressLabel || t('letfate.thinkingNow')}
+                </span>
+              </div>
+            ) : (
+              <StreamingTrajectory
+                progressLabel={progressLabel}
+                pendingTrajectory={pendingTrajectory}
+              />
+            ))}
+
+          {generatingVisualization && (
+            <div className="mx-auto w-full max-w-3xl px-2.5 sm:px-3">
+              <VisualizationPlaceholder loading />
             </div>
-          ) : (
-            <AiChatMessageRow
-              key={row.message.id}
-              message={row.message}
-              trajectory={row.trajectory}
-              animationIndex={Math.min(index, 4)}
-              readOnly={readOnly}
-              modern={modern}
-              onSelectBoard={onSelectBoard}
-              renderMessageContext={renderMessageContext}
-            />
-          ),
-        )}
-
-        {rows.length > 0 && latestMessageNotice && (
-          <LatestMessageBillingNotice containerRef={latestMessageNoticeRef} />
-        )}
-
-        {showStreamingTrajectory &&
-          (modern ? (
-            <div className="lf-thinking mx-auto px-4" role="status">
-              <BrandSeal className="lf-author-mark" />
-              <span>{progressLabel || t('aiChat.messageList.aiReplying')}</span>
-            </div>
-          ) : (
-            <StreamingTrajectory
-              progressLabel={progressLabel}
-              pendingTrajectory={pendingTrajectory}
-            />
-          ))}
-
-        {generatingVisualization && (
-          <div className="mx-auto w-full max-w-3xl px-2.5 sm:px-3">
-            <VisualizationPlaceholder loading />
-          </div>
-        )}
-        {sending && replySlow && onRetry && (
-          <ReplySlowNotice onRetry={onRetry} />
-        )}
-      </div>
-    </VisualizationContext>
+          )}
+          {sending && replySlow && onRetry && (
+            <ReplySlowNotice onRetry={onRetry} />
+          )}
+        </div>
+      </VisualizationContext>
+    </ThreadContext>
   );
 });
 
+function AssistantByline() {
+  const { t } = useI18n();
+  return (
+    <span className="lf-byline">
+      <BrandSeal className="lf-author-mark" />
+      {t('common.appName')}
+    </span>
+  );
+}
+
 type DisplayRow = {
-  message: Message;
+  message: ComposedReply;
   trajectory: Message[];
   trajectoryOnly?: boolean;
 };
 
-/** Keep process messages with the next reply so streaming updates share one disclosure. */
-function buildDisplayRows(messages: Message[], sending: boolean) {
+// A streamed snapshot and its saved counterpart have different ids. Anchor
+// the disclosure to the preceding row so it stays open as the reply arrives.
+function traceKey(previous: DisplayRow | undefined, session: string) {
+  return `process:${session}:${previous?.message.id ?? 'start'}`;
+}
+
+/** Keep the modern disclosure in its own row before, during and after streaming. */
+function buildDisplayRows(
+  messages: Message[],
+  sending: boolean,
+  separateTrajectory = false,
+) {
+  if (separateTrajectory)
+    messages = placeBoardSteps(
+      expandTurnSteps(
+        composeReplies(visibleQuestionHistory(messages), sending),
+      ),
+    );
   const rows: DisplayRow[] = [];
   const referenced = new Set(
     messages
@@ -294,7 +459,7 @@ function buildDisplayRows(messages: Message[], sending: boolean) {
   );
   let pending: Message[] = [];
 
-  // 极少数情况下过程块后面直接来了用户消息（没有回答），单独成一行避免丢失。
+  // Preserve orphaned steps even if another user turn arrives without an answer.
   const flushPendingAsRow = () => {
     if (pending.length === 0) return;
     rows.push({
@@ -322,15 +487,15 @@ function buildDisplayRows(messages: Message[], sending: boolean) {
       continue;
     }
 
-    // 真实 AI 回答：把它上方累积的过程块挂上来。
     const canHost = canHostToolTraceFooter(message);
+    if (separateTrajectory && canHost) flushPendingAsRow();
     rows.push({ message, trajectory: canHost ? pending : [] });
     if (canHost) {
       pending = [];
     }
   }
 
-  if (!sending) flushPendingAsRow();
+  if (separateTrajectory || !sending) flushPendingAsRow();
   return { rows, pendingTrajectory: pending };
 }
 
@@ -368,11 +533,11 @@ function LatestMessageBillingNotice({
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Link
-                  href="/membership"
+                  href="/wallet"
                   className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-on-primary shadow-sm transition-colors hover:bg-primary-active"
                 >
-                  <Crown size={12} aria-hidden="true" />
-                  {t('aiChat.messageList.membershipCenter')}
+                  <Wallet size={12} aria-hidden="true" />
+                  {t('letfate.allowance')}
                 </Link>
               </div>
             </div>
@@ -390,12 +555,19 @@ function shouldShowWalletRecovery(content: string) {
 }
 
 interface AiChatMessageRowProps {
-  message: Message;
+  message: QuestionDisplayMessage;
+  board?: BoardBinding;
+  reference?: BoardBinding;
+  sourceUser?: Message;
+  live: boolean;
+  questionCard?: React.ReactNode;
   trajectory: Message[];
   animationIndex: number;
   readOnly: boolean;
   modern?: boolean;
+  hasProcessHeader?: boolean;
   onSelectBoard?: (id: string, title: string) => void;
+  restoreQuestion?: () => void;
   renderMessageContext?: (message: Message) => React.ReactNode;
 }
 
@@ -405,10 +577,17 @@ function areMessageRowsEqual(
 ): boolean {
   return (
     previous.message === next.message &&
+    previous.live === next.live &&
+    previous.board === next.board &&
+    previous.reference === next.reference &&
+    previous.sourceUser === next.sourceUser &&
+    previous.questionCard === next.questionCard &&
     previous.animationIndex === next.animationIndex &&
     previous.readOnly === next.readOnly &&
     previous.modern === next.modern &&
+    previous.hasProcessHeader === next.hasProcessHeader &&
     previous.onSelectBoard === next.onSelectBoard &&
+    previous.restoreQuestion === next.restoreQuestion &&
     previous.renderMessageContext === next.renderMessageContext &&
     previous.trajectory.length === next.trajectory.length &&
     previous.trajectory.every(
@@ -419,11 +598,18 @@ function areMessageRowsEqual(
 
 const AiChatMessageRow = memo(function AiChatMessageRow({
   message,
+  board,
+  reference,
+  sourceUser,
+  live,
+  questionCard,
   trajectory,
   animationIndex,
   readOnly,
   modern,
+  hasProcessHeader,
   onSelectBoard,
+  restoreQuestion,
   renderMessageContext,
 }: AiChatMessageRowProps) {
   const { locale, t } = useI18n();
@@ -440,6 +626,14 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
   const { body: displayContent } = isBot
     ? splitFinalTurnMarker(message.content)
     : { body: message.content };
+  const inlineStep =
+    modern &&
+    isBot &&
+    messageMetadata?.rule === true &&
+    messageMetadata.kind === 'final' &&
+    (!messageMetadata.billing_status ||
+      messageMetadata.billing_status === 'settled') &&
+    !messageMetadata.actual_charge_coins;
   const durationLabel = isBot
     ? formatChatDuration(messageMetadata?.duration_ms, t)
     : null;
@@ -482,7 +676,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
   ) {
     return (
       <div
-        className="w-full max-w-6xl mx-auto px-2.5 sm:px-3 animate-message-in"
+        className={`w-full max-w-6xl mx-auto px-2.5 sm:px-3 ${board ? 'lf-board-row' : 'animate-message-in'}`}
         style={{
           animationDelay: `${modern ? Math.min(animationIndex * 24, 96) : Math.min(animationIndex * 50, 200)}ms`,
         }}
@@ -491,11 +685,19 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
         {trajectoryNode && <div className="mb-2">{trajectoryNode}</div>}
         {info && chart ? (
           <>
-            <ChartSummary
-              skill={chart.skill}
-              info={info}
-              onOpen={() => setOpenChart(true)}
-            />
+            {board ? (
+              <InteractiveBoard
+                binding={board}
+                live={live}
+                onOpen={() => setOpenChart(true)}
+              />
+            ) : (
+              <ChartSummary
+                skill={chart.skill}
+                info={info}
+                onOpen={() => setOpenChart(true)}
+              />
+            )}
             {openChart && (
               <BottomSheet
                 open
@@ -545,6 +747,30 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
     );
   }
 
+  if (modern && isErrorMessage) {
+    return (
+      <div
+        className="mx-auto w-full animate-message-in"
+        data-lf-role="assistant"
+      >
+        {renderMessageContext?.(message)}
+        {!hasProcessHeader && <AssistantByline />}
+        {trajectoryNode}
+        <ReplyFailure
+          content={displayContent}
+          costLabels={
+            messageMetadata.pool_key !== 'benefit' &&
+            messageMetadata.actual_charge_coins === 0
+              ? [t('letfate.notCharged')]
+              : costLabels
+          }
+          showWalletRecovery={showWalletRecovery}
+          restoreQuestion={restoreQuestion}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className={`mx-auto flex w-full max-w-3xl px-2.5 sm:px-3 animate-message-in ${
@@ -559,41 +785,70 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
         className={`flex min-w-0 flex-col ${messageColumnClass}`}
       >
         {renderMessageContext?.(message)}
-        {modern && isBot && !isErrorMessage && (
-          <div className="lf-byline">
-            <BrandSeal className="lf-author-mark" />
-            {t('common.appName')}
-          </div>
-        )}
+        {modern && isBot && !hasProcessHeader && <AssistantByline />}
         {trajectoryNode && <div className="mb-2 w-full">{trajectoryNode}</div>}
 
         <div
           className={`group relative min-w-0 max-w-full ${isBot ? 'w-full' : ''}`}
         >
-          <div
-            role={isErrorMessage ? 'alert' : undefined}
-            className={`${modern ? 'lf-message-body ' : ''}min-w-0 [overflow-wrap:anywhere] ${
-              isBot
-                ? isErrorMessage
-                  ? `rounded-xl border border-error/30 bg-error/8 px-3.5 py-2.5 ${MESSAGE_BODY_TEXT} text-error`
-                  : `${MESSAGE_BODY_TEXT} text-ink`
-                : `rounded-2xl bg-surface-soft px-4 py-2.5 ${MESSAGE_BODY_TEXT} text-ink`
-            }`}
-          >
-            <CollapsibleMessage
-              content={displayContent}
-              isBot={isBot}
-              isStreaming={isStreaming}
-            />
-          </div>
+          {questionCard ?? (
+            <div
+              role={isErrorMessage ? 'alert' : undefined}
+              className={`${modern ? 'lf-message-body ' : ''}min-w-0 [overflow-wrap:anywhere] ${
+                isBot
+                  ? isErrorMessage
+                    ? `rounded-xl border border-error/30 bg-error/8 px-3.5 py-2.5 ${MESSAGE_BODY_TEXT} text-error`
+                    : `${MESSAGE_BODY_TEXT} text-ink`
+                  : `rounded-2xl bg-surface-soft px-4 py-2.5 ${MESSAGE_BODY_TEXT} text-ink`
+              }`}
+            >
+              {!isBot && message.answerSummary ? (
+                <>
+                  <p>{message.answerSummary}</p>
+                  <details className="lf-original-answer">
+                    <summary>
+                      <ChevronRight size={14} aria-hidden="true" />
+                      {t('questions.originalAnswer')}
+                    </summary>
+                    <CollapsibleMessage
+                      content={displayContent}
+                      isBot={false}
+                    />
+                  </details>
+                </>
+              ) : modern && !isBot && !messageMetadata?.kind ? (
+                <OriginalText message={message} />
+              ) : (
+                <ReadingContext
+                  value={
+                    modern && isBot && !isErrorMessage
+                      ? bindReading(
+                          messageMetadata?.reading,
+                          messageMetadata?.request_id,
+                          live,
+                          reference,
+                          sourceUser,
+                        )
+                      : null
+                  }
+                >
+                  <CollapsibleMessage
+                    content={displayContent}
+                    isBot={isBot}
+                    isStreaming={isStreaming}
+                  />
+                </ReadingContext>
+              )}
+            </div>
+          )}
           {showWalletRecovery ? (
             <div className="mt-2 flex flex-wrap gap-2">
               <Link
-                href="/membership"
+                href="/wallet"
                 className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-on-primary shadow-sm transition-colors hover:bg-primary-active"
               >
-                <Crown size={12} />
-                {t('aiChat.messageList.membershipCenter')}
+                <Wallet size={12} />
+                {t('letfate.allowance')}
               </Link>
             </div>
           ) : null}
@@ -610,23 +865,64 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
           </div>
         )}
 
-        <div className={modern ? 'lf-reply-meta' : 'contents'}>
-          <MessageFooter
-            isBot={isBot}
-            durationLabel={durationLabel}
-            costLabels={costLabels}
-          />
-          {isBot &&
-            !isErrorMessage &&
-            !isStreaming &&
-            displayContent.trim() && (
-              <CopyAnswerButton content={displayContent} />
-            )}
-        </div>
+        {!inlineStep && (
+          <div className={modern ? 'lf-reply-meta' : 'contents'}>
+            <MessageFooter
+              isBot={isBot}
+              durationLabel={durationLabel}
+              costLabels={costLabels}
+            />
+            {isBot &&
+              !questionCard &&
+              !isErrorMessage &&
+              !isStreaming &&
+              displayContent.trim() && (
+                <CopyAnswerButton content={displayContent} />
+              )}
+          </div>
+        )}
       </div>
     </div>
   );
 }, areMessageRowsEqual);
+
+function ReplyFailure({
+  content,
+  costLabels,
+  showWalletRecovery,
+  restoreQuestion,
+}: {
+  content: string;
+  costLabels: string[];
+  showWalletRecovery: boolean;
+  restoreQuestion?: () => void;
+}) {
+  const { t } = useI18n();
+  const generic =
+    /^(?:抱歉，)?AI\s*服务暂时不可用(?:，请稍后重试)?[。！]?$/.test(
+      content.trim(),
+    );
+  return (
+    <div className="lf-reply-failure">
+      <p role="alert">
+        {generic || !content.trim() ? t('letfate.noReply') : content}
+      </p>
+      <div>
+        {costLabels.map((label) => (
+          <span key={label}>{label}</span>
+        ))}
+        {showWalletRecovery ? (
+          <Link href="/wallet">{t('letfate.allowance')}</Link>
+        ) : restoreQuestion ? (
+          <button type="button" onClick={restoreQuestion}>
+            <RotateCcw size={15} aria-hidden="true" />
+            {t('letfate.restoreQuestion')}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 function CopyAnswerButton({ content }: { content: string }) {
   const { t } = useI18n();
@@ -809,19 +1105,23 @@ const TrajectoryTimeline = memo(
   function TrajectoryTimeline({
     blocks,
     completed = false,
+    modern = false,
   }: {
     blocks: Message[];
     completed?: boolean;
+    modern?: boolean;
   }) {
     return (
       <TrajectoryProcessGroup
         nodes={blocks.map(readTrajectoryNode)}
         completed={completed}
+        modern={modern}
       />
     );
   },
   (previous, next) =>
     previous.completed === next.completed &&
+    previous.modern === next.modern &&
     previous.blocks.length === next.blocks.length &&
     previous.blocks.every((block, index) => block === next.blocks[index]),
 );
@@ -853,59 +1153,101 @@ function TimelineBullet({
 function TrajectoryProcessGroup({
   nodes,
   completed,
+  modern,
 }: {
   nodes: TrajectoryNode[];
   completed: boolean;
+  modern: boolean;
 }) {
   const { t } = useI18n();
-  const [expanded, setExpanded] = useState(false);
+  const live = modern && !completed;
+  // User choices take precedence over the live preview, including during reconciliation.
+  const [manualOpen, setManualOpen] = useState<boolean>();
+  const expanded = manualOpen ?? live;
+  const viewport = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
   const detailsId = useId();
-  const groups = groupTrajectoryNodes(nodes);
+  const groups = expanded ? groupTrajectoryNodes(nodes) : [];
   const toolNodes = nodes.filter(
     (node): node is Extract<TrajectoryNode, { type: 'tool' }> =>
       node.type === 'tool',
   );
   const hasFailed = toolNodes.some((node) => node.status === 'failed');
+  const label = live
+    ? toolNodes.some((node) => node.status === 'running')
+      ? t('letfate.usingTools')
+      : t('letfate.thinkingNow')
+    : t('aiChat.messageList.processTrace');
+
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (live && expanded && el && follow.current)
+      el.scrollTop = el.scrollHeight;
+  }, [live, expanded, nodes]);
 
   return (
     <div className="min-w-0 w-full">
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-controls={detailsId}
-        onClick={() => setExpanded((value) => !value)}
-        className="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-sm py-1 text-left text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
-      >
-        {hasFailed && (
-          <AlertCircle
+      <div className={modern ? 'lf-process-head' : 'contents'}>
+        {modern && <AssistantByline />}
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          onClick={() => {
+            follow.current = true;
+            setManualOpen(!expanded);
+          }}
+          className="inline-flex min-h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-sm py-1 text-left text-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+        >
+          {hasFailed && (
+            <AlertCircle
+              size={13}
+              strokeWidth={1.8}
+              className="shrink-0 text-error"
+              aria-label={t('aiChat.messageList.toolStatusFailed')}
+            />
+          )}
+          <span
+            className="truncate text-[12px] font-medium"
+            role={live ? 'status' : undefined}
+          >
+            {label}
+          </span>
+          <span className="shrink-0 text-[11px] text-muted-soft">
+            ·{' '}
+            {t('aiChat.messageList.processStepCount', {
+              count: nodes.length,
+            })}
+          </span>
+          <ChevronRight
             size={13}
             strokeWidth={1.8}
-            className="shrink-0 text-error"
-            aria-label={t('aiChat.messageList.toolStatusFailed')}
+            aria-hidden="true"
+            className={`shrink-0 text-muted-soft transition-transform duration-200 motion-reduce:transition-none ${
+              expanded ? 'rotate-90' : ''
+            }`}
           />
-        )}
-        <span className="truncate text-[12px] font-medium">
-          {t('aiChat.messageList.processTrace')}
-        </span>
-        <span className="shrink-0 text-[11px] text-muted-soft">
-          ·{' '}
-          {t('aiChat.messageList.processStepCount', {
-            count: nodes.length,
-          })}
-        </span>
-        <ChevronRight
-          size={13}
-          strokeWidth={1.8}
-          aria-hidden="true"
-          className={`shrink-0 text-muted-soft transition-transform duration-200 motion-reduce:transition-none ${
-            expanded ? 'rotate-90' : ''
-          }`}
-        />
-      </button>
+        </button>
+      </div>
 
-      <div id={detailsId} hidden={!expanded}>
+      <div
+        ref={viewport}
+        className={modern ? 'lf-process-body' : undefined}
+        id={detailsId}
+        hidden={!expanded}
+        onScroll={
+          live
+            ? (event) => {
+                const el = event.currentTarget;
+                follow.current =
+                  el.scrollHeight - el.clientHeight - el.scrollTop < 16;
+                if (!follow.current) setManualOpen(true);
+              }
+            : undefined
+        }
+      >
         {expanded && (
-          <div className="mb-1 ml-1.5 mt-1 flex flex-col gap-3 border-l border-hairline/70 pl-4">
+          <div className="chat-process-steps mb-1 ml-1.5 mt-1 flex flex-col gap-3 border-l border-hairline/70 pl-4">
             {groups.map((group, index) => (
               <div
                 key={group.thinking?.id ?? group.children[0]?.id ?? index}
@@ -967,7 +1309,11 @@ const FRIENDLY_TOOL_NAMES = new Set([
   'get_ganzhi_by_datetime',
   'get_current_time',
   'get_session_board',
+  'paipan_catalog',
   'create_paipan',
+  'ask_user',
+  'render_visualization',
+  'consider_answer',
 ]);
 
 /** 老数据可能把原始 JSON 包装存进了 text，遇到 JSON 直接不展示，避免脏卡片。 */

@@ -36,17 +36,16 @@ describe('buildAgentEnv', () => {
     expect(env).not.toHaveProperty('XUAN_BASE_URL');
   });
 
-  it('injects both daemon timeout thresholds from the shared timeout chain', async () => {
+  it('does not pass obsolete timeout overrides to the daemon', async () => {
+    vi.stubEnv('AGENT_RUNTIME_REQUEST_TIMEOUT_MS', '1');
+    vi.stubEnv('AGENT_RUNTIME_REQUEST_MAX_DURATION_MS', '1');
     const env = agentEnvToRecord(await buildAgentEnv('account-1'));
-
-    expect(env.AGENT_RUNTIME_REQUEST_TIMEOUT_MS).toBe(String(8 * 60 * 1000));
-    expect(env.AGENT_RUNTIME_REQUEST_MAX_DURATION_MS).toBe(
-      String(25 * 60 * 1000),
-    );
+    expect(env).not.toHaveProperty('AGENT_RUNTIME_REQUEST_TIMEOUT_MS');
+    expect(env).not.toHaveProperty('AGENT_RUNTIME_REQUEST_MAX_DURATION_MS');
   });
-  it('forwards the configured Skill cache root through the bounded environment', async () => {
+  it('does not expose a legacy skill import directory to the daemon', async () => {
     vi.stubEnv('FATECLAW_TEXT_SKILLS_DIR', '/synthetic/skill-cache');
     const env = agentEnvToRecord(await buildAgentEnv('account-1'));
-    expect(env.FATECLAW_TEXT_SKILLS_DIR).toBe('/synthetic/skill-cache');
+    expect(env).not.toHaveProperty('FATECLAW_TEXT_SKILLS_DIR');
   });
 });

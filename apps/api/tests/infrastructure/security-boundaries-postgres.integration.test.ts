@@ -1,12 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import {
-  DEFAULT_BENEFIT_POLICY,
-  type RuntimeModelPoolNode,
-} from '@fateclaw/contracts/model-settings';
+import { DEFAULT_BENEFIT_POLICY } from '@fateclaw/contracts/model-settings';
 
 const state = vi.hoisted(() => ({
   pool: null as pg.Pool | null,
@@ -54,22 +49,7 @@ import {
 import { claimOutboundIpcReceipt } from '#infrastructure/repositories/ipc-receipts-repository';
 import { claimDurableExecution } from '../../../agent-runtime/src/durable-execution.js';
 import type { InboxRequest } from '../../../agent-runtime/src/types.js';
-import {
-  admitAgentRequest,
-  withAgentResultDelivery,
-} from '#infrastructure/repositories/agent-requests-repository';
-import {
-  getBenefitAllowance,
-  getBenefitSupply,
-  settleBenefitTurn,
-  tryAcquireBenefitExecutionSlot,
-} from '#infrastructure/repositories/benefit-repository';
-import {
-  getPlatformModelRuntimeSettings,
-  savePlatformModelConfig,
-} from '#infrastructure/repositories/config-repository';
-import { createPiProviderRuntime } from '../../../agent-runtime/src/pi-runtime/provider.js';
-import { installModelPool } from '../../../agent-runtime/src/pi-runtime/model-pool.js';
+import { admitAgentRequest } from '#infrastructure/repositories/agent-requests-repository';
 import { processAiChatOutboxPayload } from '#runtime/ipc-ai-chat-outbox-handler';
 import type {
   LlmRuntimeSnapshot,
@@ -82,21 +62,6 @@ describe.skipIf(!connectionString)(
   () => {
     let admin: pg.Pool;
     const databaseName = `fateclaw_security_${randomUUID().replaceAll('-', '')}`;
-    let mode: 'stall' | '429' = 'stall';
-    let calls = 0;
-    let nodes: RuntimeModelPoolNode[];
-    const server = createServer((_request, response) => {
-      calls += 1;
-      if (mode === 'stall') {
-        response.writeHead(200, { 'content-type': 'text/event-stream' });
-        response.flushHeaders();
-      } else {
-        response.writeHead(429, { 'content-type': 'application/json' });
-        response.end(
-          JSON.stringify({ error: { message: 'rate limit exceeded' } }),
-        );
-      }
-    });
     beforeAll(async () => {
       admin = new pg.Pool({ connectionString });
       await admin.query(`CREATE DATABASE "${databaseName}"`);
@@ -113,163 +78,35 @@ describe.skipIf(!connectionString)(
       INSERT INTO user_memberships(user_id,plan_key,status,current_period_start,current_period_end)
         VALUES('review-attacker','membership','active',now()-interval '1 day',now()+interval '1 day');
     `);
-      await new Promise<void>((resolve) =>
-        server.listen(0, '127.0.0.1', resolve),
-      );
-      const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
-      await savePlatformModelConfig({
-        poolKey: 'benefit',
-        displayName: 'Synthetic review',
-        thinkingLevel: 'off',
-        enabled: true,
-        benefitPolicy: DEFAULT_BENEFIT_POLICY,
-        inputTokenPricePerMillionCoins: 0,
-        outputTokenPricePerMillionCoins: 0,
-        nodes: ['one', 'two'].map((id) => ({
-          displayName: id,
-          piApi: 'openai-completions' as const,
-          baseUrl,
-          modelName: 'synthetic-model',
-          secretValue: 'synthetic-provider-value',
-          contextWindowTokens: 32000,
-          enabled: true,
-          weight: 1,
-        })),
-      });
-      const settings = await getPlatformModelRuntimeSettings('benefit');
-      nodes = settings.nodes.map((entry) => ({
-        modelConfigId: entry.model.id,
-        revision: entry.revision,
-        weight: 1,
-        piApi: 'openai-completions',
-        model: 'synthetic-model',
-        providerKey: 'synthetic',
-        authMode: 'openai_api_key',
-        apiKey: 'synthetic-provider-value',
-        poolKey: 'benefit',
-        baseUrl,
-      }));
     });
     afterAll(async () => {
-      server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
       await closeDatabase();
       await admin.query(`DROP DATABASE "${databaseName}"`);
       await admin.end();
     });
-    async function admitAndStart(selectedNodes = nodes) {
-      const id = randomUUID();
-      const runtime: LlmRuntimeSnapshot = {
-        ...selectedNodes[0],
-        source: 'official',
-        billingMode: 'none',
-        poolKey: 'benefit',
-        benefitRequestId: id,
-        benefitPolicy: DEFAULT_BENEFIT_POLICY,
-        poolNodes: selectedNodes,
-        contextWindowTokens: 32000,
-        maxOutputTokens: 100,
-      };
-      await admitAgentRequest({
-        requestId: id,
-        ownerUserId: 'review-attacker',
-        runtime,
-        deadlineAt: Date.now() + 60_000,
-        input: {
-          accountId: 'web:review-attacker',
-          sessionId: 'review-attacker-session',
-          userMessage: 'Synthetic question',
-          history: [],
-        },
-      });
-      expect(await tryAcquireBenefitExecutionSlot(id)).toBe(true);
-      await state.pool!.query(
-        "UPDATE agent_requests SET state='running' WHERE request_id=$1",
-        [id],
-      );
-      return { id, runtime };
-    }
-    async function complete(runtime: LlmRuntimeSnapshot, timeout = 1_000) {
-      const provider = await createPiProviderRuntime(runtime);
-      installModelPool(provider, runtime, {
-        random: () => 0,
-        firstContentTimeoutMs: timeout,
-      });
-      return provider.modelRuntime.completeSimple(provider.model, {
-        messages: [
-          { role: 'user', content: 'Synthetic question', timestamp: 1 },
-        ],
-      });
-    }
-    async function settleFailure(id: string) {
-      await withAgentResultDelivery(id, 'web:review-attacker', async (db) => {
-        expect(await settleBenefitTurn(db, id, false)).toBe('released');
-        return null;
-      });
-    }
-
-    it('releases a local timeout without cooling a shared node and gates refunded retries', async () => {
-      mode = 'stall';
-      const { id, runtime } = await admitAndStart([nodes[0]]);
-      expect((await complete(runtime, 50)).stopReason).toBe('error');
-      const row = (
-        await state.pool!.query(
-          `SELECT failure_count,cooldown_reason,
-      EXTRACT(EPOCH FROM cooldown_until-now())::float8 AS seconds
-      FROM official_model_pool_nodes WHERE model_config_id=$1`,
-          [nodes[0].modelConfigId],
-        )
-      ).rows[0];
-      expect(row).toMatchObject({
-        failure_count: 0,
-        cooldown_reason: null,
-        seconds: null,
-      });
-      await settleFailure(id);
+    it('refuses new allowance admissions even for historical active members', async () => {
+      await expect(
+        admitAgentRequest({
+          requestId: randomUUID(),
+          ownerUserId: 'review-attacker',
+          runtime: {
+            source: 'official',
+            billingMode: 'none',
+            poolKey: 'benefit',
+          } as LlmRuntimeSnapshot,
+          deadlineAt: Date.now() + 60000,
+          input: {
+            accountId: 'web:review-attacker',
+            sessionId: 'review-attacker-session',
+            userMessage: 'test',
+            history: [],
+          },
+        }),
+      ).rejects.toMatchObject({ statusCode: 409 });
       expect(
-        (await getBenefitAllowance('review-attacker', 3)).remaining_turns,
-      ).toBe(3);
-      await expect(admitAndStart()).rejects.toThrow('30 秒');
-      await settleFailure(id);
-      expect(
-        (
-          await state.pool!.query(
-            "SELECT failed_turns FROM benefit_daily_usage WHERE user_id='review-attacker'",
-          )
-        ).rows[0].failed_turns,
-      ).toBe(1);
-    });
-
-    it('bounds refunded dispatched requests without taking away successful-turn allowance', async () => {
-      mode = '429';
-      const before = calls;
-      await state.pool!.query(
-        'UPDATE benefit_daily_usage SET failed_turns=0,retry_after_at=NULL',
-      );
-      for (let index = 0; index < 3; index += 1) {
-        // Simulate cooldown expiry on the disposable database; preserve failure generations.
-        await state.pool!.query(
-          "UPDATE official_model_pool_nodes SET cooldown_until=CASE WHEN cooldown_until IS NULL THEN NULL ELSE now()-interval '1 second' END",
-        );
-        await state.pool!.query(
-          "UPDATE benefit_daily_usage SET retry_after_at=now()-interval '1 second'",
-        );
-        const { id, runtime } = await admitAndStart();
-        expect((await complete(runtime)).stopReason).toBe('error');
-        expect(await getBenefitSupply()).toBe('busy');
-        await settleFailure(id);
-        expect(
-          (await getBenefitAllowance('review-attacker', 3)).remaining_turns,
-        ).toBe(3);
-      }
-      await expect(admitAndStart()).rejects.toThrow('失败重试次数已用完');
-      expect(calls - before).toBe(6);
-      const usage = (
-        await state.pool!.query(
-          "SELECT consumed_turns,reserved_turns FROM benefit_daily_usage WHERE user_id='review-attacker'",
-        )
-      ).rows[0];
-      expect(usage).toEqual({ consumed_turns: 0, reserved_turns: 0 });
+        (await state.pool!.query('SELECT request_id FROM benefit_requests'))
+          .rowCount,
+      ).toBe(0);
     });
 
     it.each(['pending', 'paid', 'failed'])(
@@ -456,7 +293,6 @@ describe.skipIf(!connectionString)(
           accountId: 'web:review-victim',
           ownerUserId: 'review-victim',
           sessionId: 'review-victim-session',
-          autoDeliver: false,
         } as PendingInboxRequest;
         await expect(
           processAiChatOutboxPayload(
@@ -579,7 +415,6 @@ describe.skipIf(!connectionString)(
       const userId = 'review-archived';
       const accountId = `web:${userId}`;
       const sessionId = 'review-archived-session';
-      const nextSessionId = 'review-next-session';
       const requestId = 'review-archived-request';
       await state.pool!.query(`
         INSERT INTO users(id,phone,created_at) VALUES('review-archived','13000000009',now());
@@ -589,33 +424,19 @@ describe.skipIf(!connectionString)(
         INSERT INTO user_memberships(user_id,plan_key,status,current_period_start,current_period_end)
           VALUES('review-archived','membership','active',now()-interval '1 day',now()+interval '1 day');
       `);
-      const runtime: LlmRuntimeSnapshot = {
-        ...nodes[0],
-        source: 'official',
-        billingMode: 'none',
-        poolKey: 'benefit',
-        benefitPolicy: DEFAULT_BENEFIT_POLICY,
-        poolNodes: nodes,
-      };
-      const admit = (id: string, session: string) =>
-        admitAgentRequest({
-          requestId: id,
-          ownerUserId: userId,
-          runtime: { ...runtime, benefitRequestId: id },
-          deadlineAt: Date.now() + 60_000,
-          input: {
-            accountId,
-            sessionId: session,
-            userMessageId: `message-${id}`,
-            userMessage: 'Synthetic question',
-            history: [],
-          },
-        });
-      await admit(requestId, sessionId);
-      expect(await tryAcquireBenefitExecutionSlot(requestId)).toBe(true);
+      // Seed a pre-upgrade accepted allowance turn without re-opening V1 admission.
       await state.pool!.query(
-        "UPDATE agent_requests SET state='running' WHERE request_id=$1",
-        [requestId],
+        `INSERT INTO agent_requests(request_id,execution_id,account_id,session_id,user_message_id,owner_user_id,state,input,runtime,deadline_at)
+       VALUES ($1,$1,$2,$3,$4,$5,'running','{}','{"poolKey":"benefit","billingMode":"none"}',now()+interval '1 minute')`,
+        [requestId, accountId, sessionId, 'message-' + requestId, userId],
+      );
+      await state.pool!.query(
+        `INSERT INTO benefit_daily_usage(user_id,allowance_date,reserved_turns) VALUES($1,current_date,1)`,
+        [userId],
+      );
+      await state.pool!.query(
+        `INSERT INTO benefit_requests(request_id,user_id,allowance_date,policy,queue_deadline_at) VALUES($1,$2,current_date,$3,now()+interval '1 minute')`,
+        [requestId, userId, DEFAULT_BENEFIT_POLICY],
       );
       await archiveChatSession(sessionId);
       const response = {
@@ -675,12 +496,18 @@ describe.skipIf(!connectionString)(
           }),
         ).rejects.toThrow('ownership mismatch');
       await expect(
-        admit('review-rejected-archived', sessionId),
+        admitAgentRequest({
+          requestId: 'review-rejected-archived',
+          ownerUserId: userId,
+          runtime: {
+            poolKey: 'official',
+            source: 'official',
+            billingMode: 'metered',
+          } as LlmRuntimeSnapshot,
+          deadlineAt: Date.now() + 60000,
+          input: { accountId, sessionId, userMessage: 'question', history: [] },
+        }),
       ).rejects.toMatchObject({ statusCode: 409 });
-      await admit('review-next-request', nextSessionId);
-      expect(await tryAcquireBenefitExecutionSlot('review-next-request')).toBe(
-        true,
-      );
       await deleteUser(userId);
     });
 

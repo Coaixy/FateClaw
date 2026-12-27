@@ -76,9 +76,6 @@ vi.mock('#interfaces/http/model-settings-routes', () => ({
 vi.mock('#interfaces/http/paipan-routes', () => ({
   paipanRoutes: vi.fn(async () => {}),
 }));
-vi.mock('#interfaces/http/skills-routes', () => ({
-  skillsRoutes: vi.fn(async () => {}),
-}));
 
 vi.mock('#interfaces/http/auth-routes', () => ({
   authRoutes: vi.fn(async (app: FastifyInstance) => {
@@ -272,6 +269,21 @@ describe('createApiServer auth guard', () => {
       ...mockLoggerError.mock.calls,
     ]);
     expect(logs).not.toContain('01234567');
+  });
+
+  it.each([
+    '/api/skills/user',
+    '/api/skills/market',
+    '/api/skills/access-invites',
+    '/api/skills/bundles',
+    '/api/client-profiles',
+    '/api/v1/models',
+    '/api/api-keys',
+    '/api/admin/membership-config',
+    '/api/admin/registration-invites',
+    '/api/admin/system-config/runtime',
+  ])('does not mount retired controls at %s', async (url) => {
+    expect((await app.inject({ url })).statusCode).toBe(404);
   });
 
   it('returns a readable JSON error for oversized bodies and retains the default limit outside Skill writes', async () => {

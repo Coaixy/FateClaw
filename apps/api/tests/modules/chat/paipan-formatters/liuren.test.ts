@@ -43,8 +43,12 @@ describe('formatLiurenPaipan', () => {
       ],
     });
 
-    expect(output).toContain('子宫：昼将：青龙、夜将：玄武、天盘：亥、遁干：空');
-    expect(output).toContain('一课：上神：亥、下神：子、昼将：玄武、上神遁干：空');
+    expect(output).toContain(
+      '子宫：昼将：青龙、夜将：玄武、天盘：亥、遁干：空',
+    );
+    expect(output).toContain(
+      '一课：上神：亥、下神：子、昼将：玄武、上神遁干：空',
+    );
     expect(output).not.toContain('子宫：天将：玄武');
     expect(output).not.toContain('建除：执');
     expect(output).toContain('【建除】\n亥：执');

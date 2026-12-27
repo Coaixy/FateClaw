@@ -29,15 +29,12 @@ import {
 } from '#agent/ai-chat-stream';
 import { log } from '#agent/io';
 import { attachPartialUsage } from '#agent/partial-usage';
-import { recordBenefitToolCall } from '#agent/benefit-execution';
 import { createFateClawPiSessionManager } from './session-manager.js';
 import type { PiToolExecutionRecord } from './types.js';
 import { getRequestId } from '#agent/request-scope';
 import { installModelPool } from './model-pool.js';
-import {
-  createManagedMemoryCompactionExtension,
-  installManagedMemoryProjection,
-} from './memory-context.js';
+import { createManagedMemoryCompactionExtension } from './memory-compaction.js';
+import { installManagedMemoryProjection } from './memory-context.js';
 import type { RequestMemoryExcerpts } from '#agent/memory-client';
 import { createHostToolCaller } from '#agent/host-tool-client';
 import { bindSoulStoreToRequest } from '#agent/deps';
@@ -138,260 +135,242 @@ export async function runPiSession(
       : undefined;
   const memoryExcerpts: RequestMemoryExcerpts = new Map();
 
-  try {
-    const readableSkills = resourceLoader
-      .getSkills()
-      .skills.filter((skill) => !skill.disableModelInvocation);
-    const systemPrompt = resourceLoader.getSystemPrompt() ?? '';
-    const customTools = createPiCustomTools({
-      requestScope: args.requestScope,
-      readableSkills,
-      sessionBoards: buildVisibleSessionBoardContexts(args.containerInput),
-      paipan,
-      visualization,
-      accountId: args.containerInput.accountId,
-      soulStore: memoryScope
-        ? bindSoulStoreToRequest(args.runtime.deps.soulStore, {
-            requestId: requestId ?? '',
-            executionId: args.containerInput.executionId ?? '',
-          })
-        : args.runtime.deps.soulStore,
-      soulEditEnabled: sessionContext.soulEditEnabled,
-      memoryScope,
+  const systemPrompt = resourceLoader.getSystemPrompt() ?? '';
+  const { capabilities, executionId } = args.containerInput;
+  const customTools = createPiCustomTools({
+    knowledge:
+      capabilities && requestId && executionId
+        ? { requestId, executionId, skills: capabilities.skills }
+        : undefined,
+    requestScope: args.requestScope,
+    sessionBoards: buildVisibleSessionBoardContexts(args.containerInput),
+    paipan,
+    visualization,
+    accountId: args.containerInput.accountId,
+    soulStore: memoryScope
+      ? bindSoulStoreToRequest(args.runtime.deps.soulStore, {
+          requestId: requestId ?? '',
+          executionId: args.containerInput.executionId ?? '',
+        })
+      : args.runtime.deps.soulStore,
+    soulEditEnabled: sessionContext.soulEditEnabled,
+    memoryScope,
+    memory,
+    memoryExcerpts,
+    recordExecution(record) {
+      records.push(record);
+    },
+  });
+  const allowedToolNames = customTools.map((tool) => tool.name);
+  // Pi 1.3 omits tool prompt contributions when a custom system prompt is supplied.
+  const appendSystemPrompt = [
+    ...resourceLoader.getAppendSystemPrompt(),
+    [
+      '<fateclaw_tool_guidance>',
+      ...customTools.flatMap((tool) => [
+        `### ${tool.name}`,
+        tool.promptSnippet ?? '',
+        ...(tool.promptGuidelines ?? []).map((rule) => `- ${rule}`),
+      ]),
+      '</fateclaw_tool_guidance>',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  ];
+  const settingsManager = SettingsManager.inMemory({
+    compaction: { enabled: true },
+    // Warming issues extra billable calls outside the user-requested turn.
+    cacheWarming: 'off',
+    retry: {
+      enabled: !args.containerInput.llmRuntime.poolNodes?.length,
+      maxRetries: 2,
+    },
+    images: { blockImages: true },
+    enableInstallTelemetry: false,
+  });
+  const cwd = process.cwd();
+  const piSession = createFateClawPiSessionManager({
+    cwd,
+    sessionId: args.containerInput.sessionId,
+    contextGeneration: memoryScope?.contextGeneration,
+    contextAudience,
+  });
+  const extensions = resourceLoader.getExtensions();
+  const memoryCompaction = memoryScope
+    ? createManagedMemoryCompactionExtension()
+    : undefined;
+  installModelPool(providerRuntime, args.containerInput.llmRuntime, {
+    trace: (event) => traceEvent(event, args.requestScope),
+    answerSessionId: piSession.manager.getSessionId(),
+    routingSessionId,
+  });
+  const { session } = await createAgentSession({
+    cwd,
+    agentDir: cwd,
+    model: providerRuntime.model,
+    thinkingLevel: resolveThinkingLevel(
+      args.containerInput.llmRuntime.thinkingLevel,
+    ),
+    modelRuntime: providerRuntime.modelRuntime,
+    resourceLoader: {
+      ...resourceLoader,
+      getAppendSystemPrompt: () => appendSystemPrompt,
+      ...(memoryCompaction
+        ? {
+            getExtensions: () => ({
+              ...extensions,
+              extensions: [...extensions.extensions, memoryCompaction],
+            }),
+          }
+        : {}),
+    },
+    sessionManager: piSession.manager,
+    settingsManager,
+    noTools: 'all',
+    tools: allowedToolNames,
+    customTools,
+  });
+  if (memoryScope)
+    installManagedMemoryProjection({
+      agent: session.agent,
       memory,
-      memoryExcerpts,
-      recordExecution(record) {
-        records.push(record);
-      },
-    }).map((tool) =>
-      args.containerInput.llmRuntime.poolKey !== 'benefit'
-        ? tool
-        : {
-            ...tool,
-            async execute(...params: Parameters<typeof tool.execute>) {
-              await recordBenefitToolCall(args.containerInput.llmRuntime);
-              return tool.execute(...params);
-            },
-          },
-    );
-
-    const allowedToolNames = customTools.map((tool) => tool.name);
-    // Pi 1.3 omits tool prompt contributions when a custom system prompt is supplied.
-    const appendSystemPrompt = [
-      ...resourceLoader.getAppendSystemPrompt(),
-      [
-        '<fateclaw_tool_guidance>',
-        ...customTools.flatMap((tool) => [
-          `### ${tool.name}`,
-          tool.promptSnippet ?? '',
-          ...(tool.promptGuidelines ?? []).map((rule) => `- ${rule}`),
-        ]),
-        '</fateclaw_tool_guidance>',
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    ];
-    const settingsManager = SettingsManager.inMemory({
-      compaction: { enabled: true },
-      // Warming issues extra billable calls outside the user-requested turn.
-      cacheWarming: 'off',
-      retry: {
-        enabled: !args.containerInput.llmRuntime.poolNodes?.length,
-        maxRetries: 2,
-      },
-      images: { blockImages: true },
-      enableInstallTelemetry: false,
+      scope: memoryScope,
+      query: args.containerInput.userMessage,
+      requestScope: args.requestScope,
+      excerpts: memoryExcerpts,
     });
-    const cwd = process.cwd();
-    const piSession = createFateClawPiSessionManager({
-      cwd,
+
+  let cancelled = false;
+
+  const stream = createAiChatStreamPublisher((event) => {
+    void publishAiChatStreamEvent({
       sessionId: args.containerInput.sessionId,
-      contextGeneration: memoryScope?.contextGeneration,
-      contextAudience,
-    });
-    const extensions = resourceLoader.getExtensions();
-    const memoryCompaction = memoryScope
-      ? createManagedMemoryCompactionExtension()
-      : undefined;
-    installModelPool(providerRuntime, args.containerInput.llmRuntime, {
-      trace: (event) => traceEvent(event, args.requestScope),
-      answerSessionId: piSession.manager.getSessionId(),
-      routingSessionId,
-    });
-    const { session } = await createAgentSession({
-      cwd,
-      agentDir: cwd,
-      model: providerRuntime.model,
-      thinkingLevel: resolveThinkingLevel(
-        args.containerInput.llmRuntime.thinkingLevel,
-      ),
-      modelRuntime: providerRuntime.modelRuntime,
-      resourceLoader: {
-        ...resourceLoader,
-        getAppendSystemPrompt: () => appendSystemPrompt,
-        ...(memoryCompaction
-          ? {
-              getExtensions: () => ({
-                ...extensions,
-                extensions: [...extensions.extensions, memoryCompaction],
-              }),
-            }
-          : {}),
-      },
-      sessionManager: piSession.manager,
-      settingsManager,
-      noTools: 'all',
-      tools: allowedToolNames,
-      customTools,
-    });
-    if (memoryScope)
-      installManagedMemoryProjection({
-        agent: session.agent,
-        memory,
-        scope: memoryScope,
-        query: args.containerInput.userMessage,
-        requestScope: args.requestScope,
-        excerpts: memoryExcerpts,
-      });
-
-    let cancelled = false;
-
-    const stream = createAiChatStreamPublisher((event) => {
-      void publishAiChatStreamEvent({
-        sessionId: args.containerInput.sessionId,
-        event: enrichAiChatStreamEvent({
-          event,
-          requestId: getRequestId(args.requestScope),
-          accountId: args.containerInput.accountId,
-          sessionId: args.containerInput.sessionId,
-        }),
-      }).catch((err) => {
-        log(
-          `AI Chat stream event 发布失败: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      });
-    });
-    const modelStartedAtMs = Date.now();
-    const unsubscribe = session.subscribe(
-      createPiEventCollector({
-        requestScope: args.requestScope,
-        usage,
-        modelStartedAtMs,
-        accountId: args.containerInput.accountId,
+      event: enrichAiChatStreamEvent({
+        event,
         requestId: getRequestId(args.requestScope),
-        setLastAssistantText(text) {
-          lastAssistantText = text;
-        },
-        publishStreamEvent: stream.publish,
-        pushOutboxProgress(message) {
-          void pushAiChatOutboxMessage({
-            outboxQueue: args.containerInput.outboxQueue,
-            message,
-          }).catch((err) => {
-            log(
-              `AI Chat tool progress 入队失败: ${err instanceof Error ? err.message : String(err)}`,
-            );
-          });
-        },
+        accountId: args.containerInput.accountId,
+        sessionId: args.containerInput.sessionId,
       }),
-    );
+    }).catch((err) => {
+      log(
+        `AI Chat stream event 发布失败: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+  });
+  const modelStartedAtMs = Date.now();
+  const unsubscribe = session.subscribe(
+    createPiEventCollector({
+      requestScope: args.requestScope,
+      usage,
+      modelStartedAtMs,
+      accountId: args.containerInput.accountId,
+      requestId: getRequestId(args.requestScope),
+      setLastAssistantText(text) {
+        lastAssistantText = text;
+      },
+      publishStreamEvent: stream.publish,
+      pushOutboxProgress(message) {
+        void pushAiChatOutboxMessage({
+          outboxQueue: args.containerInput.outboxQueue,
+          message,
+        }).catch((err) => {
+          log(
+            `AI Chat tool progress 入队失败: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        });
+      },
+    }),
+  );
 
-    try {
-      args.onSessionReady?.({
-        abort: () => {
-          cancelled = true;
-          return session.abort();
-        },
-      });
-      traceEvent(
-        {
-          type: 'pi_session_started',
-          provider: args.containerInput.llmRuntime.piApi,
-          model: args.containerInput.llmRuntime.model,
-          customToolCount: customTools.length,
-          builtinToolsDisabled: true,
-          piSessionId: piSession.piSessionId,
-          piSessionFile: piSession.sessionFile,
-          piSessionPersisted: piSession.persisted,
-        },
-        args.requestScope,
-      );
-      if (cancelled) throw new CancelledAgentRequestError();
-      await session.prompt(args.containerInput.userMessage, {
-        source: 'extension',
-      });
-      const latestAssistant = extractLatestAssistantResult(
-        session.state.messages,
-      );
-      if (latestAssistant?.error) {
-        // Pi 把 Provider 欠费、鉴权和协议错误写在 assistant.errorMessage，prompt 本身可能正常 resolve。
-        // 转成异常后复用 request-boundary 的脱敏与 publicErrorText 映射，避免成功空回复。
-        throw latestAssistant.modelFailure
-          ? new ModelCallError(
-              latestAssistant.modelFailure,
-              args.containerInput.llmRuntime.poolKey ?? 'official',
-            )
-          : new Error(latestAssistant.error);
-      }
-      if (
-        args.containerInput.llmRuntime.poolKey === 'benefit' &&
-        !latestAssistant?.text?.trim()
-      )
-        throw new Error('免费模型未能完成回答，请稍后重试');
-      const snapshot = buildPiSessionSnapshot({
-        id: piSession.piSessionId,
-        file: piSession.sessionFile,
-        persisted: piSession.persisted,
+  try {
+    args.onSessionReady?.({
+      abort: () => {
+        cancelled = true;
+        return session.abort();
+      },
+    });
+    traceEvent(
+      {
+        type: 'pi_session_started',
         provider: args.containerInput.llmRuntime.piApi,
         model: args.containerInput.llmRuntime.model,
-        userPrompt: args.containerInput.userMessage,
-        systemPrompt,
-        appendSystemPrompt,
-        allowedTools: allowedToolNames,
-        readableSkills: readableSkills.map(({ name, description }) => ({
-          name,
-          description,
-        })),
-        messages: session.state.messages,
-        contextGeneration: memoryScope?.contextGeneration,
-        contextAudience: memoryScope ? contextAudience : undefined,
-      });
-      return {
-        text: latestAssistant?.text ?? lastAssistantText,
-        usage,
-        records,
-        persistedSkillContext: sessionContext.persistedSkillContext,
-        piSession:
-          args.containerInput.piSessionBase !== undefined
-            ? createPiSessionFrame(
-                snapshot,
-                (args.containerInput.piSessionBase?.contextGeneration ?? 0) ===
-                  (memoryScope?.contextGeneration ?? 0) &&
-                  (args.containerInput.piSessionBase?.contextAudience ?? '') ===
-                    contextAudience
-                  ? (args.containerInput.piSessionBase ?? undefined)
-                  : undefined,
-              )
-            : snapshot,
-      };
-    } catch (err) {
-      // 回传异常发生前已消耗的 Token，供宿主记录用量。
-      attachPartialUsage(err, usage);
-      throw err;
-    } finally {
-      traceEvent(
-        {
-          type: 'agent_timing',
-          stage: 'generation',
-          durationMs: Date.now() - modelStartedAtMs,
-        },
-        args.requestScope,
-      );
-      unsubscribe();
-      stream.close();
-      session.dispose();
+        customToolCount: customTools.length,
+        builtinToolsDisabled: true,
+        piSessionId: piSession.piSessionId,
+        piSessionFile: piSession.sessionFile,
+        piSessionPersisted: piSession.persisted,
+      },
+      args.requestScope,
+    );
+    if (cancelled) throw new CancelledAgentRequestError();
+    await session.prompt(args.containerInput.userMessage, {
+      source: 'extension',
+    });
+    const latestAssistant = extractLatestAssistantResult(
+      session.state.messages,
+    );
+    if (latestAssistant?.error) {
+      // Pi 把 Provider 欠费、鉴权和协议错误写在 assistant.errorMessage，prompt 本身可能正常 resolve。
+      // 转成异常后复用 request-boundary 的脱敏与 publicErrorText 映射，避免成功空回复。
+      throw latestAssistant.modelFailure
+        ? new ModelCallError(
+            latestAssistant.modelFailure,
+            args.containerInput.llmRuntime.poolKey ?? 'official',
+          )
+        : new Error(latestAssistant.error);
     }
+    const snapshot = buildPiSessionSnapshot({
+      id: piSession.piSessionId,
+      file: piSession.sessionFile,
+      persisted: piSession.persisted,
+      provider: args.containerInput.llmRuntime.piApi,
+      model: args.containerInput.llmRuntime.model,
+      userPrompt: args.containerInput.userMessage,
+      systemPrompt,
+      appendSystemPrompt,
+      allowedTools: allowedToolNames,
+      readableSkills:
+        capabilities?.skills.map(({ name, scope }) => ({
+          name,
+          description: scope,
+        })) ?? [],
+      messages: session.state.messages,
+      contextGeneration: memoryScope?.contextGeneration,
+      contextAudience: memoryScope ? contextAudience : undefined,
+    });
+    return {
+      text: latestAssistant?.text ?? lastAssistantText,
+      usage,
+      records,
+      persistedSkillContext: sessionContext.persistedSkillContext,
+      piSession:
+        args.containerInput.piSessionBase !== undefined
+          ? createPiSessionFrame(
+              snapshot,
+              (args.containerInput.piSessionBase?.contextGeneration ?? 0) ===
+                (memoryScope?.contextGeneration ?? 0) &&
+                (args.containerInput.piSessionBase?.contextAudience ?? '') ===
+                  contextAudience
+                ? (args.containerInput.piSessionBase ?? undefined)
+                : undefined,
+            )
+          : snapshot,
+    };
+  } catch (err) {
+    // 回传异常发生前已消耗的 Token，供宿主记录用量。
+    attachPartialUsage(err, usage);
+    throw err;
   } finally {
-    resourceLoader.disposeSkillSnapshots();
+    traceEvent(
+      {
+        type: 'agent_timing',
+        stage: 'generation',
+        durationMs: Date.now() - modelStartedAtMs,
+      },
+      args.requestScope,
+    );
+    unsubscribe();
+    stream.close();
+    session.dispose();
   }
 }

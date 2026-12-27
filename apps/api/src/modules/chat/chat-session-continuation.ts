@@ -1,14 +1,16 @@
+import {
+  markChatSessionPiSessionArchived,
+  getChatSessionPiSessionArchive,
+  markChatSessionPiSessionArchiveRestored,
+} from '#infrastructure/repositories/legacy-archive-repository';
 import type { MemoryPiContext } from '#modules/memory/pi-contexts';
 import {
   getPiSessionBase,
   getPiSessionSnapshot,
 } from '#infrastructure/repositories/pi-session-frames-repository';
 import {
-  getChatSessionPiSessionArchive,
   getConversationLogByRequestId,
   getRecentMessages,
-  markChatSessionPiSessionArchived,
-  markChatSessionPiSessionArchiveRestored,
 } from '#infrastructure/db';
 import { logger } from '#infrastructure/logger';
 import type { ChatSession, NewMessage } from '#shared/types';

@@ -493,18 +493,35 @@ describe('durable memory job boundaries', () => {
 });
 
 describe('extraction prefilter', () => {
-  it('skips only messages that cannot carry a statement, keeping short intake answers', () => {
-    for (const skipped of ['你好', '谢谢！', '👍', '？？', '今年财运怎么样？'])
-      expect(memorySourceHasNoStatement(skipped), skipped).toBe(true);
-    for (const kept of [
-      '男',
-      '1990年',
-      '对',
-      '帮我看看今年的财运？',
-      '我是1990年生的，这样好吗？',
-      '我在杭州工作。',
-    ])
-      expect(memorySourceHasNoStatement(kept), kept).toBe(false);
+  it.each([
+    '你好',
+    '谢谢！',
+    '👍',
+    '？？',
+    '今年财运怎么样？',
+    '男',
+    '1990年',
+    '对',
+    '帮我看看今年的财运？',
+    '我打算考研',
+    '选学校、选专业',
+    '你现在读的是什么专业、几年级？ 医学检验技术 大四\n你看重什么？ 学科实力和导师',
+    '相近方向，小跨一点',
+    '2026年12月刚考完，现在想核对方向',
+    '不限，以学科实力为先',
+    '我的职业是什么？',
+    '我想去上海工作。',
+    '我喜欢哪位导师？',
+  ])('does not schedule extraction for %s', (text) => {
+    expect(memorySourceHasNoStatement(text)).toBe(true);
+  });
+  it.each([
+    '我是1990年生的。',
+    '我在杭州工作。',
+    '我偏好简洁的回答。请解释这张盘。',
+    'I work as a nurse.',
+  ])('admits self-contained facts: %s', (text) => {
+    expect(memorySourceHasNoStatement(text)).toBe(false);
   });
 });
 
@@ -571,7 +588,7 @@ describe('safe extraction batching and durable backfill', () => {
         user_id: 'owner',
         session_id: 'session',
         sender: 'legacy-unknown',
-        content: '我曾经搬过家。',
+        content: '我曾经住在上海。',
         cursor_at: '2026-10-01 00:00:00.000705+00',
         is_from_me: false,
         is_bot_message: false,
@@ -615,7 +632,7 @@ describe('safe extraction batching and durable backfill', () => {
         user_id: 'owner',
         session_id: 'session',
         sender: 'legacy',
-        content: '我曾经搬过家。',
+        content: '我曾经住在上海。',
         cursor_at: '2026-10-01 00:00:00.000705+00',
         is_from_me: false,
         is_bot_message: false,

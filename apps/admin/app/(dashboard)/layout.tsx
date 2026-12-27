@@ -23,7 +23,8 @@ function PermissionDenied({ homePath }: { homePath: string }) {
       <div className="rounded-xl border border-hairline bg-surface-card px-5 py-6">
         <h1 className="text-base font-semibold">无权访问该管理功能</h1>
         <p className="mt-2 text-[13px] leading-6 text-muted">
-          当前管理密钥没有此页面需要的权限。请返回可访问的管理入口，或使用具备对应 scope 的管理密钥重新登录。
+          当前管理密钥没有此页面需要的权限。请返回可访问的管理入口，或使用具备对应
+          scope 的管理密钥重新登录。
         </p>
         <a
           href={toAdminDocumentHref(homePath)}
@@ -79,8 +80,8 @@ export default function AdminDashboardLayout({
   return (
     <AdminSessionProvider session={session}>
       <AdminSidebar session={session} />
-      <main className="pt-14 lg:pt-0 lg:ml-56 min-h-dvh">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
+      <main className="desk-main">
+        <div className="desk-wrap">
           {accessDenied ? (
             <PermissionDenied homePath={session.home_path} />
           ) : (

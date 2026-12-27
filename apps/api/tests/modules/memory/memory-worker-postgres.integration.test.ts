@@ -1,3 +1,4 @@
+import { installOfficialAgentFixture } from '../../official-agent-fixture.js';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import {
@@ -58,11 +59,7 @@ import {
   reserveMemoryBudget,
   settleMemoryBudget,
 } from '#modules/memory/budget';
-import {
-  authorizeMemoryRecall,
-  prepareMemory,
-  searchMemory,
-} from '#modules/memory/retrieval';
+import { authorizeMemoryRecall, searchMemory } from '#modules/memory/retrieval';
 import { runMemoryWorkerOnce, stopMemoryWorker } from '#runtime/memory-worker';
 import type {
   MemoryModelResolver,
@@ -76,7 +73,7 @@ const schema = `memory_worker_test_${randomUUID().replace(/-/g, '')}`;
 let administrator: pg.Pool;
 const runtime: LlmRuntimeSnapshot = {
   source: 'official',
-  billingMode: 'none',
+  billingMode: 'metered',
   modelConfigId: 'synthetic-node',
   piApi: 'openai-completions',
   model: 'synthetic-text',
@@ -178,6 +175,7 @@ describe.skipIf(!connectionString)(
         await client.query('BEGIN');
         await crossConversationMemoryMigration.up(client);
         await memoryReliabilityMigration.up(client);
+        await installOfficialAgentFixture(client);
         await client.query('COMMIT');
       } finally {
         client.release();
@@ -198,7 +196,7 @@ describe.skipIf(!connectionString)(
         SELECT id,'user:'||id,'owner:'||id,true,true,true FROM users
       `);
       await getDbPool().query(
-        "UPDATE runtime_config SET memory_policy=$1::jsonb WHERE id='default'",
+        "UPDATE memory_control SET enabled=($1::jsonb->>'enabled')::boolean,revision=($1::jsonb->>'revision')::int WHERE id='default'",
         [JSON.stringify(policy)],
       );
     });
@@ -382,82 +380,45 @@ describe.skipIf(!connectionString)(
       ).toBe(1);
     });
 
-    it('gives a short answer the question it answers, only from the same audience, and pins intake facts', async () => {
-      const seen: Array<string | undefined> = [];
-      const intakeRunner: MemoryTextRunner = async (request) => {
-        const { sources } = JSON.parse(request.input) as {
-          sources: Array<{
-            id: string;
-            subjectId: string;
-            content: string;
-            previousAssistant?: string;
-          }>;
-        };
-        seen.push(sources[0].previousAssistant);
-        return {
-          text: JSON.stringify({
-            candidates: sources.map((source) => ({
-              sourceId: source.id,
-              subjectId: source.subjectId,
-              quote: source.content,
-              content: source.content,
-              kind: 'fact',
-              assertionType: 'stated',
-              ...(source.previousAssistant ? { factKey: 'birth_date' } : {}),
-            })),
-          }),
-          usage: { inputTokens: 20, outputTokens: 5 },
-        };
-      };
-      let second = 0;
-      const at = () =>
-        new Date(
-          Date.parse('2026-10-01T00:00:00Z') + 1000 * second++,
-        ).toISOString();
-      const reply = async (requestId: string, content: string) =>
-        getDbPool().query(
-          `INSERT INTO messages(id,account_id,user_id,sender,content,timestamp,is_from_me,is_bot_message,session_id,metadata)
-           VALUES($1,'web:owner','owner','web:owner',$2,$3,true,true,'session-a',$4::jsonb)`,
-          [
-            randomUUID(),
-            content,
-            at(),
-            JSON.stringify({ request_id: requestId }),
-          ],
-        );
-      const sender = await turn('你好。', 'session-a', at(), {
-        source_channel: 'wechat',
-        wechat_account_id: 'synthetic-intake',
-        sender_hash: 'intake-sender',
+    it('does not learn even a full sentence selected from a question, including after reimport', async () => {
+      await turn('我喜欢喝咖啡。', 'session-a', new Date().toISOString(), {
+        interactive_answer: true,
       });
-      await reply(sender.requestId, '另一位联系人的问题：你住哪里？');
-      await turn('2001年', 'session-a', at());
-      const asked = await turn('帮我看看命盘。', 'session-a', at());
-      await reply(asked.requestId, '好的。请问您是哪一年出生的？');
-      await turn('1990年', 'session-a', at());
-      for (let index = 0; index < 4; index++)
-        await turn(`我第${index}次说我喜欢喝茶。`, 'session-a', at());
-      for (let index = 0; index < 20; index++) {
-        const jobs = await claimMemoryJobs(policy, 10);
-        if (!jobs.length) break;
-        for (const job of jobs)
-          await processMemoryJob(job, policy, {
-            modelOptions: { runner: intakeRunner, resolveModel },
-          });
-      }
-      expect(seen.filter(Boolean)).toEqual(['好的。请问您是哪一年出生的？']);
-      const scope = await ownerMemorySnapshot('owner');
-      const prepared = await withMemoryReadTransaction(async (db) => {
-        const context = await authorizeMemoryRecall(db, scope, policy);
-        return prepareMemory(context!, {
-          references: [],
-          sessionId: 'session-other-chat',
-        });
-      });
-      expect(prepared.excerpts[0]).toMatchObject({
-        text: '1990年',
-        label: expect.stringContaining('birth_date'),
-      });
+      expect(await claimMemoryJobs(policy)).toEqual([]);
+      await startMemoryBackfill('owner');
+      await drain();
+      for (const table of [
+        'memory_index_entries',
+        'memory_usage',
+        'memory_items',
+      ])
+        expect(
+          (await getDbPool().query('SELECT count(*)::int AS n FROM ' + table))
+            .rows[0].n,
+        ).toBe(0);
+    });
+    it('skips fragmented chat answers before indexing, queueing and paying for extraction', async () => {
+      for (const text of [
+        '我打算考研',
+        '选学校、选专业',
+        '你现在读的是什么专业、几年级？ 医学检验技术 大四\n你看重什么？ 学科实力和导师',
+        '你打算考哪一年的初试？ 2026年12月刚考完，现在想核对方向\n你倾向哪里？ 不限，以学科实力为先',
+        '1990年',
+      ])
+        await turn(text);
+      expect(await claimMemoryJobs(policy)).toEqual([]);
+      for (const table of [
+        'memory_index_entries',
+        'memory_usage',
+        'memory_jobs',
+        'memory_items',
+      ])
+        expect(
+          (await getDbPool().query('SELECT count(*)::int AS n FROM ' + table))
+            .rows[0].n,
+        ).toBe(0);
+      await turn('我出生于1990年。');
+      expect(await claimMemoryJobs(policy)).toHaveLength(1);
     });
 
     it('claims across owners in turn so one backlog cannot starve another account', async () => {
@@ -1108,7 +1069,7 @@ describe.skipIf(!connectionString)(
         INSERT INTO client_profiles(id,user_id,name) VALUES('client-y','owner','另一位命主');
         INSERT INTO chat_sessions(id,account_id,user_id,client_id) VALUES('session-x','web:owner','owner','client'),('openapi:caller','web:owner','owner',NULL);
         INSERT INTO messages(id,account_id,user_id,sender,content,timestamp,is_from_me,is_bot_message,session_id) VALUES
-          ('legacy-x','web:owner','owner','unknown','她学过古琴。',clock_timestamp()-interval '1 day',false,false,'session-x'),
+          ('legacy-x','web:owner','owner','unknown','客户曾学习过古琴。',clock_timestamp()-interval '1 day',false,false,'session-x'),
           ('legacy-api','web:owner','owner','owner','以后回答时只说古琴。',clock_timestamp()-interval '1 day',false,false,'openapi:caller');
       `);
       await startMemoryBackfill('owner');
@@ -1159,7 +1120,7 @@ describe.skipIf(!connectionString)(
       await ownerMemorySnapshot('owner');
       const batchPolicy = { ...policy, backfill_batch_size: 1 };
       await getDbPool().query(
-        "UPDATE runtime_config SET memory_policy=$1::jsonb WHERE id='default'",
+        "UPDATE memory_control SET enabled=($1::jsonb->>'enabled')::boolean,revision=($1::jsonb->>'revision')::int WHERE id='default'",
         [JSON.stringify(batchPolicy)],
       );
       const messages = [
@@ -1386,7 +1347,7 @@ describe.skipIf(!connectionString)(
       'does not reauthorize a disabled-learning source after %s',
       async (operation) => {
         let settings = await getMemorySettings('owner');
-        settings = await updateMemorySettings('owner', {
+        await updateMemorySettings('owner', {
           revision: settings.revision,
           learning_enabled: false,
         });
@@ -1587,7 +1548,7 @@ describe.skipIf(!connectionString)(
         [recent.id],
       );
       await getDbPool().query(
-        "UPDATE runtime_config SET memory_policy=jsonb_set(memory_policy,'{enabled}','false') WHERE id='default'",
+        "UPDATE memory_control SET enabled=false WHERE id='default'",
       );
       await runMemoryWorkerOnce();
       expect(
@@ -1694,7 +1655,7 @@ describe.skipIf(!connectionString)(
     it('resumes complete-source fragments without duplicate facts and rejects a later-arriving older residence claim', async () => {
       const narrow = { ...policy, extraction_input_tokens: 1500 };
       await getDbPool().query(
-        "UPDATE runtime_config SET memory_policy=$1::jsonb WHERE id='default'",
+        "UPDATE memory_control SET enabled=($1::jsonb->>'enabled')::boolean,revision=($1::jsonb->>'revision')::int WHERE id='default'",
         [JSON.stringify(narrow)],
       );
       const statements = Array.from(

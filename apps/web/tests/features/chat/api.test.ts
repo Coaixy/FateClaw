@@ -5,7 +5,6 @@ import {
   buildChatSessionStreamUrl,
   chatSessionsApi,
 } from '../../../features/chat/api';
-import { clientProfilesApi } from '../../../features/chat/client-profiles-api';
 import {
   getAiChatStreamReconnectDelay,
   getAiChatStreamErrorMessage,
@@ -30,7 +29,7 @@ const pastedBoard: UserPastedBoardInput = {
   question: '看看事业',
 };
 
-describe('conversation and client list snapshots', () => {
+describe('conversation list snapshots', () => {
   afterEach(() => {
     clearAuthScopedCaches();
     vi.unstubAllGlobals();
@@ -60,30 +59,22 @@ describe('conversation and client list snapshots', () => {
     expect(requestJsonMock).toHaveBeenCalledTimes(3);
   });
 
-  it('shares client names between routes and fetches fresh data after edits', async () => {
-    vi.stubGlobal('window', {
-      localStorage: { getItem: () => 'test-user-token' },
-    });
-    const initial = { clients: [{ id: 'client', name: 'Before' }] };
-    const updated = { clients: [{ id: 'client', name: 'After' }] };
-    requestJsonMock
-      .mockResolvedValueOnce(initial)
-      .mockResolvedValueOnce(updated.clients[0])
-      .mockResolvedValueOnce(updated);
-
-    await clientProfilesApi.list({ refresh: false });
-    await expect(clientProfilesApi.list({ refresh: false })).resolves.toBe(initial);
+  it('loads historical sessions without any profile directory requests', async () => {
+    const sessions = [
+      { id: 'history', client_id: 'legacy', title: '原有会话' },
+    ];
+    requestJsonMock.mockResolvedValueOnce(sessions);
+    expect(await chatSessionsApi.list()).toEqual(sessions);
     expect(requestJsonMock).toHaveBeenCalledTimes(1);
-
-    await clientProfilesApi.update('client', { name: 'After' });
-    await expect(clientProfilesApi.list({ refresh: false })).resolves.toBe(updated);
-    expect(requestJsonMock).toHaveBeenCalledTimes(3);
+    expect(requestJsonMock.mock.calls[0][0]).toContain('/api/chat-sessions');
   });
 });
 
 describe('chatSessionsApi.send', () => {
   beforeEach(() => {
-    vi.spyOn(globalThis.crypto,'randomUUID').mockReturnValue('d8e3b89d-a005-45fc-80cb-52eb82e36420');
+    vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue(
+      'd8e3b89d-a005-45fc-80cb-52eb82e36420',
+    );
     requestJsonMock.mockReset();
     requestJsonMock.mockResolvedValue({
       text: 'ok',
@@ -91,7 +82,7 @@ describe('chatSessionsApi.send', () => {
     });
   });
 
-  afterEach(()=>vi.restoreAllMocks());
+  afterEach(() => vi.restoreAllMocks());
 
   it('serializes user pasted-board send options', async () => {
     await chatSessionsApi.send('s 1', '看看事业', {
@@ -107,7 +98,7 @@ describe('chatSessionsApi.send', () => {
           content: '看看事业',
           input_kind: 'user_pasted_board',
           pasted_board: pastedBoard,
-          submission_id:'d8e3b89d-a005-45fc-80cb-52eb82e36420',
+          submission_id: 'd8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
         timeoutMs: 90_000,
@@ -130,7 +121,7 @@ describe('chatSessionsApi.send', () => {
         body: JSON.stringify({
           content: '看这个盘',
           selected_board_message_id: 'board-1',
-          submission_id:'d8e3b89d-a005-45fc-80cb-52eb82e36420',
+          submission_id: 'd8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
         timeoutMs: 90_000,
@@ -151,7 +142,7 @@ describe('chatSessionsApi.send', () => {
         body: JSON.stringify({
           content: '普通问题',
           input_kind: 'normal',
-          submission_id:'d8e3b89d-a005-45fc-80cb-52eb82e36420',
+          submission_id: 'd8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
         timeoutMs: 90_000,
@@ -175,7 +166,7 @@ describe('chatSessionsApi.send', () => {
         method: 'POST',
         body: JSON.stringify({
           content: '普通问题',
-          submission_id:'d8e3b89d-a005-45fc-80cb-52eb82e36420',
+          submission_id: 'd8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
         timeoutMs: 90_000,
@@ -195,11 +186,12 @@ describe('chatSessionsApi.cancel', () => {
   });
 
   it('posts to the session cancel endpoint', async () => {
-    await chatSessionsApi.cancel('s 1');
+    await chatSessionsApi.cancel('s 1', 'aichat-first');
 
     expect(requestJsonMock).toHaveBeenCalledWith(
       '/api/chat-sessions/s/s%201/messages/cancel',
       {
+        body: JSON.stringify({ request_id: 'aichat-first' }),
         method: 'POST',
         timeoutMs: 15_000,
       },

@@ -363,6 +363,78 @@ function MemoryContent() {
     );
     return () => clearTimeout(timer);
   }, [query]);
+  const currentItems =
+    list?.items.filter((item) => !item.excluded_from_recall) ?? [];
+  const archivedItems =
+    list?.items.filter((item) => item.excluded_from_recall) ?? [];
+  const rows = (items: MemoryItemDto[]) => (
+    <ul className="divide-y divide-hairline">
+      {items.map((item) => (
+        <li
+          key={item.id}
+          className="flex items-start justify-between py-3 gap-4"
+        >
+          <div className="min-w-0">
+            <p className="whitespace-pre-wrap break-words">{item.content}</p>
+            <p className="ui-muted mt-1">
+              {!item.subject_id.startsWith('self:') &&
+                item.subject_name + ' · '}
+              {formatDate(item.observed_at, { dateStyle: 'medium' })}
+            </p>
+          </div>
+          <Popover
+            compact
+            title={t('memory.navigation')}
+            label={t('letfate.more') + ' · ' + item.content.slice(0, 20)}
+            trigger={<Ellipsis size={18} />}
+          >
+            {(close) => (
+              <>
+                <ActionRow
+                  disabled={!!pending}
+                  onClick={() => {
+                    close();
+                    setActionError('');
+                    setEditor({
+                      item,
+                      content: item.content,
+                      kind: item.kind,
+                      subjectId: item.subject_id,
+                    });
+                  }}
+                >
+                  {t('memory.edit')}
+                </ActionRow>
+                {item.evidence_count > 0 && (
+                  <ActionRow
+                    disabled={!!pending}
+                    onClick={() => {
+                      close();
+                      setActionError('');
+                      setEvidence([]);
+                      setEvidenceItem(item);
+                      void loadEvidence(item);
+                    }}
+                  >
+                    {t('memory.evidenceTitle')}
+                  </ActionRow>
+                )}
+                <ActionRow
+                  disabled={!!pending}
+                  onClick={() => {
+                    close();
+                    void forgetItem(item);
+                  }}
+                >
+                  {t('memory.forget')}
+                </ActionRow>
+              </>
+            )}
+          </Popover>
+        </li>
+      ))}
+    </ul>
+  );
   const enabled = !!settings?.learning_enabled;
   return (
     <div className="ui-page lf-memory">
@@ -448,74 +520,16 @@ function MemoryContent() {
           className="ui-surface ui-list-group"
           aria-label={t('memory.itemsTitle')}
         >
-          <ul className="divide-y divide-hairline">
-            {list.items.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-start justify-between py-3 gap-4"
-              >
-                <div className="min-w-0">
-                  <p className="whitespace-pre-wrap break-words">
-                    {item.content}
-                  </p>
-                  <p className="ui-muted mt-1">
-                    {!item.subject_id.startsWith('self:') &&
-                      item.subject_name + ' · '}
-                    {formatDate(item.observed_at, { dateStyle: 'medium' })}
-                  </p>
-                </div>
-                <Popover
-                  compact
-                  title={t('memory.navigation')}
-                  label={t('letfate.more') + ' · ' + item.content.slice(0, 20)}
-                  trigger={<Ellipsis size={18} />}
-                >
-                  {(close) => (
-                    <>
-                      <ActionRow
-                        disabled={!!pending}
-                        onClick={() => {
-                          close();
-                          setActionError('');
-                          setEditor({
-                            item,
-                            content: item.content,
-                            kind: item.kind,
-                            subjectId: item.subject_id,
-                          });
-                        }}
-                      >
-                        {t('memory.edit')}
-                      </ActionRow>
-                      {item.evidence_count > 0 && (
-                        <ActionRow
-                          disabled={!!pending}
-                          onClick={() => {
-                            close();
-                            setActionError('');
-                            setEvidence([]);
-                            setEvidenceItem(item);
-                            void loadEvidence(item);
-                          }}
-                        >
-                          {t('memory.evidenceTitle')}
-                        </ActionRow>
-                      )}
-                      <ActionRow
-                        disabled={!!pending}
-                        onClick={() => {
-                          close();
-                          void forgetItem(item);
-                        }}
-                      >
-                        {t('memory.forget')}
-                      </ActionRow>
-                    </>
-                  )}
-                </Popover>
-              </li>
-            ))}
-          </ul>
+          {currentItems.length > 0 && rows(currentItems)}
+          {archivedItems.length > 0 && (
+            <details open={filters.q ? true : undefined}>
+              <summary className="cursor-pointer py-3 text-sm font-medium text-muted">
+                {t('memory.inactiveTitle')} · {archivedItems.length}
+              </summary>
+              <p className="ui-muted mb-2">{t('memory.inactiveHint')}</p>
+              {rows(archivedItems)}
+            </details>
+          )}
           {list.next_cursor && (
             <Button
               variant="secondary"

@@ -4,46 +4,22 @@ import type { RuntimeModelPoolNode } from '@fateclaw/contracts/model-settings';
 export interface ModelPoolClaim {
   generation: number;
   token: string | null;
-  benefitAttemptId?: string;
-}
-
-export interface BenefitAttemptUsage {
-  inputTokens: number;
-  outputTokens: number;
-  known: boolean;
-  retryAfterSeconds?: number;
-  cooldownReason?: 'rate_limit' | 'quota';
 }
 
 export interface ModelPoolHealthStore {
   claim(
     node: RuntimeModelPoolNode,
     token: string,
-    benefitRequestId?: string,
   ): Promise<ModelPoolClaim | null>;
   finish(
     node: RuntimeModelPoolNode,
     claim: ModelPoolClaim,
     outcome: 'success' | 'failure' | 'release',
-    usage?: BenefitAttemptUsage,
   ): Promise<void>;
 }
 
 export const databaseModelPoolHealth: ModelPoolHealthStore = {
-  async claim(node, token, benefitRequestId) {
-    if (node.poolKey === 'benefit') {
-      if (!benefitRequestId)
-        throw new Error('Benefit dispatch requires an allowance');
-      const { rows } = await getAgentDbPool().query<{
-        claim: ModelPoolClaim | null;
-      }>('SELECT claim_benefit_attempt($1,$2,$3,$4) AS claim', [
-        benefitRequestId,
-        node.modelConfigId,
-        node.revision,
-        token,
-      ]);
-      return rows[0]?.claim ?? null;
-    }
+  async claim(node, token) {
     const { rows } = await getAgentDbPool().query<ModelPoolClaim>(
       `UPDATE official_model_pool_nodes node SET
          probe_token=CASE WHEN node.cooldown_until IS NOT NULL THEN $3 ELSE NULL END,
@@ -58,23 +34,7 @@ export const databaseModelPoolHealth: ModelPoolHealthStore = {
     );
     return rows[0] ?? null;
   },
-  async finish(node, claim, outcome, usage) {
-    if (claim.benefitAttemptId) {
-      if (!usage) throw new Error('Benefit settlement is missing usage');
-      await getAgentDbPool().query(
-        'SELECT settle_benefit_attempt($1,$2,$3,$4,$5,$6,$7)',
-        [
-          claim.benefitAttemptId,
-          usage.inputTokens,
-          usage.outputTokens,
-          usage.known,
-          outcome,
-          usage.retryAfterSeconds ?? null,
-          usage.cooldownReason ?? null,
-        ],
-      );
-      return;
-    }
+  async finish(node, claim, outcome) {
     await getAgentDbPool().query(
       `UPDATE official_model_pool_nodes SET
          health_generation=health_generation+CASE WHEN $5='failure' OR ($5='success' AND $4::text IS NOT NULL) THEN 1 ELSE 0 END,

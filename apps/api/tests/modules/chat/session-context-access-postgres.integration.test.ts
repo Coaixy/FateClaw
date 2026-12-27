@@ -1,3 +1,4 @@
+import { installOfficialAgentFixture } from '../../official-agent-fixture.js';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import {
@@ -70,6 +71,7 @@ describe.skipIf(!connectionString)(
         await client.query('BEGIN');
         await crossConversationMemoryMigration.up(client);
         await memoryReliabilityMigration.up(client);
+        await installOfficialAgentFixture(client);
         await client.query('COMMIT');
       } finally {
         client.release();
@@ -350,6 +352,32 @@ describe.skipIf(!connectionString)(
           )
         ).rows,
       ).toEqual(stored.rows);
+    });
+
+    it('admits only owner and direct personal boards to shared model context', async () => {
+      await message('direct-personal', 'DIRECT_PERSONAL', {
+        kind: 'board_result',
+        workflow: 'direct_paipan',
+      });
+      const messages = await boards();
+      const input = {
+        scope: owner,
+        accountId,
+        sessionId,
+        messages,
+        forInference: true,
+      };
+      const selected = await filterSessionContextMessages(input);
+      expect(selected.map((m) => m.id).sort()).toEqual([
+        'direct-personal',
+        'owner-board',
+      ]);
+      await expect(
+        filterSessionContextMessages({
+          ...input,
+          selectedBoardMessageId: 'b-board',
+        }),
+      ).rejects.toMatchObject({ code: 'MEMORY.BOARD_DENIED' });
     });
 
     it('allows owner-visible legacy resources only to the owner or explicitly shared owner binding', async () => {

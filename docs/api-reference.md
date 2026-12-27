@@ -14,12 +14,11 @@ The API prefixes currently registered in Fastify:
 - `/api/messages`
 - `/api/model-settings`
 - `/api/paipan`
-- `/api/skills`
+- `/api/memory`
+- `/api/service-status`
 - `/api/issues`
 - `/api/announcements` — public popup notices and poll results; authenticated `PUT /:id/vote` submits complete single-choice or multiple-choice selections; owner management under `/api/admin/announcements` ([contract](announcements.md))
 - `/api/billing`
-- `/api/api-keys`
-- `/api/v1`
 - `/api/admin`
 - `/api/health`
 - `/api/ready`
@@ -30,7 +29,7 @@ A successful chat submission acknowledges a queued request. Read the persisted m
 
 ## Authentication
 
-Business endpoints require a JWT in the request header unless explicitly marked public. Public endpoints include graphical captchas, login/registration/password recovery, share previews, chart catalog/preview, public marketplaces, invitation previews, status pages, payment notifications, and health checks.
+Business endpoints require a JWT in the request header unless explicitly marked public. Public endpoints include graphical captchas, login/registration/password recovery, share previews, chart catalog/preview, status pages, payment notifications, and health checks.
 
 ```
 Authorization: Bearer <token>
@@ -47,13 +46,7 @@ no longer registered and return 404. The Web OAuth callback page has also been
 removed. Existing users, OAuth identity records, and issued sessions are preserved;
 accounts that only used Google cannot start a new session through Google.
 
-Public signup and registration SMS requests accept an optional single-use
-`inviteCode`. A valid code grants 72 hours of membership at signup; omitting or
-blanking it creates an ordinary account. Invalid supplied codes are rejected and
-can be cleared to continue without a trial. Login and password recovery do not
-require an invitation. See
-[Registration invitations](registration-invites.md) for allowance, expiry, refund
-accounting and owner administration.
+V2 phone signup and registration SMS requests use ordinary verification. They issue no trial membership. The invitation endpoints have been retired.
 
 The authentication routes also include:
 
@@ -75,8 +68,7 @@ Register a new user.
 {
   "phoneNumber": "13800138000",
   "password": "test-password123",
-  "smsCaptchaCode": "123456",
-  "inviteCode": "0123456789ABCDEF01234567"
+  "smsCaptchaCode": "123456"
 }
 ```
 
@@ -85,7 +77,6 @@ Register a new user.
 | phoneNumber | string | Yes | Mainland China phone number |
 | password | string | Yes | At least eight characters |
 | smsCaptchaCode | string | Yes | SMS verification code |
-| inviteCode | string | No | Valid single-use invitation for 72 hours of membership; omit or leave blank for ordinary registration |
 
 **Response 201**
 
@@ -196,8 +187,7 @@ Send an SMS verification code. Use `type = 1` for registration and `type = 0` fo
   "type": 1,
   "phoneNumber": "13800138000",
   "captcha_token": "captcha-token",
-  "captcha_answer": "A7KD2",
-  "inviteCode": "0123456789ABCDEF01234567"
+  "captcha_answer": "A7KD2"
 }
 ```
 
@@ -207,7 +197,6 @@ Send an SMS verification code. Use `type = 1` for registration and `type = 0` fo
 | phoneNumber | string | Yes | Mainland China phone number |
 | captcha_token | string | Yes | Graphical captcha token |
 | captcha_answer | string | Yes | Graphical captcha answer |
-| inviteCode     | string | No | Optional for registration; a supplied code must be valid. Omitted for password recovery |
 
 **Response 200**
 
@@ -225,7 +214,7 @@ Send an SMS verification code. Use `type = 1` for registration and `type = 0` fo
 
 ## Account management
 
-All account-management endpoints require authentication. QR-code binding and account activation require the owner-enabled `wechat_claw_enabled` policy and active membership. The switch defaults to false. Existing disabled accounts require authorized rebinding before activation; enabling the global switch alone does not enable them.
+These endpoints require authentication. Historical account records remain available to their owners. WeChat binding, activation and polling are retired.
 
 ### GET /api/account
 
@@ -272,28 +261,6 @@ Get one account's details. Authentication required; users can view only their ow
 
 ---
 
-### POST /api/account/:id/bind
-
-Bind an existing WeChat account to the current user. Authentication required.
-
-**Path Params**
-
-| Parameter | Description |
-| ---- | ----------------- |
-| id | Account ID (bot_id) |
-
-**Response 200**
-
-```json
-{ "success": true }
-```
-
-**Error 403**
-
-```json
-{ "error": "This account is already bound to another user" }
-```
-
 ### Other account endpoints
 
 | Method | Path | Description |
@@ -303,8 +270,6 @@ Bind an existing WeChat account to the current user. Authentication required.
 | GET | `/api/account/:id/soul` | Read the specified account's Soul |
 | PUT | `/api/account/:id/soul` | Update the specified account's Soul with `{ "content": "..." }` |
 | DELETE | `/api/account/:id` | Unbind and delete an account owned by the current user |
-| POST | `/api/account/qrcode` | Request an iLink QR code for account binding |
-| POST | `/api/account/qrcode/status` | Poll QR-code status with `{ "qrcode": "..." }` |
 
 ---
 
@@ -332,7 +297,7 @@ User routes require JWT authentication and operate on the current account's memo
 
 `indexed_items` in status responses counts items with searchable text.
 
-The owner-only admin routes are `GET /api/admin/memory`, `PUT /api/admin/memory/policy` (complete policy plus its current revision), and `POST /api/admin/memory/jobs/:id/retry`. Policy validation requires one extraction reservation (input plus output tokens) to fit in the daily budget. Query text and original memory bodies are excluded from operational request logs. Conflicting item/settings/binding/policy edits return `409`.
+The owner can inspect `GET /api/admin/memory`, change `PUT /api/admin/memory/policy` with exactly `{enabled, revision}`, or retry `POST /api/admin/memory/jobs/:id/retry`. The status response contains aggregate counts, saved items grouped by origin in `by_origin`, category and 30-day recall, replacement and removal counts in `quality`, failed jobs and UTC-day model usage. A stale revision returns HTTP 409. Chat submissions may include `interactive_answer: true` for answers to question cards. Automatic extraction and history import skip these answers. A memory marked `excluded_from_recall` stays editable in the user library.
 
 ## Message history
 
@@ -585,123 +550,15 @@ Public feedback uses `/api/issues`; authenticated users create and edit their ow
 
 ## Model Settings
 
-Users choose between the platform-managed paid and free pools. Supplier connections and credentials remain administrator-owned. Each pool may contain multiple models/providers; users select a service rather than a provider node.
+V2 uses one metered service. Authenticated `GET /api/model-settings` returns the public model and its input and output prices. A missing model indicates that the service is unavailable. `PUT /api/model-settings/confirm-metered` accepts exactly `{session_id}` to move one owned, idle legacy conversation to metered billing. Active requests return 409. The old preference endpoint has been removed. New turns use the site configuration without accepting model or skill selections.
 
-| Method | Path | Description |
-| --- | --- | --- |
-| GET | `/api/model-settings` | Authenticated paid `model`, `benefit` availability/allowance/reset time and `preferred_pool` |
-| PUT | `/api/model-settings/preference` | Save `{ "pool_key": "official" | "benefit", "session_id"?: "..." }`; optional session must belong to the caller and have no active turn |
+## Skills
 
-The paid `model` remains nullable and keeps its existing public alias. Displayed input/output prices include the current account's non-member multiplier when applicable. `benefit` includes `model`, `enabled`, `eligible`, `supply`, `daily_turns`, `remaining_turns`, and `resets_at`. `eligible` indicates active membership, independently of pool availability; ineligible users receive `remaining_turns: null`. New free requests require active membership at durable admission and return HTTP 403 otherwise. Expiry does not interrupt accepted requests or recovery. Daily turns and concurrency keep their configured values. Connection details and credential values are omitted. Preferences are server-owned; session choices apply to future turns, and exhaustion never changes a request into paid execution. Legacy custom-provider selection endpoints remain removed. See [Free model service](benefit-model-pool.md).
-
-## Skill marketplace and creators
-
-`/api/skills` currently handles only user Text Skill Bundles, Bundle collections, the marketplace, and authorization invitations. It does not maintain the system chart catalog. Regular users use `/api/paipan/catalog`; admin global switches are at `/api/admin/skills/global`.
-
-Complete Skill files are stored as immutable revisions in `skill_content_revisions`. `user_custom_skills.current_revision_id` selects the current revision; shares and subscriptions still reference the stable skill ID. Revision content includes `format_version`, checksum, files, and content length. The existing display `version` is independent of revision identity and format version. New `bundle_uri` values identify the revision without a deployment-specific filesystem path.
-
-Every author update requires `base_revision_id` (a revision ID, or `null` for a legacy record). Missing preconditions return HTTP 428; a stale base returns HTTP 409 with `code: skill_revision_conflict`. Metadata changes, a new immutable revision, and the current pointer commit in one transaction. Failed saves leave the previous revision and metadata intact. The editor retains unsaved text on conflict. `GET /api/skills/user` returns metadata summaries without `files`; the detail endpoint supplies full content for editing and export.
-
-For upgrades from local Skill storage, follow the [Skill migration instructions](deployment-split.md#user-skill-storage).
-
-### User-created Skills
-
-- `GET /api/skills/user`: List owned and subscribed Skills
-- `POST /api/skills/user`: Create a Markdown Skill Bundle
-- `GET /api/skills/user/:id`: View details
-- `PUT /api/skills/user/:id`: Update a Markdown Skill Bundle
-- `DELETE /api/skills/user/:id`: Soft-delete
-- `PATCH /api/skills/user/:id/toggle`: Enable or disable
-- `GET /api/skills/limits`: Read effective Skill Bundle file limits; no authentication required
-- `POST /api/skills/user/:id/share` / `DELETE /api/skills/user/:id/share`: Enable or disable private sharing
-- `POST /api/skills/user/:id/publish` / `DELETE /api/skills/user/:id/publish`: Publish or unpublish a public listing
-- `GET /api/skills/shared/:token`: Preview a shared Skill without authentication
-- `POST /api/skills/subscribe/:token`: Subscribe to a shared Skill
-- `PATCH /api/skills/subscribe/:id/toggle`: Enable or disable a subscription
-- `DELETE /api/skills/subscribe/:id`: Unsubscribe
-
-`POST /api/skills/user` request body:
-
-```json
-{
-  "skill_name": "Liuyao wealth assessment",
-  "dir_name": "liuyao-money",
-  "files": [
-    {
-      "path": "SKILL.md",
-      "content": "---\nname: \"Liuyao wealth assessment\"\ndescription: \"Entry point for Liuyao wealth questions\"\n---\n\n# Liuyao wealth assessment\n\n## Recommended reading order\n\n- `index.md`\n- `docs/knowledge.md`\n"
-    },
-    {
-      "path": "index.md",
-      "content": "# File index\n\n- `docs/knowledge.md`: Main knowledge content\n"
-    },
-    {
-      "path": "docs/knowledge.md",
-      "content": "# Knowledge content\n\n## Applicable scenarios\n\n- Wealth, partnerships, and project payments.\n"
-    }
-  ]
-}
-```
-
-`PUT /api/skills/user/:id` request body:
-
-```json
-{
-  "skill_name": "Liuyao wealth assessment",
-  "files": [
-    { "path": "SKILL.md", "content": "---\nname: \"Liuyao wealth assessment\"\ndescription: \"Updated description\"\n---\n\n# Liuyao wealth assessment\n" },
-    { "path": "index.md", "content": "# File index\n" },
-    { "path": "docs/knowledge.md", "content": "# Knowledge content\n" }
-  ]
-}
-```
-
-`GET /api/skills/limits` response:
-
-```json
-{
-  "max_files": 50,
-  "max_file_chars": 100000,
-  "max_total_chars": 500000,
-  "max_zip_bytes": 8388608
-}
-```
-
-`files` may contain only text files at safe relative paths and must include `SKILL.md`. Admin system configuration controls file count, characters per file, total characters, and ZIP import size limits. Response `skill_name` and `description` are synchronized from `SKILL.md` frontmatter.
-
-### Bundles and the marketplace
-
-- `POST /api/skills/bundles` / `GET /api/skills/bundles`: Create and list owned Bundles
-- `PUT /api/skills/bundles/:id` / `DELETE /api/skills/bundles/:id`: Update or soft-delete a Bundle
-- `POST /api/skills/bundles/:id/share` / `DELETE /api/skills/bundles/:id/share`: Enable or disable Bundle sharing
-- `POST /api/skills/bundles/:id/publish` / `DELETE /api/skills/bundles/:id/publish`: Publish or unpublish a public listing
-- `GET /api/skills/bundles/shared/:token`: Preview a shared Bundle without authentication
-- `POST /api/skills/bundles/subscribe/:token`: Subscribe to all Skills in a Bundle
-- `DELETE /api/skills/bundles/subscriptions/:bundleId`: Unsubscribe from a Bundle
-- `GET /api/skills/market`: Public Skill marketplace
-- `GET /api/skills/bundles/market`: Public Bundle marketplace
-- `GET /api/skills/subscriptions/mine`: My subscriptions
-
----
+The owner manages two groups under `/api/admin/skills`. The public chart catalog is `/api/paipan/catalog`. The previous `/api/skills` routes for editing, sharing, installing and subscribing are retired. Existing skills, ownership, revisions and subscriptions remain available for migration. See [Skill storage](deployment-split.md#user-skill-storage).
 
 ## Registration invitations
 
-These routes replace the retired referral documentation. They gate new account
-creation and do not issue referral commissions. Anonymous preview uses a POST body
-so invitation codes do not enter API URLs. All responses use `Cache-Control: no-store`.
-
-| Method | Path | Description |
-| --- | --- | --- |
-| POST | `/api/auth/invites/preview` | Validate `{ inviteCode }` without consuming the code |
-| GET | `/api/auth/invites/me` | Authenticated user's qualification, allowance and recent codes |
-| POST | `/api/auth/invites` | Reserve a slot using `{ request_key }`; return the code once |
-| POST | `/api/auth/invites/:id/revoke` | Revoke an owned unused code and release its reservation |
-
-Owner-only policy, allowance, operational code and completed-refund administration
-is under `/api/admin/registration-invites`. See the complete
-[invitation contract](registration-invites.md#http-contract).
-
----
+V2 does not register the user or admin invitation endpoints. The [historical invitation contract](registration-invites.md) describes pre-V2 records.
 
 ## Wallet and token billing
 
@@ -718,34 +575,11 @@ Get the current user's wallet balance and monthly token billing overview. Authen
   "purchased_coins": 100,
   "bonus_coins": 20,
   "reserved_coins": 0,
-  "available_coins": 120,
-  "membership": {
-    "enabled": true,
-    "active": false,
-    "plan_key": null,
-    "monthly_price_coins": 30,
-    "display_price_coins": 30,
-    "current_period_start": null,
-    "current_period_end": null
-  },
-  "membership_entitlements": [
-    {
-      "plan_key": "membership",
-      "name": "Diviner Access",
-      "effective_start": "2026-06-10T00:00:00.000Z",
-      "effective_end": "2026-07-10T00:00:00.000Z",
-      "is_current": true
-    }
-  ],
-  "membership_plans": []
+  "available_coins": 120
 }
 ```
 
-**Membership entitlement timeline**
-
-`membership.active` is the effective membership state. `membership_entitlements` contains the single stored period when its status is active and its end is in the future; `is_current` identifies whether that period has started. Renewals extend the same membership row. All membership identifiers are `membership`, and configured names take precedence over the default display name, which means Diviner Access.
-
----
+New chat turns use one published price schedule. The wallet ledger retains previously recorded transactions. The old membership, daily check-in and reward settings routes are retired.
 
 ### GET /api/billing/usage
 
@@ -788,29 +622,6 @@ Get the current user's daily aggregated token usage. Authentication required.
 ```
 
 ---
-
-### GET /api/billing/status
-
-Get site-wide daily statistics shown on the status page. No authentication required.
-
-**Response 200**
-
-```json
-{
-  "today_messages": 126,
-  "registered_users": 42,
-  "today_total_tokens": 905000,
-  "processing_sessions": 3,
-  "token_usage_series": [
-    {
-      "date": "2026-05-30",
-      "input_tokens": 620000,
-      "output_tokens": 285000,
-      "total_tokens": 905000
-    }
-  ]
-}
-```
 
 ### POST /api/billing/recharge/orders
 
@@ -896,24 +707,6 @@ Get the current user's recent wallet transactions. Authentication required.
 
 ---
 
-### GET /api/billing/daily-sign-in
-
-Get the current user's daily check-in status. Authentication required.
-
----
-
-### POST /api/billing/daily-sign-in
-
-Claim the daily check-in reward in RMB credits. Authentication required.
-
----
-
-### POST /api/billing/membership/subscribe
-
-Requires authentication. Opens or renews the single membership using the wallet balance. Optional `plan_key` accepts only `membership`; omission selects the same membership. Unsupported identifiers return HTTP 400. Active memberships retain their period anchor and extend the end date by one month.
-
----
-
 ### POST /api/billing/reset
 
 Soft-reset the current user's data by scope. Authentication required. `scope` supports `all`, `messages`, `memories`, and `tasks`, defaulting to `all`.
@@ -922,14 +715,7 @@ Soft-reset the current user's data by scope. Authentication required. `scope` su
 
 ## API keys and Open API
 
-For users making programmatic calls with API keys: `/api/api-keys` is the internal management surface (JWT authentication) where users create, list, and revoke their keys. `/api/v1` is the external calling surface (API-key authentication, OpenAI-compatible requests, responses, and errors). Creating a key requires active membership; existing keys remain usable after membership expiry, subject to the arrears gate. See [Open API](open-api.md) for authentication, endpoints, billing, and session retention.
-
-| Prefix | Authentication | Description |
-| --- | --- | --- |
-| `/api/api-keys` | JWT | Internal API-key management: create, list, and revoke the current user's keys |
-| `/api/v1` | API Key | External Open API: OpenAI-compatible entry point for key holders to call chart and Agent capabilities programmatically |
-
----
+V2 does not mount the legacy `/api/api-keys` and `/api/v1` routes.
 
 ## Health checks
 
@@ -983,15 +769,23 @@ Verify an admin key and return the current admin identity.
 
 ### GET /api/admin/stats
 
-Read global statistics, optionally filtered by recharge date range.
+Read global statistics, optionally filtered by recharge date range. The dashboard and user responses omit membership and plan data. Older ledger transactions remain readable.
+
+### GET /api/admin/runtime-status
+
+The owner sees the process count in `localAgents`, local capacity in `localProcessLimit`, and local listener IDs and pending turns in `ipc.listenerAccounts` and `ipc.pendingAiChatCount`. The shared Redis gate reports `concurrency.activeSlots`, `concurrency.limit` and `concurrency.waiters`. Account waits and process startup happen before this gate. See [runtime defaults](runtime-configuration.md).
 
 ### GET /api/admin/system-config
 
-Returns `{ "model": { ... }, "thinking_level": "medium", "nodes": [ ... ] }`. The model describes the public pool alias and common prices. Nodes include the read-only `is_primary` role, connection metadata, enabled state, weight, `has_secret`, `failure_count` and `cooldown_until`. Credential values are never returned; an unconfigured pool has an empty nodes list.
+Returns `{ "model": { ... }, "thinking_level": "medium", "nodes": [ ... ] }`. The model describes the public pool alias and common prices. Nodes include the read-only `is_primary` role, connection metadata, enabled state, weight, `has_secret`, `failure_count` and `cooldown_until`. The overview omits credential values. An unconfigured pool has an empty nodes list.
+
+### GET /api/admin/system-config/model/:id/key
+
+The owner editor requests the selected model’s current `api_key` and pool `revision` when opened. The response has `Cache-Control: private, no-store`. A removed node returns 404. When the key is unchanged, the editor omits it from the update.
 
 ### GET /api/admin/recharge-config
 
-Read recharge configuration. Response `notify_url` / `return_url` values are generated by the server for display.
+The owner editor displays the saved merchant query key, merchant private key and platform public key directly. The server generates `notify_url` and `return_url`. The read and update responses use `Cache-Control: private, no-store`.
 
 ### PUT /api/admin/recharge-config
 
@@ -1011,14 +805,6 @@ Update recharge configuration. Callback URLs are generated by the server and do 
   "epay_merchant_key": "query-secret"
 }
 ```
-
-### GET /api/admin/reward-config
-
-Read daily check-in and membership reward configuration.
-
-### PUT /api/admin/reward-config
-
-Update daily check-in and membership reward configuration.
 
 ### PUT /api/admin/system-config/model
 
@@ -1054,29 +840,12 @@ Saves the paid pool name, common token prices, thinking level and complete node 
 - `api_key`: required to enable an unconfigured node; omit or leave blank to preserve its credential. Changing protocol, endpoint or authentication mode requires a new credential.
 - `auth_mode`: optional; must match the protocol. Anthropic supports `anthropic_api_key` and `claude_code_oauth_token`.
 - `context_window_tokens`: `null` or `0` uses automatic detection; an explicit value must be 8192–2000000. Requests use the smallest capacity among enabled, configured nodes.
-- `thinking_level`: `off`, `minimal`, `low`, `medium`, `high`, or `xhigh`, applied to all users and Open API turns.
+- `thinking_level`: `off`, `minimal`, `low`, `medium`, `high`, or `xhigh`, applied to all new website turns.
 - Public token prices are common to the pool and captured at admission. Failover does not change the admitted prices.
 
 Existing installations enroll only their previously configured official model and preserve its public alias and prices. User custom-provider endpoints remain removed. Provider failures trigger shared cooldown and failover before response content is published; cancellation and input errors do not trigger failover. See [Official model pool](official-model-pool.md) for timeout, recovery and billing boundaries.
 
-### GET / PUT /api/admin/system-config/benefit
-
-The independent free overview/update uses `revision`, `enabled`, `display_name`,
-`thinking_level`, zero input/output prices, `benefit_policy` and `nodes`.
-`benefit_policy` contains only `daily_turns` (1–100) and `concurrency_limit`
-(1–10). Free requests use the same context/output policy, history compaction
-and finite timeouts as paid requests; no separate token or tool/model-call budget
-is accepted.
-Free nodes use the same connection and weight fields as paid nodes; no upstream
-quota group or manual request/token limit is required. An empty node list is valid
-while disabled. Enabling requires at least one configured enabled node. Stale
-revisions fail without overwriting the current settings.
-
-Provider rate limits or exhausted quota automatically cool the responding node
-and trigger failover within the free pool. Cooldown metadata is read-only; unrelated
-settings saves preserve it. The paid and free updates cannot change each other's
-membership or policy. See the [operating contract](benefit-model-pool.md) for cooldown
-defaults, personal limits, failure/refund rules and activation.
+V2 accepts a complete node list. Omit a node's `id` to create it, or reuse the ID to edit it. Pass an enabled node's ID in `primary_node_id` to promote it. Keep at least one model enabled. The local launcher stores changes in the local database. Changing an existing provider address, protocol or authentication method requires a new key. The owner overview returns only `has_secret` for credential status.
 
 The legacy `/system-config/providers`, `/system-config/runtime`, and `/system-config/model-billing` mutation endpoints remain removed.
 
@@ -1098,13 +867,27 @@ The legacy `/system-config/providers`, `/system-config/runtime`, and `/system-co
 | GET | `/api/admin/messages` | Search messages as an administrator |
 | GET | `/api/admin/chat-sessions` | Search sessions as an administrator |
 | POST | `/api/admin/chat-sessions/pi-sessions/cleanup` | Clean up Pi session files |
+| GET | `/api/admin/agent` | Current instruction revision and up to 20 historical entries |
+| PUT | `/api/admin/agent` | Save `{identity, instructions, style, tools, interpretation, revision}`. A stale revision returns 409 |
+| GET | `/api/admin/provider-costs` | Thirty-day metered revenue, per-purpose supplier costs, missing usage or rates, and node prices |
+| PUT | `/api/admin/provider-costs/:id` | Save `{input, output, revision}` from the current model configuration. Values are credits per million tokens and apply to future usage only |
+| GET | `/api/admin/skills/custom/:id/activity` | Scope, priority, revision and up to 25 recent file operations |
+| PUT | `/api/admin/skills/custom/:id/routing` | Save `{scope, priority, revision}` with priority 0–100 and initial revision 0 |
+| POST | `/api/admin/skills/custom/:id/preview` | Preview a saved site draft with `{revision, question, reference?}` on the primary provider, outside chat billing |
+| POST | `/api/admin/skills/custom/:id/rollback` | Set `revision` as the release if `expected` matches the active release, retaining the draft |
 | GET | `/api/admin/skills/custom` | Search custom Skills as an administrator |
 | GET | `/api/admin/skills/custom/:id` | Current skill content, database storage metadata, and recent revision history |
+| DELETE | `/api/admin/skills/custom/:id` | Move an interpretation skill to trash and withdraw its release. Supply `{revision_id}` from the current draft, or `null` for an unimported skill. Stale edits return 409 |
+| GET | `/api/admin/skills/trash` | List owner-deleted skills by `trashed_at`, newest first |
+| POST | `/api/admin/skills/custom/:id/restore` | Return the skill and its saved revisions to the catalog, with no active release |
 | GET | `/api/admin/skills/global` | List global system chart switches |
+| POST | `/api/admin/skills/global/:name/enable` or `/disable` | Toggle a registered chart tool |
+| POST | `/api/admin/skills/drafts` | Save `{name, files, existing?: {id, baseRevision}}` as an immutable site revision. Omit `existing` for a new draft or a copy of a historical skill |
+| PUT | `/api/admin/skills/custom/:id/release` | Pin the current `revision_id` for future requests, or withdraw it using `null` |
 
 The custom skill list returns summary metadata without file bodies or revision arrays. Its `storage` object includes the persisted content state, current revision ID and save time, format version, revision and file counts, and legacy import status, diagnostic code, and last check time. A current database revision takes precedence over historical import outcomes when determining the displayed storage state. Enabled and visibility flags remain independent.
 
-The detail endpoint returns the same metadata, the current revision's `files`, and metadata for the latest 20 revisions in `revisions`. File counts, text length, timestamps, and revision identity are read in the same SQL snapshot. These endpoints report PostgreSQL state; they do not measure runtime cache readiness or database replication lag. The admin list supports storage-state filtering and preserves filters when opening a detail page.
+The detail endpoint returns the same metadata, the current revision's `files`, and metadata for the latest 20 revisions in `revisions`. File counts, text length, timestamps, and revision identity are read in the same SQL snapshot. These endpoints report PostgreSQL state; they do not measure runtime cache readiness or database replication lag. The list displays the source and release status. Only `released_revision_id` controls which version is visible to chat.
 
 ---
 
@@ -1144,8 +927,6 @@ All error responses use a consistent format:
 | `NODE_ENV` | - | Set to `production` in production |
 | `LOCAL_AGENT_ENTRY_MODE` | `auto` | Local agent-runtime entry selection: `auto` / `src` / `dist` |
 | `LOCAL_AGENT_NODE_MAX_OLD_SPACE_MB` | - | V8 old-space limit for agent-runtime children; `128` recommended for a 2 GB server |
-| `AGENT_REQUEST_TIMEOUT` | `1800000` | WeChat Bot timeout waiting for an agent response, in milliseconds |
-| `AI_CHAT_REQUEST_TIMEOUT` | `1800000` | AI Chat timeout waiting for an agent response, in milliseconds |
 | `BILLING_RESERVATION_STALE_MS` | `2400000` | Age at which a billing reservation is considered stale |
 | `TRACE_RETENTION_DAYS` | `7` | Retention days for `conversation_log_payloads.trace_events` |
 | `FATECLAW_TEXT_SKILLS_DIR`  | `.fateclaw/text-skills` | Rebuildable user skill cache and legacy backfill root |
@@ -1154,4 +935,4 @@ All error responses use a consistent format:
 | `LOG_PRETTY` | Enabled by default outside production | `1` forces pino-pretty on; `0` forces it off |
 
 Model providers are primarily configured in the database through admin `/api/admin/system-config`. AI requests consume the host-supplied `llmRuntime` and do not rely on process-level model keys.
-Owner-only `GET` and `PUT /api/admin/system-config/runtime` manage the persisted runtime policy. `PUT` requires all current policy fields and `revision`; stale edits return 409. See [Runtime configuration](runtime-configuration.md) for the complete field contract and application timing.
+See [V2 runtime defaults](runtime-configuration.md) for execution and maintenance behavior.

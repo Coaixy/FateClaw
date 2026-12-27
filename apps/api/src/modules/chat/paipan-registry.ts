@@ -9,12 +9,7 @@ import { runQimenPaipan } from '#modules/chat/paipan-runners/qimen';
 import { runZiweiPaipan } from '#modules/chat/paipan-runners/ziwei';
 
 export type SkillParamType =
-  | 'string'
-  | 'number'
-  | 'integer'
-  | 'boolean'
-  | 'array'
-  | 'object';
+  'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object';
 
 export interface SkillParamProperty {
   type: SkillParamType | SkillParamType[];
@@ -79,7 +74,8 @@ const ichingLikeParameters: SkillParametersSchema = {
   properties: {
     method: {
       type: 'string',
-      description: '起卦方式',
+      description:
+        '起卦方式。报数用 three，随机代摇用 dayan，略筮用 lueshifa，用户给出六位爻码用 manual，明确指定数字数组起卦时才用 array。',
       enum: ['dayan', 'lueshifa', 'manual', 'three', 'array', 'time'],
       default: 'dayan',
     },
@@ -90,7 +86,8 @@ const ichingLikeParameters: SkillParametersSchema = {
     },
     numbers: {
       type: 'array',
-      description: 'method=three 时长度必须为 3；method=array 时长度 >= 2',
+      description:
+        '报数 three 必须有三个正整数，不足时只补问剩余数字。array 是另一种算法，用户明确要求数字数组起卦时才用，长度至少为 2。',
       items: { type: 'integer' },
     },
     datetime: {

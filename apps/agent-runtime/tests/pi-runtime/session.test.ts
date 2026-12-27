@@ -41,8 +41,6 @@ import type { RequestRuntime } from '#agent/runtime';
 import * as providerApi from '#agent/pi-runtime/provider';
 import { runPiSession } from '#agent/pi-runtime/session';
 import * as streamApi from '#agent/ai-chat-stream';
-import { SkillContentCache } from '#agent/skill-content-cache';
-import { DEFAULT_BENEFIT_POLICY } from '@fateclaw/contracts/model-settings';
 import {
   mapContainerErrorToPublicError,
   ModelCallError,
@@ -65,10 +63,6 @@ function createDeps(): AgentRuntimeDeps {
       read: vi.fn(async () => ''),
       canEdit: vi.fn(async () => true),
       update: vi.fn(),
-    },
-    skillRevisions: { readRevision: vi.fn() },
-    skillCatalog: {
-      listEffectiveUserSkills: vi.fn(async () => []),
     },
   };
 }
@@ -152,7 +146,7 @@ describe('runPiSession', () => {
     mockSettingsManager.inMemory.mockClear();
   });
 
-  it.each(['official', 'benefit'] as const)(
+  it.each(['official'] as const)(
     'returns provider length-stop text consistently for the %s pool',
     async (poolKey) => {
       mockCreateAgentSession.mockResolvedValueOnce({
@@ -176,10 +170,6 @@ describe('runPiSession', () => {
         ...llmRuntime,
         source: 'official',
         poolKey,
-        benefitRequestId:
-          poolKey === 'benefit' ? 'synthetic-request' : undefined,
-        benefitPolicy:
-          poolKey === 'benefit' ? DEFAULT_BENEFIT_POLICY : undefined,
         poolNodes: [{ ...llmRuntime, poolKey, revision: 1, weight: 1 }],
       };
       const result = await runPiSession({
@@ -192,30 +182,9 @@ describe('runPiSession', () => {
   );
 
   it.each(['provider preparation', 'session initialization'])(
-    'releases skill snapshots after %s fails',
+    'propagates failures from %s without consulting any user catalog',
     async (stage) => {
-      const release = vi.fn();
-      vi.spyOn(SkillContentCache.prototype, 'acquire').mockResolvedValue({
-        baseDir: '/synthetic/skill',
-        filePath: '/synthetic/skill/SKILL.md',
-        release,
-      });
       const deps = createDeps();
-      deps.skillCatalog.listEffectiveUserSkills = vi.fn(async () => [
-        {
-          id: 'skill-1',
-          dir: 'skill-1',
-          name: 'Skill',
-          description: '',
-          bundle_uri: '',
-          checksum: 'a'.repeat(64),
-          revision_id: 'revision-1',
-          format_version: 1,
-          install_status: 'installed',
-          visibility: 'private',
-          source: 'self',
-        },
-      ]);
       const error = new Error(`synthetic ${stage} failure`);
       if (stage === 'provider preparation') {
         vi.spyOn(providerApi, 'createPiProviderRuntime').mockRejectedValueOnce(
@@ -231,7 +200,6 @@ describe('runPiSession', () => {
           requestScope: createRequestScope(),
         }),
       ).rejects.toThrow(error);
-      expect(release).toHaveBeenCalledOnce();
     },
   );
 

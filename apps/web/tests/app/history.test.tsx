@@ -40,12 +40,6 @@ vi.mock('@/features/auth/hooks/use-auth', () => {
   return { useAuth: () => ({ user, loading: false }) };
 });
 
-vi.mock('@/features/chat/hooks/use-client-profiles', () => {
-  const profiles: never[] = [];
-  const loadProfiles = vi.fn();
-  return { useClientProfiles: () => ({ profiles, loadProfiles }) };
-});
-
 vi.mock('@/lib/use-toast', () => ({
   useToast: () => ({ toast }),
 }));

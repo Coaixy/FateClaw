@@ -21,7 +21,8 @@ export async function setSkillGlobalEnabled(
   enabled: boolean,
 ): Promise<void> {
   await getDbPool().query(
-    'UPDATE skill_global_config SET globally_enabled = $1, updated_at = NOW() WHERE skill_name = $2',
+    `INSERT INTO skill_global_config(skill_name,globally_enabled,updated_at) VALUES ($2,$1,NOW())
+    ON CONFLICT (skill_name) DO UPDATE SET globally_enabled=EXCLUDED.globally_enabled,updated_at=NOW()`,
     [enabled, skillName],
   );
 }
@@ -33,29 +34,13 @@ export async function setSkillGlobalEnabled(
  */
 export async function seedOfficialSkills(skillNames: string[]): Promise<void> {
   if (skillNames.length === 0) return;
-  const client = await getDbPool().connect();
-  try {
-    await client.query('BEGIN');
-    for (const name of skillNames) {
-      await client.query(
-        `INSERT INTO skill_global_config (skill_name, globally_enabled, updated_at)
-         VALUES ($1, true, NOW())
-         ON CONFLICT (skill_name) DO NOTHING`,
-        [name],
-      );
-    }
-    const placeholders = skillNames.map((_, i) => `$${i + 1}`).join(',');
-    await client.query(
-      `DELETE FROM skill_global_config WHERE skill_name NOT IN (${placeholders})`,
-      skillNames,
-    );
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  // A temporary registry change should never erase a previous switch.
+  await getDbPool().query(
+    `INSERT INTO skill_global_config (skill_name, globally_enabled, updated_at)
+     SELECT name,true,NOW() FROM unnest($1::text[]) AS catalog(name)
+     ON CONFLICT (skill_name) DO NOTHING`,
+    [skillNames],
+  );
 }
 
 /**
@@ -72,105 +57,4 @@ export async function getResolvedEnabledOfficialSkillNames(
      ORDER BY skill_name`,
   );
   return (rows as { skill_name: string }[]).map((row) => row.skill_name);
-}
-
-export interface MarketSkillListRow {
-  id: string;
-  skill_name: string;
-  description: string;
-  category: string;
-  stat_subscriber_count: number;
-  share_token: string | null;
-}
-
-const MAX_MARKET_OFFSET = 10_000;
-
-function clampMarketPagination(opts: {
-  limit: number | undefined;
-  offset: number | undefined;
-  defaultLimit: number;
-  maxLimit: number;
-}): { limit: number; offset: number } {
-  const limit =
-    Number.isFinite(opts.limit) && opts.limit && opts.limit > 0
-      ? Math.min(Math.floor(opts.limit), opts.maxLimit)
-      : opts.defaultLimit;
-  const offset =
-    Number.isFinite(opts.offset) && opts.offset && opts.offset > 0
-      ? Math.min(Math.floor(opts.offset), MAX_MARKET_OFFSET)
-      : 0;
-  return { limit, offset };
-}
-
-export async function listMarketSkills(opts: {
-  limit?: number;
-  offset?: number;
-}): Promise<MarketSkillListRow[]> {
-  const conditions = ['s.deleted_at IS NULL', "s.visibility = 'shared'"];
-  const params: unknown[] = [];
-  // 路由层已经拒绝异常分页值；仓库层再兜底，避免内部调用绕过校验导致慢查询。
-  const pagination = clampMarketPagination({
-    limit: opts.limit,
-    offset: opts.offset,
-    defaultLimit: 50,
-    maxLimit: 100,
-  });
-  params.push(pagination.limit, pagination.offset);
-  const { rows } = await getDbPool().query(
-    `SELECT s.id, s.skill_name, s.description, s.category,
-            s.stat_subscriber_count,
-            s.stat_view_count, s.share_token
-     FROM user_custom_skills s
-     WHERE ${conditions.join(' AND ')}
-     ORDER BY s.stat_subscriber_count DESC, s.created_at DESC
-     LIMIT $${params.length - 1} OFFSET $${params.length}`,
-    params,
-  );
-  return rows as MarketSkillListRow[];
-}
-
-export interface MarketBundleListRow {
-  id: string;
-  name: string;
-  description: string;
-  skill_count: number;
-  bundle_token: string;
-}
-
-export async function listMarketBundles(opts: {
-  limit?: number;
-  offset?: number;
-}): Promise<MarketBundleListRow[]> {
-  const conditions = [
-    'b.deleted_at IS NULL',
-    "b.visibility = 'shared'",
-    'b.bundle_token IS NOT NULL',
-  ];
-  const params: unknown[] = [];
-
-  // Bundle 市场同样只允许小窗口翻页，避免公开接口被大 offset 拖慢数据库。
-  const pagination = clampMarketPagination({
-    limit: opts.limit,
-    offset: opts.offset,
-    defaultLimit: 20,
-    maxLimit: 50,
-  });
-  params.push(pagination.limit, pagination.offset);
-
-  const { rows } = await getDbPool().query(
-    `SELECT
-        b.id,
-        b.name,
-        b.description,
-        b.bundle_token,
-        b.stat_skill_count::int AS skill_count
-     FROM skill_bundles b
-     WHERE ${conditions.join(' AND ')}
-       AND b.stat_skill_count > 0
-     ORDER BY b.stat_skill_count DESC, b.created_at DESC
-     LIMIT $${params.length - 1} OFFSET $${params.length}`,
-    params,
-  );
-
-  return rows as MarketBundleListRow[];
 }

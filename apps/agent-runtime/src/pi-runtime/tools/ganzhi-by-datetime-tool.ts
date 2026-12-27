@@ -1,12 +1,9 @@
+import { defineTool } from './define-tool.js';
 import {
-  defineTool,
   type AgentToolResult,
   type ToolDefinition as PiToolDefinition,
 } from '@earendil-works/pi-coding-agent';
-import {
-  LunarHour,
-  SolarTime,
-} from 'tyme4ts';
+import { LunarHour, SolarTime } from 'tyme4ts';
 import { Type, type Static } from 'typebox';
 
 import {
@@ -36,7 +33,8 @@ const ganzhiByDatetimeParamsSchema = Type.Object({
     }),
   ),
   year: Type.Number({
-    description: '年份；inputCalendar=gregorian 时为公历年，inputCalendar=lunar 时为农历年。',
+    description:
+      '年份；inputCalendar=gregorian 时为公历年，inputCalendar=lunar 时为农历年。',
   }),
   month: Type.Number({
     description:
@@ -109,8 +107,7 @@ interface PiGanzhiByDatetimeDetails {
  *
  * 注意：本工具按明确日期字段计算，不负责把自然语言日期解析成时间字段。
  */
-export interface CreatePiGanzhiByDatetimeToolOptions
-  extends PiToolRuntimeOptions {}
+export interface CreatePiGanzhiByDatetimeToolOptions extends PiToolRuntimeOptions {}
 
 function normalizeInputCalendar(value: unknown): 'gregorian' | 'lunar' {
   return value === 'lunar' ? 'lunar' : 'gregorian';
@@ -140,7 +137,9 @@ function normalizeParams(args: unknown): GanzhiByDatetimeParams {
   };
 }
 
-function buildInput(params: GanzhiByDatetimeParams): PiGanzhiByDatetimeDetails['input'] {
+function buildInput(
+  params: GanzhiByDatetimeParams,
+): PiGanzhiByDatetimeDetails['input'] {
   // params 已由 normalizeParams 规范化：数值字段为整数或 NaN、布尔/字符串已归一，
   // 因此这里直接信任，不再二次 readInteger/readBoolean/readString。
   const inputCalendar = normalizeInputCalendar(params.inputCalendar);
@@ -169,9 +168,7 @@ function buildInput(params: GanzhiByDatetimeParams): PiGanzhiByDatetimeDetails['
   };
 }
 
-function buildSolarTime(
-  input: PiGanzhiByDatetimeDetails['input'],
-): SolarTime {
+function buildSolarTime(input: PiGanzhiByDatetimeDetails['input']): SolarTime {
   if (input.inputCalendar === 'lunar') {
     const lunarMonth =
       input.isLeapMonth && input.month !== undefined

@@ -1,5 +1,7 @@
 interface ChatStreamEventIdentity {
   eventId?: string;
+  epoch?: number;
+  sequence?: number;
   timestamp?: string;
   requestId?: string;
   accountId?: string;
@@ -9,6 +11,14 @@ interface ChatStreamEventIdentity {
 export interface ChatSessionStreamTicket {
   ticket: string;
   expiresAt: string;
+}
+
+/** Source IDs, never tool output or model-provided selectors. The renderer
+ * resolves a marked Markdown node only against these same-session messages. */
+export interface ReadingSource {
+  format: 'ink-v1';
+  boardMessageId?: string;
+  userMessageId?: string;
 }
 
 export type ChatSessionStreamEvent = ChatStreamEventIdentity &
@@ -27,6 +37,7 @@ export type ChatSessionStreamEvent = ChatStreamEventIdentity &
         delta: string;
         snapshot: string;
         turnIndex?: number;
+        reading?: ReadingSource;
       }
     | {
         type: 'thinking_delta';
@@ -38,6 +49,7 @@ export type ChatSessionStreamEvent = ChatStreamEventIdentity &
         type: 'assistant_message';
         text: string;
         turnIndex?: number;
+        reading?: ReadingSource;
       }
     | {
         type: 'tool_start' | 'tool_update' | 'tool_end';

@@ -56,10 +56,9 @@ export function ChartCatalog({
       )}
       {[...catalog]
         .sort((a, b) => rank(a) - rank(b))
-        .map((item, index) => (
+        .map((item) => (
           <ActionRow
             key={item.skill}
-            style={{ animationDelay: Math.min(7, index) * 16 + 'ms' }}
             icon={<ChartGlyph skill={item.skill} />}
             onClick={() => onChoose(item)}
           >
@@ -67,11 +66,7 @@ export function ChartCatalog({
           </ActionRow>
         ))}
       {onPaste && (
-        <ActionRow
-          style={{ animationDelay: Math.min(7, catalog.length) * 16 + 'ms' }}
-          icon={<ChartGlyph skill="paste" />}
-          onClick={onPaste}
-        >
+        <ActionRow icon={<ChartGlyph skill="paste" />} onClick={onPaste}>
           {t('letfate.paste')}
         </ActionRow>
       )}

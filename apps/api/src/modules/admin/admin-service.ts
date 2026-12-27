@@ -1,27 +1,17 @@
-import type { MembershipPlanKey } from '@fateclaw/contracts/membership';
-
 /**
  * 管理后台服务层。
  *
  * 对外暴露管理端需要的领域能力，避免 route 直接拼装
- * 数据库、系统配置与套餐模块的细节。
+ * 数据库、系统配置与计费模块的细节。
  */
 
 import crypto from 'node:crypto';
 
 import bcrypt from 'bcryptjs';
-import { logger } from '#infrastructure/logger';
-import type {
-  AdminStatusStatsDto,
-  MembershipEntitlementDto,
-  MembershipPlanDto,
-  MembershipStatusDto,
-} from '@fateclaw/contracts/billing';
+import type { AdminStatusStatsDto } from '@fateclaw/contracts/billing';
 
 import {
   adjustUserPurchasedBalance,
-  cancelUserMembershipsForAdmin,
-  createConfigAuditLog,
   createUser,
   deleteConversationLogsByAccountIds,
   deleteUser,
@@ -29,40 +19,25 @@ import {
   getAccountsByUserId,
   getAdminGlobalStats,
   getAllSkillGlobalConfigs,
-  getChatSessionPiArchiveStates,
-  getChatSessionPiCleanupCandidates,
-  getChatSessionPiSessionArchive,
   getChatSessionsForAdmin,
   getConversationLogById,
   getConversationLogByRequestId,
   getConversationLogSummaries,
-  getRecentMessages,
   getCustomSkillForAdmin,
   getCustomSkillsForAdmin,
   getMessagesForAdmin,
-  getMembershipEntitlements,
   getBalanceGrantsByUserId,
-  getPiSessionCleanupCursor,
   getUserById,
   getUserByPhone,
-  getUserCustomSkillById,
   getWalletTransactionsByUserId,
   grantBonusBalance,
-  listSkillCommentsForAdmin,
   listUsersPageForAdmin,
   listBillingRequestReservations,
   listBillingRequestReservationsPageForAdmin,
   listRechargeOrdersForAdmin,
   listWalletTransactionsForAdmin,
-  markChatSessionPiSessionArchived,
   reconcileStaleBillingReservations,
-  resetPiSessionCleanupCursor,
   setSkillGlobalEnabled,
-  setSkillCommentPinnedForAdmin,
-  setUserCustomSkillAdminState,
-  reviewSkillCommentForAdmin,
-  setUserMembershipForAdmin,
-  upsertPiSessionCleanupCursor,
   updateUserPasswordHash,
   getChatSessionByIdForAdmin,
   getClientProfileByIdForAdmin,
@@ -75,40 +50,19 @@ import {
   getUsageStatsByUserIds,
 } from '#infrastructure/daily-usage';
 import {
-  getPiSessionHealthPolicy,
   getSystemConfigOverview,
   saveOfficialModelSettings,
 } from '#modules/system/system-config';
 import {
-  getMembershipBillingSummary,
-  getMembershipBillingSummariesByUserIds,
-  getMembershipPlanSummaries,
-  getMembershipPlanConfigsForAdmin,
-  updateMembershipPlanConfig,
   getMonthlyMeteredBillingSummary,
   getMonthlyMeteredBillingSummariesByUserIds,
-  getWalletBalanceSummary,
 } from '#modules/billing/plans';
 import {
   getAdminRechargePaymentConfig,
   updateAdminRechargePaymentConfig,
 } from '#modules/billing/recharge-service';
-import {
-  toMembershipPlanDto,
-  toMembershipStatusDto,
-} from '#contracts-adapter/billing-contract';
 import { listPaipanRegistry } from '#modules/chat/paipan-registry';
 import { getWebChatRuntimeId } from '#modules/chat/web-chat-runtime';
-import {
-  deletePiSessionFilesForSession,
-  deletePiSessionOrphanFiles,
-  readPiSessionArchiveForSession,
-  readPiSessionSnapshotFromTraceEvents,
-  scanPiSessionOrphanFiles,
-  writePiSessionSnapshotArchiveToFiles,
-  type PiSessionArchivePayload,
-  type PiSessionOrphanFileEntry,
-} from '#modules/chat/pi-session-files';
 import {
   isValidMainlandChinaPhone,
   normalizePhoneNumber,
@@ -126,12 +80,13 @@ import {
 import { toClientProfileDto } from '#modules/chat/client-profile-service';
 import { fail, ok, type ServiceResult } from '#shared/service-result';
 
+export { getAdminModelKey } from '#infrastructure/repositories/config-repository';
+
 const ADMIN_CREATE_USER_SALT_ROUNDS = 10;
 const ADMIN_CREATE_USER_PASSWORD_MIN_LENGTH = 8;
 
 export {
   adjustUserPurchasedBalance,
-  cancelUserMembershipsForAdmin,
   deleteConversationLogsByAccountIds,
   deleteUser,
   getAdminGlobalStats,
@@ -147,23 +102,15 @@ export {
   getSystemConfigOverview,
   saveOfficialModelSettings,
   getUserById,
-  getUserCustomSkillById,
   getWalletTransactionsByUserId,
   grantBonusBalance,
-  listSkillCommentsForAdmin,
   listBillingRequestReservations,
   listBillingRequestReservationsPageForAdmin,
   listRechargeOrdersForAdmin,
   listWalletTransactionsForAdmin,
   reconcileStaleBillingReservations,
   setSkillGlobalEnabled,
-  setSkillCommentPinnedForAdmin,
-  setUserCustomSkillAdminState,
-  setUserMembershipForAdmin,
   updateAdminRechargePaymentConfig,
-  reviewSkillCommentForAdmin,
-  getMembershipPlanConfigsForAdmin,
-  updateMembershipPlanConfig,
 };
 
 /**
@@ -205,13 +152,6 @@ export async function getAdminChatSessionDetail(sessionId: string): Promise<
   });
 }
 
-/** 管理后台用户会员状态组合视图。 */
-export interface AdminUserMembershipState {
-  membership: MembershipStatusDto;
-  membership_entitlements: MembershipEntitlementDto[];
-  membership_plans: MembershipPlanDto[];
-}
-
 export interface AdminUserListOptions {
   page?: number;
   pageSize?: number;
@@ -227,7 +167,6 @@ export type AdminUserListItem = Omit<User, 'password_hash'> & {
   bonus_coins: number;
   reserved_coins: number;
   available_coins: number;
-  membership: MembershipStatusDto;
 };
 
 export interface AdminUsersPageResult {
@@ -249,33 +188,6 @@ export async function getAdminStatusOverview(): Promise<AdminStatusStatsDto> {
   return getAdminStatusStats();
 }
 
-function membershipStatusToAdminView(
-  membership: Awaited<ReturnType<typeof getMembershipBillingSummary>>,
-): MembershipStatusDto {
-  return toMembershipStatusDto(membership);
-}
-
-function membershipPlanToAdminView(
-  plan: Awaited<ReturnType<typeof getMembershipPlanSummaries>>[number],
-): MembershipPlanDto {
-  return toMembershipPlanDto(plan);
-}
-
-async function getAdminUserMembershipState(
-  userId: string,
-): Promise<AdminUserMembershipState> {
-  const [membership, entitlements, plans] = await Promise.all([
-    getMembershipBillingSummary(userId),
-    getMembershipEntitlements(userId),
-    getMembershipPlanSummaries(),
-  ]);
-  return {
-    membership: membershipStatusToAdminView(membership),
-    membership_entitlements: entitlements,
-    membership_plans: plans.map(membershipPlanToAdminView),
-  };
-}
-
 /**
  * 管理后台按用户清空日志：同时覆盖站内 AI Chat runtime 和用户绑定账号。
  */
@@ -288,476 +200,6 @@ export async function deleteConversationLogsForAdminUser(
     accountIds.add(account.id);
   }
   return deleteConversationLogsByAccountIds([...accountIds]);
-}
-
-/** 管理后台 Pi session 文件清理结果。 */
-export interface AdminPiSessionCleanupResult {
-  success: true;
-  mode: 'soft_deleted' | 'inactive';
-  inactive_days: number | null;
-  cutoff_at: string | null;
-  cursor_before: string | null;
-  cursor_after: string | null;
-  cursor_reset: boolean;
-  scanned_sessions: number;
-  archived_sessions: number;
-  payload_restored_from_snapshot: number;
-  unarchivable_sessions: number;
-  already_archived_sessions: number;
-  touched_sessions: number;
-  deleted_jsonl_files: number;
-  deleted_path_files: number;
-  missing_jsonl_files: number;
-  skipped_unsafe_files: string[];
-}
-
-export type AdminPiSessionOrphanScanAction = 'audit' | 'delete';
-
-/** 管理后台 Pi session 孤儿文件扫描/清理结果。 */
-export interface AdminPiSessionOrphanScanResult {
-  success: true;
-  action: AdminPiSessionOrphanScanAction;
-  grace_days: number;
-  session_dir: string;
-  total_files: number;
-  scanned_files: number;
-  truncated: boolean;
-  scanned_path_files: number;
-  scanned_jsonl_files: number;
-  dangling_path_files: number;
-  unmapped_jsonl_files: number;
-  unknown_files: number;
-  unsafe_path_files: number;
-  safe_deletable_files: number;
-  deleted_path_files: number;
-  deleted_jsonl_files: number;
-  skipped_recent_files: number;
-  skipped_unarchived_files: number;
-  skipped_unmapped_session_files: number;
-  samples: {
-    dangling_path_files: string[];
-    unmapped_jsonl_files: string[];
-    unknown_files: string[];
-    unsafe_path_files: string[];
-    safe_deletable_files: string[];
-    skipped_recent_files: string[];
-    skipped_unarchived_files: string[];
-    skipped_unmapped_session_files: string[];
-  };
-}
-
-type PiSessionCleanupMode = 'soft_deleted' | 'inactive';
-
-type PiSessionCleanupPayloadResolution = {
-  payload: PiSessionArchivePayload;
-  source: 'existing_payload' | 'local_files' | 'snapshot';
-  missingSessionFile: boolean;
-  skippedUnsafeSessionFiles: string[];
-  shouldMarkArchived: boolean;
-};
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function isSafeJsonlArchiveFile(value: unknown): boolean {
-  if (!isRecord(value)) {
-    return false;
-  }
-  const name = value.name;
-  const content = value.content;
-  return (
-    typeof name === 'string' &&
-    name.trim().length > 0 &&
-    !name.includes('/') &&
-    !name.includes('\\') &&
-    name.endsWith('.jsonl') &&
-    typeof content === 'string' &&
-    content.length > 0
-  );
-}
-
-function hasUsablePiSessionArchivePayload(
-  payload: unknown,
-): payload is PiSessionArchivePayload {
-  if (!isRecord(payload) || !Array.isArray(payload.files)) {
-    return false;
-  }
-  return payload.files.some((file) => isSafeJsonlArchiveFile(file));
-}
-
-function readRequestIdFromMessageMetadata(message: {
-  metadata?: unknown;
-}): string | null {
-  const metadata = isRecord(message.metadata) ? message.metadata : null;
-  const requestId = metadata?.request_id;
-  return typeof requestId === 'string' && requestId.trim()
-    ? requestId.trim()
-    : null;
-}
-
-async function restorePiSessionPayloadFromConversationSnapshot(input: {
-  sessionId: string;
-  accountId: string;
-  contextGeneration?: number;
-}): Promise<PiSessionCleanupPayloadResolution | null> {
-  const recentMessages = await getRecentMessages(
-    input.accountId,
-    50,
-    undefined,
-    undefined,
-    input.sessionId,
-  );
-  const requestIds = Array.from(
-    new Set(
-      recentMessages
-        .map(readRequestIdFromMessageMetadata)
-        .filter((requestId): requestId is string => Boolean(requestId)),
-    ),
-  );
-
-  for (const requestId of requestIds) {
-    const log = await getConversationLogByRequestId(requestId);
-    if (!log || log.account_id !== input.accountId) {
-      continue;
-    }
-    const snapshot = readPiSessionSnapshotFromTraceEvents(log.trace_events);
-    if (!snapshot) {
-      continue;
-    }
-    if ((snapshot.contextGeneration ?? 0) !== (input.contextGeneration ?? 0))
-      continue;
-    const restored = await writePiSessionSnapshotArchiveToFiles(
-      input.sessionId,
-      snapshot,
-      input.contextGeneration ?? 0,
-    );
-    if (!restored || !hasUsablePiSessionArchivePayload(restored.payload)) {
-      continue;
-    }
-    return {
-      payload: restored.payload,
-      source: 'snapshot',
-      missingSessionFile: true,
-      skippedUnsafeSessionFiles: [],
-      shouldMarkArchived: true,
-    };
-  }
-
-  return null;
-}
-
-async function resolvePiSessionCleanupPayload(input: {
-  sessionId: string;
-  accountId: string;
-  piSessionArchivedAt: string | null;
-  contextGeneration?: number;
-}): Promise<PiSessionCleanupPayloadResolution | null> {
-  const existingArchive = await getChatSessionPiSessionArchive(input.sessionId);
-  if (
-    existingArchive &&
-    hasUsablePiSessionArchivePayload(
-      existingArchive.pi_session_archive_payload,
-    ) &&
-    ((existingArchive.pi_session_archive_payload as PiSessionArchivePayload)
-      .context_generation ?? 0) === (input.contextGeneration ?? 0)
-  ) {
-    return {
-      payload: existingArchive.pi_session_archive_payload,
-      source: 'existing_payload',
-      missingSessionFile: false,
-      skippedUnsafeSessionFiles: [],
-      shouldMarkArchived: !input.piSessionArchivedAt,
-    };
-  }
-
-  const archive = await readPiSessionArchiveForSession(
-    input.sessionId,
-    input.contextGeneration ?? 0,
-  );
-  if (hasUsablePiSessionArchivePayload(archive.payload)) {
-    return {
-      payload: archive.payload,
-      source: 'local_files',
-      missingSessionFile: archive.missingSessionFile,
-      skippedUnsafeSessionFiles: archive.skippedUnsafeSessionFiles,
-      shouldMarkArchived: true,
-    };
-  }
-
-  return restorePiSessionPayloadFromConversationSnapshot({
-    sessionId: input.sessionId,
-    accountId: input.accountId,
-    contextGeneration: input.contextGeneration ?? 0,
-  });
-}
-
-/**
- * 清理站内 AI Chat 的 Pi session 本地文件。
- *
- * @param input - 清理模式和管理员填写的未活跃天数。
- * @returns 清理统计，供后台确认实际影响范围。
- */
-export async function cleanupPiSessionFilesForAdmin(input: {
-  mode: PiSessionCleanupMode;
-  inactiveDays?: number;
-  limit?: number;
-}): Promise<AdminPiSessionCleanupResult> {
-  const policy =
-    input.mode === 'inactive' && !input.inactiveDays
-      ? await getPiSessionHealthPolicy()
-      : null;
-  const inactiveDays = input.inactiveDays ?? policy?.inactiveCleanupDays;
-  const cutoffAt =
-    input.mode === 'inactive' && inactiveDays
-      ? new Date(Date.now() - inactiveDays * 86_400_000).toISOString()
-      : null;
-  const cursor = await getPiSessionCleanupCursor(input.mode);
-  const cursorBefore = cursor?.cursor_session_id ?? null;
-  let candidates = await getChatSessionPiCleanupCandidates({
-    softDeleted: input.mode === 'soft_deleted',
-    inactiveBefore: cutoffAt ?? undefined,
-    limit: input.limit,
-    cursor: cursorBefore ?? undefined,
-  });
-  let cursorReset = false;
-
-  if (candidates.length === 0 && cursorBefore) {
-    await resetPiSessionCleanupCursor(input.mode);
-    cursorReset = true;
-    candidates = await getChatSessionPiCleanupCandidates({
-      softDeleted: input.mode === 'soft_deleted',
-      inactiveBefore: cutoffAt ?? undefined,
-      limit: input.limit,
-    });
-  }
-
-  let archivedSessions = 0;
-  let payloadRestoredFromSnapshot = 0;
-  let unarchivableSessions = 0;
-  let alreadyArchivedSessions = 0;
-  let touchedSessions = 0;
-  let deletedJsonlFiles = 0;
-  let deletedPathFiles = 0;
-  let missingJsonlFiles = 0;
-  const skippedUnsafeFiles: string[] = [];
-
-  for (const candidate of candidates) {
-    const resolution = await resolvePiSessionCleanupPayload({
-      sessionId: candidate.id,
-      accountId: candidate.account_id,
-      piSessionArchivedAt: candidate.pi_session_archived_at,
-      contextGeneration: candidate.memory_context_generation ?? 0,
-    });
-    if (!resolution) {
-      unarchivableSessions += 1;
-      continue;
-    }
-
-    if (resolution.shouldMarkArchived) {
-      const archived = await markChatSessionPiSessionArchived({
-        sessionId: candidate.id,
-        reason: input.mode,
-        payload: resolution.payload,
-      });
-      if (!archived) {
-        continue;
-      }
-      if (resolution.source !== 'existing_payload') {
-        archivedSessions += 1;
-      }
-    }
-    if (resolution.source === 'existing_payload') {
-      alreadyArchivedSessions += 1;
-    }
-    if (resolution.source === 'snapshot') {
-      payloadRestoredFromSnapshot += 1;
-    }
-
-    missingJsonlFiles += resolution.missingSessionFile ? 1 : 0;
-    skippedUnsafeFiles.push(...resolution.skippedUnsafeSessionFiles);
-
-    const result = await deletePiSessionFilesForSession(candidate.id);
-    if (
-      result.deletedMappingFile ||
-      result.deletedSessionFiles > 0 ||
-      result.missingSessionFile ||
-      result.skippedUnsafeSessionFiles.length > 0
-    ) {
-      touchedSessions += 1;
-    }
-    deletedJsonlFiles += result.deletedSessionFiles;
-    deletedPathFiles += result.deletedMappingFile ? 1 : 0;
-    skippedUnsafeFiles.push(...result.skippedUnsafeSessionFiles);
-  }
-
-  const cursorAfter = candidates.at(-1)?.id ?? null;
-  if (cursorAfter) {
-    await upsertPiSessionCleanupCursor({
-      mode: input.mode,
-      cursorSessionId: cursorAfter,
-      scannedSessions: candidates.length,
-    });
-  }
-
-  return {
-    success: true,
-    mode: input.mode,
-    inactive_days: input.mode === 'inactive' ? (inactiveDays ?? null) : null,
-    cutoff_at: cutoffAt,
-    cursor_before: cursorReset ? null : cursorBefore,
-    cursor_after: cursorAfter,
-    cursor_reset: cursorReset,
-    scanned_sessions: candidates.length,
-    archived_sessions: archivedSessions,
-    payload_restored_from_snapshot: payloadRestoredFromSnapshot,
-    unarchivable_sessions: unarchivableSessions,
-    already_archived_sessions: alreadyArchivedSessions,
-    touched_sessions: touchedSessions,
-    deleted_jsonl_files: deletedJsonlFiles,
-    deleted_path_files: deletedPathFiles,
-    missing_jsonl_files: missingJsonlFiles,
-    skipped_unsafe_files: skippedUnsafeFiles,
-  };
-}
-
-function sampleEntryNames(
-  entries: Array<PiSessionOrphanFileEntry | string>,
-  sampleLimit: number,
-): string[] {
-  return entries
-    .slice(0, sampleLimit)
-    .map((entry) => (typeof entry === 'string' ? entry : entry.name));
-}
-
-function isOlderThanGraceDays(
-  entry: PiSessionOrphanFileEntry,
-  nowMs: number,
-  graceDays: number,
-): boolean {
-  if (!entry.modified_at) {
-    return false;
-  }
-  const modifiedAtMs = new Date(entry.modified_at).getTime();
-  if (!Number.isFinite(modifiedAtMs)) {
-    return false;
-  }
-  return nowMs - modifiedAtMs >= graceDays * 86_400_000;
-}
-
-/**
- * 扫描并按需物理删除 Pi session 孤儿文件。
- *
- * @param input - 管理员选择的动作和扫描上限。
- * @returns 文件系统审计、跳过原因和删除数量。
- * @remarks 只有 action=delete 时才会物理删除；自动后台任务不会调用删除动作。
- */
-export async function scanPiSessionOrphanFilesForAdmin(input?: {
-  action?: AdminPiSessionOrphanScanAction;
-  limit?: number;
-  sampleLimit?: number;
-}): Promise<AdminPiSessionOrphanScanResult> {
-  const action = input?.action ?? 'audit';
-  const sampleLimit = Math.min(Math.max(input?.sampleLimit ?? 20, 1), 100);
-  const policy = await getPiSessionHealthPolicy();
-  const scan = await scanPiSessionOrphanFiles({ limit: input?.limit });
-  const candidates = [
-    ...scan.dangling_path_files,
-    ...scan.unmapped_jsonl_files,
-  ];
-  const sessionIds = [
-    ...new Set(
-      candidates
-        .map((entry) => entry.session_id)
-        .filter((value): value is string => Boolean(value)),
-    ),
-  ];
-  const archiveStates = new Map(
-    (await getChatSessionPiArchiveStates(sessionIds)).map((state) => [
-      state.id,
-      state,
-    ]),
-  );
-
-  const nowMs = Date.now();
-  const safeDeletableFiles: PiSessionOrphanFileEntry[] = [];
-  const skippedRecentFiles: PiSessionOrphanFileEntry[] = [];
-  const skippedUnarchivedFiles: PiSessionOrphanFileEntry[] = [];
-  const skippedUnmappedSessionFiles: PiSessionOrphanFileEntry[] = [];
-
-  for (const candidate of candidates) {
-    if (!candidate.session_id) {
-      skippedUnmappedSessionFiles.push(candidate);
-      continue;
-    }
-    if (!isOlderThanGraceDays(candidate, nowMs, policy.orphanGraceDays)) {
-      skippedRecentFiles.push(candidate);
-      continue;
-    }
-    const archiveState = archiveStates.get(candidate.session_id);
-    if (archiveState && !archiveState.has_pi_session_archive_payload) {
-      skippedUnarchivedFiles.push(candidate);
-      continue;
-    }
-    safeDeletableFiles.push(candidate);
-  }
-
-  const deleteResult =
-    action === 'delete'
-      ? await deletePiSessionOrphanFiles(safeDeletableFiles)
-      : {
-          deleted_path_files: 0,
-          deleted_jsonl_files: 0,
-          skipped_unsafe_files: [],
-        };
-  const unsafeFiles = [
-    ...scan.unsafe_path_files,
-    ...deleteResult.skipped_unsafe_files,
-  ];
-
-  return {
-    success: true,
-    action,
-    grace_days: policy.orphanGraceDays,
-    session_dir: scan.session_dir,
-    total_files: scan.total_files,
-    scanned_files: scan.scanned_files,
-    truncated: scan.truncated,
-    scanned_path_files: scan.scanned_path_files,
-    scanned_jsonl_files: scan.scanned_jsonl_files,
-    dangling_path_files: scan.dangling_path_files.length,
-    unmapped_jsonl_files: scan.unmapped_jsonl_files.length,
-    unknown_files: scan.unknown_files.length,
-    unsafe_path_files: unsafeFiles.length,
-    safe_deletable_files: safeDeletableFiles.length,
-    deleted_path_files: deleteResult.deleted_path_files,
-    deleted_jsonl_files: deleteResult.deleted_jsonl_files,
-    skipped_recent_files: skippedRecentFiles.length,
-    skipped_unarchived_files: skippedUnarchivedFiles.length,
-    skipped_unmapped_session_files: skippedUnmappedSessionFiles.length,
-    samples: {
-      dangling_path_files: sampleEntryNames(
-        scan.dangling_path_files,
-        sampleLimit,
-      ),
-      unmapped_jsonl_files: sampleEntryNames(
-        scan.unmapped_jsonl_files,
-        sampleLimit,
-      ),
-      unknown_files: sampleEntryNames(scan.unknown_files, sampleLimit),
-      unsafe_path_files: sampleEntryNames(unsafeFiles, sampleLimit),
-      safe_deletable_files: sampleEntryNames(safeDeletableFiles, sampleLimit),
-      skipped_recent_files: sampleEntryNames(skippedRecentFiles, sampleLimit),
-      skipped_unarchived_files: sampleEntryNames(
-        skippedUnarchivedFiles,
-        sampleLimit,
-      ),
-      skipped_unmapped_session_files: sampleEntryNames(
-        skippedUnmappedSessionFiles,
-        sampleLimit,
-      ),
-    },
-  };
 }
 
 export async function createAdminUser(input: {
@@ -841,73 +283,6 @@ export async function resetAdminUserPassword(input: {
 }
 
 /**
- * 管理员设置用户会员套餐与有效期。
- *
- * @param input.userId 目标用户 ID。
- * @param input.planKey 会员套餐 key。
- * @param input.currentPeriodEnd 会员有效期结束时间。
- * @returns 最新会员状态、权益时间轴和可用套餐。
- * @remarks 正常用户购买不要调用此函数，它不会扣减积分余额。
- */
-export async function setAdminUserMembership(input: {
-  userId: string;
-  planKey: MembershipPlanKey;
-  currentPeriodEnd: string;
-}): Promise<AdminUserMembershipState> {
-  await setUserMembershipForAdmin({
-    userId: input.userId,
-    planKey: input.planKey,
-    currentPeriodEnd: input.currentPeriodEnd,
-  });
-  // 管理员直接发会员既不扣费也不写钱包流水，这里补一条审计日志，
-  // 便于事后对账区分「免费发放」与「正常付费开通」。actorUserId 为空：
-  // 管理员经 manager key 鉴权，无对应平台 userId。
-  await createConfigAuditLog({
-    id: crypto.randomUUID(),
-    actorUserId: null,
-    action: 'admin_set_membership',
-    targetType: 'user_membership',
-    targetKey: input.userId,
-    after: {
-      planKey: input.planKey,
-      currentPeriodEnd: input.currentPeriodEnd,
-    },
-  }).catch((err) => {
-    logger.warn(
-      { err, userId: input.userId },
-      '管理员设置会员审计日志写入失败',
-    );
-  });
-  return getAdminUserMembershipState(input.userId);
-}
-
-/**
- * 管理员停用用户全部有效会员周期。
- *
- * @param userId 目标用户 ID。
- * @returns 最新会员状态、权益时间轴和可用套餐。
- * @remarks 会保留历史会员与额度记录，只让当前权益立即失效。
- */
-export async function cancelAdminUserMembership(
-  userId: string,
-): Promise<AdminUserMembershipState> {
-  const result = await cancelUserMembershipsForAdmin(userId);
-  // 取消是「通用撤销」（可用于风控/纠错），不自动退款——自动退款会把钱退给被风控的用户。
-  // 这里补审计日志记录该撤销动作；确需退款时管理员另走「调整积分」手动退。
-  await createConfigAuditLog({
-    id: crypto.randomUUID(),
-    actorUserId: null,
-    action: 'admin_cancel_membership',
-    targetType: 'user_membership',
-    targetKey: userId,
-    after: { cancelledCount: result.cancelledCount, refunded: false },
-  }).catch((err) => {
-    logger.warn({ err, userId }, '管理员取消会员审计日志写入失败');
-  });
-  return getAdminUserMembershipState(userId);
-}
-
-/**
  * 聚合用户列表页需要的统计信息。
  */
 export async function listAdminUsersWithStats(
@@ -924,13 +299,11 @@ export async function listAdminUsersWithStats(
     query: options.query,
   });
   const userIds = users.map((user) => user.id);
-  const [accountCounts, usageStats, monthlyBillings, memberships] =
-    await Promise.all([
-      getAccountCountsByOwnerIds(userIds),
-      getUsageStatsByUserIds(userIds),
-      getMonthlyMeteredBillingSummariesByUserIds(userIds),
-      getMembershipBillingSummariesByUserIds(userIds),
-    ]);
+  const [accountCounts, usageStats, monthlyBillings] = await Promise.all([
+    getAccountCountsByOwnerIds(userIds),
+    getUsageStatsByUserIds(userIds),
+    getMonthlyMeteredBillingSummariesByUserIds(userIds),
+  ]);
 
   return {
     items: users.map(({ password_hash: _passwordHash, ...safe }) => {
@@ -960,20 +333,6 @@ export async function listAdminUsersWithStats(
         bonus_coins: safe.bonus_coins,
         reserved_coins: safe.reserved_coins,
         available_coins: calculateAvailableSpendableCoins(safe),
-        membership: membershipStatusToAdminView(
-          memberships.get(safe.id) ??
-            ({
-              enabled: false,
-              active: false,
-              planKey: null,
-              monthlyPriceCoins: 0,
-              displayPriceCoins: 0,
-              currentPeriodStart: null,
-              currentPeriodEnd: null,
-            } satisfies Awaited<
-              ReturnType<typeof getMembershipBillingSummary>
-            >),
-        ),
       };
     }),
     total,
@@ -986,25 +345,9 @@ export async function listAdminUsersWithStats(
  * 聚合单用户详情页需要的统计与账号信息。
  */
 export async function getAdminUserDetail(userId: string): Promise<{
-  user: Omit<
-    NonNullable<Awaited<ReturnType<typeof getUserById>>>,
-    'password_hash'
-  > & {
-    account_count: number;
-    usage: Awaited<ReturnType<typeof getUsageStats>>;
-    monthly_tokens_used: number;
-    monthly_charged_coins: number;
-    purchased_coins: number;
-    bonus_coins: number;
-    reserved_coins: number;
-    available_coins: number;
-    membership: MembershipStatusDto;
-  };
+  user: AdminUserListItem;
   accounts: Array<Record<string, unknown>>;
   usage: Awaited<ReturnType<typeof getUsageStats>>;
-  membership: MembershipStatusDto;
-  membership_entitlements: MembershipEntitlementDto[];
-  membership_plans: MembershipPlanDto[];
 } | null> {
   const user = await getUserById(userId);
   if (!user) {
@@ -1012,14 +355,11 @@ export async function getAdminUserDetail(userId: string): Promise<{
   }
 
   const { password_hash: _passwordHash, ...safe } = user;
-  const [accounts, usage, monthlyBilling, wallet, membershipState] =
-    await Promise.all([
-      getAccountsByUserId(userId),
-      getUsageStats(userId),
-      getMonthlyMeteredBillingSummary(userId),
-      getWalletBalanceSummary(userId),
-      getAdminUserMembershipState(userId),
-    ]);
+  const [accounts, usage, monthlyBilling] = await Promise.all([
+    getAccountsByUserId(userId),
+    getUsageStats(userId),
+    getMonthlyMeteredBillingSummary(userId),
+  ]);
 
   return {
     user: {
@@ -1028,15 +368,10 @@ export async function getAdminUserDetail(userId: string): Promise<{
       usage,
       monthly_tokens_used: monthlyBilling.usedTokens,
       monthly_charged_coins: monthlyBilling.chargedCoins,
-      purchased_coins: wallet.purchasedCoins,
-      bonus_coins: wallet.bonusCoins,
-      reserved_coins: wallet.reservedCoins,
-      available_coins: wallet.availableCoins,
-      membership: membershipState.membership,
+      available_coins: calculateAvailableSpendableCoins(safe),
     },
     accounts: accounts.map(({ bot_token: _botToken, ...rest }) => rest),
     usage,
-    ...membershipState,
   };
 }
 
@@ -1058,6 +393,8 @@ export async function listAdminGlobalSkills() {
       skill_name: skill.name,
       globally_enabled: config?.globally_enabled ?? false,
       dir: skill.dir,
+      description: skill.description,
+      updated_at: config?.updated_at ?? null,
     };
   });
 }

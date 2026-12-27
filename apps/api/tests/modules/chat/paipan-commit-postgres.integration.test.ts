@@ -232,15 +232,38 @@ describe.skipIf(!databaseUrl)('direct paipan commit with PostgreSQL', () => {
       submissionId: randomUUID(),
       input: { content: 'question', inputKind: 'normal' as const },
     };
-    const send = vi.fn(async (requestId: string) => ({
-      ok: true as const,
-      data: { accepted: true as const, text: '', request_id: requestId },
-    }));
+    const send = vi.fn(
+      async (requestId: string, key: { id: string; hash: string }) => {
+        const result = await getDbPool().query(
+          `INSERT INTO chat_submissions(user_id,submission_id,session_id,request_id,input_hash,accepted)
+        VALUES('owner',$1,$2,$3,$4,true) ON CONFLICT DO NOTHING`,
+          [key.id, session.id, requestId, key.hash],
+        );
+        return result.rowCount
+          ? {
+              ok: true as const,
+              data: {
+                accepted: true as const,
+                text: '',
+                request_id: requestId,
+              },
+            }
+          : { ok: false as const, statusCode: 409, error: 'already claimed' };
+      },
+    );
     const [one, two] = await Promise.all([
       submitTurnOnce(args, send),
       submitTurnOnce(args, send),
     ]);
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(
+      (
+        await getDbPool().query(
+          'SELECT * FROM chat_submissions WHERE submission_id=$1',
+          [args.submissionId],
+        )
+      ).rowCount,
+    ).toBe(1);
+    expect(one).toEqual(two);
     const accepted = one.ok ? one : two;
     expect(accepted.ok).toBe(true);
     expect(await submitTurnOnce(args, send)).toEqual(accepted);
@@ -253,7 +276,14 @@ describe.skipIf(!databaseUrl)('direct paipan commit with PostgreSQL', () => {
     expect(
       await submitTurnOnce({ ...args, userId: 'other-user' }, send),
     ).toMatchObject({ ok: false, statusCode: 404 });
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(
+      (
+        await getDbPool().query(
+          'SELECT * FROM chat_submissions WHERE submission_id=$1',
+          [args.submissionId],
+        )
+      ).rowCount,
+    ).toBe(1);
   });
 
   it('appends the preview once, keeps its original result and rejects a different destination', async () => {

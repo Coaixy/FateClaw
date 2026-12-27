@@ -18,6 +18,7 @@ import type {
 
 /** Request-scoped input passed from the Redis envelope into Pi. */
 export interface ContainerInput {
+  capabilities?: import('@fateclaw/contracts/agent').AgentCapabilities;
   memoryScope?: import('@fateclaw/contracts/memory').MemoryRequestScope;
   accountId: string;
   executionId?: string;
@@ -42,8 +43,6 @@ export interface ContainerInput {
   assistantName?: string;
   /** 请求级 Persona 覆盖层；不是 Dashboard 维护的用户 Soul。 */
   personaPrompt?: string;
-  /** 本轮按单个 Skill id 授权（对外开放 API 用）；空数组=本轮不加载任何用户 Skill。 */
-  authorizedSkillIds?: string[];
   /** 指定响应写入的 outbox 队列，AI Chat 用于持久化工具进度。 */
   outboxQueue?: string;
 }
@@ -167,15 +166,7 @@ export interface TranscriptToolResultEvent {
 export type TranscriptEvent =
   TranscriptAssistantEvent | TranscriptToolUseEvent | TranscriptToolResultEvent;
 
-/**
- * 结构化 trace 事件。由 traceEvent() 产生，按请求缓冲到 request-state，
- * 请求完成时经 ContainerOutput → OutboxResponse 回传给宿主机落库。
- *
- * 松约束设计：事件 schema 差异太大（request_start.promptPreview、
- * tool_call.args、loop_iteration.toolCalls[]
- * 等字段各不相同），强 union 维护成本高。type 和 timestamp 是稳定契约，
- * 其他字段由 traceEvent() 调用方自行约定。
- */
+/** Runtime diagnostics are local. Only timing, cache counters and turn completions reach the host. */
 export type TraceEventEntry = Record<string, unknown> & {
   type: string;
   timestamp: string;

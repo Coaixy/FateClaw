@@ -11,6 +11,7 @@ import type {
 import { adminAnnouncements } from '@/lib/admin-announcements-api';
 import { formatAdminErrorMessage } from '@/lib/admin-api';
 import { useConfirm } from '@/lib/use-confirm';
+import { PageHeading } from '@/components/ui/workspace';
 import { AnnouncementMarkdown } from '@/components/announcements/announcement-markdown';
 import {
   AnnouncementPollEditor,
@@ -156,18 +157,11 @@ export default function AnnouncementsPage() {
   const valid = !!editor?.title.trim() && !!editor?.body_markdown.trim();
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs text-muted">运营管理</p>
-          <h1 className="mt-1 text-2xl font-display text-ink">公告管理</h1>
-          <p className="mt-2 text-sm leading-6 text-muted">
-            发布维护通知、功能更新和活动消息，以弹窗形式提醒用户。
-          </p>
-        </div>
+    <div className="desk-stack">
+      <PageHeading title="公告管理" icon={Megaphone}>
         {!editor && (
           <button
-            className={primaryButton}
+            className="desk-button solid"
             onClick={() => edit()}
             disabled={busy}
           >
@@ -175,7 +169,7 @@ export default function AnnouncementsPage() {
             新建公告
           </button>
         )}
-      </header>
+      </PageHeading>
 
       {success && (
         <p

@@ -26,25 +26,23 @@ Payment callbacks also follow this split: the Epay asynchronous notification `no
 
 ## User skill storage
 
-User-created skill content is stored as immutable revisions in PostgreSQL. `user_custom_skills.current_revision_id` selects the latest content; local files under `FATECLAW_TEXT_SKILLS_DIR` (default `.fateclaw/text-skills`) are disposable caches and do not need to be included in deployment archives. API, agent-runtime, and web must all run the updated version because editor saves require `base_revision_id`.
+PostgreSQL stores immutable revisions. `user_custom_skills.current_revision_id` points to the draft. `platform_skill_releases` selects the revision for future conversations. API and Agent use the request's pinned revision. The runtime reads individual Markdown files through PostgreSQL and needs no writable skill cache.
 
-Before moving an existing installation, stop old writers and start the updated API where the complete original skill files are available. Startup applies migration `0081_skill_content_revisions` and imports legacy content separately. Keep the original files until this query returns zero:
-
-```sql
-SELECT COUNT(*) FROM user_custom_skills
-WHERE deleted_at IS NULL AND current_revision_id IS NULL;
-```
-
-Inspect unresolved imports without reading their content:
+API startup leaves historical file bundles untouched. Retain original files and check pending public entries on the target database after schema migration.
 
 ```sql
-SELECT skill_id, status, error_code, checked_at
-FROM skill_content_imports WHERE status <> 'complete';
+SELECT id, install_status FROM user_custom_skills s
+WHERE s.deleted_at IS NULL AND s.current_revision_id IS NULL AND s.visibility='shared'
+AND NOT EXISTS (SELECT 1 FROM platform_skill_trash t WHERE t.skill_id=s.id);
 ```
 
-Restore missing or mismatched original files and restart the updated API to retry. Completed imports are skipped and concurrent importers cannot overwrite current content. Empty databases cannot infer ownership and skill IDs from orphan directories; they require an explicit import mapping. After import completes, deployments can restore skill content from PostgreSQL alone. Back up the database to preserve all revisions.
+To repair selected public entries, use the compiled offline command on the host with the original files. Set `SKILL_BACKFILL_DATABASE_URL` explicitly to the target database and supply the reviewed IDs. Use `FATECLAW_TEXT_SKILLS_DIR` for a relocated legacy directory. The command ignores the usual `DATABASE_URL`, skips private or unlisted entries, and never publishes a revision.
 
-Put each runtime's writable cache on host-local storage. Cache cleanup checks whether the process that owns a namespace is still running on that host. Replacing a runtime causes a cold cache. PostgreSQL retains the content.
+```bash
+node apps/api/dist/app/backfill-public-skills.js "$PUBLIC_SKILL_ID"
+```
+
+Check `skill_content_imports` for missing, mismatched or invalid content. Restore the original files and repeat for those IDs. Completed entries are skipped. Keep a backup of all original private bundles. The separate `pnpm v2 import-skills` command copies published source material into the local test database.
 
 Deployments using the same PostgreSQL database share revisions. Separate regional databases require operator-configured replication, with update visibility subject to replication consistency and lag.
 
@@ -185,14 +183,7 @@ PM2's default 1.6-second kill window interrupts this flow, so keep this setting.
   Integrate these with Nginx/load balancers and the process manager.
 - The admin Runtime Status page shows an infrastructure snapshot (agent-runtime child processes,
   IPC queue depths, runtime heartbeats, and concurrency gates) from `GET /api/admin/runtime-status`.
-- Request timeouts are derived centrally in `apps/api/src/shared/timeout-chain.ts`. Usually, you only need
-  to optionally configure `AGENT_RUNTIME_REQUEST_TIMEOUT_MS` (the daemon's hard per-request timeout,
-  eight minutes by default) and `AGENT_REQUEST_TIMEOUT` / `AI_CHAT_REQUEST_TIMEOUT`
-  (API fallback timeouts, 30 minutes by default). Backlog cleanup thresholds and session-lock TTLs
-  follow automatically; invalid combinations fail at startup.
-
-Configure execution capacity and resident-process policy at admin `/system/runtime`; PostgreSQL values take priority. See [Runtime configuration](runtime-configuration.md) for application timing, session maintenance and the default-off WeChat switch.
-For a 2 GB server, start with `1` concurrent request, `2` resident runtimes, and `120000` ms before idle reclamation.
+- V2 uses [backend defaults](runtime-configuration.md) for execution capacity, process lifetime, request deadlines and maintenance. Inspect local processes separately from global capacity at `/status/`. Replace the API, daemon, contracts and admin together after draining old requests.
 
 To rebuild from source on the server, run `bash scripts/pack.sh api` to generate
 `fateclaw-backend-v<version>-source.tar.gz`, then deploy with

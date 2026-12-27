@@ -1,6 +1,8 @@
 # LetFate 2.0 · Agent 设计与发布方案
 
-[产品提案](README.md) · [验收用例](scenarios.json)　｜　提议中的目标行为，未上线
+> 当前版本见 [V2 本机实施与验证](v2-implementation.md)。下文保留共享执行服务切换前的记录，运行命令与结构以 0119 实施记录为准。
+
+[产品提案](README.md) · [验收用例](scenarios.json)　｜　早期设计记录。运行版本见[本机实施记录](v2-implementation.md)。
 
 ## 1　保留什么，改在哪里
 

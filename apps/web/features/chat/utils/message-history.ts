@@ -48,10 +48,33 @@ export function mergeStreamingTurnMessages(
   const persistedUserIndex = findLastUserMessageIndex(persisted);
   if (persistedUserIndex === -1) return visible.slice(visibleUserIndex);
 
-  return [
-    ...persisted.slice(0, persistedUserIndex + 1),
-    ...visible.slice(visibleUserIndex + 1),
-  ];
+  const tail = visible.slice(visibleUserIndex + 1);
+  // A chart is committed while the agent is still writing. It is not a
+  // transient tool row. Keep its stable message ID through stream -> final.
+  const request = persisted[persistedUserIndex].metadata?.request_id;
+  for (const board of persisted.slice(persistedUserIndex + 1)) {
+    const meta = board.metadata;
+    if (
+      !board.is_bot_message ||
+      meta?.kind !== 'board_result' ||
+      (request && meta.request_id !== request) ||
+      tail.some((m) => m.id === board.id)
+    )
+      continue;
+    const index = tail.findIndex(
+      (m) =>
+        m.metadata?.kind === 'tool_trace' &&
+        m.metadata.tool_call_id === meta.tool_call_id &&
+        !!meta.tool_call_id,
+    );
+    const answer = tail.findIndex((m) => m.metadata?.kind === 'streaming');
+    tail.splice(
+      index >= 0 ? index + 1 : answer >= 0 ? answer : tail.length,
+      0,
+      board,
+    );
+  }
+  return [...persisted.slice(0, persistedUserIndex + 1), ...tail];
 }
 
 function findLastUserMessageIndex(messages: Message[]): number {

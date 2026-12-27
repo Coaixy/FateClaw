@@ -118,6 +118,22 @@ class SyntheticScroll extends EventTarget {
   scrollTop = 1000;
   scrollHeight = 3000;
   clientHeight = 600;
+  answerHeight = 0;
+  questionHeight = 0;
+  getBoundingClientRect = () => ({ top: 0 });
+  querySelector = (selector: string) =>
+    (selector === '.lf-question' ? this.questionHeight : this.answerHeight)
+      ? {
+          offsetHeight:
+            selector === '.lf-question'
+              ? this.questionHeight
+              : this.answerHeight,
+          getBoundingClientRect: () => ({ top: 2500 - this.scrollTop }),
+        }
+      : null;
+  scrollTo({ top }: ScrollToOptions) {
+    this.scrollTop = Math.min(top ?? 0, this.scrollHeight - this.clientHeight);
+  }
 }
 
 interface HarnessApi {
@@ -286,6 +302,192 @@ afterEach(async () => {
 });
 
 describe('chat lifecycle', () => {
+  it('displays saved chart data before the answer and never re-arms playback on a restored visit', async () => {
+    await mount();
+    const socket = SyntheticSocket.instances[0];
+    const requestId = 'request-1';
+    const user = message('user');
+    const board = {
+      ...message('board', true, 'board_result', requestId),
+      metadata: {
+        kind: 'board_result',
+        request_id: requestId,
+        tool_call_id: 'cast',
+      },
+    };
+    const reading = {
+      format: 'ink-v1' as const,
+      userMessageId: user.id,
+      boardMessageId: board.id,
+    };
+    vi.mocked(chatSessionsApi.messages).mockResolvedValue(
+      history([user], requestId),
+    );
+    await act(async () => {
+      await latest.chat.sendMessage('起一卦');
+    });
+    expect(latest.chat.liveRequestId).toBe(requestId);
+    vi.mocked(chatSessionsApi.messages).mockResolvedValue(
+      history([user, board], requestId),
+    );
+    await act(async () => {
+      socket.emit({
+        type: 'tool_start',
+        requestId,
+        toolName: 'create_paipan',
+        toolCallId: 'cast',
+      });
+      socket.emit({
+        type: 'message',
+        requestId,
+        text: '已生成六爻排盘。',
+        metadata: board.metadata,
+      });
+      await vi.advanceTimersByTimeAsync(80);
+    });
+    expect(latest.chat.messages.slice(-2).map((m) => m.metadata?.kind)).toEqual(
+      ['tool_trace', 'board_result'],
+    );
+    await act(async () => {
+      socket.emit({
+        type: 'tool_end',
+        requestId,
+        toolName: 'create_paipan',
+        toolCallId: 'cast',
+      });
+      socket.emit({
+        type: 'assistant_delta',
+        requestId,
+        delta: '**三爻**',
+        snapshot: '**三爻**',
+        reading,
+      });
+      await vi.advanceTimersByTimeAsync(80);
+    });
+    expect(latest.chat.messages.at(-1)?.metadata?.reading).toEqual(reading);
+    expect(latest.chat.messages.filter((m) => m.id === board.id)).toHaveLength(
+      1,
+    );
+    await act(async () => {
+      scroll.dispatchEvent(
+        new CustomEvent('reading-jump', { detail: { hasReturn: true } }),
+      );
+      scroll.scrollTop = 320;
+      scroll.dispatchEvent(new Event('scroll'));
+      socket.emit({
+        type: 'assistant_delta',
+        requestId,
+        delta: '动',
+        snapshot: '**三爻**动',
+        reading,
+      });
+      await vi.advanceTimersByTimeAsync(120);
+    });
+    expect(scroll.scrollTop).toBe(320);
+    expect(latest.chat.showScrollToLatest).toBe(false);
+    vi.mocked(chatSessionsApi.messages).mockResolvedValue(
+      history([user, board, message('final', true, 'final', requestId)]),
+    );
+    await act(async () => {
+      socket.emit({
+        type: 'final',
+        requestId,
+        status: 'success',
+        text: '**三爻**动',
+      });
+      await vi.advanceTimersByTimeAsync(120);
+    });
+    await selectSession('B');
+    await selectSession('A');
+    expect(latest.chat.liveRequestId).toBeUndefined();
+    expect(latest.chat.messages.filter((m) => m.id === board.id)).toHaveLength(
+      1,
+    );
+  });
+  it('keeps a tall question visible from the heading after reopening a session', async () => {
+    scroll.clientHeight = 360;
+    scroll.questionHeight = 480;
+    vi.mocked(chatSessionsApi.messages).mockResolvedValue(
+      history([message('user'), message('你的出生地是哪里？', true, 'final')]),
+    );
+    await mount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(35);
+    });
+    expect(scroll.scrollTop).toBe(2494);
+  });
+
+  it('shows a thinking update before the tool, then holds a long answer until the reader jumps', async () => {
+    await mount();
+    const socket = SyntheticSocket.instances[0];
+    const requestId = 'request-1';
+    vi.mocked(chatSessionsApi.messages).mockResolvedValue(
+      history([message('user')], requestId),
+    );
+    await act(async () => {
+      await latest.chat.sendMessage('question');
+    });
+    await act(async () => {
+      socket.emit({ type: 'turn_start', requestId, turnIndex: 0 });
+      socket.emit({
+        type: 'thinking_delta',
+        requestId,
+        turnIndex: 0,
+        delta: '核对',
+        snapshot: '核对',
+      });
+      socket.emit({
+        type: 'tool_start',
+        requestId,
+        toolCallId: 'chart',
+        toolName: 'get_session_board',
+      });
+    });
+    expect(
+      latest.chat.messages.slice(-2).map((row) => row.metadata?.kind),
+    ).toEqual(['thinking', 'tool_trace']);
+    await act(async () => {
+      socket.emit({
+        type: 'progress',
+        requestId,
+        text: '核对盘面',
+        metadata: { kind: 'thinking', turn_index: 0 },
+      });
+      await vi.advanceTimersByTimeAsync(70);
+    });
+    expect(
+      latest.chat.messages
+        .filter((row) => row.metadata?.kind === 'thinking')
+        .map((row) => row.content),
+    ).toEqual(['核对盘面']);
+    const grow = async (height: number) => {
+      scroll.answerHeight = height;
+      scroll.scrollHeight = height + 2500;
+      await act(async () => {
+        socket.emit({
+          type: 'assistant_delta',
+          requestId,
+          delta: '答',
+          snapshot: '答'.repeat(height),
+        });
+        await vi.advanceTimersByTimeAsync(60);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20);
+      });
+    };
+    await grow(800);
+    const paused = scroll.scrollTop;
+    expect(paused).toBeLessThan(2500);
+    expect(latest.chat.showScrollToLatest).toBe(true);
+    await grow(1300);
+    expect(scroll.scrollTop).toBe(paused);
+    await act(async () => latest.chat.scrollToLatest());
+    await grow(1700);
+    expect(scroll.scrollTop).toBe(scroll.scrollHeight - scroll.clientHeight);
+    expect(latest.chat.showScrollToLatest).toBe(false);
+  });
+
   it('abandons the pending stream ticket when the user selects another session', async () => {
     const firstTicket =
       deferred<
@@ -706,7 +908,7 @@ describe('chat lifecycle', () => {
       await sent;
       expect(await stopped).toBe(false);
     });
-    expect(chatSessionsApi.cancel).toHaveBeenCalledWith('created');
+    expect(chatSessionsApi.cancel).toHaveBeenCalledWith('created', 'request-1');
     expect(latest.chat.run).toMatchObject({
       sessionId: 'created',
       phase: 'running',

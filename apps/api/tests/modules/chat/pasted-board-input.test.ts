@@ -3,6 +3,21 @@ import { describe, expect, it } from 'vitest';
 import { normalizeChatSessionMessageBody } from '#modules/chat/pasted-board-input';
 
 describe('normalizeChatSessionMessageBody', () => {
+  it('marks answers without changing the user message', () => {
+    expect(
+      normalizeChatSessionMessageBody({
+        content: '我在北京工作。',
+        interactive_answer: true,
+      }),
+    ).toMatchObject({
+      ok: true,
+      data: {
+        inputKind: 'normal',
+        content: '我在北京工作。',
+        interactiveAnswer: true,
+      },
+    });
+  });
   it('normalizes a regular chat message', () => {
     const result = normalizeChatSessionMessageBody({
       content: '帮我按 1990 年生日排八字',

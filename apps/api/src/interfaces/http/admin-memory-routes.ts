@@ -1,18 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type {
-  MemoryRuntimePolicy,
-  MemoryRuntimeStatusDto,
-} from '@fateclaw/contracts/memory';
+import type { MemoryRuntimeStatusDto } from '@fateclaw/contracts/memory';
 import { MEMORY_POLICY_INTEGER_MAX } from '@fateclaw/contracts/memory';
 
 import { getDbPool } from '#infrastructure/db-pool';
-import { getPlatformModelSettings } from '#infrastructure/repositories/config-repository';
-import { MemoryError } from '#modules/memory/domain';
 import {
   getMemoryRuntimePolicy,
   saveMemoryRuntimePolicy,
-  validateMemoryRuntimePolicy,
 } from '#modules/memory/policy';
 import { memoryStatus } from '#modules/memory/service';
 import { retryMemoryJob } from '#modules/memory/jobs';
@@ -21,37 +15,10 @@ import { registerMemoryHttpErrors } from './memory-routes.js';
 const empty = z.strictObject({});
 const identifier = z.string().trim().min(1).max(256);
 const positive = z.number().int().positive().max(MEMORY_POLICY_INTEGER_MAX);
-const modelId = identifier.nullable();
 const policySchema = z.strictObject({
   enabled: z.boolean(),
-  extraction_model_id: modelId,
-  default_learning_enabled: z.literal(false),
-  worker_concurrency: positive,
-  job_timeout_ms: positive,
-  max_attempts: positive,
-  extraction_input_tokens: positive,
-  extraction_output_tokens: positive,
-  recall_token_budget: positive,
-  recall_max_results: positive,
-  recall_timeout_ms: positive,
-  recent_source_limit: positive,
-  daily_token_budget: positive,
-  backfill_batch_size: positive,
   revision: positive,
 });
-
-async function assertPolicyModels(policy: MemoryRuntimePolicy): Promise<void> {
-  const id = policy.extraction_model_id;
-  if (!id) return;
-  const settings = await getPlatformModelSettings();
-  const node = settings.nodes.find((entry) => entry.model.id === id);
-  if (!settings.pool.enabled || !node?.model.enabled)
-    throw new MemoryError(
-      '记忆模型节点不存在或已停用',
-      400,
-      'MEMORY.MODEL_UNAVAILABLE',
-    );
-}
 
 // Register inside adminRoutes to inherit owner authentication and scope checks.
 export async function adminMemoryRoutes(app: FastifyInstance): Promise<void> {
@@ -62,10 +29,9 @@ export async function adminMemoryRoutes(app: FastifyInstance): Promise<void> {
   });
   app.get('/memory', async (request): Promise<MemoryRuntimeStatusDto> => {
     empty.parse(request.query);
-    const [policy, status, settings, usage] = await Promise.all([
+    const [policy, status, usage, quality] = await Promise.all([
       getMemoryRuntimePolicy(),
       memoryStatus(),
-      getPlatformModelSettings(),
       getDbPool().query<{
         purpose: string;
         calls: string;
@@ -77,17 +43,26 @@ export async function adminMemoryRoutes(app: FastifyInstance): Promise<void> {
          WHERE created_at >= $1::timestamptz GROUP BY purpose ORDER BY purpose`,
         [`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`],
       ),
+      getDbPool().query(`SELECT
+      (SELECT count(*)::int FROM memory_sources WHERE source_role='user' AND learning_enabled AND created_at>=now()-interval '30 days') AS considered,
+      (SELECT count(*)::int FROM memory_usage WHERE created_at>=now()-interval '30 days') AS attempts,
+      (SELECT coalesce(sum(input_tokens+output_tokens),0)::bigint::float8 FROM memory_usage WHERE usage_known AND created_at>=now()-interval '30 days') AS tokens,
+      count(*) FILTER(WHERE origin='automatic' AND status='active' AND created_at>=now()-interval '30 days')::int acquired,
+      count(*) FILTER(WHERE status='active' AND kind='fact')::int profile,
+      count(*) FILTER(WHERE status='active' AND kind='preference')::int preference,
+      count(*) FILTER(WHERE status='active' AND kind NOT IN ('fact','preference'))::int experience,
+      count(*) FILTER(WHERE status='active' AND last_recalled_at>=now()-interval '30 days')::int recalled,
+      count(*) FILTER(WHERE status='superseded' AND updated_at>=now()-interval '30 days')::int corrected,
+      count(*) FILTER(WHERE status='forgotten' AND updated_at>=now()-interval '30 days')::int forgotten FROM memory_items`),
     ]);
     return {
-      ...status,
-      policy,
-      model_choices: settings.nodes
-        .filter((node) => settings.pool.enabled && node.model.enabled)
-        .map((node) => ({
-          id: node.model.id,
-          display_name: node.model.display_name,
-          model_name: node.model.model_name,
-        })),
+      quality: quality.rows[0],
+      pending_jobs: status.pending_jobs,
+      failed_jobs: status.failed_jobs,
+      active_items: status.active_items,
+      by_origin: status.by_origin,
+      recent_jobs: status.recent_jobs.filter((j) => j.state === 'failed'),
+      policy: { enabled: policy.enabled, revision: policy.revision },
       usage_today: usage.rows.map((row) => ({
         purpose: row.purpose,
         calls: Number(row.calls),
@@ -98,10 +73,7 @@ export async function adminMemoryRoutes(app: FastifyInstance): Promise<void> {
   });
   app.put('/memory/policy', async (request) => {
     empty.parse(request.query);
-    const policy = validateMemoryRuntimePolicy(
-      policySchema.parse(request.body),
-    );
-    await assertPolicyModels(policy);
+    const policy = policySchema.parse(request.body);
     return saveMemoryRuntimePolicy(
       policy,
       request.adminPrincipal?.role ?? 'owner',

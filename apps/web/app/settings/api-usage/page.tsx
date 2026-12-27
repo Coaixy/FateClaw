@@ -1,5 +1,2 @@
-import { ApiUsageWorkspace } from '@/components/settings/api-usage-workspace';
-
-export default function ApiUsagePage() {
-  return <ApiUsageWorkspace />;
-}
+import {redirect} from 'next/navigation';
+export default function RetiredEntry(){redirect('/ai-chat')}

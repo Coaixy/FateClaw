@@ -1,3 +1,4 @@
+import { installOfficialAgentFixture } from '../../official-agent-fixture.js';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -39,7 +40,7 @@ let administrator: pg.Pool;
 let app: FastifyInstance;
 const runtime: LlmRuntimeSnapshot = {
   source: 'official',
-  billingMode: 'none',
+  billingMode: 'metered',
   modelConfigId: 'synthetic',
   piApi: 'openai-completions',
   model: 'synthetic',
@@ -84,6 +85,7 @@ describe.skipIf(!connectionString)(
         await client.query('BEGIN');
         await crossConversationMemoryMigration.up(client);
         await memoryReliabilityMigration.up(client);
+        await installOfficialAgentFixture(client);
         await client.query('COMMIT');
       } finally {
         client.release();
@@ -112,7 +114,7 @@ describe.skipIf(!connectionString)(
         SELECT id,'user:'||id,'owner:'||id,true,true,true FROM users
       `);
       await getDbPool().query(
-        "UPDATE runtime_config SET memory_policy=$1::jsonb WHERE id='default'",
+        "UPDATE memory_control SET enabled=($1::jsonb->>'enabled')::boolean,revision=($1::jsonb->>'revision')::int WHERE id='default'",
         [JSON.stringify(DEFAULT_MEMORY_RUNTIME_POLICY)],
       );
     });

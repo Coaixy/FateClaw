@@ -1,3 +1,4 @@
+import { castMethodName, jingzhanLines } from '@fateclaw/contracts/chat';
 import { formatGenericPaipan } from './fallback.js';
 import type { PaipanFormatter } from './types.js';
 import {
@@ -6,7 +7,6 @@ import {
   formatQueryTime,
   pushSection,
   recordField,
-  scalarArray,
   textField,
 } from './utils.js';
 
@@ -46,14 +46,15 @@ function formatGuaSummary(label: string, value: unknown): string | undefined {
   return `${label}：${name}`;
 }
 
-/** 列出指定爻位的爻辞；positions 为空（无动爻）则不列爻辞。 */
-function formatMovingYaoCi(
+/** 按实际爻位取辞，缺少一爻时不能把后续爻辞前移。 */
+function formatSelectedYaoCi(
   gua: Record<string, unknown>,
-  positions: number[],
+  positions: readonly number[],
 ): string[] {
-  const yaoCi = scalarArray(gua.yaoCi);
+  const yaoCi = arrayField(gua, 'yaoCi');
   return positions.flatMap((position) => {
     const text = yaoCi[position - 1];
+    if (typeof text !== 'string') return [];
     return text ? [`${YAO_LABELS[position] ?? `${position}爻`}：${text}`] : [];
   });
 }
@@ -62,14 +63,14 @@ function formatMovingYaoCi(
 function formatScripture(
   label: string,
   value: unknown,
-  positions: number[],
+  positions: readonly number[],
 ): string[] {
   const gua = asRecord(value);
   if (!gua) return [];
   const lines: string[] = [];
   const guaCi = textField(gua, 'guaCi');
   if (guaCi) lines.push(`${label}卦辞：${guaCi}`);
-  for (const line of formatMovingYaoCi(gua, positions)) {
+  for (const line of formatSelectedYaoCi(gua, positions)) {
     lines.push(`${label}${line}`);
   }
   return lines;
@@ -100,7 +101,9 @@ function formatYaoValues(
     const position = Number(yao.position);
     const name = YAO_LABELS[position] ?? `${position}爻`;
     const label =
-      YAO_VALUE_LABELS[Number(yao.yaoValue)] ?? textField(yao, 'yaoValue') ?? '';
+      YAO_VALUE_LABELS[Number(yao.yaoValue)] ??
+      textField(yao, 'yaoValue') ??
+      '';
     if (yao.isMoving !== true) {
       // 静爻不变，只列阴阳。
       return label ? `${name}：${label}` : name;
@@ -130,7 +133,9 @@ function formatGaoDaoYiDuan(root: Record<string, unknown>): string[] {
     const line = asRecord(raw);
     if (!line) continue;
     const position = Number(line.line);
-    const label = YAO_LABELS[position] ?? (Number.isFinite(position) ? `${position}爻` : undefined);
+    const label =
+      YAO_LABELS[position] ??
+      (Number.isFinite(position) ? `${position}爻` : undefined);
     if (!label) continue;
     const title = textField(line, 'title');
     if (title) lines.push(`${label}辞：${title}`);
@@ -150,12 +155,12 @@ export const formatJingzhanPaipan: PaipanFormatter = (artifactData) => {
 
   const benGua = recordField(root, 'benGua');
   const moves = movingPositions(benGua);
+  const reading = jingzhanLines(moves);
+  const method = castMethodName(root.method) ?? textField(root, 'method');
   const lines: string[] = [];
 
   pushSection(lines, '起卦概要', [
-    textField(root, 'method')
-      ? `起卦方式：${textField(root, 'method')}`
-      : undefined,
+    method ? `起卦方式：${method}` : undefined,
     formatQueryTime(recordField(root, 'queryTime'))
       ? `起卦时间：${formatQueryTime(recordField(root, 'queryTime'))}`
       : undefined,
@@ -176,8 +181,8 @@ export const formatJingzhanPaipan: PaipanFormatter = (artifactData) => {
     formatGuaSummary('互卦', recordField(root, 'huGua')),
   ]);
   pushSection(lines, '经文取辞', [
-    ...formatScripture('本卦', benGua, moves),
-    ...formatScripture('变卦', recordField(root, 'zhiGua'), moves),
+    ...formatScripture('本卦', benGua, reading.changed ? [] : moves),
+    ...formatScripture('变卦', recordField(root, 'zhiGua'), reading.positions),
     ...formatScripture('互卦', recordField(root, 'huGua'), []),
   ]);
   pushSection(

@@ -1,3 +1,4 @@
+import { installOfficialAgentFixture } from '../official-agent-fixture.js';
 import {
   afterAll,
   beforeAll,
@@ -104,7 +105,7 @@ describe.skipIf(!connectionString)(
       is_bot_message boolean, tool_context text, session_id text, metadata jsonb, deleted_at timestamptz,
       PRIMARY KEY (id, account_id));
       CREATE TABLE synthetic_deliveries (id text PRIMARY KEY);
-      CREATE TABLE billing_request_reservations (request_id text PRIMARY KEY, charge_state text, created_at timestamptz);
+      CREATE TABLE billing_request_reservations (request_id text PRIMARY KEY, charge_state text, created_at timestamptz, metadata jsonb NOT NULL DEFAULT '{}');
       CREATE TABLE conversation_logs (request_id text)`);
       const client = await pool.connect();
       try {
@@ -112,6 +113,7 @@ describe.skipIf(!connectionString)(
         await durableAgentRequestsMigration.up(client);
         await crossConversationMemoryMigration.up(client);
         await memoryReliabilityMigration.up(client);
+        await installOfficialAgentFixture(client);
         await client.query('COMMIT');
       } finally {
         client.release();
@@ -137,6 +139,24 @@ describe.skipIf(!connectionString)(
       }
     });
 
+    it('rolls back the request when the metered registration fails', async () => {
+      const args = admission();
+      await expect(
+        admitAgentRequest({
+          ...args,
+          registerBilling: async () => {
+            throw new Error('synthetic charge error');
+          },
+        }),
+      ).rejects.toThrow('synthetic charge error');
+      expect(
+        (await getDbPool().query('SELECT id FROM messages')).rowCount,
+      ).toBe(0);
+      expect(
+        (await getDbPool().query('SELECT request_id FROM agent_requests'))
+          .rowCount,
+      ).toBe(0);
+    });
     it('commits admission and user message together without persisting credentials', async () => {
       const args = admission();
       args.runtime.poolNodes = [
@@ -580,7 +600,7 @@ describe.skipIf(!connectionString)(
           [id, state, JSON.stringify(result)],
         );
         await getDbPool().query(
-          `INSERT INTO billing_request_reservations VALUES ($1,'pending',now()-interval '3 hours')`,
+          `INSERT INTO billing_request_reservations(request_id,charge_state,created_at) VALUES ($1,'pending',now()-interval '3 hours')`,
           [id],
         );
       }

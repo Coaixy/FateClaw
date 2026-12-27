@@ -3,14 +3,6 @@ import {
   recordAgentTiming,
   recordAgentTraceTimings,
 } from './agent-performance.js';
-/**
- * AI Chat 专属 outbox 队列处理。
- *
- * 与 ipc-outbox-handler.ts 的区别：
- * - 永远不发微信（不调用 ilinkSendMessage）
- * - 中间消息和最终响应都直接落库到 session
- * - 逻辑更简单，去掉所有 autoDeliver 判断
- */
 
 import { mergeMessageMetadata, storeMessage } from '#infrastructure/db';
 import {
@@ -427,10 +419,6 @@ async function processAiChatResponse(
     });
     const deliveryStartedAt = Date.now();
     const runtimeTraceEvents = payloadForUsage.traceEvents;
-    payloadForUsage.traceEvents = [
-      ...(pending?.timings ?? []),
-      ...(runtimeTraceEvents ?? []),
-    ];
     // The delivery receipt, actual usage, and messages commit together. Retries
     // skip these effects; billing remains recoverable from the durable usage log.
     const synthetic =

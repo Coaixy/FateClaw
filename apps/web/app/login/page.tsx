@@ -1,13 +1,11 @@
 'use client';
 
-import { Suspense, useEffect, useReducer, useCallback, useState } from 'react';
+import { Suspense, useEffect, useReducer, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, ChoiceGroup, IconButton, Input } from '@fateclaw/chat-ui/ui';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { authApi, CaptchaChallenge } from '@/features/auth/api';
 import { useAuth } from '@/features/auth/hooks/use-auth';
-import { registrationInvitesApi } from '@/features/invitations/api';
-import { readRegistrationInviteFragment } from '@/features/invitations/links';
 import { useI18n } from '@/lib/i18n';
 import { readLoginRedirect } from '@/lib/auth-redirect';
 import { isValidMainlandChinaPhone, normalizePhoneNumber } from '@/lib/phone';
@@ -34,7 +32,6 @@ interface LoginFormState {
   error: string;
   smsCaptchaCode: string;
   captchaInput: string;
-  inviteCode: string;
 }
 
 const initialLoginForm: LoginFormState = {
@@ -46,7 +43,6 @@ const initialLoginForm: LoginFormState = {
   error: '',
   smsCaptchaCode: '',
   captchaInput: '',
-  inviteCode: '',
 };
 
 // setText 仅覆盖类型为 string 的字段，保证计算属性写入的类型安全。
@@ -59,8 +55,7 @@ type LoginFormAction =
         | 'phoneError'
         | 'error'
         | 'smsCaptchaCode'
-        | 'captchaInput'
-        | 'inviteCode';
+        | 'captchaInput';
       value: string;
     }
   | { type: 'setShowPassword'; value: boolean }
@@ -160,14 +155,8 @@ export default function LoginPage() {
 function LoginContent() {
   const { t } = useI18n();
   const router = useRouter();
-  const [linkedInvite, setLinkedInvite] = useState('');
   const { user, loading, login, register } = useAuth();
   const [form, formDispatch] = useReducer(loginFormReducer, initialLoginForm);
-  const [inviteValidation, setInviteValidation] = useState<{
-    code: string;
-    expiresAt?: string;
-    error?: string;
-  } | null>(null);
   const [status, statusDispatch] = useReducer(
     loginStatusReducer,
     initialLoginStatus,
@@ -181,54 +170,10 @@ function LoginContent() {
     error,
     smsCaptchaCode,
     captchaInput,
-    inviteCode,
   } = form;
   const { submitting, smsSending, smsCooldown, captcha, captchaLoading } =
     status;
   const requiresSMSCaptcha = mode === 'register';
-
-  useEffect(() => {
-    // Fragments are absent from static HTML, so read them after hydration.
-    const syncInvite = () =>
-      setLinkedInvite(readRegistrationInviteFragment(window.location.hash));
-    syncInvite();
-    window.addEventListener('hashchange', syncInvite);
-    return () => window.removeEventListener('hashchange', syncInvite);
-  }, []);
-
-  useEffect(() => {
-    if (!linkedInvite) return;
-    formDispatch({ type: 'setText', field: 'inviteCode', value: linkedInvite });
-    formDispatch({ type: 'switchMode', mode: 'register' });
-  }, [linkedInvite]);
-
-  useEffect(() => {
-    const code = inviteCode.trim();
-    if (mode !== 'register' || !code) return;
-
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      try {
-        const preview = await registrationInvitesApi.preview(code);
-        if (!cancelled) {
-          setInviteValidation({ code, expiresAt: preview.expires_at });
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setInviteValidation({
-            code,
-            error:
-              err instanceof Error ? err.message : t('login.inviteInvalid'),
-          });
-        }
-      }
-    }, 450);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [inviteCode, mode, t]);
 
   useEffect(() => {
     if (!loading && user) {
@@ -316,18 +261,12 @@ function LoginContent() {
     }
 
     statusDispatch({ type: 'setFlag', field: 'smsSending', value: true });
-    let smsAttempted = false;
     try {
-      if (inviteCode.trim()) {
-        await registrationInvitesApi.preview(inviteCode.trim());
-      }
-      smsAttempted = true;
       await authApi.sendSMSCaptcha(
         1,
         normalizedPhone,
         captcha.token,
         captchaInput,
-        inviteCode.trim() || undefined,
       );
       statusDispatch({ type: 'setCooldown', value: 180 });
       formDispatch({ type: 'setText', field: 'error', value: '' });
@@ -339,8 +278,7 @@ function LoginContent() {
       });
     } finally {
       statusDispatch({ type: 'setFlag', field: 'smsSending', value: false });
-      // SMS submission may consume the CAPTCHA, but invite preview does not.
-      if (smsAttempted) await refreshCaptcha();
+      await refreshCaptcha();
     }
   };
 
@@ -372,12 +310,7 @@ function LoginContent() {
     statusDispatch({ type: 'setFlag', field: 'submitting', value: true });
     try {
       if (mode === 'register') {
-        await register(
-          normalizedPhone,
-          password,
-          smsCaptchaCode.trim(),
-          inviteCode.trim() || undefined,
-        );
+        await register(normalizedPhone, password, smsCaptchaCode.trim());
       } else {
         await login(normalizedPhone, password, captcha!.token, captchaInput);
       }
@@ -416,29 +349,6 @@ function LoginContent() {
             <ModeTabs mode={mode} onSwitch={switchMode} />
 
             <form onSubmit={handleSubmit} className="ui-block">
-              {requiresSMSCaptcha ? (
-                <InviteCodeField
-                  value={inviteCode}
-                  disabled={smsSending || submitting}
-                  validation={
-                    inviteValidation?.code === inviteCode.trim()
-                      ? inviteValidation
-                      : null
-                  }
-                  onChange={(value) => {
-                    formDispatch({
-                      type: 'setText',
-                      field: 'inviteCode',
-                      value,
-                    });
-                    formDispatch({
-                      type: 'setText',
-                      field: 'error',
-                      value: '',
-                    });
-                  }}
-                />
-              ) : null}
               <PhoneField
                 value={phone}
                 error={phoneError}
@@ -538,72 +448,6 @@ function ModeTabs({
       options={AUTH_MODES.map(([value, key]) => ({ value, label: t(key) }))}
       onChange={onSwitch}
     />
-  );
-}
-
-function InviteCodeField({
-  value,
-  disabled,
-  validation,
-  onChange,
-}: {
-  value: string;
-  disabled: boolean;
-  validation: { expiresAt?: string; error?: string } | null;
-  onChange: (value: string) => void;
-}) {
-  const { t, formatDate } = useI18n();
-
-  return (
-    <div>
-      <label
-        htmlFor="registration-invite"
-        className="mb-1.5 block text-sm text-muted"
-      >
-        {t('login.inviteCode')}
-      </label>
-      <Input
-        id="registration-invite"
-        type="text"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        disabled={disabled}
-        autoComplete="off"
-        autoCapitalize="none"
-        autoCorrect="off"
-        spellCheck={false}
-        aria-describedby="registration-invite-hint"
-        aria-invalid={Boolean(validation?.error)}
-        placeholder={t('login.invitePlaceholder')}
-      />
-      <p
-        id="registration-invite-hint"
-        aria-live="polite"
-        className={`mt-1 text-sm leading-5 ${validation?.error ? 'text-error' : 'text-muted'}`}
-      >
-        {validation?.error ??
-          (validation?.expiresAt
-            ? t('login.inviteValid', {
-                expiresAt: formatDate(validation.expiresAt, {
-                  month: 'short',
-                  day: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                }),
-              })
-            : null)}
-      </p>
-      {value.trim() ? (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() => onChange('')}
-          className="mt-1 text-sm text-primary hover:underline disabled:opacity-60"
-        >
-          {t('login.clearInvite')}
-        </button>
-      ) : null}
-    </div>
   );
 }
 

@@ -1,7 +1,7 @@
+import { defineTool } from './define-tool.js';
 import { createHash } from 'crypto';
 
 import {
-  defineTool,
   type AgentToolResult,
   type ToolDefinition as PiToolDefinition,
 } from '@earendil-works/pi-coding-agent';

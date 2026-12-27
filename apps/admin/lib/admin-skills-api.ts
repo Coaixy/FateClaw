@@ -3,9 +3,6 @@ import type {
   AdminSkillGlobalConfig,
   AdminCustomSkill,
   AdminCustomSkillSummary,
-  AdminSkillComment,
-  AdminSkillCommentStatus,
-  AdminSkillCommentsResponse,
 } from './admin-api';
 
 export const adminSkillsApi = {
@@ -24,46 +21,37 @@ export const adminSkillsApi = {
       `/api/admin/skills/custom${qs ? `?${qs}` : ''}`,
     );
   },
+  deletedSkills: (signal?: AbortSignal) =>
+    adminRequest<AdminCustomSkillSummary[]>('/api/admin/skills/trash', {
+      signal,
+      cache: 'no-store',
+    }),
+  deleteSkill: (id: string, revisionId: string | null) =>
+    adminRequest<{ success: boolean }>(
+      '/api/admin/skills/custom/' + encodeURIComponent(id),
+      { method: 'DELETE', body: JSON.stringify({ revision_id: revisionId }) },
+    ),
+  restoreSkill: (id: string) =>
+    adminRequest<{ success: boolean }>(
+      '/api/admin/skills/custom/' + encodeURIComponent(id) + '/restore',
+      { method: 'POST' },
+    ),
   customSkill: (id: string) =>
     adminRequest<AdminCustomSkill>(
       `/api/admin/skills/custom/${encodeURIComponent(id)}`,
     ),
-  updateCustomSkillState: (
-    id: string,
-    data: {
-      enabled?: boolean;
-      visibility?: 'private' | 'link_shared' | 'shared';
-    },
-  ) =>
+  saveSiteSkillDraft: (data: {
+    name: string;
+    files: AdminCustomSkill['files'];
+    existing?: { id: string; baseRevision: string };
+  }) =>
+    adminRequest<AdminCustomSkill>('/api/admin/skills/drafts', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  setSkillRelease: (id: string, revisionId: string | null) =>
     adminRequest<AdminCustomSkill>(
-      `/api/admin/skills/custom/${encodeURIComponent(id)}/state`,
-      { method: 'PATCH', body: JSON.stringify(data) },
-    ),
-  skillComments: (opts?: {
-    status?: AdminSkillCommentStatus;
-    skill_id?: string;
-    limit?: number;
-  }) => {
-    const params = new URLSearchParams();
-    if (opts?.status) params.set('status', opts.status);
-    if (opts?.skill_id) params.set('skill_id', opts.skill_id);
-    if (opts?.limit != null) params.set('limit', String(opts.limit));
-    const qs = params.toString();
-    return adminRequest<AdminSkillCommentsResponse>(
-      `/api/admin/skills/comments${qs ? `?${qs}` : ''}`,
-    );
-  },
-  reviewSkillComment: (
-    id: string,
-    status: Exclude<AdminSkillCommentStatus, 'pending'>,
-  ) =>
-    adminRequest<AdminSkillComment>(
-      `/api/admin/skills/comments/${encodeURIComponent(id)}/review`,
-      { method: 'PATCH', body: JSON.stringify({ status }) },
-    ),
-  pinSkillComment: (id: string, pinned: boolean) =>
-    adminRequest<AdminSkillComment>(
-      `/api/admin/skills/comments/${encodeURIComponent(id)}/pin`,
-      { method: 'PATCH', body: JSON.stringify({ pinned }) },
+      `/api/admin/skills/custom/${encodeURIComponent(id)}/release`,
+      { method: 'PUT', body: JSON.stringify({ revision_id: revisionId }) },
     ),
 };

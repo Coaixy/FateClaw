@@ -1,7 +1,4 @@
-import {
-  type Skill,
-  type ToolDefinition as PiToolDefinition,
-} from '@earendil-works/pi-coding-agent';
+import { type ToolDefinition as PiToolDefinition } from '@earendil-works/pi-coding-agent';
 
 import { createPiCurrentTimeTool } from '#agent/pi-runtime/tools/current-time-tool';
 import type { PaipanCaller } from '@fateclaw/contracts/agent/paipan';
@@ -11,8 +8,10 @@ import { createPiVisualizationTool } from '#agent/pi-runtime/tools/visualization
 import { createPiGanzhiByDatetimeTool } from '#agent/pi-runtime/tools/ganzhi-by-datetime-tool';
 import { createPiGanzhiReverseTool } from '#agent/pi-runtime/tools/ganzhi-reverse-tool';
 import { createPiSessionBoardTool } from '#agent/pi-runtime/tools/session-board-tool';
-import { createPiSkillGrepTool } from '#agent/pi-runtime/tools/skill-grep-tool';
-import { createPiSkillReadTool } from '#agent/pi-runtime/tools/skill-read-tool';
+import {
+  officialKnowledgeTools,
+  type KnowledgeAccess,
+} from '#agent/pi-runtime/tools/official-knowledge';
 import {
   createPiSoulEditTool,
   createPiSoulReadTool,
@@ -32,7 +31,7 @@ import { createPiManagedMemoryTools } from '#agent/pi-runtime/tools/memory-tool'
  *
  * 参数：
  * - requestScope：当前请求作用域。
- * - readableSkills：本轮授权可检索/读取的 Skill 清单；为空时不暴露 grep/read。
+ * - knowledge：传入本轮可读取的官方目录。空目录仍提供 grep/read。
  * - sessionBoards: Boards authorized for this request.
  * - paipan: Host caller bound to an admitted request; also enables reading newly created boards.
  * - accountId：当前 agent-runtime 账号 ID，用于读写 Dashboard 维护的唯一 Soul。
@@ -46,9 +45,10 @@ import { createPiManagedMemoryTools } from '#agent/pi-runtime/tools/memory-tool'
  */
 export interface CreatePiToolsOptions {
   requestScope: RequestScope;
-  readableSkills?: Skill[];
+  knowledge?: Omit<KnowledgeAccess, 'accountId'>;
   sessionBoards?: SessionBoardContext[];
   paipan?: PaipanCaller;
+  charts?: string[];
   visualization?: VisualizationCaller;
   accountId: string;
   soulStore: SoulStore;
@@ -123,17 +123,11 @@ export function createPiCustomTools(
         excerpts: options.memoryExcerpts ?? new Map(),
       }),
     );
-  if (options.readableSkills?.length) {
+  if (options.knowledge) {
     tools.push(
-      createPiSkillGrepTool({
-        requestScope: options.requestScope,
-        readableSkills: options.readableSkills,
-        recordExecution: options.recordExecution,
-      }),
-      createPiSkillReadTool({
-        requestScope: options.requestScope,
-        readableSkills: options.readableSkills,
-        recordExecution: options.recordExecution,
+      ...officialKnowledgeTools(options, {
+        ...options.knowledge,
+        accountId: options.accountId,
       }),
     );
   }
@@ -153,9 +147,12 @@ export function createPiCustomTools(
         recordExecution: options.recordExecution,
         sessionBoards,
         paipan: options.paipan,
+        charts: options.charts,
       }),
     );
   }
+  // The shared runtime always supplies a catalogue caller, including when
+  // no board exists yet. Legacy sessions can omit the entire capability.
   if (sessionBoards.length || options.paipan) {
     tools.push(
       createPiSessionBoardTool({

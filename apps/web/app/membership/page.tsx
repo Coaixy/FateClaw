@@ -1,6 +1,5 @@
-import { MembershipWorkspace } from '@/components/settings/membership/membership-workspace';
+import { redirect } from 'next/navigation';
 
-/** Render subscription, balance and top-up, and transaction tabs. */
-export default function MembershipPage() {
-  return <MembershipWorkspace />;
+export default function LegacyBillingPage() {
+  redirect('/wallet');
 }

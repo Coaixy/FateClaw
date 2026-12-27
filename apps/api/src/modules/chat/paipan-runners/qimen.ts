@@ -107,6 +107,7 @@ interface ChineseJixingItem {
 
 /** 奇门排盘对外结果，保持中文字段契约以兼容前端图表和 formatter。 */
 export interface QimenPaipanResult {
+  起局时间?: string;
   盘式: HourQimenPan['type'];
   排盘方式: HourQimenPan['juMethod'];
   干支: string;
@@ -261,7 +262,9 @@ function normalizeQimenPan(
   dateInput: QimenDateInput,
 ): QimenPaipanResult {
   const zhifuStarGong = pan.zhifuZhishi.zhifuStarGong;
+  const twoDigits = (value: number) => String(value).padStart(2, '0');
   const normalized: QimenPaipanResult = {
+    起局时间: `${dateInput.year}-${twoDigits(dateInput.month)}-${twoDigits(dateInput.day)} ${twoDigits(dateInput.hour)}:${twoDigits(dateInput.minute ?? 0)}`,
     盘式: pan.type,
     排盘方式: pan.juMethod,
     干支: pan.ganzhi,

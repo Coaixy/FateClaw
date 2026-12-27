@@ -1,3 +1,11 @@
+import { getDefaultAgentRuntimeDeps } from '#agent/deps';
+import {
+  DEFAULT_AGENT_PROFILE,
+  type TurnHost,
+  type TurnRequest,
+} from '@fateclaw/contracts/agent';
+import { runSharedTurn } from '#agent/shared-turn';
+import { databaseModelPoolHealth } from '#agent/model-pool-health';
 import {
   createServer,
   type IncomingMessage,
@@ -58,7 +66,75 @@ function reply(response: ServerResponse, text = 'Backup answer') {
   });
   response.end('data: [DONE]\n\n');
 }
-function replyAnthropic(response: ServerResponse, model: string) {
+function structuredCall(
+  res: ServerResponse,
+  api: 'openai-completions' | 'anthropic-messages',
+  name: string,
+  args: object,
+) {
+  res.writeHead(200, { 'content-type': 'text/event-stream' });
+  if (api === 'openai-completions') {
+    sse(res, {
+      choices: [
+        {
+          index: 0,
+          delta: {
+            role: 'assistant',
+            tool_calls: [
+              {
+                index: 0,
+                id: 'real_action',
+                type: 'function',
+                function: { name, arguments: JSON.stringify(args) },
+              },
+            ],
+          },
+          finish_reason: null,
+        },
+      ],
+    });
+    sse(res, {
+      choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
+      usage: { prompt_tokens: 11, completion_tokens: 3, total_tokens: 14 },
+    });
+    res.end('data: [DONE]\n\n');
+    return;
+  }
+  const send = (type: string, body: object) =>
+    res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...body })}\n\n`);
+  send('message_start', {
+    message: {
+      id: 'msg_tool',
+      type: 'message',
+      role: 'assistant',
+      model: 'test',
+      content: [],
+      stop_reason: null,
+      stop_sequence: null,
+      usage: { input_tokens: 11, output_tokens: 0 },
+    },
+  });
+  send('content_block_start', {
+    index: 0,
+    content_block: { type: 'tool_use', id: 'real_action', name, input: {} },
+  });
+  send('content_block_delta', {
+    index: 0,
+    delta: { type: 'input_json_delta', partial_json: JSON.stringify(args) },
+  });
+  send('content_block_stop', { index: 0 });
+  send('message_delta', {
+    delta: { stop_reason: 'tool_use', stop_sequence: null },
+    usage: { output_tokens: 3 },
+  });
+  send('message_stop', {});
+  res.end();
+}
+function replyAnthropic(
+  response: ServerResponse,
+  model: string,
+  parts = ['Anthropic backup'],
+) {
   response.writeHead(200, { 'content-type': 'text/event-stream' });
   const emit = (type: string, data: object) =>
     response.write(
@@ -80,10 +156,11 @@ function replyAnthropic(response: ServerResponse, model: string) {
     index: 0,
     content_block: { type: 'text', text: '' },
   });
-  emit('content_block_delta', {
-    index: 0,
-    delta: { type: 'text_delta', text: 'Anthropic backup' },
-  });
+  for (const text of parts)
+    emit('content_block_delta', {
+      index: 0,
+      delta: { type: 'text_delta', text },
+    });
   emit('content_block_stop', { index: 0 });
   emit('message_delta', {
     delta: { stop_reason: 'end_turn', stop_sequence: null },
@@ -155,6 +232,57 @@ async function pool(
 }
 
 describe('model pool transport', () => {
+  it('keeps health release separate from receipts, skips full suppliers, and waits for accounting', async () => {
+    const bad = await serve((_req, res) => {
+      res.writeHead(400, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: 'invalid request' } }));
+    });
+    const store = health();
+    const controller = new AbortController();
+    const outcomes: Parameters<TurnHost['afterModel']>[0][] = [];
+    const beforeModel: TurnHost['beforeModel'] = async (d) =>
+      d.node.modelConfigId === 'busy' ? 'busy' : undefined;
+    const afterModel: TurnHost['afterModel'] = async (d) => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      outcomes.push(d);
+    };
+    const host = {
+      beforeModel,
+      afterModel,
+      signal: controller.signal,
+    } as TurnHost;
+    store.finish.mockRejectedValue(new Error('health update not available'));
+    const { complete } = await pool(
+      [node('busy', bad), node('bad', bad)],
+      store,
+      { host },
+    );
+    expect((await complete()).stopReason).toBe('error');
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0].outcome).toBe('failure');
+    expect(outcomes[0].failureCode).toBeTruthy();
+    expect(store.finish.mock.calls.map((x) => x[2])).toEqual([
+      'release',
+      'release',
+    ]);
+  });
+  it('marks a user abort separately even while the provider has sent no text', async () => {
+    const controller = new AbortController();
+    const waiting = await serve(() => controller.abort());
+    const afterModel = vi.fn(async () => {});
+    const { complete } = await pool([node('stop', waiting)], health(), {
+      host: {
+        beforeModel: async () => {},
+        afterModel,
+        signal: controller.signal,
+      } as unknown as TurnHost,
+    });
+    expect((await complete(controller.signal)).stopReason).toBe('aborted');
+    expect(afterModel).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: 'cancelled', known: false }),
+    );
+  });
+
   it('keeps the Go routing ID across failover and scopes it to the selected endpoint', async () => {
     const oldGo = node('old-go', 'https://opencode.ai/zen/go/v1');
     const currentGo = node(
@@ -520,7 +648,7 @@ describe('model pool transport', () => {
     });
   });
 
-  it.each(['official', 'benefit'] as const)(
+  it.each(['official'] as const)(
     'logs a %s pool authentication failure with request context and redacted provider details',
     async (poolKey) => {
       const failed = await serve((_request, response) => {
@@ -552,9 +680,6 @@ describe('model pool transport', () => {
           },
           {
             poolKey,
-            ...(poolKey === 'benefit'
-              ? { billingMode: 'none', benefitRequestId: 'synthetic-request' }
-              : {}),
           },
         );
         const result = await complete();
@@ -648,7 +773,7 @@ describe('model pool transport', () => {
     );
   });
 
-  it.each(['official', 'benefit'] as const)(
+  it.each(['official'] as const)(
     'preserves a shared-provider rate limit after exhausting the %s pool',
     async (poolKey) => {
       const failed = await serve((_request, response) => {
@@ -676,9 +801,6 @@ describe('model pool transport', () => {
         {},
         {
           poolKey,
-          ...(poolKey === 'benefit'
-            ? { billingMode: 'none', benefitRequestId: 'synthetic-request' }
-            : {}),
         },
       );
       const result = await complete();
@@ -927,4 +1049,756 @@ describe('weighted pool selection', () => {
     }
     expect(firstCount).toBe(750);
   });
+});
+
+describe('V2 provider tools and board receipts', () => {
+  const fixedTools = [
+    'get_current_time',
+    'get_ganzhi_by_datetime',
+    'reverse_ganzhi',
+    'read',
+    'grep',
+    'render_visualization',
+    'create_paipan',
+    'get_session_board',
+    'ask_user',
+  ].sort();
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+  type RequestBody = {
+    messages: Array<{
+      role: string;
+      content: unknown;
+      tool_call_id?: string;
+      tool_calls?: { id: string; function: { name: string } }[];
+    }>;
+    tools?: Array<{ name?: string; function?: { name: string } }>;
+  };
+  function toolsOf(request: RequestBody) {
+    return request.tools?.map((tool) => tool.name ?? tool.function?.name) ?? [];
+  }
+  function setup(n: RuntimeModelPoolNode, userMessage: string) {
+    vi.spyOn(databaseModelPoolHealth, 'claim').mockResolvedValue({
+      generation: 0,
+      token: null,
+    });
+    vi.spyOn(databaseModelPoolHealth, 'finish').mockResolvedValue(undefined);
+    const turn: TurnRequest = {
+      requestId: 'turn',
+      executionId: 'run',
+      accountId: 'web:a',
+      ownerUserId: 'a',
+      sessionId: 'local',
+      userMessageId: 'question',
+      inputKind: 'normal',
+      userMessage,
+      history: [
+        { role: 'user', content: '问财运' },
+        { role: 'assistant', content: '你想用哪种方式起卦？' },
+      ],
+      capabilities: {
+        charts: ['iching-paipan', 'bazi-paipan'],
+        skills: [],
+        profile: DEFAULT_AGENT_PROFILE,
+      },
+      memoryScope: {
+        ownerUserId: 'a',
+        actorKey: 'user:a',
+        subjectId: 'self:a',
+        contextAudience: '',
+        audienceKey: 'user:a',
+        scopeId: 'a',
+        epoch: 1,
+        contextGeneration: 0,
+        learningEnabled: false,
+        recallEnabled: false,
+        chatEditingEnabled: false,
+      },
+      llmRuntime: {
+        source: 'official',
+        billingMode: 'metered',
+        ...n,
+        contextWindowTokens: 32000,
+        maxOutputTokens: 1000,
+        poolNodes: [n],
+      },
+    };
+    const host = {
+      signal: new AbortController().signal,
+      publish: vi.fn(),
+      progress: vi.fn(),
+      paipan: vi.fn(),
+      memory: vi.fn(),
+      visualization: vi.fn(),
+      beforeModel: vi.fn(),
+      afterModel: vi.fn(),
+    } satisfies TurnHost;
+    return { turn, host };
+  }
+  it.each(['openai-completions', 'anthropic-messages'] as const)(
+    'sends the real action and matching result after the user command over %s',
+    async (api) => {
+      const bodies: RequestBody[] = [];
+      const url = await serve(async (req, res) => {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+        if (bodies.length === 1)
+          return structuredCall(res, api, 'create_paipan', {
+            mode: 'create',
+            skill: 'iching-paipan',
+            input: { method: 'lueshifa' },
+          });
+        if (api === 'openai-completions') reply(res, '根据风雷益解读。');
+        else replyAnthropic(res, 'test');
+      });
+      const { turn, host } = setup(
+        {
+          ...node('primary', url),
+          piApi: api,
+          authMode:
+            api === 'openai-completions'
+              ? 'openai_api_key'
+              : 'anthropic_api_key',
+        },
+        '用略筮法起一卦，问财',
+      );
+      const lines = (code: string) =>
+        Array.from(code, (c, i) => ({
+          position: i + 1,
+          yaoValue: Number(c),
+          isMoving: /[69]/.test(c),
+          shiYing: i === 2 ? '世' : i === 5 ? '应' : '',
+        }));
+      const board = {
+        sourceMessageId: 'this-draw',
+        source: 'official_paipan' as const,
+        skill: 'iching-paipan',
+        isCurrent: true,
+        promptText: '六爻排盘，本卦益，三爻动，变卦家人。',
+        artifactData: {
+          method: 'lueshifa',
+          yaoString: '786877',
+          dongYaoCount: 1,
+          benGua: { guaName: '益', yaoList: lines('786877') },
+          zhiGua: { guaName: '家人', yaoList: lines('787877') },
+        },
+      };
+      turn.sessionBoardContexts = [
+        { ...board, sourceMessageId: 'earlier-draw' },
+      ];
+      host.paipan.mockResolvedValue({
+        ok: true,
+        mode: 'create',
+        sessionId: turn.sessionId,
+        board,
+      });
+      await runSharedTurn(turn, host);
+      expect(host.paipan).toHaveBeenCalledOnce();
+      expect(host.beforeModel).toHaveBeenCalledTimes(2);
+      expect(bodies).toHaveLength(2);
+      expect(bodies[0].messages.at(-1)?.role).toBe('user');
+      expect(JSON.stringify(bodies[0].messages)).not.toContain('this-draw');
+      expect(host.paipan.mock.calls[0][0]).toMatchObject({
+        toolCallId: 'real_action',
+      });
+      const [user, call, result] = bodies[1].messages.slice(-3);
+      expect(JSON.stringify(user)).toContain('用略筮法起一卦，问财');
+      expect(call.role).toBe('assistant');
+      expect(JSON.stringify(call)).toContain('create_paipan');
+      expect(JSON.stringify(call)).toContain('lueshifa');
+      if (api === 'openai-completions') {
+        expect(result.role).toBe('tool');
+        expect(result.tool_call_id).toBeTruthy();
+        expect(result.tool_call_id).toBe(call.tool_calls?.[0].id);
+      } else {
+        const use = (call.content as { type: string; id: string }[]).find(
+          (c) => c.type === 'tool_use',
+        );
+        expect(use?.id).toBeTruthy();
+        expect(result.content).toContainEqual(
+          expect.objectContaining({
+            type: 'tool_result',
+            tool_use_id: use!.id,
+          }),
+        );
+      }
+      for (const fact of [
+        'this-draw',
+        '略筮法',
+        '786877',
+        '风雷益',
+        '风火家人',
+        '三爻发动',
+      ])
+        expect(JSON.stringify(result)).toContain(fact);
+      const receipt = JSON.stringify(result);
+      expect(receipt).toContain('本卦世在三爻，应在上爻');
+      expect(receipt).toContain('初爻=7（静）、二爻=8（静）、三爻=6（动）');
+      expect(receipt).not.toContain('earlier-draw');
+      expect(receipt).not.toContain('yaoList');
+      expect(receipt).not.toContain('truncatedJson');
+      expect(receipt.split(board.promptText)).toHaveLength(2);
+      expect(toolsOf(bodies[0]).sort()).toEqual(fixedTools);
+      expect(
+        turn.sessionBoardContexts
+          ?.filter((board) => board.isCurrent)
+          .map((b) => b.sourceMessageId),
+      ).toEqual(['earlier-draw']); // the incoming snapshot is immutable
+    },
+  );
+  it.each(['anthropic-messages', 'openai-completions'] as const)(
+    'passes a multi-field reply and the original request to %s before drawing',
+    async (api) => {
+      const bodies: RequestBody[] = [];
+      const url = await serve(async (req, res) => {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+        if (bodies.length === 1)
+          return structuredCall(res, api, 'create_paipan', {
+            mode: 'create',
+            skill: 'qimen-paipan',
+            input: {
+              solarDate: '2026-12-26',
+              hour: 23,
+              minute: 30,
+              panType: '转盘',
+            },
+          });
+        if (api === 'openai-completions') reply(res, '已排盘。');
+        else replyAnthropic(res, 'test', ['已排盘。']);
+      });
+      const { turn, host } = setup(
+        {
+          ...node('primary', url),
+          piApi: api,
+          authMode:
+            api === 'openai-completions'
+              ? 'openai_api_key'
+              : 'anthropic_api_key',
+        },
+        '转盘\n就用现在',
+      );
+      turn.history = [
+        { role: 'user', content: '起一个奇门盘' },
+        { role: 'assistant', content: '哪种盘式？\n起局时间？' },
+      ];
+      turn.capabilities!.charts = ['qimen-paipan'];
+      turn.questionReply = [
+        { title: '哪种盘式？', answer: '转盘' },
+        { title: '起局时间？', answer: '就用现在（2026-12-26 23:30）' },
+      ];
+      host.paipan.mockResolvedValue({
+        ok: true,
+        mode: 'create',
+        sessionId: turn.sessionId,
+        board: {
+          source: 'official_paipan',
+          skill: 'qimen-paipan',
+          sourceMessageId: 'qm-board',
+          promptText: '奇门转盘',
+          artifactData: { 盘式: '转盘', 排局: '阳一局上' },
+        },
+      });
+      const done = await runSharedTurn(turn, host);
+      expect(host.paipan).toHaveBeenCalledOnce();
+      expect(host.paipan.mock.calls[0][0]).toMatchObject({
+        mode: 'create',
+        skill: 'qimen-paipan',
+        input: {
+          panType: '转盘',
+          solarDate: '2026-12-26',
+          hour: 23,
+          minute: 30,
+        },
+      });
+      expect(bodies).toHaveLength(2);
+      expect(JSON.stringify(bodies[0].messages)).toContain('起一个奇门盘');
+      // The provider must see the closing instructions too, even when a
+      // visualization tool has a long list of format-specific guidelines.
+      const sent = JSON.stringify(bodies[0]);
+      expect(sent).toContain('不再推荐起盘或索取生辰');
+      expect(sent).toContain('取消起盘仅表示不新建盘面');
+      expect(sent).toContain('原样插入返回的 reference');
+      expect(sent).toContain('不要在回答中直接输出 Mermaid');
+      expect(sent).toContain('Vega-Lite 只用内联 data.values');
+      for (const value of [
+        '哪种盘式？',
+        '转盘',
+        '起局时间？',
+        '就用现在（2026-12-26 23:30）',
+      ])
+        expect(JSON.stringify(bodies[0].messages.at(-1))).toContain(value);
+      expect(JSON.stringify(bodies[1].messages.at(-1))).toContain('qm-board');
+      expect(done.text).toBe('已排盘。');
+      expect(done.metadata).not.toMatchObject({ questions: expect.any(Array) });
+    },
+  );
+  it.each([
+    '问财运',
+    '起一个奇门盘',
+    '六爻报数 38 72 19',
+    '用大衍法起一卦',
+    '随机给我一个六爻卦',
+    '起个卦',
+    '这个盘怎么看？',
+    '按现在起个奇门转盘',
+    '不用生成',
+    '就按上面那个时间',
+    '请按原话解释 <｜｜DSML｜｜ calls>',
+  ])(
+    'passes free text through unchanged and never synthesizes a tool call or a card: %s',
+    async (text) => {
+      const bodies: RequestBody[] = [];
+      const url = await serve(async (req, res) => {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+        reply(res, '只讨论原问题。');
+      });
+      const { turn, host } = setup(node('pass', url), text);
+      const done = await runSharedTurn(turn, host);
+      expect(done.status).toBe('success');
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0].messages.at(-1)).toMatchObject({
+        role: 'user',
+        content: text,
+      });
+      expect(host.paipan).not.toHaveBeenCalled();
+      expect(toolsOf(bodies[0]).sort()).toEqual(fixedTools);
+    },
+  );
+  it.each([
+    ['openai-completions', 'iching-paipan', [8, 9, 8, 8, 8, 8]],
+    ['openai-completions', 'jingzhan-paipan', [8, 9, 8, 8, 8, 8]],
+    ['anthropic-messages', 'jingzhan-paipan', [8, 9, 8, 8, 8, 8]],
+    ['anthropic-messages', 'iching-paipan', 898888],
+  ] as const)(
+    'accepts a structured manual cast via %s for %s without repeating the draw',
+    async (api, skill, yao) => {
+      const bodies: RequestBody[] = [];
+      const url = await serve(async (req, res) => {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+        if (bodies.length === 1)
+          return structuredCall(res, api, 'create_paipan', {
+            mode: 'create',
+            skill,
+            input: { method: 'manual', yao },
+          });
+        if (api === 'openai-completions')
+          reply(res, '初爻为8，二爻为9，二爻动。');
+        else replyAnthropic(res, 'cast', ['初爻为8，二爻为9，二爻动。']);
+      });
+      const { turn, host } = setup(
+        {
+          ...node('cast', url),
+          piApi: api,
+          authMode:
+            api === 'openai-completions'
+              ? 'openai_api_key'
+              : 'anthropic_api_key',
+        },
+        '自下而上 898888。',
+      );
+      turn.capabilities!.charts = [skill];
+      const lines = (code: string) =>
+        Array.from(code, (v, i) => ({
+          position: i + 1,
+          yaoValue: Number(v),
+          isMoving: v === '9',
+          shiYing: i === 2 ? '世' : i === 5 ? '应' : '',
+        }));
+      host.paipan.mockResolvedValue({
+        ok: true,
+        mode: 'create',
+        sessionId: turn.sessionId,
+        board: {
+          sourceMessageId: 'this-cast',
+          source: 'official_paipan',
+          skill,
+          promptText: '师之坤',
+          artifactData: {
+            method: 'manual',
+            yaoString: '898888',
+            dongYaoCount: 1,
+            benGua: { guaName: '师', yaoList: lines('898888') },
+            zhiGua: { guaName: '坤', yaoList: lines('888888') },
+          },
+        },
+      });
+      const result = await runSharedTurn(turn, host);
+      expect(result.status).toBe('success');
+      expect(host.paipan).toHaveBeenCalledOnce();
+      expect(host.paipan.mock.calls[0][0]).toMatchObject({
+        skill,
+        input: { method: 'manual', yao: '898888' },
+      });
+      expect(bodies).toHaveLength(2);
+      expect(JSON.stringify(bodies[1].messages.at(-1))).toContain(
+        '初爻=8（静）、二爻=9（动）',
+      );
+    },
+  );
+  it('returns a nonchargeable chart error when a rejected operation ends with a false success', async () => {
+    let n = 0;
+    const url = await serve((req, res) => {
+      if (++n === 1)
+        return structuredCall(res, 'openai-completions', 'create_paipan', {
+          mode: 'create',
+          skill: 'iching-paipan',
+          input: { method: 'manual', yao: '123' },
+        });
+      reply(res, '盘已排好。');
+    });
+    const { turn, host } = setup(node('failed', url), '起一卦');
+    host.paipan.mockResolvedValue({
+      ok: false,
+      code: 'PAIPAN.PARAM_INVALID',
+      error: '错误爻码',
+    });
+    const done = await runSharedTurn(turn, host);
+    expect(done).toMatchObject({
+      status: 'error',
+      publicReasonCode: 'invalid_chart',
+    });
+    expect(done.text).not.toContain('盘已排好');
+    expect(JSON.stringify(host.publish.mock.calls)).not.toContain('盘已排好');
+  });
+  it('keeps tool definitions stable after a chart is created and binds the receipt', async () => {
+    const bodies: RequestBody[] = [];
+    const url = await serve(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+      if (bodies.length > 1) return reply(res, '排盘完成。');
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      sse(res, {
+        choices: [
+          {
+            index: 0,
+            delta: {
+              role: 'assistant',
+              tool_calls: [
+                {
+                  index: 0,
+                  id: 'provider-action',
+                  type: 'function',
+                  function: {
+                    name: 'create_paipan',
+                    arguments: JSON.stringify({
+                      mode: 'create',
+                      skill: 'bazi-paipan',
+                      input: { solarDate: '1990-05-15', hour: 12 },
+                    }),
+                  },
+                },
+              ],
+            },
+            finish_reason: null,
+          },
+        ],
+      });
+      sse(res, {
+        choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
+      });
+      res.end('data: [DONE]\n\n');
+    });
+    const { turn, host } = setup(
+      node('primary', url),
+      '请排八字，公历1990年5月15日中午12时',
+    );
+    host.paipan.mockResolvedValue({
+      ok: true,
+      mode: 'create',
+      sessionId: turn.sessionId,
+      board: {
+        sourceMessageId: 'provider-draw',
+        source: 'official_paipan',
+        skill: 'bazi-paipan',
+        isCurrent: true,
+        promptText: '四柱盘面',
+      },
+    });
+    await runSharedTurn(turn, host);
+    expect(host.paipan).toHaveBeenCalledOnce();
+    expect(bodies).toHaveLength(2);
+    expect(toolsOf(bodies[0])).toEqual(
+      expect.arrayContaining([
+        'create_paipan',
+        'ask_user',
+        'get_session_board',
+      ]),
+    );
+    expect(toolsOf(bodies[1])).toContain('get_session_board');
+    expect(toolsOf(bodies[1])).toEqual(toolsOf(bodies[0]));
+    expect(toolsOf(bodies[1]).sort()).toEqual(fixedTools);
+    expect(JSON.stringify(bodies[1].messages.at(-1))).toContain(
+      'provider-draw',
+    );
+  });
+  it('keeps fixed tools and permission-based tools independent of wording and reads no skill bodies eagerly', async () => {
+    const bodies: RequestBody[] = [];
+    const url = await serve(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+      reply(res, 'ok');
+    });
+    const { turn, host } = setup(node('fixed', url), '你好');
+    const soul = getDefaultAgentRuntimeDeps().soulStore;
+    vi.spyOn(soul, 'canEdit').mockResolvedValue(true);
+    vi.spyOn(soul, 'read').mockResolvedValue('');
+    host.memory.mockResolvedValue({
+      ok: false,
+      code: 'MEMORY.DISABLED',
+      error: 'off',
+    });
+    const readReference = vi.fn(async () => [
+      { path: 'SKILL.md', body: 'unrequested chapter text' },
+    ]);
+    turn.capabilities!.skills = [
+      {
+        name: '测试资料',
+        id: 'test',
+        revision: 'r',
+        generation: 'g',
+        checksum: 'c',
+        priority: 50,
+        scope: '解读',
+      },
+    ];
+    for (const text of [
+      '你好',
+      '东京现在是白天吗',
+      '现在几点',
+      '把最后一句改成白话',
+      '按四柱反查一下',
+      '你能做什么？',
+      '只用文字回复',
+    ]) {
+      await runSharedTurn(
+        { ...turn, userMessage: text },
+        { ...host, readReference },
+      );
+      expect(toolsOf(bodies.at(-1)!).sort()).toEqual(fixedTools);
+      expect(JSON.stringify(bodies.at(-1))).toContain('测试资料');
+      expect(JSON.stringify(bodies.at(-1))).not.toContain(
+        'unrequested chapter text',
+      );
+    }
+    const all = [
+      ...fixedTools,
+      'read_soul',
+      'edit_soul',
+      'remember_memory',
+      'update_memory',
+      'forget_memory',
+      'search_memory',
+      'get_memory_source',
+    ].sort();
+    const owner = {
+      ...turn.memoryScope!,
+      ownerAudience: true,
+      recallEnabled: true,
+      chatEditingEnabled: true,
+    };
+    for (const text of ['你好', '把最后一句改成白话', '记住我的习惯']) {
+      await runSharedTurn(
+        { ...turn, memoryScope: owner, userMessage: text },
+        { ...host, readReference },
+      );
+      expect(toolsOf(bodies.at(-1)!).sort()).toEqual(all);
+    }
+    expect(readReference).not.toHaveBeenCalled();
+    expect(host.paipan).not.toHaveBeenCalled();
+    expect(host.visualization).not.toHaveBeenCalled();
+    expect(host.memory.mock.calls.every(([op]) => op.mode === 'prepare')).toBe(
+      true,
+    );
+    expect(host.progress).not.toHaveBeenCalled();
+    vi.mocked(soul.canEdit).mockResolvedValue(false);
+    await runSharedTurn(
+      { ...turn, memoryScope: { ...owner, chatEditingEnabled: false } },
+      { ...host, readReference },
+    );
+    expect(toolsOf(bodies.at(-1)!).sort()).toEqual(
+      [...fixedTools, 'read_soul', 'search_memory', 'get_memory_source'].sort(),
+    );
+  });
+  it('recovers when the provider asks again and attempts a second chart after a successful draw', async () => {
+    const bodies: RequestBody[] = [];
+    const url = await serve(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+      if (bodies.length > 2) return reply(res, '沿用本轮的八字盘。');
+      const create = {
+        name: 'create_paipan',
+        arguments: JSON.stringify({
+          mode: 'create',
+          skill: 'bazi-paipan',
+          input: { solarDate: '1990-05-15', hour: 12 },
+        }),
+      };
+      const ask = {
+        name: 'ask_user',
+        arguments: JSON.stringify({
+          questions: [{ title: '请再告诉我出生日期？' }],
+        }),
+      };
+      const calls = bodies.length === 1 ? [create] : [create, ask];
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      sse(res, {
+        choices: [
+          {
+            index: 0,
+            delta: {
+              role: 'assistant',
+              tool_calls: calls.map((fn, index) => ({
+                index,
+                id: 'call_' + bodies.length + '_' + index,
+                type: 'function',
+                function: fn,
+              })),
+            },
+            finish_reason: null,
+          },
+        ],
+      });
+      sse(res, {
+        choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
+      });
+      res.end('data: [DONE]\n\n');
+    });
+    const { turn, host } = setup(
+      node('duplicate', url),
+      '请按生辰排八字，公历1990年5月15日中午12时。',
+    );
+    host.paipan.mockResolvedValue({
+      ok: true,
+      mode: 'create',
+      sessionId: turn.sessionId,
+      board: {
+        source: 'official_paipan',
+        sourceMessageId: 'one-only',
+        skill: 'bazi-paipan',
+        isCurrent: true,
+        promptText: '四柱盘面',
+      },
+    });
+    const done = await runSharedTurn(turn, host);
+    expect(host.paipan).toHaveBeenCalledOnce();
+    expect(bodies).toHaveLength(3);
+    for (const body of bodies) expect(toolsOf(body).sort()).toEqual(fixedTools);
+    expect(done.text).toBe('沿用本轮的八字盘。');
+    expect(done.metadata).not.toMatchObject({ questions: expect.any(Array) });
+    expect(JSON.stringify(bodies[2].messages.slice(-2))).toContain('已经完成');
+  });
+  it.each([true, false])(
+    'ends a rejected creation without soliciting a text-only tool call, repeated inputs=%s',
+    async (repeat) => {
+      const limit = repeat ? 2 : 5;
+      const bodies: RequestBody[] = [];
+      const url = await serve(async (req, res) => {
+        const chunks = [];
+        for await (const chunk of req) chunks.push(chunk);
+        bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+        if (bodies.length > limit)
+          return reply(
+            res,
+            '<｜｜DSML｜｜ calls><｜｜DSML｜｜ invoke name="create_paipan">userConfirmed',
+          );
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        sse(res, {
+          choices: [
+            {
+              index: 0,
+              delta: {
+                role: 'assistant',
+                tool_calls: [
+                  {
+                    id: 'attempt_' + bodies.length,
+                    index: 0,
+                    type: 'function',
+                    function: {
+                      name: 'create_paipan',
+                      arguments: JSON.stringify({
+                        mode: 'create',
+                        skill: 'iching-paipan',
+                        input: repeat
+                          ? { method: 'dayan' }
+                          : { method: 'three', numbers: [bodies.length] },
+                      }),
+                    },
+                  },
+                ],
+              },
+              finish_reason: null,
+            },
+          ],
+        });
+        sse(res, {
+          choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
+        });
+        res.end('data: [DONE]\n\n');
+      });
+      const { turn, host } = setup(node('tool-limit', url), '介绍一下六爻');
+      host.paipan.mockResolvedValue({
+        ok: false,
+        code: 'PAIPAN.PARAM_INVALID',
+        error: '当前问题未要求起卦。',
+      });
+      const result = await runSharedTurn(turn, host);
+      expect(bodies).toHaveLength(limit);
+      for (const body of bodies) {
+        expect(toolsOf(body).sort()).toEqual(fixedTools);
+        expect(JSON.stringify(body)).not.toContain('本轮工具调用已结束');
+      }
+      expect(result).toMatchObject({
+        status: 'error',
+        publicReasonCode: 'invalid_chart',
+      });
+      expect(host.paipan).toHaveBeenCalledTimes(repeat ? 1 : limit);
+      expect(JSON.stringify([result, host.publish.mock.calls])).not.toMatch(
+        /DSML|userConfirmed/,
+      );
+    },
+  );
+
+  it.each(['anthropic-messages', 'openai-completions'] as const)(
+    'rejects textual DSML from %s without executing or showing it',
+    async (api) => {
+      const markup =
+        '<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="create_paipan">userConfirmed</｜｜DSML｜｜ invoke>';
+      const url = await serve((req, res) =>
+        api === 'anthropic-messages'
+          ? replyAnthropic(res, 'test', Array.from(markup))
+          : reply(res, markup),
+      );
+      const { turn, host } = setup(
+        {
+          ...node('bad-format', url),
+          piApi: api,
+          authMode:
+            api === 'openai-completions'
+              ? 'openai_api_key'
+              : 'anthropic_api_key',
+        },
+        '请介绍排盘功能',
+      );
+      const result = await runSharedTurn(turn, host);
+      expect(result).toMatchObject({
+        status: 'error',
+        publicReasonCode: 'invalid_output',
+      });
+      expect(host.paipan).not.toHaveBeenCalled();
+      expect(JSON.stringify([result, host.publish.mock.calls])).not.toMatch(
+        /DSML|create_paipan|userConfirmed/,
+      );
+    },
+  );
 });

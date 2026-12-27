@@ -7,41 +7,63 @@ import {
 } from './request-scope.js';
 import type { TraceEventEntry } from './types.js';
 
-/**
- * Emit request traces to stderr and the persisted conversation trace buffer.
- * Warnings and errors retain their severity in the host; routine events use debug.
- */
+// Activity drives the watchdog independently of logging. Only warnings and
+// errors need the host logger. Never serialize routine prompts or tool args.
 export function traceEvent(
   event: Record<string, unknown>,
   scope?: RequestScope,
 ): void {
-  let accountId: string | undefined;
-  try {
-    accountId = getContext().accountId;
-  } catch {
-    accountId = undefined;
-  }
-
-  const entry: TraceEventEntry = {
-    accountId,
-    requestId: scope ? getRequestId(scope) : undefined,
-    timestamp: new Date().toISOString(),
-    ...event,
-    // 保证 type 和 timestamp 覆盖不被调用方意外覆写的字段占用
-    type: typeof event.type === 'string' ? event.type : 'unknown',
-  };
-
-  const level =
-    event.level === 'warn' || event.level === 'error' ? event.level : 'debug';
-  process.stderr.write(`[trace:${level}] ${JSON.stringify(entry)}\n`);
-
-  // 2. 请求缓冲通道（DB 排障）
-  if (scope) {
+  if (scope) markRequestActivity(scope);
+  const { type, level } = event;
+  if (typeof type !== 'string') return;
+  const diagnostic = level === 'warn' || level === 'error';
+  let fields: Record<string, unknown>;
+  if (diagnostic) {
+    let accountId: string | undefined;
     try {
-      markRequestActivity(scope);
-      appendScopedTraceEvent(scope, entry);
+      accountId = getContext().accountId;
     } catch {
-      // 缓冲失败不影响 stderr 通道（防御性：极端情况下不让可观测性拖垮主流程）
+      accountId = undefined;
     }
-  }
+    fields = {
+      ...event,
+      accountId,
+      requestId: scope ? getRequestId(scope) : undefined,
+    };
+  } else if (type === 'agent_timing') {
+    fields = { stage: event.stage, durationMs: event.durationMs };
+  } else if (type === 'model_usage') {
+    fields = {
+      cacheReadTokens: event.cacheReadTokens,
+      cacheWriteTokens: event.cacheWriteTokens,
+    };
+  } else if (type === 'pi_turn_end') {
+    fields = { toolResultCount: event.toolResultCount };
+  } else if (type === 'pi_session_started') {
+    fields = { builtinToolsDisabled: event.builtinToolsDisabled };
+  } else if (type === 'pi_compaction_end') {
+    // Local lifecycle signals never include the conversation summary.
+    const data = event.event as
+      { aborted?: boolean; result?: { tokensBefore?: number } } | undefined;
+    fields = {
+      event: {
+        aborted: data?.aborted,
+        result: data?.result && { tokensBefore: data.result.tokensBefore },
+      },
+    };
+  } else if (event.isError === true) {
+    fields = {
+      isError: true,
+      errorCode: event.errorCode,
+      toolName: event.toolName,
+    };
+  } else return;
+  const entry: TraceEventEntry = {
+    ...fields,
+    type,
+    timestamp: new Date().toISOString(),
+  };
+  if (diagnostic)
+    process.stderr.write(`[trace:${level}] ${JSON.stringify(entry)}\n`);
+  if (scope) appendScopedTraceEvent(scope, entry);
 }

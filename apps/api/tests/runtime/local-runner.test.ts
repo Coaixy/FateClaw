@@ -93,7 +93,7 @@ const {
       FATECLAW_TIMEZONE: 'Asia/Shanghai',
     })),
     mockExistsSync: vi.fn(() => true),
-    mockGetLocalAgentRuntimePolicy: vi.fn(async () => ({
+    mockGetLocalAgentRuntimePolicy: vi.fn(() => ({
       maxProcesses: 4,
       idleTtlMs: 30_000,
     })),
@@ -137,7 +137,7 @@ vi.mock('#infrastructure/project-root', () => ({
   resolveProjectRoot: vi.fn(() => '/project'),
 }));
 
-vi.mock('#modules/system/system-config', () => ({
+vi.mock('#modules/system/runtime-policy', () => ({
   DEFAULT_LOCAL_AGENT_IDLE_TTL_MS: 600_000,
   DEFAULT_LOCAL_AGENT_MAX_PROCESSES: 4,
   getLocalAgentRuntimePolicy: mockGetLocalAgentRuntimePolicy,
@@ -175,7 +175,7 @@ describe('local-runner', () => {
     mockBuildAgentEnv.mockClear();
     mockExistsSync.mockReturnValue(true);
     mockGetLocalAgentRuntimePolicy.mockReset();
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 4,
       idleTtlMs: 30_000,
     });
@@ -292,7 +292,7 @@ describe('local-runner', () => {
   });
 
   it('reclaims an unresponsive busy child before allowing the same account to restart', async () => {
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 4,
       idleTtlMs: 86_400_000,
     });
@@ -323,7 +323,7 @@ describe('local-runner', () => {
   });
 
   it('requires consecutive successful missing-heartbeat reads and resets after recovery or Redis failure', async () => {
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 4,
       idleTtlMs: 86_400_000,
     });
@@ -343,7 +343,7 @@ describe('local-runner', () => {
   });
 
   it('ignores a heartbeat response for a child that exited while Redis was responding', async () => {
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 4,
       idleTtlMs: 86_400_000,
     });
@@ -386,7 +386,7 @@ describe('local-runner', () => {
   });
 
   it('reclaims the oldest idle runtime before spawning over maxProcesses', async () => {
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 2,
       idleTtlMs: 86_400_000,
     });
@@ -411,7 +411,7 @@ describe('local-runner', () => {
   });
 
   it('rejects a new runtime when maxProcesses is reached and all runtimes are busy', async () => {
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 1,
       idleTtlMs: 86_400_000,
     });
@@ -434,7 +434,7 @@ describe('local-runner', () => {
   });
 
   it('waits for busy capacity to release and for the reclaimed process to exit', async () => {
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 1,
       idleTtlMs: 86_400_000,
     });
@@ -455,7 +455,7 @@ describe('local-runner', () => {
   });
 
   it('uses the admitted request deadline when busy capacity lasts longer than thirty seconds', async () => {
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 1,
       idleTtlMs: 86_400_000,
     });
@@ -476,7 +476,7 @@ describe('local-runner', () => {
   });
 
   it('cancels a capacity waiter without reserving or starting a process', async () => {
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 1,
       idleTtlMs: 86_400_000,
     });
@@ -495,7 +495,7 @@ describe('local-runner', () => {
   });
 
   it('admits simultaneous distinct accounts without counting waiters as starts', async () => {
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 2,
       idleTtlMs: 86_400_000,
     });
@@ -665,7 +665,7 @@ describe('stopAllLocalAgents（停机时序）', () => {
     spawnedChildren.length = 0;
     mockSpawn.mockClear();
     mockExistsSync.mockReturnValue(true);
-    mockGetLocalAgentRuntimePolicy.mockResolvedValue({
+    mockGetLocalAgentRuntimePolicy.mockReturnValue({
       maxProcesses: 4,
       idleTtlMs: 30_000,
     });

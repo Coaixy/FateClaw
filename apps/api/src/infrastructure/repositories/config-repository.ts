@@ -7,7 +7,6 @@ import type {
 import { getDbPool, type DbQueryable } from '#infrastructure/db-pool';
 import type {
   BenefitPolicyDto,
-  ModelPoolKey,
   ModelAuthModeDto,
 } from '@fateclaw/contracts/model-settings';
 
@@ -49,7 +48,9 @@ export interface PlatformModelRuntimeSettings extends PlatformModelSettings {
 async function readPlatformModelSettings(
   db: DbQueryable,
   includeCredential = false,
-  poolKey: ModelPoolKey = 'official',
+  poolKey: 'official' = 'official',
+  credentials = localCredentials.get(db),
+  nodeId?: string,
 ): Promise<PlatformModelRuntimeSettings> {
   const { rows } = await db.query<PlatformModelRuntimeSettings>(
     `SELECT to_jsonb(pool) AS pool, COALESCE((
@@ -62,26 +63,86 @@ async function readPlatformModelSettings(
        ) ORDER BY (model.id = pool.primary_node_id) DESC, model.created_at, model.id)
        FROM official_model_pool_nodes node
        JOIN official_model_configs model ON model.id = node.model_config_id
-       WHERE node.pool_id=pool.id
+       WHERE node.pool_id=pool.id ${nodeId !== undefined ? 'AND node.model_config_id=$2' : ''}
      ), '[]'::jsonb) AS nodes
      FROM official_model_pool_settings pool WHERE pool.id = $1`,
-    [poolKey === 'benefit' ? 'benefit' : 'default'],
+    ['default', ...(nodeId !== undefined ? [nodeId] : [])],
   );
   if (!rows[0]) throw new Error('Official model pool migration is missing');
-  return rows[0];
+  const settings = rows[0];
+  if (poolKey === 'official' && credentials) {
+    for (const node of settings.nodes) {
+      const { model } = node;
+      if (model.api_key_secret_key !== 'runtime:' + model.id) continue;
+      const bound = credentials.get(model.id);
+      const match =
+        bound &&
+        model.pi_api === bound.protocol &&
+        model.base_url === bound.url &&
+        (model.extra_json?.auth_mode ?? defaultAuthMode(model.pi_api)) ===
+          bound.auth;
+      node.hasSecret = !!match;
+      if (includeCredential) node.secretValue = match ? bound.key : null;
+    }
+  }
+  return settings;
 }
 
-export async function getPlatformModelSettings(
-  poolKey: ModelPoolKey = 'official',
+// Only the local V2 launcher supplies these references. Keep the normal
+// database writer, node health and optimistic revision checks in both modes.
+interface BoundCredential {
+  url: string | null;
+  protocol: ModelProviderType;
+  auth: unknown;
+  key: string;
+}
+const localCredentials = new WeakMap<
+  DbQueryable,
+  Map<string, BoundCredential>
+>();
+
+export function bindLocalModelCredentials(
+  local: DbQueryable,
+  nodes: PlatformModelRuntimeSettings['nodes'],
+) {
+  const credentials = new Map<string, BoundCredential>();
+  for (const { model, secretValue } of nodes) {
+    if (!secretValue?.trim()) continue;
+    credentials.set(model.id, {
+      url: model.base_url,
+      protocol: model.pi_api,
+      auth: model.extra_json?.auth_mode ?? defaultAuthMode(model.pi_api),
+      key: secretValue,
+    });
+  }
+  localCredentials.set(local, credentials);
+}
+
+export function getPlatformModelSettings(
+  poolKey: 'official' = 'official',
 ): Promise<PlatformModelSettings> {
   return readPlatformModelSettings(getDbPool(), false, poolKey);
 }
 
-export async function getPlatformModelRuntimeSettings(
-  poolKey: ModelPoolKey = 'official',
+export function getPlatformModelRuntimeSettings(
+  poolKey: 'official' = 'official',
 ): Promise<PlatformModelRuntimeSettings> {
-  // Connection settings and every credential come from one MVCC snapshot.
   return readPlatformModelSettings(getDbPool(), true, poolKey);
+}
+
+// Keep the list and ordinary saves metadata-only. The owner editor loads
+// just its selected node, scoped to the current official pool.
+export async function getAdminModelKey(id: string) {
+  const { pool, nodes } = await readPlatformModelSettings(
+    getDbPool(),
+    true,
+    'official',
+    undefined,
+    id,
+  );
+  const node = nodes.find((entry) => entry.model.id === id);
+  if (!node) return null;
+  return { revision: pool.revision, api_key: node.secretValue ?? '' };
 }
 
 export interface PlatformModelNodeInput {
@@ -104,10 +165,10 @@ export interface PlatformModelConfigInput {
   outputTokenPricePerMillionCoins: number;
   nodes: PlatformModelNodeInput[];
   actor?: string;
-  poolKey?: ModelPoolKey;
+  primaryNodeId?: string;
+  poolKey?: 'official';
   revision?: number;
   enabled?: boolean;
-  benefitPolicy?: BenefitPolicyDto;
 }
 
 function defaultAuthMode(piApi: ModelProviderType): ModelAuthModeDto {
@@ -121,9 +182,12 @@ function defaultAuthMode(piApi: ModelProviderType): ModelAuthModeDto {
 export async function savePlatformModelConfig(
   input: PlatformModelConfigInput,
 ): Promise<PlatformModelSettings> {
-  const client = await getDbPool().connect();
-  const benefit = input.poolKey === 'benefit';
-  const poolId = benefit ? 'benefit' : 'default';
+  if (input.poolKey && input.poolKey !== 'official')
+    throw new ModelConfigurationError('仅可编辑官方服务');
+  const db = getDbPool();
+  const credentials = localCredentials.get(db);
+  const client = await db.connect();
+  const poolId = 'default';
   try {
     await client.query('BEGIN');
     // All pool membership, connection and price changes have one writer boundary.
@@ -135,16 +199,22 @@ export async function savePlatformModelConfig(
       client,
       false,
       input.poolKey,
+      credentials,
     );
     if (
       input.revision !== undefined &&
       input.revision !== current.pool.revision
     )
       throw new ModelConfigurationError('配置已更新，请刷新后重新编辑');
-    if (!benefit && !input.nodes.length)
-      throw new ModelConfigurationError('请配置主节点');
+    if (!input.nodes.some((n) => n.enabled))
+      throw new ModelConfigurationError('至少启用一个模型');
     if (
-      !benefit &&
+      input.primaryNodeId &&
+      !input.nodes.some((n) => n.id === input.primaryNodeId && n.enabled)
+    )
+      throw new ModelConfigurationError('请选择已启用的主节点');
+    if (
+      !input.primaryNodeId &&
       current.pool.primary_node_id &&
       !input.nodes.some((node) => node.id === current.pool.primary_node_id)
     ) {
@@ -152,10 +222,7 @@ export async function savePlatformModelConfig(
         '主节点必须保留，可以编辑配置，不能删除',
       );
     }
-    let primaryNodeId = benefit
-      ? (input.nodes.find((node) => node.id === current.pool.primary_node_id)
-          ?.id ?? null)
-      : current.pool.primary_node_id;
+    let primaryNodeId = input.primaryNodeId ?? current.pool.primary_node_id;
     const retainedIds: string[] = [];
     for (const node of input.nodes) {
       const previous = current.nodes.find(
@@ -189,8 +256,11 @@ export async function savePlatformModelConfig(
           '更换接口协议、地址或认证方式时，请填写新的 API 密钥',
         );
       }
+      const previousKey = previous?.model.api_key_secret_key;
       const secretKey =
-        previous?.model.api_key_secret_key ?? `official-model:${id}:secret`;
+        previousKey && !(secretValue && previousKey === 'runtime:' + id)
+          ? previousKey
+          : 'official-model:' + id + ':secret';
       if (secretValue) {
         await client.query(
           `INSERT INTO system_secrets (key, secret_value, updated_by, updated_at)
@@ -227,6 +297,16 @@ export async function savePlatformModelConfig(
           JSON.stringify(extraJson),
         ],
       );
+      // Unit costs belong to a particular provider and model. Usage already
+      // recorded has its own rate snapshot and is never repriced.
+      if (
+        previous &&
+        (connectionChanged || previous.model.model_name !== node.modelName)
+      ) {
+        await client.query('DELETE FROM provider_rates WHERE model_id=$1', [
+          id,
+        ]);
+      }
       const resetHealth = Boolean(
         secretValue ||
         connectionChanged ||
@@ -270,14 +350,15 @@ export async function savePlatformModelConfig(
         input.outputTokenPricePerMillionCoins,
         primaryNodeId,
         poolId,
-        benefit ? Boolean(input.enabled) : true,
-        benefit ? JSON.stringify(input.benefitPolicy) : null,
+        true,
+        null,
       ],
     );
     const updated = await readPlatformModelSettings(
       client,
       false,
       input.poolKey,
+      credentials,
     );
     await client.query('COMMIT');
     return updated;

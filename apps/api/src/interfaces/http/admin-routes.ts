@@ -1,3 +1,4 @@
+import { adminAgentRoutes } from './admin-agent-routes.js';
 import crypto from 'node:crypto';
 import type {
   AdminPrincipalDto,
@@ -7,7 +8,6 @@ import type {
 import type { FastifyInstance } from 'fastify';
 import { adminIssueRoutes } from './issues-routes.js';
 import { adminAnnouncementRoutes } from './announcements-routes.js';
-import { adminRegistrationInviteRoutes } from './registration-invite-routes.js';
 import { MANAGER_KEY, USER_MANAGER_KEY } from '#infrastructure/config';
 import {
   rateLimitCheck,
@@ -148,10 +148,6 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   await app.register(adminIssueRoutes, { prefix: '/issues' });
   await app.register(adminAnnouncementRoutes, { prefix: '/announcements' });
-  await app.register(adminRegistrationInviteRoutes, {
-    prefix: '/registration-invites',
-  });
-
   // POST /api/admin/verify — 验证密钥是否正确
   app.post('/verify', async (request): Promise<AdminSessionDto> => {
     const principal = request.adminPrincipal ?? OWNER_ADMIN_PRINCIPAL;
@@ -162,6 +158,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   await app.register(adminSystemRoutes);
+  await app.register(adminAgentRoutes);
   await app.register(adminMemoryRoutes);
   await app.register(adminBillingRoutes);
   await app.register(adminUsersRoutes);

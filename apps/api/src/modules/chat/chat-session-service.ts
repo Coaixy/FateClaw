@@ -9,8 +9,6 @@ import {
   toChatSessionDto,
   toSharedChatSessionDto,
 } from '#contracts-adapter/chat-contract';
-import { readMemoryPiContext } from '#modules/memory/pi-contexts';
-import { ownerContextAudience } from './chat-session-continuation.js';
 import {
   archiveChatSession,
   createChatSession,
@@ -19,19 +17,13 @@ import {
   getChatSessionsByUserId,
   getSessionMessages,
   getSharedChatSessionByToken,
-  markChatSessionPiSessionArchived,
   restoreArchivedChatSession,
   shareOwnedChatSession,
   updateChatSessionTitle,
 } from '#infrastructure/db';
-import { getPreferredModelPool } from '#infrastructure/repositories/benefit-repository';
 import { normalizeOwnedChatSessionTitle } from '#shared/chat-session-title-policy';
 import { fail, ok, type ServiceResult } from '#shared/service-result';
 import { getOwnedSession } from './chat-session-access.js';
-import {
-  deletePiSessionFilesForSession,
-  readPiSessionArchiveForSession,
-} from './pi-session-files.js';
 import { getWebChatRuntimeId } from './web-chat-runtime.js';
 
 export {
@@ -41,11 +33,8 @@ export {
 } from './chat-session-history.js';
 export {
   cancelOwnedChatSessionMessage,
-  runOwnedChatSessionTurn,
   sendOwnedChatSessionMessage,
-  type ChatSessionTurnSourceMetadata,
   type OwnedChatSessionTurnOptions,
-  type OwnedChatSessionTurnResult,
 } from './chat-session-turn.js';
 
 const CHAT_SESSION_SHARE_TOKEN_BYTES = 18;
@@ -125,7 +114,7 @@ export async function createChatSessionForOwnedUser(
     : (options.temporary ? 'session-temp-' : 'session-') + crypto.randomUUID();
   const normalizedTitle = normalizeOwnedChatSessionTitle(title);
   const session = await createChatSession({
-    modelPoolKey: await getPreferredModelPool(userId),
+    modelPoolKey: 'official',
     id,
     accountId: getWebChatRuntimeId(userId),
     userId,
@@ -156,7 +145,7 @@ export async function renameOwnedChatSession(
  *
  * @param userId 会话归属用户 ID。
  * @param sessionId chat_sessions.id。
- * @returns 成功响应；无权限、会话不存在或文件归档失败时返回错误。
+ * @returns 成功响应；无权限、会话不存在或仍在回复时返回错误。
  */
 export async function archiveOwnedChatSession(
   userId: string,
@@ -167,24 +156,8 @@ export async function archiveOwnedChatSession(
     return sessionResult;
   }
 
-  const piSessionArchive = await readPiSessionArchiveForSession(
-    sessionResult.data.id,
-    (
-      await readMemoryPiContext(
-        sessionResult.data.id,
-        userId,
-        ownerContextAudience(sessionResult.data),
-      )
-    ).contextGeneration,
-    ownerContextAudience(sessionResult.data),
-  );
-  await archiveChatSession(sessionResult.data.id);
-  await markChatSessionPiSessionArchived({
-    sessionId: sessionResult.data.id,
-    reason: 'soft_deleted',
-    payload: piSessionArchive.payload,
-  });
-  await deletePiSessionFilesForSession(sessionResult.data.id);
+  if (!(await archiveChatSession(sessionResult.data.id)))
+    return fail(409, '请等当前回复结束后再归档。');
   return ok({ success: true });
 }
 

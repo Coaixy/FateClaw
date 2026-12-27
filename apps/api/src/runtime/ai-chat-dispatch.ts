@@ -2,22 +2,21 @@ import {
   admitAiChatRequest,
   type ChatAdmissionState,
 } from './ai-chat-admission.js';
-import type { AgentInboxRequest } from '@fateclaw/contracts/agent';
+import {
+  agentInboxQueue,
+  agentResultQueue,
+  type AgentInboxRequest,
+} from '@fateclaw/contracts/agent';
 import { logger } from '#infrastructure/logger';
 import { getRedis } from '#infrastructure/redis';
+import { AgentReadyTimeoutError } from '#shared/ipc-errors';
 import {
   markAgentRequestDispatched,
   persistAgentFailure,
   requestAgentCancellation,
 } from '#infrastructure/repositories/agent-requests-repository';
 import {
-  ModelSelectionError,
-  tryAcquireBenefitExecutionSlot,
-} from '#infrastructure/repositories/benefit-repository';
-import { settleBillingReservationDetailed } from '#modules/billing/plans';
-import {
-  AI_CHAT_REQUEST_TIMEOUT_MS as AI_CHAT_REQUEST_TIMEOUT,
-  MAX_REQUEST_TIMEOUT_MS,
+  AI_CHAT_REQUEST_TIMEOUT_MS,
   SESSION_PROCESSING_LOCK_TTL_SECONDS,
 } from '#shared/timeout-chain';
 import { recordAgentTiming } from './agent-performance.js';
@@ -43,20 +42,11 @@ import {
   releaseSessionProcessingLock,
 } from './session-processing-lock.js';
 
-const GLOBAL_AGENT_GATE_POLL_MS = 500;
-
-async function enqueueInboxPayload(
-  accountId: string,
-  priority: 'member' | 'normal',
-  payload: string,
-) {
-  const key =
-    priority === 'member'
-      ? `ipc:${accountId}:inbox:member`
-      : `ipc:${accountId}:inbox`;
+async function enqueueInboxPayload(accountId: string, payload: string) {
+  const key = agentInboxQueue(accountId);
   await getRedis().lpush(
     key,
-    encodeRuntimeIpc(accountId, key, payload, MAX_REQUEST_TIMEOUT_MS),
+    encodeRuntimeIpc(accountId, key, payload, AI_CHAT_REQUEST_TIMEOUT_MS),
   );
 }
 
@@ -69,7 +59,7 @@ export function submitAiChatRequest(
     input.requestId ??
     `aichat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const startedAtMs = Date.now();
-  const aiChatOutboxQueue = `ipc:${input.accountId}:ai-chat:outbox`;
+  const aiChatOutboxQueue = agentResultQueue(input.accountId);
   let acceptedEarly = false;
   let payloadQueued = false;
   let payloadEnqueueAttempted = false;
@@ -79,7 +69,7 @@ export function submitAiChatRequest(
   };
   const deadlineAtMs = input.recoveryDeadlineAt
     ? Date.parse(input.recoveryDeadlineAt)
-    : startedAtMs + AI_CHAT_REQUEST_TIMEOUT;
+    : startedAtMs + AI_CHAT_REQUEST_TIMEOUT_MS;
 
   return new Promise<InboxRequestResult>((resolve, reject) => {
     void (async () => {
@@ -98,7 +88,7 @@ export function submitAiChatRequest(
           reject(new Error(result.rejected));
           return;
         }
-        const { ownerUserId, priority, llmRuntime, executionId } = result;
+        const { ownerUserId, llmRuntime, executionId } = result;
         const { billingReservation } = admission;
 
         timeout = setTimeout(
@@ -140,23 +130,12 @@ export function submitAiChatRequest(
         pendingAiChatRequests.set(requestId, {
           accountId: input.accountId,
           ownerUserId,
-          toUserId: undefined,
-          contextToken: undefined,
-          autoDeliver: false, // AI Chat 永远不发微信
           sessionId: input.sessionId,
           userMessageId: input.userMessageId,
           sessionProcessingRequestId: requestId,
           llmRuntime,
           billingReservation,
           startedAtMs,
-          timings: [
-            {
-              type: 'agent_timing',
-              stage: 'admission',
-              durationMs: Date.now() - startedAtMs,
-            },
-          ],
-          priority,
           concurrencySlotId,
           resolve,
           reject,
@@ -170,30 +149,8 @@ export function submitAiChatRequest(
         concurrencySlotId = await acquireAgentExecution({
           requestId,
           accountId: input.accountId,
-          priority,
           deadlineAtMs,
-          beforeGlobal: async () => {
-            if (llmRuntime.poolKey === 'benefit') {
-              while (!(await tryAcquireBenefitExecutionSlot(requestId))) {
-                if (
-                  !pendingAiChatRequests.has(requestId) ||
-                  Date.now() >= deadlineAtMs
-                )
-                  throw new Error(
-                    '免费服务繁忙，请稍后重试。本次未扣免费次数。',
-                  );
-                await new Promise<void>((done) =>
-                  setTimeout(done, GLOBAL_AGENT_GATE_POLL_MS),
-                );
-              }
-            }
-          },
-          onTiming: (stage, durationMs) => {
-            recordAgentTiming(stage, durationMs);
-            pendingAiChatRequests
-              .get(requestId)
-              ?.timings?.push({ type: 'agent_timing', stage, durationMs });
-          },
+          onTiming: recordAgentTiming,
           shouldContinue: () =>
             pendingAiChatRequests.has(requestId) && Date.now() < deadlineAtMs,
           onRuntimeReady: (leaseId, capacityToken) => {
@@ -233,7 +190,7 @@ export function submitAiChatRequest(
           userName: input.userName,
           assistantName: input.assistantName,
           personaPrompt: input.personaPrompt,
-          authorizedSkillIds: input.authorizedSkillIds,
+          capabilities: input.capabilities,
           llmRuntime,
           timestamp: new Date().toISOString(),
           outboxQueue: aiChatOutboxQueue,
@@ -257,11 +214,7 @@ export function submitAiChatRequest(
           throw new Error('Request cancelled, expired, or claimed by recovery');
         }
         payloadEnqueueAttempted = true;
-        await enqueueInboxPayload(
-          input.accountId,
-          pending.priority ?? 'normal',
-          JSON.stringify(envelope),
-        );
+        await enqueueInboxPayload(input.accountId, JSON.stringify(envelope));
         payloadQueued = true;
         logger.info(
           {
@@ -270,40 +223,15 @@ export function submitAiChatRequest(
             sessionId: input.sessionId,
             outboxQueue: aiChatOutboxQueue,
             billingRecorded: Boolean(billingReservation),
-            priority: pending.priority ?? 'normal',
             concurrencySlotId,
           },
           'AI Chat 请求已提交到 Redis',
         );
       } catch (err) {
-        const {
-          executionId,
-          runtime: admissionRuntime,
-          billingReservation,
-        } = admission;
+        const { executionId } = admission;
         let submissionFailure: unknown = null;
-        if (
-          err instanceof ModelSelectionError &&
-          !executionId &&
-          billingReservation &&
-          admissionRuntime
-        ) {
-          // A selection conflict occurs before admission or dispatch; its zero-usage reservation can close immediately.
-          try {
-            await settleBillingReservationDetailed({
-              requestId,
-              runtime: admissionRuntime,
-              promptTokens: 0,
-              completionTokens: 0,
-            });
-          } catch (error) {
-            logger.error(
-              { requestId, err: error },
-              'Failed to close undispatched billing reservation',
-            );
-          }
-        }
         if (executionId && !payloadQueued) {
+          const startupTimeout = err instanceof AgentReadyTimeoutError;
           submissionFailure = await persistAgentFailure(
             requestId,
             buildAiChatErrorResponsePayload({
@@ -311,10 +239,14 @@ export function submitAiChatRequest(
               requestId,
               sessionId: input.sessionId,
               userMessageId: input.userMessageId,
-              ownerUserId: input.entitlementSnapshot?.userId,
-              publicErrorText: '抱歉，AI 服务暂时不可用',
-              error: 'Request submission interrupted',
-              reasonCode: 'submit_error',
+              ownerUserId: input.walletSnapshot?.userId,
+              publicErrorText: startupTimeout
+                ? '服务启动超时，请稍后再试。'
+                : '这次没能回复，请稍后再试。',
+              error: startupTimeout
+                ? err.message
+                : 'Request submission interrupted',
+              reasonCode: startupTimeout ? 'agent_timeout' : 'submit_error',
               usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
             }),
           ).catch((failure) =>

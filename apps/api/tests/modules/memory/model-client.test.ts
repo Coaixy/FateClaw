@@ -97,7 +97,7 @@ describe('memory model execution', () => {
     ).rejects.toMatchObject({
       code: 'MEMORY_MODEL_UNAVAILABLE',
     });
-    expect(officialRuntime).toHaveBeenCalledWith('official');
+    expect(officialRuntime).toHaveBeenCalledWith();
   });
 
   it('executes the installed provider adapter against a synthetic stream and reports measured usage', async () => {

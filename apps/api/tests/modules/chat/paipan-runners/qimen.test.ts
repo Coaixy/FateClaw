@@ -26,6 +26,7 @@ describe('qimen-paipan reference alignment', () => {
     });
 
     expect(result.盘式).toBe('鸣法');
+    expect(result.起局时间).toBe('2024-12-13 09:31');
     expect(result.排盘方式).toBe('拆补');
     expect(result.排局).toBe('阴四局上');
     for (const layer of [

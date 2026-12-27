@@ -24,10 +24,6 @@ function createRuntime(): RequestRuntime {
       canEdit: vi.fn(async () => true),
       update: vi.fn(),
     },
-    skillRevisions: { readRevision: vi.fn() },
-    skillCatalog: {
-      listEffectiveUserSkills: vi.fn(async () => []),
-    },
   };
   return { deps };
 }
@@ -201,10 +197,6 @@ describe('createPiSessionContext', () => {
           canEdit: vi.fn(async () => true),
           update: vi.fn(),
         },
-        skillRevisions: { readRevision: vi.fn() },
-        skillCatalog: {
-          listEffectiveUserSkills: vi.fn(async () => []),
-        },
       },
     };
     const context = await createPiSessionContext({
@@ -249,10 +241,6 @@ describe('createPiSessionContext', () => {
             read: vi.fn(async () => ''),
             canEdit: vi.fn(async () => true),
             update: vi.fn(),
-          },
-          skillRevisions: { readRevision: vi.fn() },
-          skillCatalog: {
-            listEffectiveUserSkills: vi.fn(async () => []),
           },
         },
       },

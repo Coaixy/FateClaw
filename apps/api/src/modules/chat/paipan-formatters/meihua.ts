@@ -114,7 +114,9 @@ function formatCalendarTime(root: Record<string, unknown>): string[] {
   ].filter((line): line is string => Boolean(line?.trim()));
 }
 
-function formatSource(root: Record<string, unknown>): Array<string | undefined> {
+function formatSource(
+  root: Record<string, unknown>,
+): Array<string | undefined> {
   const source = recordField(root, 'source');
   const numbers = source ? recordField(source, 'numbers') : undefined;
   const sourceMethod = source && textField(source, 'method');

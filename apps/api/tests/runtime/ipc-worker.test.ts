@@ -3,6 +3,7 @@ import { Redis } from 'ioredis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeRuntimeIpc, encodeRuntimeIpc } from '#runtime/ipc-security';
 import { getRedis } from '#infrastructure/redis';
+import { AgentReadyTimeoutError } from '#shared/ipc-errors';
 
 const {
   mockGet,
@@ -25,7 +26,6 @@ const {
   mockRpush,
   mockSettleBillingReservation,
   mockZadd,
-  mockZrange,
   mockZrem,
   mockHset,
   mockHdel,
@@ -51,7 +51,6 @@ const {
   mockRpush: vi.fn(async () => 1),
   mockSettleBillingReservation: vi.fn(async () => 0),
   mockZadd: vi.fn(async () => 1),
-  mockZrange: vi.fn(async () => [] as string[]),
   mockZrem: vi.fn(async () => 1),
   mockHset: vi.fn(async () => 1),
   mockHdel: vi.fn(async () => 1),
@@ -71,7 +70,6 @@ vi.mock('#infrastructure/db', () => ({
     expired: 0,
     totalCoinsExpired: 0,
   })),
-  getMembershipOverview: vi.fn(async () => ({ active: false })),
   getUserByAccountId: vi.fn(),
   getUserById: vi.fn(),
 }));
@@ -90,7 +88,6 @@ vi.mock('#infrastructure/redis', () => ({
     rpush: mockRpush,
     rpoplpush: mockRpoplpush,
     zadd: mockZadd,
-    zrange: mockZrange,
     zrem: mockZrem,
     hset: mockHset,
     hdel: mockHdel,
@@ -112,8 +109,8 @@ vi.mock('#infrastructure/logger', () => ({
   },
 }));
 
-vi.mock('#runtime/ipc-outbox-handler', () => ({
-  processOutboxPayload: vi.fn(),
+vi.mock('#runtime/visualization-tool-handler', () => ({
+  processVisualizationToolPayload: vi.fn(),
 }));
 
 vi.mock('#runtime/paipan-tool-handler', () => ({
@@ -135,16 +132,8 @@ vi.mock('#runtime/local-runner', () => ({
 }));
 
 vi.mock('#modules/billing/plans', () => ({
-  // 非会员加价直通：测试关注并发/租约生命周期，不关心价格改写细节。
-  applyNonMemberPricingMarkup: vi.fn(
-    (runtime: unknown, _membershipActive: boolean) => runtime,
-  ),
   reserveBillingForRequest: vi.fn(),
   settleBillingReservation: mockSettleBillingReservation,
-}));
-
-vi.mock('#modules/account/account-service', () => ({
-  FREE_WECHAT_UNSUPPORTED_MESSAGE: 'free unsupported',
 }));
 
 vi.mock('#modules/chat/web-chat-runtime', () => ({
@@ -154,7 +143,6 @@ vi.mock('#modules/chat/web-chat-runtime', () => ({
 }));
 
 vi.mock('#modules/system/system-config', () => ({
-  getAgentConcurrencyLimit: vi.fn(async () => 10),
   resolveUserLlmRuntime: vi.fn(),
 }));
 
@@ -170,14 +158,10 @@ import {
 } from '#runtime/ipc-worker';
 import type { PendingInboxRequest } from '#runtime/ipc-payloads';
 import { processAiChatOutboxPayload } from '#runtime/ipc-ai-chat-outbox-handler';
-import { processOutboxPayload } from '#runtime/ipc-outbox-handler';
+import { processVisualizationToolPayload } from '#runtime/visualization-tool-handler';
 import { processPaipanToolPayload } from '#runtime/paipan-tool-handler';
 import { processMemoryToolPayload } from '#runtime/memory-tool-handler';
-import {
-  getMembershipOverview,
-  getUserByAccountId,
-  getUserById,
-} from '#infrastructure/db';
+import { getUserByAccountId, getUserById } from '#infrastructure/db';
 
 const effectiveRuntime = {
   source: 'official' as const,
@@ -204,7 +188,6 @@ function createPending(
   return {
     accountId: 'web:user-1',
     ownerUserId: 'user-1',
-    autoDeliver: false,
     sessionId: 'session-1',
     localAgentLeaseId: 'web:user-1',
     resolve: vi.fn(),
@@ -226,7 +209,7 @@ beforeEach(() => {
 
 describe('Redis IPC listener lifecycle', () => {
   const accountId = 'web:listener-user';
-  const queue = `ipc:${accountId}:outbox`;
+  const queue = `ipc:${accountId}:visualization`;
   const payload = { type: 'progress', text: 'synthetic progress' };
 
   function createConsumer() {
@@ -301,21 +284,19 @@ describe('Redis IPC listener lifecycle', () => {
 
     expect(consumer.connect).toHaveBeenCalledOnce();
     expect(consumer.brpop).not.toHaveBeenCalled();
-    expect(processOutboxPayload).not.toHaveBeenCalled();
+    expect(processVisualizationToolPayload).not.toHaveBeenCalled();
 
     ready();
     await vi.advanceTimersByTimeAsync(0);
 
     expect(consumer.brpop).toHaveBeenCalledWith(
-      queue,
       `ipc:${accountId}:paipan`,
       `ipc:${accountId}:visualization`,
       1,
     );
-    expect(processOutboxPayload).toHaveBeenCalledWith(
+    expect(processVisualizationToolPayload).toHaveBeenCalledWith(
       expect.objectContaining(payload),
       accountId,
-      expect.any(Map),
     );
     expect(consumer.disconnect).toHaveBeenCalledOnce();
     expect(memory.disconnect).toHaveBeenCalledOnce();
@@ -346,7 +327,7 @@ describe('Redis IPC listener lifecycle', () => {
       expect.objectContaining(request),
       accountId,
     );
-    expect(processOutboxPayload).not.toHaveBeenCalled();
+    expect(processVisualizationToolPayload).not.toHaveBeenCalled();
     expect(processAiChatOutboxPayload).not.toHaveBeenCalled();
   });
 
@@ -423,10 +404,9 @@ describe('Redis IPC listener lifecycle', () => {
       await vi.advanceTimersByTimeAsync(1_000);
 
       expect(mockDuplicate).toHaveBeenCalledTimes(6);
-      expect(processOutboxPayload).toHaveBeenCalledWith(
+      expect(processVisualizationToolPayload).toHaveBeenCalledWith(
         expect.objectContaining(payload),
         accountId,
-        expect.any(Map),
       );
       expect(recovered.disconnect).toHaveBeenCalledOnce();
       expect(getIpcWorkerStatus().listenerAccounts).toEqual([]);
@@ -455,7 +435,7 @@ it.skipIf(!testRedisUrl)(
     const duplicate = vi.spyOn(commands, 'duplicate');
     const inspectProcessing = vi.spyOn(commands, 'lindex');
     const accountId = `web:test-${randomUUID()}`;
-    const queue = `ipc:${accountId}:outbox`;
+    const queue = `ipc:${accountId}:visualization`;
     const aiQueue = `ipc:${accountId}:ai-chat:outbox`;
     const payload = { type: 'progress', text: 'synthetic progress' };
     const waitOptions = { timeout: 3_000, interval: 25 };
@@ -504,12 +484,11 @@ it.skipIf(!testRedisUrl)(
           encodeRuntimeIpc(accountId, aiQueue, JSON.stringify(payload)),
         );
         await vi.waitFor(async () => {
-          expect(processOutboxPayload).toHaveBeenCalledTimes(round);
+          expect(processVisualizationToolPayload).toHaveBeenCalledTimes(round);
           expect(processAiChatOutboxPayload).toHaveBeenCalledTimes(round);
-          expect(processOutboxPayload).toHaveBeenLastCalledWith(
+          expect(processVisualizationToolPayload).toHaveBeenLastCalledWith(
             expect.objectContaining(payload),
             accountId,
-            expect.any(Map),
           );
           expect(processAiChatOutboxPayload).toHaveBeenLastCalledWith(
             expect.objectContaining(payload),
@@ -634,59 +613,6 @@ describe('global agent concurrency gate', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLindex.mockReset();
-    // mockReset 清掉 mockResolvedValueOnce 排队值，避免用例间泄漏。
-    mockZrange.mockReset();
-    mockZrange.mockResolvedValue([]);
-  });
-
-  it('exposes member and normal wait queues separately', async () => {
-    const state = await (
-      await import('#runtime/ipc-worker')
-    ).__getGlobalAgentConcurrencyStateForTests();
-
-    expect(state.limit).toBe(10);
-    expect(state.memberQueue).toContain(':member');
-    expect(state.normalQueue).toContain(':normal');
-    expect(state.memberQueue).not.toBe(state.normalQueue);
-  });
-
-  it('peeks member waiters before normal waiters', async () => {
-    mockZrange
-      .mockResolvedValueOnce(['member-request'])
-      .mockResolvedValueOnce(['normal-request']);
-
-    const next = await (
-      await import('#runtime/ipc-worker')
-    ).__peekNextGlobalAgentWaiterForTests();
-
-    expect(next).toBe('member-request');
-    expect(mockZrange).toHaveBeenCalledWith(
-      'agent:concurrency:waitq:member',
-      0,
-      0,
-    );
-    expect(mockZrange).not.toHaveBeenCalledWith(
-      'agent:concurrency:waitq:normal',
-      0,
-      0,
-    );
-  });
-
-  it('falls back to normal waiters when there is no member waiter', async () => {
-    mockZrange
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce(['normal-request']);
-
-    const next = await (
-      await import('#runtime/ipc-worker')
-    ).__peekNextGlobalAgentWaiterForTests();
-
-    expect(next).toBe('normal-request');
-    expect(mockZrange).toHaveBeenCalledWith(
-      'agent:concurrency:waitq:normal',
-      0,
-      0,
-    );
   });
 
   it('releases the stored concurrency slot when cancelling a pending AI chat', async () => {
@@ -714,11 +640,8 @@ describe('global agent concurrency gate', () => {
 });
 
 describe('per-user metered concurrency gate', () => {
-  const lowBalanceEntitlement = {
+  const lowBalanceWallet = {
     userId: 'user-1',
-    membershipActive: true,
-    hasPriorityQueue: true,
-    canUseWechatClaw: false,
     wallet: {
       purchasedCoins: 1,
       bonusCoins: 0,
@@ -744,7 +667,7 @@ describe('per-user metered concurrency gate', () => {
         history: [],
         sessionId: 'session-1',
         llmRuntime: effectiveRuntime, // metered
-        entitlementSnapshot: lowBalanceEntitlement as never,
+        walletSnapshot: lowBalanceWallet,
         waitForResponse: false,
       }),
     ).rejects.toThrow('积分不足以同时进行多个解读');
@@ -768,10 +691,6 @@ describe('runtime lease lifecycle for submitted inbox requests', () => {
       purchased_coins: 100,
       bonus_coins: 0,
       reserved_coins: 0,
-    } as never);
-    vi.mocked(getMembershipOverview).mockResolvedValue({
-      active: true,
-      membership: { plan_key: 'membership' },
     } as never);
   });
 
@@ -798,7 +717,7 @@ describe('runtime lease lifecycle for submitted inbox requests', () => {
     ready();
     await vi.waitFor(() =>
       expect(mockLpush).toHaveBeenCalledWith(
-        'ipc:web:user-1:inbox:member',
+        'ipc:web:user-1:inbox',
         expect.any(String),
       ),
     );
@@ -810,12 +729,62 @@ describe('runtime lease lifecycle for submitted inbox requests', () => {
           mockLpush.mock.calls[0][1],
         ),
       ),
-    ).toMatchObject({ authorizedSkillIds: ['skill-bazi'] });
+    ).not.toHaveProperty('authorizedSkillIds');
     expect(
       __getPendingAiChatRequestsForTests().get(result.requestId)
         ?.localAgentLeaseId,
     ).toBe('web:user-1');
   });
+  it('retries readiness before dispatch, then enqueues the accepted request only once', async () => {
+    mockEnsureLocalAgentRunning.mockRejectedValueOnce(
+      new AgentReadyTimeoutError(20_000),
+    );
+    const result = await submitAiChatInboxRequest({
+      accountId: 'web:user-1',
+      userMessage: 'hi',
+      history: [],
+      sessionId: 'session-1',
+      llmRuntime: effectiveRuntime,
+      waitForResponse: false,
+    });
+    await vi.waitFor(() => expect(mockLpush).toHaveBeenCalledTimes(1));
+    expect(mockEnsureLocalAgentRunning).toHaveBeenCalledTimes(2);
+    expect(mockRetainLocalAgent).toHaveBeenCalledTimes(1);
+    const [queue, payload] = mockLpush.mock.calls[0];
+    expect(
+      JSON.parse(decodeRuntimeIpc('web:user-1', queue, payload)).requestId,
+    ).toBe(result.requestId);
+  });
+
+  it('settles a second startup timeout without sending a model request', async () => {
+    const { persistAgentFailure } =
+      await import('#infrastructure/repositories/agent-requests-repository');
+    const timeout = new AgentReadyTimeoutError(20_000);
+    mockEnsureLocalAgentRunning
+      .mockRejectedValueOnce(timeout)
+      .mockRejectedValueOnce(timeout);
+    const result = await submitAiChatInboxRequest({
+      accountId: 'web:user-1',
+      userMessage: 'hi',
+      history: [],
+      sessionId: 'session-1',
+      llmRuntime: effectiveRuntime,
+      waitForResponse: false,
+    });
+    await vi.waitFor(() =>
+      expect(persistAgentFailure).toHaveBeenCalledWith(
+        result.requestId,
+        expect.objectContaining({
+          publicReasonCode: 'agent_timeout',
+          publicErrorText: '服务启动超时，请稍后再试。',
+          usage: expect.objectContaining({ totalTokens: 0 }),
+        }),
+      ),
+    );
+    expect(mockEnsureLocalAgentRunning).toHaveBeenCalledTimes(2);
+    expect(mockLpush).not.toHaveBeenCalled();
+  });
+
   it('releases an unqueued runtime and leaves failed persistence eligible for durable recovery', async () => {
     const requests =
       await import('#infrastructure/repositories/agent-requests-repository');
@@ -850,13 +819,13 @@ describe('local agent-runtime process exit notifies in-flight AI Chat requests',
   });
 
   it('registers a crash handler with local-runner on startup', () => {
-    startIpcWorker([]);
+    startIpcWorker();
     expect(mockOnLocalAgentProcessExit).toHaveBeenCalledTimes(1);
     expect(mockOnLocalAgentProcessExit.mock.calls[0][0]).toBeTypeOf('function');
   });
 
   it('fails in-flight requests only for the crashed account, with a detailed error and friendly public message', async () => {
-    startIpcWorker([]);
+    startIpcWorker();
     const handler = mockOnLocalAgentProcessExit.mock.calls[0][0] as (
       accountId: string,
       info: {
@@ -910,7 +879,7 @@ describe('local agent-runtime process exit notifies in-flight AI Chat requests',
   });
 
   it('does nothing when the crashed account has no in-flight requests', async () => {
-    startIpcWorker([]);
+    startIpcWorker();
     const handler = mockOnLocalAgentProcessExit.mock.calls[0][0] as (
       accountId: string,
       info: { reason: 'exit'; code: number | null; signal: string | null },

@@ -30,7 +30,6 @@ vi.mock('#interfaces/http/payment-callback-urls', () => ({
 }));
 
 import { billingRoutes } from '#interfaces/http/billing-routes';
-import { subscribeCurrentUserMembership } from '#modules/billing/billing-service';
 
 describe('billingRoutes', () => {
   let app: FastifyInstance;
@@ -66,8 +65,8 @@ describe('billingRoutes', () => {
     expect(response.statusCode).toBe(404);
   });
 
-  it.each(['fateclaw_clarity', 'unknown'])(
-    'rejects unsupported membership identity %s',
+  it.each(['membership', 'fateclaw_clarity', 'unknown'])(
+    'does not accept archived plan %s',
     async (planKey) => {
       const response = await app.inject({
         method: 'POST',
@@ -77,24 +76,8 @@ describe('billingRoutes', () => {
         },
       });
 
-      expect(response.statusCode).toBe(400);
-      expect(subscribeCurrentUserMembership).not.toHaveBeenCalled();
+      expect(response.statusCode).toBe(404);
+      expect(mockSubscribeCurrentUserMembership).not.toHaveBeenCalled();
     },
   );
-
-  it('accepts current membership plan keys', async () => {
-    const response = await app.inject({
-      method: 'POST',
-      url: '/membership/subscribe',
-      payload: {
-        plan_key: 'membership',
-      },
-    });
-
-    expect(response.statusCode).toBe(200);
-    expect(subscribeCurrentUserMembership).toHaveBeenCalledWith(
-      'user-1',
-      'membership',
-    );
-  });
 });

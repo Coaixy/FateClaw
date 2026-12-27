@@ -376,15 +376,19 @@
   margin-left: 3px;
   justify-self: end;
 }
-.lf-model .ui-popover-trigger {
-  font-size: 14px;
-  gap: 4px;
+.lf-service-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  color: var(--lf-dim);
+  font-size: 13px;
 }
-.lf-model .ui-popover-trigger > svg:last-child {
-  transition: transform var(--ui-press);
-}
-.lf-model .ui-popover-trigger[aria-expanded='true'] > svg:last-child {
-  transform: rotate(180deg);
+.lf-service-notice button {
+  min-height: 44px;
+  color: var(--lf-paint);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .lf-model:has(div[aria-live]:not(:empty)) {
   grid-column: 1/-1;
@@ -447,38 +451,135 @@
   margin-bottom: 8px;
 }
 .lf-byline {
-  font: 600 17px/1.5 var(--lf-display);
+  font: 600 16px/1.5 var(--lf-display);
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 9px;
-  margin-bottom: 10px;
+  gap: 8px;
+  color: var(--lf-ink);
+  margin-bottom: 8px;
 }
 .lf-author-mark {
-  width: 25px;
-  height: 25px;
+  width: 23px;
+  height: 23px;
+}
+.lf-reply-failure {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.lf-reply-failure p {
+  font: 400 17px/1.75 var(--lf-reading, var(--lf-text));
+  white-space: pre-wrap;
+}
+.lf-reply-failure > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+  font-size: 13px;
+  color: var(--lf-dim);
+}
+.lf-reply-failure :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--lf-paint);
+}
+.lf-reply-failure :is(a, button):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .lf .chat-content > div {
-  max-width: 744px;
+  max-width: calc(724px + 2 * var(--ui-gutter));
   padding-inline: var(--ui-gutter);
+}
+.lf .chat-content > div:not(:last-child) {
+  margin-block-end: clamp(16px, 2vw, 24px);
 }
 .lf .lf-message-body {
   font-size: 16px;
-  line-height: 1.78;
+  line-height: 1.7;
   letter-spacing: 0.01em;
 }
 .lf [data-lf-role='user'] .lf-message-body {
-  border-radius: 21px 21px 6px 21px;
-  padding: 10px 16px;
-  line-height: 1.62;
+  border-radius: 18px 18px 5px 18px;
+  padding: 9px 15px;
+  line-height: 1.6;
+  background: color-mix(in srgb, var(--lf-paint) 8%, var(--lf-paper));
 }
-.lf .chat-content [data-lf-role='assistant'] {
-  animation: lf-respond var(--ui-glide) var(--ui-ease) backwards;
+/* Replacing a streamed row with its saved copy must not replay its entrance. */
+.lf .chat-content .animate-message-in:has([data-lf-role='assistant']) {
+  animation: none;
 }
-@keyframes lf-respond {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
+.lf
+  [data-lf-role='assistant']
+  .lf-message-body
+  > :is(p, ul, ol, pre, blockquote, div):not(:last-child) {
+  margin-block-end: 0.78em;
+}
+.lf .lf-message-body > :is(h1, h2, h3) {
+  margin-block: 1.15em 0.38em;
+  font-size: 1.12em;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.lf .lf-message-body > h1 {
+  font-size: 1.24em;
+}
+.lf .lf-message-body > h3 {
+  font-size: 1.04em;
+}
+.lf .lf-message-body > :first-child {
+  margin-block-start: 0;
+}
+.lf .lf-message-body > :last-child {
+  margin-block-end: 0;
+}
+.lf .lf-message-body :is(ol, ul) {
+  padding-inline-start: 1.5em;
+}
+.lf .lf-message-body li::marker {
+  color: var(--lf-paint);
+}
+.lf .lf-message-body :is(blockquote, pre) {
+  background: var(--lf-wash);
+  padding: 0.6em 0.9em;
+  border-color: var(--lf-edge);
+  color: var(--lf-ink);
+}
+.lf .lf-message-body blockquote {
+  border-inline-start: 2px solid var(--lf-mist);
+}
+.lf .lf-message-body hr {
+  margin-block: 1.1em;
+  border-color: var(--lf-edge);
+}
+.lf-original-answer {
+  margin-top: 3px;
+  color: var(--lf-dim);
+  font-size: 13px;
+  line-height: 1.65;
+}
+.lf-original-answer summary {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 3px;
+  padding-block: 2px;
+  cursor: pointer;
+  list-style: none;
+}
+.lf-original-answer summary::-webkit-details-marker {
+  display: none;
+}
+.lf-original-answer[open] summary svg {
+  transform: rotate(90deg);
+}
+.lf-original-answer p {
+  margin-top: 5px;
+  color: var(--lf-ink);
 }
 .lf-reply-meta {
   display: flex;
@@ -494,7 +595,7 @@
 .lf-reply-meta > div {
   margin: 0;
   padding: 0;
-  font-size: 13px;
+  font-size: 12px;
 }
 .lf-reply-meta > div:last-child:has(button) {
   margin-left: auto;
@@ -511,6 +612,31 @@
 .lf-reply-meta button svg {
   width: 16px;
   height: 16px;
+}
+.lf-jump {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(724px, 90%);
+  margin-inline: auto;
+  z-index: 3;
+}
+.lf-jump::before,
+.lf-jump::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--lf-edge);
+}
+.lf-jump button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding-inline: 16px;
+  color: var(--lf-paint);
+  font-size: 13px;
 }
 .lf-chart {
   border: 1px solid var(--lf-edge);
@@ -725,33 +851,304 @@
   color: var(--lf-dim);
   font-size: 13px;
 }
-.lf-choices:not(:empty) {
-  margin-top: 12px;
-  flex-wrap: wrap;
+.lf-question-turn {
+  padding-block: 4px 14px;
+  overflow-wrap: anywhere;
 }
-.lf-choices > * {
-  padding: 8px 14px;
-  border-radius: 50px;
-  background: var(--lf-wash);
-  font-variant-numeric: tabular-nums;
+.lf-question-turn .lf-message-body {
+  white-space: pre-wrap;
 }
-.lf-choices button:hover {
-  box-shadow: inset 0 0 0 1px var(--lf-dim);
+.lf-question {
+  width: min(100%, 580px);
+  padding: 12px clamp(14px, 3vw, 22px) 15px;
+  color: var(--lf-ink);
+  background: var(--lf-sheet);
+  border: 1px solid var(--lf-edge);
+  border-radius: 22px;
+  box-shadow: var(--ui-quiet-shadow);
+  overflow-wrap: anywhere;
+  font: 400 15px/1.45 var(--lf-text);
 }
-.lf-thinking {
+.lf-question :is(header, footer, button) {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 44px;
+  gap: 6px;
+}
+.lf-question header {
+  color: var(--lf-dim);
+  font-size: 13px;
+  margin-block: -4px 3px;
+}
+.lf-question-position {
+  font-variant-numeric: tabular-nums;
+  color: var(--lf-paint);
+}
+.lf-question button {
+  justify-content: center;
+  border-radius: 24px;
+  cursor: pointer;
+}
+.lf-question-close {
+  width: 44px;
+  height: 44px;
+  margin: -4px -10px -4px auto;
+}
+.lf-question h3 {
+  font: 600 clamp(18px, 3vw, 20px)/1.5 var(--lf-display);
+  outline: 0;
+}
+.lf-question-prior,
+.lf-question-note,
+.lf-question [role='alert'] {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--lf-dim);
+}
+.lf-question-prior {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--lf-paint);
+}
+.lf-question [role='alert'] {
+  color: var(--lf-seal);
+}
+.lf-question-options {
+  display: grid;
+  gap: 5px;
+  margin: 13px 0 6px;
+}
+.lf-question-options label,
+.lf-question-custom,
+.lf-question-numbers input {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 46px;
+  padding-inline: 12px;
+  border: 1px solid var(--lf-edge);
+  border-radius: 13px;
+}
+.lf-question-options label {
+  position: relative;
+  padding-block: 9px;
+  cursor: pointer;
+}
+.lf-question-options input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.lf-question-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: var(--lf-wash);
+  font: 500 13px/1 var(--lf-text);
+  color: var(--lf-dim);
+}
+.lf-question-options input[type='checkbox'] + span {
+  border-radius: 7px;
+}
+.lf-question-options small {
+  display: inline-block;
+  margin-left: 10px;
+  color: var(--lf-dim);
+  font-size: 13px;
+}
+.lf-question-options label:has(:checked) {
+  border-color: color-mix(in srgb, var(--lf-paint) 65%, var(--lf-sheet));
+  background: color-mix(in srgb, var(--lf-paint) 7%, var(--lf-sheet));
+  color: var(--lf-paint);
+}
+.lf-question-options :checked + span,
+.lf-question .lf-question-next:enabled {
+  color: var(--lf-sheet);
+  background: var(--lf-paint);
+}
+.lf-question :is(h3, .lf-question-prior) + .lf-question-custom {
+  margin-top: 13px;
+  border-style: solid;
+}
+.lf-question-custom {
+  color: var(--lf-dim);
+  cursor: text;
+  border-style: dashed;
+  padding-left: 15px;
+  gap: 14px;
+}
+.lf-question :is(.lf-question-custom, .lf-question-numbers) input {
+  min-width: 0;
+  width: 100%;
+  font: 400 16px/1.5 var(--lf-text);
+  outline: none;
+  background: transparent;
+  color: var(--lf-ink);
+}
+.lf-question-custom input::placeholder {
   color: var(--lf-dim);
   font-size: 14px;
-  animation: lf-veil var(--ui-glide) 80ms backwards;
 }
+.lf-question-custom:focus-within,
+.lf-question-custom:has(input:not(:placeholder-shown)),
+.lf-question .lf-question-numbers input:focus {
+  border: 1px solid var(--lf-paint);
+}
+.lf-question-numbers {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  color: var(--lf-dim);
+  font-size: 13px;
+  margin-top: 16px;
+}
+.lf-question-numbers input {
+  padding-inline: 6px;
+  text-align: center;
+  margin-top: 5px;
+}
+.lf-question footer {
+  justify-content: space-between;
+  margin-top: 14px;
+  font-size: 14px;
+}
+.lf-question footer button {
+  min-height: 44px;
+  padding-inline: 8px;
+  color: var(--lf-dim);
+}
+.lf-question footer .lf-question-next {
+  padding-inline: 17px;
+  background: var(--lf-wash);
+  font-weight: 500;
+}
+.lf-question button:disabled {
+  cursor: default;
+}
+.lf-question button:focus-visible,
+.lf-question-options label:has(:focus-visible) {
+  outline: 2px solid var(--lf-paint);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .lf-question-options label:hover,
+  .lf-question button:enabled:hover {
+    background-color: var(--lf-wash);
+  }
+  .lf-question .lf-question-next:enabled:hover {
+    background: var(--lf-ink);
+  }
+}
+/* Keep the question and confirmation together on short screens. */
+@media (max-height: 680px) {
+  .lf-workspace:has(.lf-question) .lf-composer {
+    grid-template-areas: 'tools input send' 'model model model';
+    padding: 4px 6px;
+  }
+  .lf-workspace:has(.lf-question) .lf-tools .ui-icon {
+    width: 44px;
+  }
+  .lf-workspace:has(.lf-question) .lf-tools .ui-icon span {
+    display: none;
+  }
+  .lf-workspace:has(.lf-question) .lf-input {
+    margin-bottom: 0;
+  }
+  .lf-question {
+    padding-block: 8px;
+  }
+  .lf-question-options {
+    margin-top: 8px;
+    gap: 4px;
+  }
+  .lf-question footer {
+    margin-top: 8px;
+  }
+  .lf-question-prior {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lf-question button,
+  .lf-question-options label {
+    transition:
+      background-color var(--ui-press),
+      border-color var(--ui-press);
+  }
+}
+.lf .chat-content > .lf-process:not(:last-child) {
+  margin-block-end: 2px;
+}
+.lf-process {
+  color: var(--lf-dim);
+  overflow-wrap: anywhere;
+}
+.lf-thinking,
+.lf-process-head {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+  color: var(--lf-dim);
+}
+:is(.lf-thinking, .lf-process-head) .lf-byline {
+  margin-bottom: 0;
+}
+.lf-process button[aria-expanded] {
+  min-height: 44px;
+  min-width: 0;
+  gap: 8px;
+  color: var(--lf-paint);
+}
+.lf-process button[aria-expanded] > span:first-of-type {
+  font-size: 14px;
+}
+.lf-process button[aria-expanded] > span:nth-of-type(2),
+.lf-process button[aria-expanded] > svg:last-child {
+  color: var(--lf-dim);
+  font-size: 13px;
+}
+.lf-process-body {
+  max-height: min(44dvh, 360px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lf-edge) transparent;
+  padding-inline: 3px 6px;
+}
+.lf-process[data-active] .lf-process-body {
+  max-height: clamp(108px, 23dvh, 200px);
+}
+.lf-process .chat-process-steps {
+  border-color: var(--lf-edge);
+  gap: 8px;
+  margin-inline-start: 8px;
+}
+.lf-process p {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--lf-dim);
+}
+.lf-process .chat-process-steps .text-ink {
+  font-size: 14px;
+  color: var(--lf-paint);
+}
+.lf-process .bg-canvas {
+  background: var(--lf-paper);
+}
+.lf-process[data-active] .lf-author-mark,
 .lf-thinking .lf-author-mark {
-  animation: lf-ink-pulse 1.6s ease-in-out infinite;
+  animation: lf-ink-pulse 1.3s ease-in-out infinite;
 }
-.lf-thinking > span:not(.lf-author-mark) {
-  animation: lf-veil var(--ui-glide) 0.16s backwards;
+.lf-live-label::after,
+.lf-process[data-active] [role='status']::after {
+  content: '…';
+  display: inline-block;
+  animation: lf-ink-pulse 1.3s ease-in-out infinite;
 }
 @keyframes lf-ink-pulse {
   50% {
@@ -836,7 +1233,6 @@
   gap: 10px;
   text-align: center;
   background: transparent;
-  animation: lf-rise var(--ui-glide) var(--ui-spring) backwards;
 }
 .lf-catalog .ui-row-label {
   display: block;
@@ -902,9 +1298,6 @@
   padding-inline: clamp(6px, 2vw, 20px);
   padding-bottom: 16px;
 }
-.lf-choices {
-  align-items: center;
-}
 @media (max-width: 375px) {
   .lf-time-row {
     grid-template-columns: 1fr;
@@ -919,9 +1312,6 @@
 }
 .lf-numbers:has(.lf-remove) .ui-label {
   margin: 0;
-}
-.lf-choices > .ui-button {
-  min-height: 44px;
 }
 
 .lf-board-view .ui-button {
@@ -1055,10 +1445,6 @@
   }
   .lf-dock .lf-model {
     margin-right: 0;
-  }
-  .lf-model .ui-popover-trigger {
-    font-size: 13px;
-    padding-inline: 6px;
   }
 }
 /* The list is already readable before it moves into the viewport. No scroll

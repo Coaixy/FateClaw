@@ -1,12 +1,2 @@
-import type { Metadata } from 'next';
-
-import { ApiDocsContent } from '@/components/docs/api-docs-content';
-
-export const metadata: Metadata = {
-  title: '开发者 API 文档 | LetFate',
-  description: 'LetFate 开放 API：用 API Key 程序化调用排盘与 AI Agent。',
-};
-
-export default function ApiDocsPage() {
-  return <ApiDocsContent />;
-}
+import {redirect} from 'next/navigation';
+export default function RetiredEntry(){redirect('/ai-chat')}

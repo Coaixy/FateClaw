@@ -3,8 +3,36 @@
  */
 
 import type { TextResponse } from '../common/api.js';
+import type { ChatQuestion } from './questions.js';
+import type { QuestionResponse } from './branches.js';
+import type { ReadingSource } from './stream.js';
+export type { ReadingSource } from './stream.js';
+export {
+  questionPath,
+  validQuestionField,
+  validQuestionNumber,
+  legacyBranchAnswer,
+  resolveQuestionAnswers,
+  isQuestionResponseList,
+  type QuestionResponse,
+  type QuestionCondition,
+} from './branches.js';
 
+export {
+  castMethodName,
+  movingLineNames,
+  jingzhanLines,
+  readHexagram,
+  describeHexagram,
+  hexagramName,
+  type Hexagram,
+} from './hexagram.js';
 export { fullQimenGodName } from './qimen.js';
+export {
+  nativeChatQuestions,
+  formatChatQuestions,
+  type ChatQuestion,
+} from './questions.js';
 
 /** 工具/检索结果的来源条目（搜索、知识检索类工具的单条结果）。 */
 export interface ToolResultItemDto {
@@ -36,6 +64,22 @@ export interface ToolResultPreviewDto {
 }
 
 export interface MessageMetadataDto {
+  reading?: ReadingSource;
+  submission_id?: string;
+  question_format?: 'native';
+  answer_to?: string;
+  question_path?: number[];
+  rule?: boolean;
+  questions?: ChatQuestion[];
+  question_id?: string;
+  steps?: Array<{
+    tool_name: string;
+    tool_call_id: string;
+    tool_status: 'running' | 'completed' | 'failed';
+    at?: string;
+  }>;
+  outcome?: string;
+  billing_status?: 'pending' | 'settled' | 'waived' | 'review';
   pool_key?: 'official' | 'benefit';
   benefit_status?: 'consumed' | 'released';
   kind?: string;
@@ -62,7 +106,51 @@ export interface MessageMetadataDto {
   raw_charge_coins?: number;
 }
 
+/** Bounded owner-facing projections. No transcript, graph or session payload. */
+export interface AdminConversationLogDto {
+  id: string;
+  account_id: string;
+  request_id: string;
+  session_id: string | null;
+  phone_suffix: string | null;
+  question: string | null;
+  reply: string | null;
+  outcome: 'answered' | 'failed' | 'interrupted' | 'undelivered' | 'unknown';
+  duration_ms: number | null;
+  charge_waived: boolean;
+  charge_state: string | null;
+  charged_coins: number | null;
+  usage: {
+    promptTokens?: number;
+    completionTokens?: number;
+    totalTokens?: number;
+  } | null;
+  model: string | null;
+  provider: string | null;
+  created_at: string;
+  tool_call_count: number;
+  chart?: string | null;
+  reason?: string | null;
+  profile_revision?: number | null;
+  techniques?: string[];
+  boards?: number;
+  reads?: number;
+  questions?: number;
+  queue_ms?: number | null;
+  first_answer_ms?: number | null;
+  attempts?: Array<{
+    node: string;
+    status: string;
+    failure?: string | null;
+    known: boolean;
+    firstMs?: number | null;
+    durationMs?: number | null;
+    tokens: number;
+  }>;
+}
+
 export interface MessageDto {
+  sequence?: number;
   id: string;
   account_id: string;
   sender: string;
@@ -142,41 +230,6 @@ export interface ClientProfileDto {
   last_session_at?: string | null;
 }
 
-/** 创建/更新客户档案的请求体。 */
-export interface ClientProfileUpsertDto {
-  name: string;
-  gender?: '男' | '女' | null;
-  solar_date?: string | null;
-  hour?: number | null;
-  minute?: number | null;
-  birthplace?: string | null;
-  notes?: string | null;
-  /** 自由标签；不传表示不修改/置空由上层决定。 */
-  tags?: string[];
-  /** 客户状态；null 表示清除标记。 */
-  status?: ClientStatusDto | null;
-}
-
-export interface ClientProfileListResponseDto {
-  clients: ClientProfileDto[];
-}
-
-/** 客户跟进记录（时间线备注，只追加 + 软删）。 */
-export interface ClientFollowUpDto {
-  id: string;
-  content: string;
-  created_at: string;
-}
-
-/** 新增跟进记录的请求体。 */
-export interface ClientFollowUpCreateDto {
-  content: string;
-}
-
-export interface ClientFollowUpListResponseDto {
-  follow_ups: ClientFollowUpDto[];
-}
-
 export interface ChatSessionShareResponseDto {
   share_token: string;
   share_url_path: string;
@@ -205,6 +258,9 @@ export interface NormalChatSessionSendRequestDto {
   content: string;
   selected_board_message_id?: string;
   input_kind?: 'normal';
+  interactive_answer?: boolean;
+  question_id?: string;
+  question_answers?: QuestionResponse[];
 }
 
 export interface UserPastedBoardChatSessionSendRequestDto {
@@ -380,4 +436,9 @@ export type {
   ChatSessionStreamTicket,
 } from './stream.js';
 
-export { parseChartIntent, type ChartIntent } from './chart-intent.js';
+export {
+  hasToolMarkup,
+  publicTextStream,
+  TOOL_MARKUP_PATTERN,
+  INVALID_OUTPUT_MESSAGE,
+} from './model-output.js';

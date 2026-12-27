@@ -1,0 +1,254 @@
+import {
+  hasToolMarkup,
+  INVALID_OUTPUT_MESSAGE,
+} from '@fateclaw/contracts/chat';
+import { randomUUID } from 'node:crypto';
+import { transaction } from '#infrastructure/transaction';
+import type { ResponseIpcPayload } from '@fateclaw/contracts/agent';
+import { getDbPool } from '#infrastructure/db-pool';
+import {
+  REQUEST_OWNER,
+  type DurableRequest,
+} from '#infrastructure/repositories/agent-requests-repository';
+import { QUEUE_CHANNEL } from './admit.js';
+
+export interface SharedTurn extends DurableRequest {
+  engine: 'shared';
+  execution_epoch: number;
+  created_at: Date;
+  started_at: Date;
+  first_attempt_at: Date | null;
+  decision: {
+    publication: string;
+    reason: string;
+    matched: string[];
+    answered?: boolean;
+    chart?: string;
+    board?: string;
+    boardOrigin?: 'created' | 'selected' | 'continued' | 'current';
+  };
+  metrics: Record<string, number>;
+  outcome: string | null;
+  result: ResponseIpcPayload | null;
+}
+export const MAX_ACTIVE_TURNS = 8;
+
+export async function activeRequest(
+  sessionId: string,
+  ownerId: string,
+): Promise<string | null> {
+  const {
+    rows: [row],
+  } = await getDbPool().query(
+    `SELECT request_id FROM agent_requests
+ WHERE session_id=$1 AND owner_user_id=$2 AND state IN ('queued','dispatched','running','result_ready') LIMIT 1`,
+    [sessionId, ownerId],
+  );
+  return row?.request_id ?? null;
+}
+export async function cancelTurn(
+  ownerId: string,
+  sessionId: string,
+  requestId?: string,
+) {
+  // Compatibility for already open pages with no turn id: bind once to the
+  // visible request. A second statement may never cancel its successor.
+  const id = requestId ?? (await activeRequest(sessionId, ownerId));
+  if (!id) return;
+  await getDbPool().query(
+    `WITH stopped AS (
+   UPDATE agent_requests SET decision=CASE WHEN cancel_requested_at IS NULL THEN decision||'{"stoppedByUser":true}'::jsonb ELSE decision END,
+    cancel_requested_at=coalesce(cancel_requested_at,clock_timestamp())
+   WHERE owner_user_id=$1 AND session_id=$2 AND request_id=$3 AND engine='shared'
+    AND state IN('queued','running') RETURNING request_id)
+   SELECT pg_notify($4,'stop:'||request_id) FROM stopped`,
+    [ownerId, sessionId, id, QUEUE_CHANNEL],
+  );
+}
+
+// A short cluster-wide claim lock protects counts across API instances. No
+// database lock survives the return from this function or spans model I/O.
+export async function claimTurn(): Promise<SharedTurn | undefined> {
+  return transaction(async (db) => {
+    const {
+      rows: [lock],
+    } = await db.query(
+      "SELECT pg_try_advisory_xact_lock(hashtext('letfate:claim')) AS acquired",
+    );
+    if (!lock.acquired) return;
+    const {
+      rows: [row],
+    } = await db.query<SharedTurn>(
+      `WITH busy AS MATERIALIZED (
+   SELECT owner_user_id,count(*) n FROM agent_requests WHERE engine='shared' AND state='running'
+    AND lease_until>now() GROUP BY owner_user_id
+  ), candidate AS (
+   SELECT a.request_id FROM agent_requests a LEFT JOIN busy b ON b.owner_user_id=a.owner_user_id
+   WHERE a.engine='shared' AND (a.state='queued' OR (a.state='running' AND (a.lease_until IS NULL OR a.lease_until<=now())))
+   AND coalesce(b.n,0)<2 AND coalesce((SELECT sum(n) FROM busy),0)<$1
+   ORDER BY (a.cancel_requested_at IS NOT NULL OR a.deadline_at<=now() OR a.first_attempt_at IS NOT NULL) DESC,
+    CASE WHEN a.created_at<now()-interval '30 seconds' THEN 0 ELSE coalesce(b.n,0) END,a.created_at,a.request_id
+   FOR UPDATE OF a SKIP LOCKED LIMIT 1
+  ) UPDATE agent_requests a SET state='running',execution_epoch=a.execution_epoch+1,
+   execution_id=$2,lease_owner=$3,lease_until=now()+interval '60 seconds',
+   started_at=coalesce(a.started_at,clock_timestamp()),updated_at=now(),
+   metrics=a.metrics||jsonb_build_object('queueMs',floor(extract(epoch FROM (coalesce(a.started_at,clock_timestamp())-a.created_at))*1000))
+   FROM candidate c WHERE a.request_id=c.request_id RETURNING a.*`,
+      [MAX_ACTIVE_TURNS, randomUUID(), REQUEST_OWNER],
+    );
+    return row;
+  });
+}
+
+export async function renewTurn(row: SharedTurn) {
+  const renewed = await getDbPool().query(
+    `UPDATE agent_requests SET lease_until=now()+interval '60 seconds'
+  WHERE request_id=$1 AND execution_id=$2 AND execution_epoch=$3 AND state='running' AND lease_until>clock_timestamp()
+   AND cancel_requested_at IS NULL AND deadline_at>clock_timestamp()`,
+    [row.request_id, row.execution_id, row.execution_epoch],
+  );
+  return Boolean(renewed.rowCount);
+}
+
+export async function takeResult(): Promise<SharedTurn | undefined> {
+  const {
+    rows: [row],
+  } = await getDbPool().query<SharedTurn>(
+    `WITH slot AS (
+  SELECT request_id FROM agent_requests WHERE state='result_ready' AND engine='shared'
+   AND (lease_until IS NULL OR lease_until<=now()) ORDER BY updated_at FOR UPDATE SKIP LOCKED LIMIT 1
+  ) UPDATE agent_requests a SET lease_until=now()+interval '30 seconds',lease_owner=$1
+  FROM slot WHERE a.request_id=slot.request_id RETURNING a.*`,
+    [REQUEST_OWNER],
+  );
+  return row;
+}
+
+export type FailureReason =
+  | 'interrupted'
+  | 'timeout'
+  | 'unavailable'
+  | 'withdrawn'
+  | 'budget'
+  | 'invalid_chart'
+  | 'invalid_output';
+const failureMessages: Record<FailureReason | 'user_stop', string> = {
+  interrupted: '这次解读中途断开，已保存的盘面仍可使用。本次不扣积分。',
+  timeout: '这次等待时间过长，已结束解读。本次不扣积分。',
+  unavailable: '这次未能完成回复，本次不扣积分。你可以稍后继续提问。',
+  withdrawn: '这次对话使用的资料或设置已更新，请重新提问。本次不扣积分。',
+  budget: '本轮预计用量超出可用额度，已停止解读。本次不扣积分。',
+  invalid_chart: '这次没有生成新盘，请检查排盘信息后再试。本次不扣积分。',
+  invalid_output: INVALID_OUTPUT_MESSAGE,
+  user_stop: '已停止回复。',
+};
+
+export async function commitResult(
+  row: SharedTurn,
+  answer: ResponseIpcPayload | undefined,
+  reason: FailureReason = 'unavailable',
+  metrics: Record<string, number> = {},
+) {
+  return transaction(async (db) => {
+    const id = row.request_id;
+    const {
+      rows: [lock],
+    } = await db.query(
+      `SELECT cancel_requested_at,decision->>'stoppedByUser' AS stopped,deadline_at<=clock_timestamp() expired,
+      decision->>'boardOrigin'='created' AS created
+   FROM agent_requests WHERE request_id=$1 AND execution_id=$2 AND execution_epoch=$3
+   AND state='running' AND lease_until>clock_timestamp() FOR UPDATE`,
+      [id, row.execution_id, row.execution_epoch],
+    );
+    if (!lock) return false;
+    // Plain-text tool syntax is never a valid response or a receipt.
+    // Reject it before storage, settlement, streaming and history can diverge.
+    const malformed =
+      answer?.publicReasonCode === 'invalid_output' ||
+      hasToolMarkup(answer?.text ?? '') ||
+      answer?.assistantMessages?.some(hasToolMarkup);
+    const outcome = lock.cancel_requested_at
+      ? lock.stopped === 'true'
+        ? 'user_stop'
+        : 'withdrawn'
+      : lock.expired
+        ? 'timeout'
+        : malformed
+          ? 'invalid_output'
+          : answer?.status === 'success'
+            ? 'success'
+            : answer?.publicReasonCode === 'invalid_chart'
+              ? 'invalid_chart'
+              : reason;
+    // A dispatch without a receipt is not evidence of no spend. It remains
+    // visible for provider reconciliation and must never initiate a replay.
+    await db.query(
+      `UPDATE provider_usage SET attempt_status='unknown',finished_at=clock_timestamp()
+    WHERE request_id=$1 AND attempt_status='dispatching'`,
+      [id],
+    );
+    const {
+      rows: [aggregate],
+    } = await db.query(
+      `SELECT
+     coalesce(sum(input_tokens) FILTER(WHERE usage_known AND attempt_status=ANY($2)),0)::int AS input,
+     coalesce(sum(output_tokens) FILTER(WHERE usage_known AND attempt_status=ANY($2)),0)::int AS output,
+     count(*)::int AS attempts,count(*) FILTER(WHERE NOT usage_known)::int AS unknown
+     FROM provider_usage WHERE request_id=$1 AND purpose='chat'`,
+      [id, outcome === 'user_stop' ? ['success', 'cancelled'] : ['success']],
+    );
+    const usage = {
+      promptTokens: aggregate.input,
+      completionTokens: aggregate.output,
+      totalTokens: aggregate.input + aggregate.output,
+    };
+    const ok = outcome === 'success';
+    const result: ResponseIpcPayload = {
+      ...(ok
+        ? answer
+        : {
+            text:
+              outcome === 'invalid_output' && lock.created
+                ? '盘面已保存，这次解读没有完成。可以直接说“解读这张盘”，不用重排。'
+                : failureMessages[outcome as keyof typeof failureMessages],
+            publicReasonCode: outcome,
+          }),
+      type: 'response',
+      status: ok ? 'success' : 'error',
+      accountId: row.account_id,
+      sessionId: row.session_id,
+      requestId: id,
+      ownerUserId: row.owner_user_id,
+      userMessageId: row.user_message_id!,
+      timestamp: new Date().toISOString(),
+      model: answer?.model ?? row.runtime.model,
+      provider: answer?.provider ?? row.runtime.piApi,
+      usage,
+      metadata: {
+        ...(ok ? (answer?.metadata as object) : {}),
+        duration_ms: Math.max(0, Date.now() - row.created_at.getTime()),
+        billing_status: !ok && outcome !== 'user_stop' ? 'waived' : 'pending',
+        outcome,
+      },
+    };
+    await db.query(
+      `UPDATE agent_requests SET state='result_ready',result=$2,outcome=$3,lease_until=NULL,
+     decision=decision||jsonb_build_object('matched',coalesce(
+       (SELECT jsonb_agg(DISTINCT skill_id) FROM agent_skill_reads WHERE request_id=$1),'[]'::jsonb)),
+     metrics=metrics||$4::jsonb,updated_at=clock_timestamp() WHERE request_id=$1`,
+      [
+        id,
+        result,
+        outcome,
+        {
+          ...metrics,
+          attempts: aggregate.attempts,
+          unknown: aggregate.unknown,
+          durationMs: Date.now() - row.created_at.getTime(),
+        },
+      ],
+    );
+    await db.query('SELECT pg_notify($1,$2)', [QUEUE_CHANNEL, id]);
+    return true;
+  });
+}

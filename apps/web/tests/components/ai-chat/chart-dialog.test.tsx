@@ -70,14 +70,17 @@ describe('chart dialog', () => {
     expect(reduce(restored, pick(qi)).draft.panType).toBe('鸣法');
     expect(reduce(restored, { type: 'reset' })).toEqual(empty);
   });
-  it('clears obsolete previews on editing and subject changes', () => {
+  it('clears obsolete previews on editing and changing parameters', () => {
     const ready = reduce(reduce(empty, pick(six)), {
       type: 'previewSuccess',
       result: preview,
     });
     expect(reduce(ready, { type: 'editInput' }).previewResult).toBeNull();
     expect(
-      reduce(ready, { type: 'selectClient', clientId: 'other' }).previewResult,
+      reduce(ready, {
+        type: 'changeManyDraft',
+        changes: [{ path: ['numbers'], value: [3, 4, 5] }],
+      }).previewResult,
     ).toBeNull();
     expect(reduce(ready, pick()).previewResult).toBeNull();
   });

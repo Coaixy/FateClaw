@@ -1,0 +1,1245 @@
+/* The reading sits in the message flow. The full technical chart is still
+   available from the same sheet for copying and subsequent questions. */
+.lf .chat-content {
+  position: relative;
+}
+.lf .chat-content > .lf-board-row:not(:last-child) {
+  margin-bottom: 10px;
+}
+.lf-reading-board {
+  container: board / inline-size;
+  width: 100%;
+  min-width: 0;
+}
+.lf-painting {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: -1;
+}
+.lf-board-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  min-height: 42px;
+  margin-bottom: 4px;
+  color: var(--lf-dim);
+  font: 500 13px/1.5 var(--lf-text);
+}
+.lf-board-toolbar > span,
+.lf-board-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  white-space: nowrap;
+}
+.lf-board-toolbar > span {
+  margin-right: auto;
+  color: var(--lf-paint);
+}
+.lf-board-toolbar svg {
+  flex: none;
+  stroke-width: 1.7;
+}
+.lf-board-toolbar .lf-board-open {
+  min-height: 33px;
+  padding: 6px 12px;
+  color: var(--lf-paper);
+  background: var(--lf-ink);
+  border-radius: 20px;
+}
+.lf-board-toolbar button:hover {
+  opacity: 0.78;
+}
+.lf-board-art {
+  position: relative;
+  width: 100%;
+  isolation: isolate;
+  border-radius: 20px;
+  overflow: hidden;
+  font-family: var(--lf-serif);
+}
+.lf-reading-board button:focus-visible {
+  outline: 2px solid var(--lf-accent);
+  outline-offset: 2px;
+}
+.lf-sky {
+  --gold: #ecc888;
+  background: #0b1c2b;
+  color: #f7e8ce;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 52% minmax(0, 1fr);
+}
+.lf-sky button:focus-visible {
+  outline: 2px solid #ffde97;
+  outline-offset: -3px;
+  z-index: 3;
+}
+.lf-compass {
+  height: 326px;
+  display: grid;
+  position: relative;
+  align-items: center;
+  justify-items: center;
+  isolation: isolate;
+}
+.lf-palaces {
+  --unit: clamp(44px, 6.7cqi, 47px);
+  display: grid;
+  grid-template-columns: repeat(3, var(--unit));
+  grid-auto-rows: var(--unit);
+  background: #081b25c9;
+  border: 1px solid #ebca8f88;
+  box-shadow: inset 0 0 20px #c9873a12;
+}
+.lf-palaces button {
+  display: grid;
+  place-items: center;
+  font: 500 21px/1 var(--lf-serif);
+  color: #f7e8ca;
+  border-bottom: 1px solid #e6c9924d;
+  border-right: 1px solid #e6c9924d;
+  transition:
+    color 0.24s,
+    background-color 0.24s,
+    box-shadow 0.24s;
+}
+.lf-palaces button:nth-child(3n) {
+  border-right: 0;
+}
+.lf-palaces button:nth-child(n + 7) {
+  border-bottom: 0;
+}
+.lf-palaces button:hover {
+  background-color: #d5b56b32;
+}
+.lf-palaces button[aria-pressed='true'] {
+  background: linear-gradient(140deg, #fff1bd, #dda258);
+  color: #2b1c0c;
+  box-shadow:
+    0 0 22px #ffbd4c69,
+    inset 0 0 0 2px #ffdb94ca;
+  font-weight: 650;
+  z-index: 1;
+}
+.lf-yinyang {
+  display: block;
+  width: 54%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--gold);
+  background:
+    radial-gradient(
+      circle at 50% 25%,
+      #071b24 0 6%,
+      currentColor 7% 24%,
+      transparent 26%
+    ),
+    radial-gradient(
+      circle at 50% 75%,
+      currentColor 0 6%,
+      #071b24 7% 24%,
+      transparent 26%
+    ),
+    linear-gradient(90deg, currentColor 50%, #071b24 50%);
+  transform: rotate(-25deg);
+  border: 1px solid currentColor;
+}
+.lf-palaces [aria-pressed='true'] .lf-yinyang {
+  color: #fff0c5;
+  border-color: #172326;
+}
+.lf-register {
+  min-width: 0;
+  padding: 16px clamp(21px, 4cqi, 40px) 9px 8px;
+}
+.lf-qi-heading > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 500 12px/1.5 var(--lf-text);
+  color: var(--gold);
+  letter-spacing: 0.2em;
+}
+.lf-qi-heading > span:before {
+  content: '';
+  width: 18px;
+  height: 1px;
+  background: currentColor;
+}
+.lf-qi-heading h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 500 clamp(31px, 5.1cqi, 39px)/1.38 var(--lf-serif);
+  color: #ffecca;
+  margin: 9px 0 4px;
+  letter-spacing: 0.09em;
+}
+.lf-qi-heading h3 small {
+  display: block;
+  writing-mode: vertical-rl;
+  font: 500 11px/1.34 var(--lf-serif);
+  padding: 4px 2px;
+  letter-spacing: 0.14em;
+  border-radius: 3px;
+  background: #a33e29;
+  color: #fff3d6;
+  box-shadow: inset 0 0 0 1px #fff2c976;
+  transform: rotate(3deg);
+}
+.lf-qi-heading p,
+.lf-position {
+  margin: 0;
+  font: 400 clamp(12px, 1.92cqi, 14px)/1.65 var(--lf-reading, var(--lf-serif));
+  color: #d5e0da;
+  text-wrap: balance;
+}
+.lf-position {
+  margin-top: 12px;
+  font-size: 13px;
+  min-height: 22px;
+  color: #ffe1ac;
+}
+.lf-offices {
+  display: grid;
+  gap: 5px;
+  margin-top: 18px;
+}
+.lf-offices button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #e0d2ac44;
+  padding: 6px 11px;
+  min-height: 44px;
+  color: #e1e4d9;
+  background: #06171b70;
+  border-radius: 9px;
+  font-size: 15px;
+  transition:
+    background-color 0.24s,
+    border-color 0.24s;
+}
+.lf-offices button:hover {
+  background-color: #eab25e1c;
+}
+.lf-offices button[aria-pressed='true'] {
+  background: #ae824635;
+  border-color: #e8c08699;
+  color: #ffda96;
+}
+.lf-offices i {
+  height: 6px;
+  width: 6px;
+  transform: rotate(45deg);
+  border: 1px solid currentColor;
+}
+.lf-offices [aria-pressed='true'] i {
+  background: var(--gold);
+  box-shadow: 0 0 10px #f9c578c4;
+}
+.lf-offices span:first-of-type {
+  font: 400 13px var(--lf-text);
+}
+.lf-offices strong {
+  font-size: 17px;
+  font-weight: 550;
+  margin-left: 2px;
+}
+.lf-offices span:last-of-type {
+  margin-left: auto;
+}
+.lf-spark {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  left: 6%;
+  top: 19%;
+  background: #ffedc1;
+  clip-path: polygon(
+    50% 0%,
+    59% 40%,
+    100% 50%,
+    59% 59%,
+    50% 100%,
+    40% 59%,
+    0 50%,
+    40% 40%
+  );
+  pointer-events: none;
+}
+.lf-spark:last-child {
+  left: 91%;
+  top: 13%;
+}
+@container board (max-width:590px) {
+  .lf-sky {
+    grid-template-columns: 100%;
+  }
+  .lf-compass {
+    height: clamp(264px, 90cqi, 300px);
+  }
+  .lf-register {
+    padding: 4px 15px 12px;
+  }
+  .lf-qi-heading {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    gap: 3px 14px;
+  }
+  .lf-qi-heading > span {
+    letter-spacing: 0.08em;
+  }
+  .lf-qi-heading > span:before {
+    display: none;
+  }
+  .lf-qi-heading h3 {
+    font-size: 24px;
+    margin: 0;
+    gap: 6px;
+  }
+  .lf-qi-heading h3 small {
+    font-size: 11px;
+    padding: 2px;
+  }
+  .lf-qi-heading p {
+    grid-column: 1/-1;
+    text-align: center;
+    font-size: 13px;
+  }
+  .lf-offices {
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin-top: 9px;
+  }
+  .lf-offices button {
+    justify-content: center;
+    gap: 6px;
+    padding: 4px;
+    font-size: 14px;
+  }
+  .lf-offices strong {
+    margin: 0;
+    font-size: 16px;
+  }
+  .lf-offices span:last-of-type {
+    margin: 0;
+  }
+  .lf-position {
+    text-align: center;
+    margin: 9px 0 0;
+  }
+}
+@container board (max-width:368px) {
+  .lf-board-toolbar {
+    gap: 0 10px;
+    font-size: 12.5px;
+  }
+  .lf-board-toolbar:has(> button:nth-of-type(3)) .lf-board-play span {
+    display: none;
+  }
+  .lf-register {
+    padding-inline: 8px;
+  }
+  .lf-offices button {
+    gap: 4px;
+    font-size: 13px;
+  }
+  .lf-offices i {
+    display: none;
+  }
+  .lf-offices strong {
+    font-size: 15px;
+  }
+  .lf-qi-heading > span {
+    font-size: 11px;
+  }
+  .lf-qi-heading h3 {
+    font-size: 22px;
+  }
+  .lf-qi-heading p {
+    font-size: 12px;
+  }
+}
+@container board (max-width:270px) {
+  .lf-palaces {
+    --unit: 38px;
+  }
+  .lf-offices button {
+    flex-wrap: wrap;
+  }
+  .lf-qi-heading {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+}
+
+/* All six positions come from the stored bottom-up code. DOM order is
+   top-down for reading. The writing delay follows the original positions. */
+.lf-parchment {
+  --brush: light-dark(#222922, #e4e1d8);
+  --red: light-dark(#ac3826, #ffa582);
+  --ink-width: clamp(66px, 24cqi, 121px);
+  background: light-dark(#f3ecdd, #262c2a);
+  color: var(--brush);
+  padding: 14px 0 16px;
+  container-type: normal;
+}
+.lf-cast-method {
+  margin: 0 0 5px;
+  padding-left: 21px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 500 14px/1.6 var(--lf-reading, var(--lf-serif));
+}
+.lf-cast-method:after {
+  content: '';
+  width: 21px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.37;
+}
+.lf-imprint,
+.lf-lake-quote i {
+  display: block;
+  background: url('/art/shouyi.webp') center / contain no-repeat;
+  transform: rotate(4deg);
+}
+.lf-imprint {
+  position: absolute;
+  top: 13px;
+  right: 18px;
+  width: 27px;
+  height: 42px;
+}
+.lf-cast-names {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 3px 4% 11px;
+}
+.lf-cast-names h3 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  font: 600 clamp(21px, 4.3cqi, 30px)/1.5 var(--lf-serif);
+  letter-spacing: 0.08em;
+}
+.lf-cast-names h3 small {
+  writing-mode: vertical-rl;
+  font: 500 11px/1.45 var(--lf-text);
+  letter-spacing: 0.14em;
+  opacity: 0.81;
+}
+.lf-parchment[data-static] .lf-cast-names {
+  grid-template-columns: 1fr;
+}
+.lf-cast-rows {
+  display: grid;
+  margin-inline: 4%;
+}
+.lf-cast-line {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: space-around;
+  width: 100%;
+  height: clamp(30px, 4.5cqi, 33px);
+  color: var(--brush);
+  border-radius: 9px;
+}
+.lf-cast-line:is(:hover, [aria-pressed='true']) {
+  background: color-mix(in srgb, var(--brush) 7%, transparent);
+}
+.lf-cast-line[aria-pressed='true']::before {
+  position: absolute;
+  content: '';
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  right: 3%;
+  background: var(--red);
+}
+.lf-cast-line[data-mark] {
+  color: var(--red);
+}
+.lf-parchment[data-pair] :is(.lf-zhi, .lf-line-link) {
+  color: var(--brush);
+}
+.lf-ben,
+.lf-zhi {
+  display: block;
+  width: var(--ink-width);
+  position: relative;
+}
+.lf-ben b {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + clamp(4px, 1.3cqi, 10px));
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font: 500 13px/20px var(--lf-serif);
+  background: var(--red);
+  color: light-dark(#fffaed, #382622);
+}
+.lf-brush {
+  display: flex;
+  gap: 16%;
+  height: clamp(9px, 1.9cqi, 13px);
+}
+.lf-brush > i {
+  display: block;
+  flex: 1;
+  background:
+    linear-gradient(179deg, transparent 2%, currentColor 12% 89%, transparent),
+    repeating-linear-gradient(178deg, currentColor 0 1px, transparent 1px 2px);
+  clip-path: polygon(
+    0 8%,
+    2% 13%,
+    1% 2%,
+    7% 6%,
+    14% 0,
+    30% 4%,
+    40% 0,
+    51% 4%,
+    79% 1%,
+    87% 5%,
+    95% 0,
+    99% 4%,
+    100% 26%,
+    99% 56%,
+    100% 89%,
+    90% 96%,
+    77% 91%,
+    70% 98%,
+    51% 96%,
+    37% 100%,
+    21% 97%,
+    12% 100%,
+    3% 96%,
+    0 100%,
+    1% 81%,
+    0 54%,
+    1% 40%
+  );
+}
+.lf-cast-line:nth-child(odd) .lf-brush {
+  transform: rotate(-0.42deg);
+}
+.lf-cast-line:nth-child(3n) .lf-brush {
+  transform: rotate(0.4deg);
+}
+.lf-line-link {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  left: 50%;
+  width: min(18%, 96px);
+  transform: translateX(-50%);
+}
+.lf-line-link svg {
+  width: 100%;
+  height: 10px;
+}
+.lf-cast-controls {
+  margin-top: 17px;
+  padding: 0 15px;
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px 18px;
+  flex-wrap: wrap;
+}
+.lf-cast-controls > span {
+  text-align: center;
+  font: 600 15px/1.5 var(--lf-serif);
+  color: light-dark(#872617, #ffc1a5);
+  text-shadow: 0 1px 5px var(--lf-paper);
+  padding: 3px 10px;
+  background: color-mix(in srgb, var(--lf-paper) 68%, transparent);
+  border-radius: 6px;
+}
+.lf-cast-controls > div {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--lf-sheet);
+  border: 1px solid var(--lf-edge);
+  border-radius: 26px;
+  box-shadow: 0 4px 18px #21291d19;
+}
+.lf-cast-controls button {
+  font: 500 14px/1.55 var(--lf-text);
+  color: var(--lf-dim);
+  border-radius: 22px;
+  min-height: 33px;
+  padding: 5px 16px;
+}
+.lf-cast-controls button[aria-pressed='true'] {
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+}
+@container board (max-width:500px) {
+  .lf-cast-names {
+    margin: 20px 4% 10px;
+  }
+  .lf-cast-names h3 {
+    gap: 4px;
+  }
+  .lf-imprint {
+    right: 12px;
+  }
+  .lf-cast-line {
+    height: 37px;
+  }
+  .lf-cast-controls {
+    flex-direction: column;
+    gap: 11px;
+    margin-top: 15px;
+  }
+  .lf-cast-controls > span {
+    font-size: 14px;
+  }
+}
+@media (pointer: coarse) {
+  .lf-cast-line {
+    height: 42px;
+  }
+  .lf-board-toolbar button,
+  .lf-cast-controls button {
+    min-height: 42px;
+  }
+}
+@container board (max-width:320px) {
+  .lf-cast-names h3 {
+    font-size: 20px;
+    letter-spacing: 0.02em;
+  }
+  .lf-ben b {
+    font-size: 12px;
+    width: 17px;
+    height: 17px;
+    line-height: 17px;
+  }
+  .lf-cast-line[aria-pressed='true']::before {
+    right: 1%;
+  }
+}
+
+/* Options retain native inputs and the same branch/draft lifecycle. */
+.lf .lf-question {
+  container: question/inline-size;
+  width: 100%;
+  max-width: 650px;
+  padding-inline: clamp(13px, 3vw, 22px);
+}
+.lf .lf-question-options {
+  gap: 10px;
+  margin: 17px 0 11px;
+  perspective: 1150px;
+}
+.lf .lf-question-options label {
+  isolation: isolate;
+  background: var(--lf-paper);
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--lf-edge);
+  overflow: hidden;
+  color: var(--lf-ink);
+}
+.lf .lf-question-options label:has(:checked) {
+  box-shadow:
+    inset 0 0 0 2px var(--lf-accent),
+    0 5px 10px #55301f10;
+}
+.lf-option-scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.lf .lf-question-options label:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #5e685321;
+}
+.lf .lf-question-options label:has(:checked):after {
+  box-shadow: inset 0 0 0 2px var(--lf-accent);
+}
+.lf-question-options[data-art='scrolls'] {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+.lf .lf-question-options[data-art='scrolls'] label {
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  text-align: center;
+  min-height: clamp(158px, 33cqi, 202px);
+  padding: 19px 9px 12px;
+  gap: 62px;
+  text-wrap: balance;
+  font: 600 clamp(17px, 3.6cqi, 23px)/1.45 var(--lf-serif);
+  letter-spacing: 0.045em;
+}
+.lf-question-options[data-art='scrolls'] .lf-question-number {
+  background: #fffffff0;
+  color: #2f473e;
+  box-shadow: 0 1px 5px #1b2d2b21;
+}
+.lf .lf-question-options[data-art='scrolls'] :checked + .lf-question-number {
+  background: #ac3c27;
+  color: #fff8ec;
+}
+.lf-question-options[data-art='scrolls'] small {
+  display: block;
+  margin: 3px 0 0;
+  font: 400 13px/1.5 var(--lf-text);
+  color: inherit;
+  letter-spacing: normal;
+}
+.lf-question-options[data-art='strips'] .lf-option-scene {
+  left: auto;
+  width: 105px;
+  opacity: 0.8;
+  mask-image: linear-gradient(to right, transparent, #000 98%);
+}
+.lf-question-options[data-art='strips'] label {
+  padding-right: 62px;
+  min-height: 60px;
+}
+.lf-question-options[data-art='strips'] small {
+  color: var(--lf-dim);
+}
+@media (max-height: 775px) {
+  .lf .lf-question-options[data-art='strips'] {
+    gap: 5px;
+    margin-block: 10px 7px;
+  }
+  .lf .lf-question-options[data-art='strips'] label {
+    min-height: 48px;
+    padding-block: 7px;
+  }
+  .lf .lf-question:has([data-art='strips']) footer {
+    margin-top: 8px;
+  }
+}
+.lf .lf-question-custom {
+  background: transparent;
+}
+@container question (max-width:400px) {
+  .lf .lf-question-options {
+    gap: 7px;
+  }
+  .lf .lf-question-options[data-art='scrolls'] label {
+    padding: 14px 6px 10px;
+    font-size: 16px;
+    letter-spacing: 0.01em;
+    gap: 60px;
+  }
+  .lf-question-options[data-art='scrolls'] small {
+    font-size: 12px;
+  }
+  .lf-question-options[data-art='strips'] small {
+    display: block;
+    margin: 2px 0 0;
+  }
+}
+@container question (max-width:232px) {
+  .lf .lf-question-options[data-art='scrolls'] {
+    grid-auto-flow: row;
+  }
+  .lf .lf-question-options[data-art='scrolls'] label {
+    min-height: 65px;
+    flex-direction: row;
+    gap: 7px;
+    text-align: left;
+    padding: 10px;
+  }
+  .lf .lf-question-options[data-art='scrolls'] .lf-option-scene {
+    opacity: 0.33;
+  }
+}
+.lf .lf-message-body .lf-reading-term {
+  position: relative;
+  display: inline;
+  font: inherit;
+  font-weight: 600;
+  color: var(--lf-paint);
+  line-height: inherit;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 54%, transparent);
+  background: linear-gradient(
+    transparent 74%,
+    color-mix(in srgb, currentColor 14%, transparent) 74%
+  );
+}
+.lf .lf-message-body .lf-reading-term[data-ink] {
+  color: var(--lf-accent);
+}
+.lf .lf-message-body .lf-reading-term:hover {
+  background-color: color-mix(in srgb, currentColor 9%, transparent);
+}
+.lf-reading-term:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.lf-echo-mark {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  color: inherit;
+  background: transparent;
+}
+.lf-echo-mark svg {
+  fill: none;
+  stroke: var(--lf-accent);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  transform: rotate(-3deg);
+  position: absolute;
+  left: -0.54em;
+  top: -0.22em;
+  width: calc(100% + 1.1em);
+  max-width: none;
+  height: calc(100% + 0.4em);
+  overflow: visible;
+  pointer-events: none;
+}
+.lf-echo-mark path {
+  vector-effect: non-scaling-stroke;
+}
+.lf .lf-message-body blockquote.lf-lake-quote {
+  background: none;
+  border: 0;
+  padding: 0;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 195px;
+  margin: 10px 0;
+  container: lake / inline-size;
+}
+.lf-lake-quote canvas {
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 10%,
+    black 90%,
+    transparent
+  );
+}
+.lf .lf-lake-quote p {
+  padding: 18px 0 50px 5%;
+  margin: 0;
+  max-width: 64%;
+  font: 600 clamp(23px, 4.6cqi, 32px)/1.56 var(--lf-serif);
+  letter-spacing: 0.05em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.lf .lf-lake-quote[data-length='long'] p {
+  font-size: clamp(20px, 3.8cqi, 27px);
+  max-width: 61%;
+}
+.lf-lake-quote p:after {
+  display: block;
+  content: '';
+  width: 3.8em;
+  height: 6px;
+  background: var(--lf-accent);
+  clip-path: polygon(
+    0 56%,
+    9% 39%,
+    38% 22%,
+    72% 13%,
+    95% 3%,
+    100% 29%,
+    88% 26%,
+    97% 35%,
+    53% 50%,
+    43% 57%,
+    19% 90%,
+    4% 100%,
+    0 60%
+  );
+  transform-origin: left;
+}
+.lf-lake-quote i {
+  display: inline-block;
+  height: 1.05em;
+  width: 0.76em;
+  margin-right: -0.76em;
+  margin-left: 0.05em;
+  vertical-align: -0.11em;
+}
+@container lake (max-width:579px) {
+  .lf .lf-lake-quote p,
+  .lf .lf-lake-quote[data-length='long'] p {
+    padding: 14px 0 122px 3%;
+    font-size: clamp(21px, 6.8cqi, 26px);
+    max-width: 77%;
+    letter-spacing: 0.018em;
+  }
+  .lf .lf-lake-quote[data-length='long'] p {
+    font-size: clamp(19px, 5.8cqi, 23px);
+  }
+}
+.lf-reading-guide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+  fill: none;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+}
+
+@keyframes lf-orbit-in {
+  from {
+    opacity: 0;
+    transform: scale(0.67) rotate(-9deg);
+  }
+}
+@keyframes lf-wash-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+@keyframes lf-new-ink {
+  from {
+    opacity: 0.12;
+    filter: blur(1.45px);
+  }
+  70% {
+    opacity: 0.91;
+    filter: blur(0.18px);
+  }
+  to {
+    opacity: 1;
+    filter: none;
+  }
+}
+@keyframes lf-sun-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10%);
+  }
+}
+@keyframes lf-seal-in {
+  from {
+    opacity: 0;
+    transform: rotate(15deg) scale(1.8);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(3deg) scale(0.94);
+  }
+}
+@keyframes lf-ink-write {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes lf-ink-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes lf-fade-guide {
+  0%,
+  63% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes lf-spread {
+  from {
+    opacity: 0;
+    transform: translateX(calc((1 - var(--order)) * 42%)) rotateY(53deg)
+      translateY(12px);
+  }
+}
+@keyframes lf-ripple {
+  from {
+    opacity: 0.6;
+    transform: scale(0.65);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+@keyframes lf-glint {
+  0%,
+  100% {
+    opacity: 0.42;
+    scale: 0.68;
+  }
+  42% {
+    opacity: 1;
+    scale: 1.33;
+    rotate: 26deg;
+  }
+}
+@keyframes lf-wheel {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lf-fresh-ink {
+    animation: lf-new-ink 195ms ease-out backwards;
+  }
+  .lf-echo-mark[data-reveal] svg {
+    animation: lf-circle-in 0.56s ease-out backwards;
+  }
+  .lf-reading-guide {
+    animation: lf-fade-guide 1.12s ease both;
+  }
+  .lf-reading-guide path {
+    stroke-dasharray: 1;
+    animation: lf-ink-line 0.53s cubic-bezier(0.32, 0.16, 0.27, 0.91) both;
+  }
+  .lf-lake-quote[data-reveal] canvas {
+    animation: lf-sun-rise 0.95s ease-out backwards;
+  }
+  .lf-lake-quote[data-reveal] p {
+    animation: lf-wash-in 0.52s 0.08s ease-out backwards;
+  }
+  .lf-lake-quote[data-reveal] p:after {
+    animation: lf-ink-write 0.55s 0.45s cubic-bezier(0.3, 0.1, 0.22, 0.97)
+      backwards;
+  }
+  .lf-lake-quote[data-reveal] i {
+    animation: lf-seal-in 0.35s 0.9s ease-out backwards;
+  }
+  .lf-question-options[data-reveal] label {
+    animation: lf-spread 0.49s calc(0.05s + var(--order) * 0.075s)
+      cubic-bezier(0.22, 0.7, 0.21, 1) backwards;
+  }
+  .lf-question-options[data-art='strips'][data-reveal] label {
+    animation-name: lf-wash-in;
+  }
+  .lf .lf-question-options label {
+    transition:
+      transform 0.24s var(--ui-ease),
+      box-shadow 0.25s,
+      border-color 0.25s;
+  }
+  .lf .lf-question-options[data-art='scrolls'] label:has(:checked) {
+    transform: translateY(-3px);
+  }
+  .lf-reading-board[data-reveal] .lf-spark {
+    animation: lf-glint 1s 2;
+  }
+  .lf-reading-board[data-reveal] .lf-spark:last-child {
+    animation-delay: 0.4s;
+  }
+  .lf-reading-board[data-reveal] .lf-palaces {
+    animation: lf-wash-in 0.49s 0.47s ease-out backwards;
+  }
+  .lf-reading-board[data-reveal] .lf-palaces button {
+    animation: lf-orbit-in 0.4s calc(0.64s + var(--order) * 0.062s)
+      cubic-bezier(0.21, 0.8, 0.32, 1.19) backwards;
+  }
+  .lf-reading-board[data-reveal] .lf-qi-heading {
+    animation: lf-wash-in 0.6s 0.36s backwards;
+  }
+  .lf-reading-board[data-reveal] .lf-offices button {
+    animation: lf-wash-in 0.58s 1s backwards;
+  }
+  .lf-reading-board[data-reveal] .lf-offices button + button {
+    animation-delay: 1.15s;
+  }
+  .lf-reading-board[data-reveal] .lf-position {
+    animation: lf-wash-in 0.4s 1.49s backwards;
+  }
+  .lf-reading-board[data-reveal] .lf-parchment .lf-painting {
+    animation: lf-sun-rise 1s backwards;
+  }
+  .lf-reading-board[data-reveal] .lf-cast-names h3 {
+    animation: lf-wash-in 0.44s 0.07s backwards;
+  }
+  .lf-reading-board[data-reveal] .lf-cast-names h3 + h3 {
+    animation-delay: 0.91s;
+  }
+  .lf-reading-board[data-reveal] .lf-cast-line .lf-brush {
+    animation: lf-ink-write 0.27s calc(0.17s + var(--line) * 0.118s) ease-out
+      backwards;
+  }
+  .lf-reading-board[data-reveal] .lf-zhi .lf-brush {
+    animation-delay: calc(1.06s + var(--line) * 0.09s);
+  }
+  .lf-reading-board[data-reveal] .lf-line-link svg {
+    animation: lf-ink-write 0.32s 0.85s backwards;
+  }
+  .lf-reading-board[data-reveal] .lf-imprint {
+    animation: lf-seal-in 0.34s 1.52s cubic-bezier(0.2, 0.7, 0.25, 1.1)
+      backwards;
+  }
+  .lf-reading-board[data-reveal] .lf-cast-controls {
+    animation: lf-wash-in 0.34s 1.66s backwards;
+  }
+  .lf-reading-board[data-reveal] [data-static] .lf-imprint {
+    animation-delay: 0.96s;
+  }
+  .lf-reading-board[data-reveal] [data-static] .lf-cast-controls {
+    animation-delay: 1.01s;
+  }
+  .lf .lf-live-label,
+  .lf [data-active] .lf-author-mark,
+  .lf-thinking .lf-author-mark {
+    position: relative;
+  }
+  .lf [data-active] .lf-author-mark:before,
+  .lf-thinking .lf-author-mark:before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border: 1px solid var(--lf-seal);
+    border-radius: 50%;
+    animation: lf-ripple 1.4s ease-out infinite;
+  }
+  .lf [data-casting] .lf-author-mark:after {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 1px dashed var(--lf-accent);
+    border-top: 2px solid var(--lf-sun);
+    animation: lf-wheel 1.75s linear infinite;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lf .lf-question-options[data-art='scrolls'] label:hover {
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lf-board-play {
+    display: none !important;
+  }
+  .lf .lf-author-mark,
+  .lf-reading-board *,
+  .lf-question-options label,
+  .lf .chat-content .animate-message-in {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Only new timed records can reveal the clock. We never substitute a
+   conversation timestamp for the time the chart was cast for. */
+.lf-register {
+  position: relative;
+}
+.lf-chart-time {
+  display: none;
+}
+@keyframes lf-clock-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  24%,
+  68% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lf-reading-board[data-reveal] .lf-chart-time {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    color: #f5e6c5;
+    letter-spacing: 0.12em;
+    padding-left: 9px;
+    pointer-events: none;
+    opacity: 0;
+    animation: lf-clock-rise 0.92s ease-out both;
+  }
+  .lf-chart-time strong {
+    font: 500 49px/1.34 var(--lf-serif);
+    font-variant-numeric: tabular-nums;
+  }
+  .lf-reading-board[data-reveal] .lf-chart-time + .lf-qi-heading {
+    animation-delay: 0.86s;
+  }
+}
+@container board (max-width:590px) {
+  .lf-reading-board[data-reveal] .lf-chart-time {
+    align-items: center;
+    padding-left: 0;
+  }
+  .lf-chart-time strong {
+    font-size: 38px;
+  }
+}
+
+@keyframes lf-circle-in {
+  0% {
+    clip-path: polygon(50% 50%, 80% 0, 80% 0, 80% 0, 80% 0, 80% 0, 80% 0);
+  }
+  24% {
+    clip-path: polygon(50% 50%, 80% 0, 0 0, 0 0, 0 0, 0 0, 0 0);
+  }
+  42% {
+    clip-path: polygon(50% 50%, 80% 0, 0 0, 0 100%, 0 100%, 0 100%, 0 100%);
+  }
+  76% {
+    clip-path: polygon(
+      50% 50%,
+      80% 0,
+      0 0,
+      0 100%,
+      100% 100%,
+      100% 100%,
+      100% 100%
+    );
+  }
+  100% {
+    clip-path: polygon(50% 50%, 80% 0, 0 0, 0 100%, 100% 100%, 100% 0, 50% 0);
+  }
+}
+@container board (max-width:335px) {
+  .lf-board-toolbar:has(> button:nth-of-type(3)) > span {
+    display: none;
+  }
+  .lf-board-toolbar:has(> button:nth-of-type(3)) > button:first-of-type {
+    margin-right: auto;
+  }
+}

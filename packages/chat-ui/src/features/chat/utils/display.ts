@@ -1,4 +1,8 @@
-import type { MessageDto as Message } from '@fateclaw/contracts/chat';
+import {
+  legacyBranchAnswer,
+  nativeChatQuestions,
+  type MessageDto as Message,
+} from '@fateclaw/contracts/chat';
 import { formatCoins } from '../../../lib/soft-currency';
 import type { Locale } from '../../../lib/i18n';
 
@@ -84,8 +88,13 @@ export function formatChatCostLabels(
 
   const data = metadata as {
     actual_charge_coins?: unknown;
+    billing_status?: string;
   };
   const labels: string[] = [];
+  if (data.billing_status === 'pending' || data.billing_status === 'review')
+    return [t?.('format.feePending') ?? '费用核对中'];
+  if (data.billing_status === 'waived')
+    return [t?.('format.feeWaived') ?? '本次未扣费'];
 
   if (
     typeof data.actual_charge_coins === 'number' &&
@@ -250,12 +259,14 @@ export function getLatestProgressLabel(
   messages: Message[],
   t?: (key: string, params?: Record<string, string | number>) => string,
 ) {
-  const progressMessages = messages.filter(isProgressMessage);
-  if (progressMessages.length === 0) return null;
-  return getProgressStageLabel(
-    progressMessages[progressMessages.length - 1].metadata.stage,
-    t,
-  );
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (!message.is_bot_message || isFinalAssistantMessage(message)) break;
+    if (isProgressMessage(message)) {
+      return getProgressStageLabel(message.metadata.stage, t);
+    }
+  }
+  return null;
 }
 
 export function isNearBottom(element: HTMLDivElement) {
@@ -291,4 +302,44 @@ export function areMessageValuesEqual(previous: Message, next: Message) {
       previous.is_bot_message === next.is_bot_message &&
       JSON.stringify(previous.metadata) === JSON.stringify(next.metadata))
   );
+}
+
+/** Project only the selected path. An old forced form keeps its full original
+ * text behind a disclosure, so copy, replay and recovery retain the source. */
+export type QuestionDisplayMessage = Message & { answerSummary?: string };
+export function visibleQuestionHistory(
+  messages: Message[],
+): QuestionDisplayMessage[] {
+  const answered = new Map<string, Message>();
+  for (const m of messages)
+    if (!m.is_bot_message && m.metadata?.answer_to)
+      answered.set(m.metadata.answer_to, m);
+  if (!answered.size) return messages;
+  const changes = new Map<Message, QuestionDisplayMessage>();
+  for (const m of messages) {
+    const meta = m.metadata;
+    const user = meta?.question_id && answered.get(meta.question_id);
+    if (!m.is_bot_message || !user || !meta?.questions) continue;
+    const legacy =
+      user.metadata?.question_path === undefined
+        ? legacyBranchAnswer(
+            nativeChatQuestions(meta.questions) ?? [],
+            user.content,
+          )
+        : undefined;
+    const path = user.metadata?.question_path ?? legacy?.path;
+    if (
+      !Array.isArray(path) ||
+      !path.length ||
+      path.length >= meta.questions.length
+    )
+      continue;
+    const visible = path.map((i) => meta.questions![i]).filter(Boolean);
+    if (visible.length !== path.length) continue;
+    changes.set(m, { ...m, content: visible.map((q) => q.title).join('\n') });
+    if (legacy && user.content.includes('\n'))
+      changes.set(user, { ...user, answerSummary: legacy.content });
+  }
+  if (!changes.size) return messages;
+  return messages.map((m) => changes.get(m) ?? m);
 }

@@ -17,9 +17,9 @@ import { sendOpsAlert } from '#infrastructure/alerts';
 import { logger } from '#infrastructure/logger';
 import { getRedis } from '#infrastructure/redis';
 import { resolveProjectRoot } from '#infrastructure/project-root';
-import { getLocalAgentRuntimePolicy } from '#modules/system/system-config';
+import { getLocalAgentRuntimePolicy } from '#modules/system/runtime-policy';
+import { AgentReadyTimeoutError } from '#shared/ipc-errors';
 
-const LOCAL_AGENT_POLICY_CACHE_MS = 2_000;
 const LOCAL_AGENT_FORCE_KILL_DELAY_MS = 10_000;
 const LOCAL_AGENT_HEARTBEAT_STARTUP_GRACE_MS = 30_000;
 const LOCAL_AGENT_HEARTBEAT_CHECK_MS = 10_000;
@@ -46,11 +46,6 @@ const LOCAL_AGENT_READY_SENTINEL = '__FATECLAW_AGENT_READY__';
 const LOCAL_AGENT_READY_TIMEOUT_DIST_MS = 20_000;
 const LOCAL_AGENT_READY_TIMEOUT_DEV_MS = 60_000;
 
-interface LocalAgentRuntimePolicy {
-  maxProcesses: number;
-  idleTtlMs: number;
-}
-
 interface LocalAgentRecord {
   accountId: string;
   child: ChildProcess;
@@ -68,11 +63,6 @@ const initializingAgents = new Map<string, LocalAgentRecord>();
 const retiringAgents = new Set<LocalAgentRecord>();
 const localAgentLeases = new Map<string, LocalAgentRecord>();
 let shuttingDown = false;
-let cachedLocalAgentPolicy: {
-  value: LocalAgentRuntimePolicy;
-  expiresAtMs: number;
-} | null = null;
-
 /** 本地 agent-runtime 子进程异常退出时的详情，供上层生成失败响应文案/日志。 */
 export interface LocalAgentProcessExitInfo {
   reason: 'exit' | 'error';
@@ -157,21 +147,6 @@ function isChildAlive(child: ChildProcess): boolean {
   return child.exitCode === null && child.signalCode === null && !child.killed;
 }
 
-async function resolveLocalAgentPolicy(): Promise<LocalAgentRuntimePolicy> {
-  if (
-    cachedLocalAgentPolicy &&
-    cachedLocalAgentPolicy.expiresAtMs > Date.now()
-  ) {
-    return cachedLocalAgentPolicy.value;
-  }
-  const value = await getLocalAgentRuntimePolicy();
-  cachedLocalAgentPolicy = {
-    value,
-    expiresAtMs: Date.now() + LOCAL_AGENT_POLICY_CACHE_MS,
-  };
-  return value;
-}
-
 function clearIdleTimer(record: LocalAgentRecord): void {
   if (record.idleTimer) {
     clearTimeout(record.idleTimer);
@@ -206,11 +181,7 @@ function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
 function stopLocalAgentRecord(
   record: LocalAgentRecord,
   reason:
-    | 'manual'
-    | 'shutdown'
-    | 'idle_ttl'
-    | 'capacity_limit'
-    | 'heartbeat_missing',
+    'manual' | 'shutdown' | 'idle_ttl' | 'capacity_limit' | 'heartbeat_missing',
 ): void {
   const current = localAgentProcesses.get(record.accountId);
   if (current === record) {
@@ -396,7 +367,7 @@ export async function ensureLocalAgentRunning(
   while (true) {
     const revision = capacityChanged.revision;
     checkAdmission(options, capacityDeadline);
-    const policy = await resolveLocalAgentPolicy();
+    const policy = getLocalAgentRuntimePolicy();
     checkAdmission(options, capacityDeadline);
     // No awaits between the capacity check and registering the new startup.
     // Waiters consume no reservation, so simultaneous arrivals cannot deadlock.
@@ -488,7 +459,7 @@ async function doSpawnLocalAgent(accountId: string): Promise<void> {
   const projectRoot = resolveProjectRoot();
   const agentRunnerBase = path.join(projectRoot, 'apps', 'agent-runtime');
   const { daemonEntry, mode } = resolveLocalAgentEntry({ agentRunnerBase });
-  const policy = await resolveLocalAgentPolicy();
+  const policy = getLocalAgentRuntimePolicy();
 
   const agentEnv = await buildAgentEnv(accountId);
   const env = agentEnvToRecord(agentEnv);
@@ -552,9 +523,7 @@ async function doSpawnLocalAgent(accountId: string): Promise<void> {
       ? LOCAL_AGENT_READY_TIMEOUT_DEV_MS
       : LOCAL_AGENT_READY_TIMEOUT_DIST_MS;
   const readyTimeoutTimer = setTimeout(() => {
-    settleReady?.(
-      new Error(`本地 agent 进程 ${readyTimeoutMs}ms 内未上报就绪`),
-    );
+    settleReady?.(new AgentReadyTimeoutError(readyTimeoutMs));
     settleReady = null;
   }, readyTimeoutMs);
 
@@ -759,7 +728,7 @@ export async function releaseLocalAgent(leaseId?: string): Promise<void> {
   capacityChanged.notify();
   record.lastUsedAt = Date.now();
   if (record.busyCount > 0) return;
-  const policy = await resolveLocalAgentPolicy();
+  const policy = getLocalAgentRuntimePolicy();
   scheduleIdleStop(record, policy.idleTtlMs);
 }
 
@@ -991,7 +960,6 @@ export function __resetLocalRunnerForTests(): void {
   shuttingDown = false;
   startingAgents.clear();
   localAgentLeases.clear();
-  cachedLocalAgentPolicy = null;
 }
 
 /**

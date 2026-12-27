@@ -174,6 +174,19 @@ describe('handleRechargeNotification', () => {
     }
   });
 
+  it('keeps a conflicting merchant amount out of the credit transaction', async () => {
+    const result = await handleRechargeNotification({
+      out_trade_no: 'trade-1',
+      pid: 1001,
+      money: '10.01',
+      status: 1,
+      trade_no: 'provider-1',
+      type: 'alipay',
+      sign: 'signature',
+    });
+    expect(result).toMatchObject({ ok: false, statusCode: 409 });
+    expect(mockSettleRechargeOrderPaid).not.toHaveBeenCalled();
+  });
   it('settles signed notifications when numeric status is the official paid value', async () => {
     const result = await handleRechargeNotification({
       out_trade_no: 'trade-1',

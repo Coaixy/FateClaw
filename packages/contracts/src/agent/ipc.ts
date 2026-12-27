@@ -8,6 +8,7 @@ import type {
 } from './index.js';
 
 export interface AgentInboxRequest {
+  capabilities?: import('@fateclaw/contracts/agent').AgentCapabilities;
   memoryScope?: import('../memory/index.js').MemoryRequestScope;
   piSessionBase?: PiSessionBase | null;
   acceptedAtMs?: number;
@@ -32,8 +33,6 @@ export interface AgentInboxRequest {
   userName?: string;
   assistantName?: string;
   personaPrompt?: string;
-  /** 本轮按单个 Skill id 授权（对外开放 API 用）；空数组=本轮不加载任何用户 Skill。 */
-  authorizedSkillIds?: string[];
   /** 指定响应写入的 outbox 队列（不指定则用默认队列） */
   outboxQueue?: string;
 }

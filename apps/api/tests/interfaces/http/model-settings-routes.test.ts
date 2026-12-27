@@ -14,6 +14,23 @@ vi.mock('#modules/system/system-config', () => ({
   getUserModelSettingsOverview: mockGetUserModelSettingsOverview,
 }));
 
+const consent = vi.hoisted(() => ({
+  session: vi.fn(),
+  lock: vi.fn(),
+  release: vi.fn(),
+  query: vi.fn(),
+}));
+vi.mock('#infrastructure/db-pool', () => ({
+  getDbPool: () => ({ query: consent.query }),
+}));
+vi.mock('#infrastructure/repositories/chat-repository', () => ({
+  getChatSession: consent.session,
+}));
+vi.mock('#runtime/session-processing-lock', () => ({
+  claimOrRefreshSessionProcessingLock: consent.lock,
+  releaseSessionProcessingLock: consent.release,
+}));
+
 import { modelSettingsRoutes } from '#interfaces/http/model-settings-routes';
 
 const overview: ModelSettingsOverviewDto = {
@@ -96,7 +113,58 @@ describe('modelSettingsRoutes readonly official model', () => {
     expect(response.json()).toEqual({ model: null });
   });
 
+  const confirm = () =>
+    app.inject({
+      method: 'PUT',
+      url: '/api/model-settings/confirm-metered',
+      headers: authenticatedHeaders,
+      payload: { session_id: 'legacy-chat' },
+    });
   it.each([
+    undefined,
+    { user_id: 'another-user' },
+    { user_id: 'synthetic-user', deleted_at: 'yesterday' },
+  ])('ignores an unavailable or non-owned conversation %j', async (session) => {
+    consent.session.mockResolvedValue(session);
+    expect((await confirm()).statusCode).toBe(404);
+    expect(consent.lock).not.toHaveBeenCalled();
+    expect(consent.query).not.toHaveBeenCalled();
+  });
+  it('does not change billing while a turn owns the conversation lock', async () => {
+    consent.session.mockResolvedValue({
+      user_id: 'synthetic-user',
+      model_pool_key: 'benefit',
+    });
+    consent.query.mockResolvedValueOnce({ rowCount: 0 });
+    expect((await confirm()).statusCode).toBe(409);
+    expect(consent.query).toHaveBeenCalledWith(
+      expect.stringContaining('NOT EXISTS'),
+      ['legacy-chat', 'synthetic-user'],
+    );
+    expect(consent.release).not.toHaveBeenCalled();
+  });
+  it.each([0, 1])(
+    'confirms only the named idle conversation via the database (changed=%i)',
+    async (rowCount) => {
+      consent.session.mockResolvedValue({
+        user_id: 'synthetic-user',
+        model_pool_key: 'benefit',
+      });
+      consent.lock.mockResolvedValue(true);
+      consent.query.mockResolvedValue({ rowCount });
+      const response = await confirm();
+      expect(response.statusCode).toBe(rowCount ? 200 : 409);
+      if (rowCount) expect(response.json()).toEqual(overview);
+      expect(consent.query).toHaveBeenCalledTimes(1);
+      expect(consent.query).toHaveBeenCalledWith(
+        expect.stringContaining('NOT EXISTS'),
+        ['legacy-chat', 'synthetic-user'],
+      );
+      expect(consent.lock).not.toHaveBeenCalled();
+    },
+  );
+  it.each([
+    { method: 'PUT', url: '/api/model-settings/preference' },
     { method: 'PUT', url: '/api/model-settings' },
     { method: 'GET', url: '/api/model-settings/official-models' },
     { method: 'PUT', url: '/api/model-settings/custom' },

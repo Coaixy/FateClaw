@@ -85,10 +85,7 @@ export function AppShell({
     router.replace('/login');
   };
 
-  if (
-    letFate ||
-    (process.env.NEXT_PUBLIC_CHAT_LAYOUT !== 'classic' && !noPadding)
-  ) {
+  if (letFate || !noPadding) {
     return (
       <ChatSessionsProvider>
         <LetFateFrame page={!letFate} wide={wide} onLogout={handleLogout}>

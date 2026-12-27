@@ -97,8 +97,8 @@
 }
 /* Keep prose distinct from the user's question, citations and billing. */
 :root:lang(zh) [data-lf-role='assistant'] .lf-message-body:not([role='alert']) {
-  font: 400 18px/1.82 var(--lf-reading);
-  letter-spacing: 0.017em;
+  font: 400 17px/1.76 var(--lf-reading);
+  letter-spacing: 0.012em;
 }
 :root:lang(zh) .lf-message-body > p {
   text-wrap-style: pretty;
@@ -123,6 +123,6 @@
   :root:lang(zh)
     [data-lf-role='assistant']
     .lf-message-body:not([role='alert']) {
-    font-size: 19px;
+    font-size: 18px;
   }
 }

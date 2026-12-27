@@ -16,6 +16,7 @@ import {
   memoryContentHash,
   memoryHash,
   memorySourceHasNoStatement,
+  inactiveAutomaticMemory,
   memorySourceId,
   validateMemoryContent,
   type MemoryItemRow,
@@ -78,6 +79,14 @@ export async function ensureOwnerMemoryScope(
   ownerUserId: string,
   db: DbQueryable = getDbPool(),
 ): Promise<MemoryScopeRow> {
+  // Established accounts already have both rows. Avoid two conflicting
+  // inserts on each read, admission and memory operation.
+  const existing = await db.query<MemoryScopeRow>(
+    `SELECT s.* FROM memory_scopes s JOIN memory_entities e ON e.scope_id=s.id AND e.id='self:'||$1
+     WHERE s.owner_user_id=$1 AND s.actor_key='user:'||$1 AND s.parent_scope_id IS NULL`,
+    [ownerUserId],
+  );
+  if (existing.rows[0]) return existing.rows[0];
   await db.query(
     `INSERT INTO memory_scopes(owner_user_id,actor_key,audience_key,learning_enabled)
      SELECT id,'user:'||id,'owner:'||id,false FROM users WHERE id=$1
@@ -154,8 +163,13 @@ export async function createMemoryAdmissionScope(
   const { rows: sessions } = await db.query<{
     client_id: string | null;
     memory_learning_enabled: boolean;
+    memory_enabled: boolean;
+    control_revision: number;
   }>(
-    'SELECT client_id,memory_learning_enabled FROM chat_sessions WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL',
+    `SELECT client_id,memory_learning_enabled,
+      (SELECT enabled FROM memory_control WHERE id='default') AS memory_enabled,
+      (SELECT revision FROM memory_control WHERE id='default') AS control_revision
+     FROM chat_sessions WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL`,
     [args.sessionId, args.ownerUserId],
   );
   const session = sessions[0];
@@ -215,7 +229,7 @@ export async function createMemoryAdmissionScope(
     );
   }
   const temporary = args.sessionId.startsWith('session-temp-');
-  let memoryAvailable = !temporary;
+  let memoryAvailable = !temporary && session.memory_enabled === true;
   let speakerSubjectId = actorSubject;
   let subjectId = actorSubject;
   if (scope.bound_subject_id) {
@@ -283,6 +297,8 @@ export async function createMemoryAdmissionScope(
     audienceKey: scope.audience_key,
     subjectId,
     epoch: root.epoch,
+    settingsRevision: root.revision,
+    controlRevision: session.control_revision,
     learningEnabled:
       memoryAvailable &&
       root.learning_enabled &&
@@ -411,6 +427,7 @@ export async function captureMemorySource(
     sessionId: string;
     content: string;
     observedAt: string;
+    interactiveAnswer?: boolean;
     backfillJobId?: string;
   },
 ): Promise<MemorySourceRow | null> {
@@ -429,7 +446,8 @@ export async function captureMemorySource(
     !excluded.rows.length &&
     (Boolean(args.backfillJobId) || args.scope.learningEnabled);
   // Recorded as already extracted, so neither recall of pending statements nor import revisits it.
-  const nothingToLearn = memorySourceHasNoStatement(args.content);
+  const nothingToLearn =
+    args.interactiveAnswer || memorySourceHasNoStatement(args.content);
   const result = await db.query<MemorySourceRow>(
     `INSERT INTO memory_sources(id,owner_user_id,scope_id,subject_id,source_kind,source_role,source_ref,
        account_id,message_id,session_id,content_hash,observed_at,epoch,learning_enabled,identity_snapshot,memory_space_id,extracted_revision)
@@ -594,6 +612,7 @@ export async function reauthorizeMemorySourceForBackfill(
     source.source_role !== 'user'
   )
     return false;
+  if (memorySourceHasNoStatement(source.content)) return false;
   const oldIdentity = source.identity_snapshot;
   if (oldIdentity && Object.keys(oldIdentity).length) {
     if (
@@ -1152,35 +1171,53 @@ export async function memoryItemDto(
   item: MemoryItemRow,
   db: DbQueryable = getDbPool(),
 ): Promise<MemoryItemDto> {
+  return (await memoryItemDtos([item], db))[0];
+}
+
+// Attach evidence counts and source names for the whole page in one round trip.
+export async function memoryItemDtos(
+  items: MemoryItemRow[],
+  db: DbQueryable = getDbPool(),
+): Promise<MemoryItemDto[]> {
+  if (!items.length) return [];
   const { rows } = await db.query<{
+    id: string;
     name: string;
-    count: string;
+    count: number;
     scope_name: string;
   }>(
-    `SELECT e.name,(SELECT count(*) FROM memory_evidence v WHERE v.item_id=$1 AND v.revoked_at IS NULL)::text AS count,
-       COALESCE((SELECT string_agg(DISTINCT COALESCE(origin.display_name,CASE WHEN origin.parent_scope_id IS NULL THEN '网页对话' ELSE '微信联系人' END),'、')
-          FROM memory_evidence proof JOIN memory_sources source ON source.id=proof.source_id JOIN memory_scopes origin ON origin.id=source.scope_id
-          WHERE proof.item_id=$1 AND proof.revoked_at IS NULL),sc.display_name,CASE WHEN sc.parent_scope_id IS NULL THEN '网页对话' ELSE '微信联系人' END) AS scope_name
-     FROM memory_entities e JOIN memory_scopes sc ON sc.id=$3 WHERE e.id=$2`,
-    [item.id, item.subject_id, item.scope_id],
+    `SELECT i.id,e.name,count(proof.item_id)::int AS count,
+       COALESCE(string_agg(DISTINCT COALESCE(origin.display_name,CASE WHEN origin.parent_scope_id IS NULL THEN '网页对话' ELSE '微信联系人' END),'、')
+          FILTER (WHERE origin.id IS NOT NULL),sc.display_name,CASE WHEN sc.parent_scope_id IS NULL THEN '网页对话' ELSE '微信联系人' END) AS scope_name
+     FROM memory_items i JOIN memory_entities e ON e.id=i.subject_id JOIN memory_scopes sc ON sc.id=i.scope_id
+     LEFT JOIN memory_evidence proof ON proof.item_id=i.id AND proof.revoked_at IS NULL
+     LEFT JOIN memory_sources source ON source.id=proof.source_id
+     LEFT JOIN memory_scopes origin ON origin.id=source.scope_id
+     WHERE i.id=ANY($1::text[]) GROUP BY i.id,e.name,sc.id`,
+    [items.map((item) => item.id)],
   );
-  return {
-    id: item.id,
-    subject_id: item.subject_id,
-    subject_name: rows[0]?.name ?? '未确认对象',
-    kind: item.kind,
-    scope_id: item.scope_id,
-    scope_name: rows[0]?.scope_name,
-    content: item.content,
-    fact_key: item.fact_key,
-    status: item.status,
-    origin: item.origin,
-    revision: item.revision,
-    observed_at: isoDate(item.observed_at),
-    valid_from: item.valid_from ? isoDate(item.valid_from) : null,
-    valid_to: item.valid_to ? isoDate(item.valid_to) : null,
-    created_at: isoDate(item.created_at),
-    updated_at: isoDate(item.updated_at),
-    evidence_count: Number(rows[0]?.count ?? 0),
-  };
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return items.map((item) => {
+    const info = byId.get(item.id);
+    return {
+      id: item.id,
+      subject_id: item.subject_id,
+      subject_name: info?.name ?? '未确认对象',
+      kind: item.kind,
+      scope_id: item.scope_id,
+      scope_name: info?.scope_name,
+      content: item.content,
+      fact_key: item.fact_key,
+      status: item.status,
+      origin: item.origin,
+      ...(inactiveAutomaticMemory(item) ? { excluded_from_recall: true } : {}),
+      revision: item.revision,
+      observed_at: isoDate(item.observed_at),
+      valid_from: item.valid_from ? isoDate(item.valid_from) : null,
+      valid_to: item.valid_to ? isoDate(item.valid_to) : null,
+      created_at: isoDate(item.created_at),
+      updated_at: isoDate(item.updated_at),
+      evidence_count: Number(info?.count ?? 0),
+    };
+  });
 }

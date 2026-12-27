@@ -1,823 +1,342 @@
 'use client';
 
-import { Suspense, useEffect, useState, useCallback, useMemo } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  BookOpen,
+  CalendarDays,
+  CircleDot,
+  Compass,
+  CloudDownload,
+  FilePenLine,
+  Flower,
+  Grid3X3,
+  Hexagon,
+  Layers,
+  Orbit,
+  Plus,
+  Puzzle,
+  ScrollText,
+  Sparkles,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   admin,
-  AdminUser,
-  AdminCustomSkillSummary,
-  AdminSkillGlobalConfig,
-  AdminSkillComment,
+  type AdminSkillGlobalConfig,
+  type AdminCustomSkillSummary,
 } from '@/lib/admin-api';
+import { AdminAlert, AdminLoadingState } from '@/components/ui/admin-states';
+import { PageHeading, Segments } from '@/components/ui/workspace';
+import { AdminSearchInput } from '@/components/ui/admin-search';
+import { SettingSwitch } from '@/components/ui/setting-switch';
+import { SkillTrash } from '@/components/skills/skill-trash';
+import { SkillReleaseControl } from '@/components/skills/skill-release-control';
 import { toAdminDocumentHref } from '@/lib/admin-navigation';
-import { SkillStorageBadge } from '@/components/skills/skill-storage-badge';
-import {
-  matchesSkillStorage,
-  SKILL_STORAGE_META,
-  shortRevision,
-  type SkillStorageFilter,
-} from '@/lib/skill-storage';
-import {
-  Loader2,
-  Puzzle,
-  Shield,
-  ChevronDown,
-  ChevronRight,
-  RefreshCw,
-  Share2,
-  ToggleLeft,
-  ToggleRight,
-  Database,
-  MessageSquare,
-  Pin,
-  ThumbsDown,
-  ThumbsUp,
-} from 'lucide-react';
+import { useToast } from '@/lib/use-toast';
+import { formatSkillDate, SKILL_STORAGE_META } from '@/lib/skill-storage';
 
-function formatDate(iso: string | null) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleString('zh-CN', {
-    timeZone: 'Asia/Shanghai',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-const VISIBILITY_LABELS: Record<AdminCustomSkillSummary['visibility'], string> =
-  {
-    private: '私有',
-    link_shared: '私密分享',
-    shared: '公开上架',
-  };
-
-/** 评论审核状态的中文展示标签。 */
-const COMMENT_STATUS_LABELS: Record<AdminSkillComment['status'], string> = {
-  pending: '待审核',
-  approved: '已通过',
-  rejected: '已拒绝',
+const chartTypes: Record<string, [LucideIcon, string]> = {
+  'bazi-paipan': [CalendarDays, '四柱、十神、大运与流年'],
+  'iching-paipan': [Layers, '六亲、六神、世应与动爻'],
+  'jingzhan-paipan': [ScrollText, '大衍筮法、略筮法与卦爻辞'],
+  'meihua-paipan': [Flower, '本卦、互卦、变卦与体用五行'],
+  'qimen-paipan': [Grid3X3, '九宫、八门、九星与八神'],
+  'liuren-paipan': [Hexagon, '天地盘、四课与三传'],
+  'ziwei-paipan': [Orbit, '十二宫、星曜与四化'],
 };
-
-function MetaPill({
-  children,
-  tone = 'neutral',
-}: {
-  children: React.ReactNode;
-  tone?: 'neutral' | 'accent' | 'blue' | 'amber' | 'danger' | 'success';
-}) {
-  const toneClass = {
-    neutral: 'border-hairline bg-surface-card text-muted',
-    accent: 'border-primary/20 bg-primary/10 text-primary',
-    blue: 'border-blue-500/25 bg-blue-500/10 text-blue-400',
-    amber: 'border-amber-500/25 bg-amber-500/10 text-amber-400',
-    danger: 'border-red-500/25 bg-red-500/10 text-red-400',
-    success: 'border-success/25 bg-success/10 text-success',
-  }[tone];
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium leading-5 ${toneClass}`}
-    >
-      {children}
-    </span>
-  );
+type Tab = 'charts' | 'reading';
+function origin(skill: AdminCustomSkillSummary) {
+  if (skill.import_scope === 'public') return '线上公开';
+  return skill.user_id ? '历史技能' : '站点技能';
 }
-
-function SkillRow({
-  skill,
-  detailHref,
-  onUpdateState,
-}: {
-  skill: AdminCustomSkillSummary;
-  detailHref: string;
-  onUpdateState: (
-    id: string,
-    data: {
-      enabled?: boolean;
-      visibility?: AdminCustomSkillSummary['visibility'];
-    },
-  ) => Promise<void>;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState('');
-  const visibilityTone =
-    skill.visibility === 'shared'
-      ? 'amber'
-      : skill.visibility === 'link_shared'
-        ? 'blue'
-        : 'neutral';
-
-  const handleStateChange = useCallback(
-    async (data: {
-      enabled?: boolean;
-      visibility?: AdminCustomSkillSummary['visibility'];
-    }) => {
-      setBusy(true);
-      setActionError('');
-      try {
-        await onUpdateState(skill.id, data);
-      } catch (err) {
-        if (err instanceof Error) {
-          setActionError(err.message);
-        } else {
-          throw err;
-        }
-      } finally {
-        setBusy(false);
-      }
-    },
-    [onUpdateState, skill.id],
-  );
-
-  return (
-    <div className="border border-hairline rounded-lg overflow-hidden">
-      <div className="flex items-stretch gap-2 px-1 py-1">
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="flex-1 flex items-start gap-3 px-3 py-2.5 hover:bg-surface-cream-strong transition-colors cursor-pointer text-left rounded-md"
-        >
-          {expanded ? (
-            <ChevronDown size={14} className="text-muted shrink-0 mt-0.5" />
-          ) : (
-            <ChevronRight size={14} className="text-muted shrink-0 mt-0.5" />
-          )}
-          <div className="flex-1 min-w-0">
-            <div className="md:hidden min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="block min-w-0 flex-1 text-[13px] font-medium truncate">
-                  {skill.skill_name}
-                </span>
-                <span className="shrink-0 text-[11px] text-muted tabular-nums">
-                  {skill.content_length.toLocaleString()} 字
-                </span>
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
-                <span className="truncate max-w-[180px]">
-                  {skill.phone || '未绑定手机号'}
-                </span>
-                <span className="text-hairline">•</span>
-                <span>{skill.storage.file_count} 个文件</span>
-              </div>
-              {skill.description ? (
-                <div className="mt-1 text-[11px] text-muted line-clamp-2 break-words leading-relaxed">
-                  {skill.description}
-                </div>
-              ) : null}
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                <SkillStorageBadge storage={skill.storage} />
-                <MetaPill tone={skill.enabled ? 'success' : 'danger'}>
-                  {skill.enabled ? '启用中' : '已关闭'}
-                </MetaPill>
-                <MetaPill tone={visibilityTone}>
-                  <Share2 size={10} />
-                  {VISIBILITY_LABELS[skill.visibility]}
-                </MetaPill>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-muted">
-                <span>更 {formatDate(skill.updated_at)}</span>
-                <span className="text-hairline">•</span>
-                <span>建 {formatDate(skill.created_at)}</span>
-                {skill.share_token ? (
-                  <>
-                    <span className="text-hairline">•</span>
-                    <span>有分享令牌</span>
-                  </>
-                ) : null}
-              </div>
-            </div>
-            <div className="hidden md:grid gap-3 md:grid-cols-[minmax(0,2.2fr)_minmax(160px,1fr)_minmax(220px,1.4fr)_130px] md:items-center">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="block text-[13px] font-medium truncate">
-                    {skill.skill_name}
-                  </span>
-                </div>
-                <div className="mt-1 text-[12px] text-muted leading-relaxed">
-                  {skill.description ? (
-                    <span className="line-clamp-2 break-words">
-                      {skill.description}
-                    </span>
-                  ) : (
-                    <span className="text-muted/80">无描述</span>
-                  )}
-                </div>
-              </div>
-
-              <div className="min-w-0">
-                <div className="text-[10px] uppercase tracking-wider text-muted">
-                  归属
-                </div>
-                <div className="mt-1 text-[12px] font-medium text-ink truncate">
-                  {skill.phone || '未绑定手机号'}
-                </div>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-                  <span>{skill.storage.file_count} 个文件</span>
-                </div>
-              </div>
-
-              <div className="min-w-0">
-                <div className="text-[10px] uppercase tracking-wider text-muted">
-                  状态
-                </div>
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  <SkillStorageBadge storage={skill.storage} />
-                  <MetaPill tone={skill.enabled ? 'success' : 'danger'}>
-                    {skill.enabled ? '启用中' : '已关闭'}
-                  </MetaPill>
-                  <MetaPill tone={visibilityTone}>
-                    <Share2 size={10} />
-                    {VISIBILITY_LABELS[skill.visibility]}
-                  </MetaPill>
-                  {skill.share_token ? (
-                    <MetaPill tone="neutral">有分享令牌</MetaPill>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="min-w-0 md:text-right">
-                <div className="text-[10px] uppercase tracking-wider text-muted">
-                  统计
-                </div>
-                <div className="mt-1 text-[12px] font-medium text-ink tabular-nums">
-                  {skill.content_length.toLocaleString()} 字
-                </div>
-                <div className="mt-1 text-[11px] text-muted leading-relaxed">
-                  <div className="font-mono">
-                    {shortRevision(skill.storage.current_revision_id)}
-                  </div>
-                  <div>更 {formatDate(skill.updated_at)}</div>
-                  <div>建 {formatDate(skill.created_at)}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </button>
-
-        <div className="flex shrink-0 items-start justify-center pt-2 pr-2">
-          <a
-            href={toAdminDocumentHref(detailHref)}
-            className="inline-flex h-8 items-center rounded-md border border-hairline bg-surface-card px-3 text-[12px] text-muted hover:text-ink hover:bg-surface-cream-strong transition-colors"
-          >
-            详情
-          </a>
-        </div>
-      </div>
-
-      {expanded && (
-        <div className="border-t border-hairline px-4 py-4 space-y-3 bg-surface-card">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {(
-              [
-                ['用户标识', skill.phone || '未绑定手机号'],
-                ['状态', skill.enabled ? '已启用' : '未启用'],
-                ['可见性', VISIBILITY_LABELS[skill.visibility]],
-                ['内容长度', `${skill.content_length.toLocaleString()} 字`],
-                ['文件数', String(skill.storage.file_count)],
-                ['修订记录', `${skill.storage.revision_count} 次保存`],
-              ] as const
-            ).map(([label, value]) => (
-              <div
-                key={label}
-                className="px-2.5 py-2 rounded-md bg-canvas border border-hairline"
-              >
-                <div className="text-[10px] text-muted">{label}</div>
-                <div className="text-[13px] font-medium mt-0.5 truncate">
-                  {value}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="rounded-lg border border-hairline bg-canvas p-3 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-[11px] text-muted uppercase tracking-wider">
-                  管理操作
-                </div>
-                <div className="text-[12px] text-muted mt-0.5">
-                  管理员可直接关闭技能或修改分享状态
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleStateChange({ enabled: !skill.enabled })}
-                className={`shrink-0 px-3 h-8 rounded-md border text-[12px] font-medium transition-colors disabled:opacity-50 cursor-pointer ${skill.enabled ? 'border-red-500/30 text-red-400 hover:bg-red-500/10' : 'border-primary/30 text-primary hover:bg-primary/10'}`}
-              >
-                {skill.enabled ? '关闭技能' : '启用技能'}
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  'private',
-                  'link_shared',
-                  'shared',
-                ] as AdminCustomSkillSummary['visibility'][]
-              ).map((visibility) => {
-                const active = skill.visibility === visibility;
-                return (
-                  <button
-                    key={visibility}
-                    type="button"
-                    disabled={busy || active}
-                    onClick={() => handleStateChange({ visibility })}
-                    className={`px-3 h-8 rounded-md border text-[12px] transition-colors disabled:opacity-50 cursor-pointer ${active ? 'border-primary bg-primary/10 text-primary' : 'border-hairline text-muted hover:text-ink hover:bg-surface-cream-strong'}`}
-                  >
-                    {VISIBILITY_LABELS[visibility]}
-                  </button>
-                );
-              })}
-            </div>
-
-            {skill.share_token ? (
-              <div className="text-[11px] text-muted">
-                分享令牌：
-                <span className="font-mono break-all ml-1 text-ink">
-                  {skill.share_token}
-                </span>
-              </div>
-            ) : null}
-
-            {actionError ? (
-              <div className="text-[12px] text-error">{actionError}</div>
-            ) : null}
-          </div>
-
-          <div className="rounded-lg border border-hairline bg-canvas p-3">
-            <div className="flex items-center gap-2 text-[12px] font-medium">
-              <Database size={13} />
-              数据库内容
-            </div>
-            <p className="mt-2 text-[12px] leading-relaxed text-muted">
-              {SKILL_STORAGE_META[skill.storage.state].description}
-            </p>
-            {skill.storage.current_revision_id ? (
-              <p className="mt-2 break-all font-mono text-[11px] text-muted">
-                当前修订：{skill.storage.current_revision_id}
-              </p>
-            ) : null}
-            <a
-              href={toAdminDocumentHref(detailHref)}
-              className="mt-3 inline-flex text-[12px] font-medium text-primary hover:underline"
-            >
-              查看修订记录与文件内容 →
-            </a>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CommentReviewPanel() {
-  const [status, setStatus] = useState<'pending' | 'approved' | 'rejected' | ''>('pending');
-  const [comments, setComments] = useState<AdminSkillComment[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [busyId, setBusyId] = useState('');
-  const [error, setError] = useState('');
-
-  const loadComments = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await admin.skillComments({
-        status: status || undefined,
-        limit: 100,
-      });
-      setComments(res.items);
-    } catch (err) {
-      setComments([]);
-      setError(err instanceof Error ? err.message : '加载评论失败');
-    } finally {
-      setLoading(false);
-    }
-  }, [status]);
-
-  useEffect(() => {
-    void loadComments();
-  }, [loadComments]);
-
-  const updateOne = useCallback(
-    async (id: string, op: () => Promise<unknown>) => {
-      setBusyId(id);
-      setError('');
-      try {
-        const updated = (await op()) as AdminSkillComment;
-        // 以服务端返回的最新状态为准更新本地列表。
-        // 当存在状态过滤时（如“待审核”），若评论状态已不再匹配过滤条件，
-        // 应将其移出当前列表，避免审核后仍停留在原列表造成困惑；
-        // 置顶操作不改变状态，状态必然仍匹配，自然走原地替换。
-        setComments((prev) =>
-          status && updated.status !== status
-            ? prev.filter((item) => item.id !== id)
-            : prev.map((item) => (item.id === id ? updated : item)),
-        );
-      } catch (err) {
-        setError(err instanceof Error ? err.message : '操作失败');
-      } finally {
-        setBusyId('');
-      }
-    },
-    [status],
-  );
-
-  return (
-    <section className="rounded-xl border border-hairline bg-surface-card p-4 sm:p-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h2 className="text-[14px] font-semibold flex items-center gap-1.5"><MessageSquare size={14} className="text-muted" /> 评论审核</h2>
-          <p className="mt-1 text-[12px] text-muted">匿名展示前由管理员审核和置顶。</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-8 rounded-md border border-hairline bg-canvas px-2 text-[12px]">
-            <option value="pending">待审核</option>
-            <option value="approved">已通过</option>
-            <option value="rejected">已拒绝</option>
-            <option value="">全部</option>
-          </select>
-          <button type="button" onClick={() => void loadComments()} className="inline-flex h-8 items-center gap-1 rounded-md border border-hairline px-3 text-[12px] text-muted hover:text-ink hover:bg-surface-cream-strong transition-colors">
-            <RefreshCw size={13} /> 刷新
-          </button>
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="flex justify-center py-10"><Loader2 size={18} className="animate-spin text-muted" /></div>
-      ) : error ? (
-        <div className="mt-4 text-[12px] text-error">{error}</div>
-      ) : comments.length === 0 ? (
-        <div className="mt-4 rounded-lg border border-dashed border-hairline bg-canvas px-4 py-8 text-center text-[13px] text-muted">暂无评论</div>
-      ) : (
-        <div className="mt-4 space-y-2">
-          {comments.map((comment) => (
-            <article key={comment.id} className="rounded-lg border border-hairline bg-canvas p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
-                  <span>{comment.skill_name}</span>
-                  <span className="text-hairline">•</span>
-                  <span>{comment.user_phone || comment.user_id}</span>
-                  <MetaPill tone={comment.status === 'approved' ? 'success' : comment.status === 'rejected' ? 'danger' : 'amber'}>{COMMENT_STATUS_LABELS[comment.status]}</MetaPill>
-                  {comment.pinned ? <MetaPill tone="accent"><Pin size={10} />置顶</MetaPill> : null}
-                </div>
-                <div className="text-[10px] text-muted">{formatDate(comment.created_at)}</div>
-              </div>
-              <p className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-6 text-ink">{comment.body}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {comment.status !== 'approved' ? (
-                  <button type="button" disabled={busyId === comment.id} onClick={() => void updateOne(comment.id, () => admin.reviewSkillComment(comment.id, 'approved'))} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline px-3 text-[12px] text-muted hover:text-ink hover:bg-surface-cream-strong transition-colors disabled:opacity-50">
-                    <ThumbsUp size={12} /> 通过
-                  </button>
-                ) : null}
-                {comment.status !== 'rejected' ? (
-                  <button type="button" disabled={busyId === comment.id} onClick={() => void updateOne(comment.id, () => admin.reviewSkillComment(comment.id, 'rejected'))} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline px-3 text-[12px] text-muted hover:text-ink hover:bg-surface-cream-strong transition-colors disabled:opacity-50">
-                    <ThumbsDown size={12} /> 拒绝
-                  </button>
-                ) : null}
-                {comment.status === 'approved' ? (
-                  <button type="button" disabled={busyId === comment.id} onClick={() => void updateOne(comment.id, () => admin.pinSkillComment(comment.id, !comment.pinned))} className="inline-flex h-8 items-center gap-1.5 rounded-md border border-hairline px-3 text-[12px] text-muted hover:text-ink hover:bg-surface-cream-strong transition-colors disabled:opacity-50">
-                    <Pin size={12} /> {comment.pinned ? '取消置顶' : '置顶'}
-                  </button>
-                ) : null}
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function GlobalSkillRow({
-  config,
-  onToggleGlobal,
-}: {
-  config: AdminSkillGlobalConfig;
-  onToggleGlobal: (name: string, enabled: boolean) => void;
-}) {
-  return (
-    <div className="border border-hairline rounded-lg overflow-hidden">
-      <div className="w-full flex items-center gap-3 px-4 py-3 text-left">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[13px] font-medium">{config.skill_name}</span>
-          </div>
-          {config.dir && (
-            <div className="text-[12px] text-muted mt-0.5 truncate">
-              {config.dir}
-            </div>
-          )}
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <label className="flex items-center gap-1.5 cursor-pointer text-[12px] text-muted">
-            <span>全局</span>
-            <button
-              type="button"
-              onClick={() => onToggleGlobal(config.skill_name, !config.globally_enabled)}
-              className="cursor-pointer"
-            >
-              {config.globally_enabled ? (
-                <ToggleRight size={22} className="text-primary" />
-              ) : (
-                <ToggleLeft size={22} className="text-muted" />
-              )}
-            </button>
-          </label>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function AdminSkillsContent() {
-  const searchParams = useSearchParams();
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [customSkills, setCustomSkills] = useState<AdminCustomSkillSummary[]>(
-    [],
-  );
-  const [globalConfigs, setGlobalConfigs] = useState<AdminSkillGlobalConfig[]>(
-    [],
-  );
+export default function SkillsPage() {
+  const [tab, setTab] = useState<Tab>('charts');
+  const [charts, setCharts] = useState<AdminSkillGlobalConfig[]>([]);
+  const [skills, setSkills] = useState<AdminCustomSkillSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
-
-  const [selectedUserId, setSelectedUserId] = useState(
-    searchParams.get('user_id') || '',
-  );
-  const [selectedVisibility, setSelectedVisibility] = useState(
-    searchParams.get('visibility') || '',
-  );
-  const [selectedStorage, setSelectedStorage] = useState<SkillStorageFilter>(
-    (['stored', 'pending', 'attention'].includes(
-      searchParams.get('storage') || '',
-    )
-      ? searchParams.get('storage')
-      : '') as SkillStorageFilter,
-  );
-
-  const loadData = useCallback(async () => {
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('');
+  const [trashOpen, setTrashOpen] = useState(false);
+  const { toast } = useToast();
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [u, s, g] = await Promise.all([
-        admin.users({ page_size: 100 }),
-        admin.customSkills({ user_id: selectedUserId || undefined }),
+      const [a, b] = await Promise.all([
         admin.globalSkills(),
+        admin.customSkills(),
       ]);
-      setUsers(u.items);
-      setCustomSkills(s);
-      setGlobalConfigs(g);
-    } catch (err) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        throw err;
-      }
+      setCharts(a);
+      setSkills(b);
+      setFilter((f) =>
+        f === 'enabled' || b.some((s) => origin(s) === f) ? f : '',
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '未能读取技能');
     } finally {
       setLoading(false);
     }
-  }, [selectedUserId]);
-
-  const handleToggleGlobal = async (name: string, enabled: boolean) => {
+  }, []);
+  useEffect(() => {
+    if (location.hash === '#reading') setTab('reading');
+    void load();
+  }, [load]);
+  async function toggleChart(chart: AdminSkillGlobalConfig, value: boolean) {
+    if (busy) return;
+    setBusy(chart.dir);
     try {
-      await admin.setSkillGlobalEnabled(name, enabled);
-      setGlobalConfigs((prev) =>
+      await admin.setSkillGlobalEnabled(chart.skill_name, value);
+      setCharts((prev) =>
         prev.map((c) =>
-          c.skill_name === name ? { ...c, globally_enabled: enabled } : c,
+          c.dir === chart.dir ? { ...c, globally_enabled: value } : c,
         ),
       );
-    } catch (err) {
-      if (err instanceof Error) return;
-      throw err;
+      toast('success', chart.skill_name + (value ? '已启用' : '已停用'));
+    } catch (e) {
+      toast('error', e instanceof Error ? e.message : '操作失败');
+    } finally {
+      setBusy('');
     }
-  };
-
-  const handleUpdateCustomSkillState = useCallback(
-    async (
-      id: string,
-      data: {
-        enabled?: boolean;
-        visibility?: AdminCustomSkillSummary['visibility'];
-      },
-    ) => {
-      const updated = await admin.updateCustomSkillState(id, data);
-      setCustomSkills((prev) =>
-        prev.map((skill) => (skill.id === id ? updated : skill)),
-      );
-    },
-    [],
+  }
+  const reading = tab === 'reading';
+  const enabled = reading
+    ? skills.filter((s) => s.released_revision_id).length
+    : charts.filter((c) => c.globally_enabled).length;
+  const matches = skills.filter(
+    (s) =>
+      (!filter ||
+        (filter === 'enabled'
+          ? !!s.released_revision_id
+          : origin(s) === filter)) &&
+      [s.skill_name, s.description, origin(s)]
+        .join(' ')
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
   );
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  const filtered = useMemo(
-    () =>
-      customSkills.filter((s) => {
-        if (selectedVisibility === 'shared' && s.visibility !== 'shared')
-          return false;
-        if (
-          selectedVisibility === 'link_shared' &&
-          s.visibility !== 'link_shared'
-        )
-          return false;
-        if (selectedVisibility === 'private' && s.visibility !== 'private')
-          return false;
-        return matchesSkillStorage(s.storage, selectedStorage);
-      }),
-    [customSkills, selectedVisibility, selectedStorage],
-  );
-
-  const buildSkillDetailHref = useCallback(
-    (skillId: string) => {
-      const params = new URLSearchParams({ id: skillId });
-      if (selectedUserId) params.set('user_id', selectedUserId);
-      if (selectedVisibility) params.set('visibility', selectedVisibility);
-      if (selectedStorage) params.set('storage', selectedStorage);
-      return `/skills/detail?${params.toString()}`;
-    },
-    [selectedUserId, selectedVisibility, selectedStorage],
-  );
-
   return (
-    <>
+    <div className="desk-stack">
+      <PageHeading
+        icon={Puzzle}
+        title="技能"
+        busy={loading || !!busy}
+        onRefresh={load}
+      >
+        {reading && (
+          <>
+            <button
+              type="button"
+              className="desk-button"
+              onClick={() => setTrashOpen(true)}
+            >
+              <Trash2 size={15} />
+              回收站
+            </button>
+            <a
+              className="desk-button solid"
+              href={toAdminDocumentHref('/skills/detail?new=1')}
+            >
+              <Plus size={16} />
+              新建解读技能
+            </a>
+          </>
+        )}
+      </PageHeading>
+      {trashOpen && (
+        <SkillTrash
+          onClose={() => setTrashOpen(false)}
+          onRestored={() => {
+            void load();
+          }}
+        />
+      )}
+      <div className="agent-toolbar">
+        <Segments<Tab>
+          label="技能类型"
+          value={tab}
+          options={[
+            {
+              id: 'charts',
+              name: '排盘技能',
+              icon: Compass,
+              count: charts.length,
+            },
+            {
+              id: 'reading',
+              name: '解读技能',
+              icon: BookOpen,
+              count: skills.length,
+            },
+          ]}
+          onChange={(next) => {
+            setTab(next);
+            window.history.replaceState(
+              null,
+              '',
+              next === 'reading' ? '#reading' : location.pathname,
+            );
+          }}
+        />
+        <span className="agent-state" data-on={enabled > 0}>
+          {enabled} 项已启用
+        </span>
+      </div>
+      {error && <AdminAlert tone="error">{error}</AdminAlert>}
       {loading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 size={20} className="animate-spin text-muted" />
-        </div>
-      ) : error ? (
-        <div className="text-center py-20">
-          <p className="text-[13px] text-error">{error}</p>
-        </div>
-      ) : (
-        <>
-          {globalConfigs.length > 0 && (
-            <div className="mb-8">
-              <div className="flex items-center gap-2 mb-3">
-                <Shield size={16} className="text-muted shrink-0" />
-                <h2 className="text-lg font-semibold shrink-0">系统排盘配置</h2>
-                <span className="text-[12px] text-muted shrink-0">
-                  ({globalConfigs.length})
-                </span>
-              </div>
-              <p className="text-[12px] text-muted mb-3">
-                全局控制排盘是否可用，用户侧不再单独覆盖。
-              </p>
-              <div className="space-y-2">
-                {globalConfigs.map((config) => (
-                  <GlobalSkillRow
-                    key={config.skill_name}
-                    config={config}
-                    onToggleGlobal={handleToggleGlobal}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              {
-                label: '技能总数',
-                value: customSkills.length,
-                filter: '' as SkillStorageFilter,
-              },
-              {
-                label: '已入库',
-                value: customSkills.filter(
-                  (skill) => skill.storage.state === 'stored',
-                ).length,
-                filter: 'stored' as SkillStorageFilter,
-              },
-              {
-                label: '待迁移',
-                value: customSkills.filter(
-                  (skill) => skill.storage.state === 'pending',
-                ).length,
-                filter: 'pending' as SkillStorageFilter,
-              },
-              {
-                label: '需处理',
-                value: customSkills.filter((skill) =>
-                  matchesSkillStorage(skill.storage, 'attention'),
-                ).length,
-                filter: 'attention' as SkillStorageFilter,
-              },
-            ].map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => setSelectedStorage(item.filter)}
-                aria-pressed={selectedStorage === item.filter}
-                className={`rounded-xl border bg-surface-card px-4 py-3 text-left transition-colors hover:bg-surface-cream-strong ${selectedStorage === item.filter ? 'border-primary/60' : 'border-hairline'}`}
-              >
-                <span className="text-[12px] text-muted">{item.label}</span>
-                <span className="mt-1 block text-2xl font-semibold tabular-nums">
-                  {item.value.toLocaleString()}
-                </span>
-              </button>
-            ))}
-          </div>
-          <p className="mb-4 text-[12px] leading-relaxed text-muted">
-            统计对应当前用户范围。已入库表示数据库持有完整正文，运行时会按需恢复本地缓存。
-          </p>
-
-          <div className="flex flex-col sm:flex-row gap-2 mb-4">
-            <div className="flex items-center gap-2 flex-1 min-w-0">
-              <Puzzle size={16} className="text-muted shrink-0" />
-              <h2 className="text-lg font-semibold shrink-0">用户知识技能</h2>
-              <span className="text-[12px] text-muted shrink-0">
-                ({filtered.length})
-              </span>
-              <button
-                onClick={loadData}
-                className="p-1.5 rounded-md text-muted hover:text-ink transition-colors cursor-pointer"
-                title="刷新"
-              >
-                <RefreshCw size={13} />
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
+        <AdminLoadingState />
+      ) : reading ? (
+        <section className="desk-panel agent-list">
+          <header>
+            <h2>
+              <BookOpen />
+              解读技能
+            </h2>
+            <div className="skill-filters">
               <select
-                aria-label="筛选存储状态"
-                value={selectedStorage}
-                onChange={(event) =>
-                  setSelectedStorage(event.target.value as SkillStorageFilter)
-                }
-                className="h-8 px-2 rounded-md border border-hairline bg-canvas text-[13px] focus:outline-none cursor-pointer"
+                aria-label="筛选解读技能"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
               >
-                <option value="">全部存储状态</option>
-                <option value="stored">已入库</option>
-                <option value="pending">待迁移</option>
-                <option value="attention">需处理</option>
-              </select>
-              <select
-                aria-label="筛选技能用户"
-                value={selectedUserId}
-                onChange={(e) => setSelectedUserId(e.target.value)}
-                className="h-8 px-2 rounded-md border border-hairline bg-canvas text-[13px] focus:outline-none cursor-pointer max-w-[180px]"
-              >
-                <option value="">全部用户</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.phone}
+                <option value="">全部 · {skills.length}</option>
+                <option value="enabled">已启用 · {enabled}</option>
+                {[...new Set(skills.map(origin))].map((value) => (
+                  <option key={value} value={value}>
+                    {value} · {skills.filter((s) => origin(s) === value).length}
                   </option>
                 ))}
               </select>
-
-              <select
-                value={selectedVisibility}
-                onChange={(e) => setSelectedVisibility(e.target.value)}
-                className="h-8 px-2 rounded-md border border-hairline bg-canvas text-[13px] focus:outline-none cursor-pointer"
-              >
-                <option value="">全部可见性</option>
-                <option value="link_shared">私密链接</option>
-                <option value="shared">公开上架</option>
-                <option value="private">私有</option>
-              </select>
+              <AdminSearchInput
+                value={search}
+                onValueChange={setSearch}
+                aria-label="搜索解读技能"
+                placeholder="搜索名称或简介"
+              />
             </div>
-          </div>
-
-          {filtered.length === 0 ? (
-            <div className="text-center py-16">
-              <Puzzle size={24} className="mx-auto mb-2 text-muted" />
-              <p className="text-[13px] text-muted">
-                {customSkills.length
-                  ? '当前筛选下没有技能'
-                  : '暂无用户知识技能'}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {filtered.map((skill) => (
-                <SkillRow
-                  key={skill.id}
-                  skill={skill}
-                  detailHref={buildSkillDetailHref(skill.id)}
-                  onUpdateState={handleUpdateCustomSkillState}
-                />
-              ))}
-            </div>
+          </header>
+          {matches.map((s) => {
+            const ready =
+              s.storage.state === 'stored' && s.install_status === 'installed';
+            const pending =
+              s.released_revision_id &&
+              s.storage.current_revision_id !== s.released_revision_id;
+            return (
+              <article key={s.id} className="agent-row">
+                <i className="agent-stamp">
+                  {s.import_scope ? (
+                    <CloudDownload />
+                  ) : s.user_id ? (
+                    <ScrollText />
+                  ) : (
+                    <Sparkles />
+                  )}
+                </i>
+                <div className="agent-copy">
+                  <h3>
+                    <a
+                      href={toAdminDocumentHref(
+                        '/skills/detail?id=' + encodeURIComponent(s.id),
+                      )}
+                    >
+                      {s.skill_name}
+                    </a>
+                    <span className="agent-tag">{origin(s)}</span>
+                    {pending && (
+                      <span className="agent-tag warm">新版待应用</span>
+                    )}
+                  </h3>
+                  {s.description && (
+                    <p className="line-clamp-2">{s.description}</p>
+                  )}
+                  <small>
+                    {s.user_id ? '原件 ' + s.id.slice(0, 8) + ' · ' : ''}
+                    {ready
+                      ? s.storage.file_count +
+                        ' 个文件 · ' +
+                        s.content_length.toLocaleString() +
+                        ' 字'
+                      : SKILL_STORAGE_META[s.storage.state].label}{' '}
+                    · {formatSkillDate(s.updated_at)}
+                  </small>
+                </div>
+                <div className="desk-actions skill-actions">
+                  <a
+                    className="desk-button"
+                    href={toAdminDocumentHref(
+                      '/skills/detail?id=' + encodeURIComponent(s.id),
+                    )}
+                  >
+                    <FilePenLine size={15} />
+                    {!ready ? '查看' : s.user_id ? '查看与另存' : '编辑'}
+                  </a>
+                  <SkillReleaseControl
+                    skill={s}
+                    onDeleted={() => {
+                      setSkills((prev) =>
+                        prev.filter((row) => row.id !== s.id),
+                      );
+                      if (
+                        filter === origin(s) &&
+                        !skills.some(
+                          (other) =>
+                            other.id !== s.id && origin(other) === filter,
+                        )
+                      )
+                        setFilter('');
+                    }}
+                    onChanged={(row) =>
+                      setSkills((prev) =>
+                        prev.map((old) => (old.id === row.id ? row : old)),
+                      )
+                    }
+                  />
+                </div>
+              </article>
+            );
+          })}
+          {!matches.length && (
+            <p className="agent-empty">
+              {search || filter
+                ? '没有匹配的解读技能'
+                : '新建第一项解读技能，写下希望智能体参考的解读方法。'}
+            </p>
           )}
-
-          <div className="mt-8">
-            <CommentReviewPanel />
-          </div>
-        </>
+        </section>
+      ) : (
+        <section className="desk-panel agent-list">
+          <header>
+            <h2>
+              <Compass />
+              排盘工具
+            </h2>
+            <span className="desk-muted">对所有用户和智能体生效</span>
+          </header>
+          {charts.map((c) => {
+            const [Icon, desc] = chartTypes[c.dir] ?? [
+              CircleDot,
+              c.description,
+            ];
+            return (
+              <article className="agent-row" key={c.dir}>
+                <i className="agent-stamp" data-muted={!c.globally_enabled}>
+                  <Icon />
+                </i>
+                <div className="agent-copy">
+                  <h3>{c.skill_name}</h3>
+                  <p>{desc}</p>
+                </div>
+                <SettingSwitch
+                  label={c.skill_name}
+                  checked={c.globally_enabled}
+                  busy={busy === c.dir}
+                  disabled={!!busy}
+                  onChange={(v) => void toggleChart(c, v)}
+                />
+              </article>
+            );
+          })}
+        </section>
       )}
-    </>
-  );
-}
-
-export default function AdminSkillsPage() {
-  return (
-    <Suspense>
-      <AdminSkillsContent />
-    </Suspense>
+    </div>
   );
 }

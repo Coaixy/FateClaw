@@ -1,8 +1,3 @@
-import {
-  MEMBERSHIP_PLAN_KEY,
-  type MembershipPlanKey,
-} from '@fateclaw/contracts/membership';
-
 /**
  * 计费 HTTP 场景服务层。
  *
@@ -13,17 +8,13 @@ import {
 import type {
   BillingStatusDto,
   DailyUsageRowDto,
-  MembershipSubscribeResultDto,
   UsageStatsDto,
   WalletTransactionDto,
 } from '@fateclaw/contracts/billing';
 import type { SuccessResponse } from '@fateclaw/contracts/common';
 
 import {
-  MembershipSubscribeDebounceError,
-  subscribeMembershipWithWallet,
   getAccountsByUserId,
-  getMembershipEntitlements,
   getUserById,
   getVisibleWalletTransactionsByUserId,
   resetUserData,
@@ -32,18 +23,12 @@ import {
   updateUserSoulContent,
 } from '#infrastructure/db';
 import { getDailyUsageRows, getUsageStats } from '#infrastructure/daily-usage';
-import {
-  getMonthlyMeteredBillingSummary,
-  getMembershipBillingSummary,
-  getMembershipPlanSummaries,
-  getWalletBalanceSummary,
-} from './plans.js';
+import { getMonthlyMeteredBillingSummary } from './plans.js';
+import { walletBalanceSummary } from './wallet.js';
 import { fail, ok, type ServiceResult } from '#shared/service-result';
-import { getRedis } from '#infrastructure/redis';
 import {
   toBillingStatusDto,
   toDailyUsageRowsDto,
-  toMembershipSubscribeResultDto,
   toWalletTransactionsDto,
   toUsageStatsDto,
 } from '#contracts-adapter/billing-contract';
@@ -57,76 +42,8 @@ export async function getBillingOverview(
   }
 
   const billing = await getMonthlyMeteredBillingSummary(user.id);
-  const wallet = await getWalletBalanceSummary(user.id);
-  const [membership, membershipEntitlements, membershipPlans] =
-    await Promise.all([
-      getMembershipBillingSummary(user.id),
-      getMembershipEntitlements(user.id),
-      getMembershipPlanSummaries(),
-    ]);
-
-  return ok(
-    toBillingStatusDto({
-      billing,
-      wallet,
-      membership,
-      membershipEntitlements,
-      membershipPlans,
-    }),
-  );
-}
-
-/** All membership purchases for a user share the same debounce window. */
-const SUBSCRIBE_DEBOUNCE_MS = 10_000;
-
-export async function subscribeCurrentUserMembership(
-  userId: string,
-  planKey: MembershipPlanKey = MEMBERSHIP_PLAN_KEY,
-): Promise<ServiceResult<MembershipSubscribeResultDto>> {
-  const user = await getUserById(userId);
-  if (!user) {
-    return fail(404, '用户不存在');
-  }
-
-  // 幂等去抖：订阅每次调用都实扣月费（subscribeMembershipWithWallet 无幂等键），
-  // 连点/网络重试会重复扣费并叠加月数。用 Redis SET NX 短锁做去抖：
-  // - 成功开通后锁保留到 TTL 自然过期，挡住窗口内的重复点击；
-  // - 开通失败（未扣费）主动释放锁，允许用户（如充值后）立即重试；
-  // - Redis 异常时 fail-open，绝不因去抖阻断正常开通。
-  const lockKey = `membership:subscribe:lock:${user.id}:${planKey}`;
-  let lockAcquired = false;
-  try {
-    lockAcquired =
-      (await getRedis().set(
-        lockKey,
-        '1',
-        'PX',
-        SUBSCRIBE_DEBOUNCE_MS,
-        'NX',
-      )) !== null;
-  } catch {
-    lockAcquired = true;
-  }
-  if (!lockAcquired) {
-    return fail(409, '订阅处理中，请勿重复提交');
-  }
-
-  try {
-    const result = await subscribeMembershipWithWallet(user.id, planKey);
-    const wallet = await getWalletBalanceSummary(result.user.id);
-    const membership = await getMembershipBillingSummary(result.user.id);
-    return ok(toMembershipSubscribeResultDto({ membership, wallet }));
-  } catch (err) {
-    if (err instanceof MembershipSubscribeDebounceError) {
-      // DB 层去抖命中（Redis 去抖失效时的兜底）：正常的重复拦截而非开通失败，
-      // 保留 Redis 去抖锁，按与 Redis 去抖一致的语义返回 409。
-      return fail(409, err.message);
-    }
-    await getRedis()
-      .del(lockKey)
-      .catch(() => {});
-    return fail(400, err instanceof Error ? err.message : '开通会员失败');
-  }
+  const wallet = walletBalanceSummary(user);
+  return ok(toBillingStatusDto({ billing, wallet }));
 }
 
 export async function getBillingUsage(

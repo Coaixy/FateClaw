@@ -12,11 +12,8 @@ import { User } from '#shared/types';
 import { toUserDto } from '#contracts-adapter/auth-contract';
 import { isValidMainlandChinaPhone, normalizePhoneNumber } from './phone.js';
 import { verifySMSCaptcha } from './sms-captcha-service.js';
-import {
-  assertRegistrationInviteValid,
-  createRegisteredUser,
-} from '#infrastructure/repositories/registration-invites-repository';
-import { RegistrationInviteError } from './registration-invite-errors.js';
+import { createUser } from '#infrastructure/repositories/users-repository';
+import { RegistrationError } from './registration-errors.js';
 
 const SALT_ROUNDS = 10;
 const PASSWORD_MIN_LENGTH = 8;
@@ -26,20 +23,16 @@ export async function registerUser(
   password: string,
   smsCaptchaCode: string,
   clientIp: string,
-  inviteCode?: string,
 ): Promise<User> {
   const normalizedPhone = normalizePhoneNumber(phone);
   if (!isValidMainlandChinaPhone(normalizedPhone)) {
-    throw new RegistrationInviteError(400, '手机号格式不正确');
+    throw new RegistrationError(400, '手机号格式不正确');
   }
   if (password.length < PASSWORD_MIN_LENGTH)
-    throw new RegistrationInviteError(400, '密码至少 8 位');
-  const code = inviteCode?.trim() || undefined;
-  if (code) await assertRegistrationInviteValid(code);
-
+    throw new RegistrationError(400, '密码至少 8 位');
   const existing = await getUserByPhone(normalizedPhone);
   if (existing) {
-    throw new RegistrationInviteError(400, '该手机号已被注册');
+    throw new RegistrationError(400, '该手机号已被注册');
   }
 
   await verifySMSCaptcha(normalizedPhone, smsCaptchaCode, clientIp);
@@ -60,7 +53,17 @@ export async function registerUser(
     created_at: now,
   };
 
-  await createRegisteredUser(user, code);
+  try {
+    await createUser(user);
+  } catch (error) {
+    const conflict = error as { code?: string; constraint?: string };
+    if (
+      conflict?.code === '23505' &&
+      conflict.constraint === 'idx_users_phone_unique'
+    )
+      throw new RegistrationError(400, '该手机号已被注册');
+    throw error;
+  }
   return user;
 }
 

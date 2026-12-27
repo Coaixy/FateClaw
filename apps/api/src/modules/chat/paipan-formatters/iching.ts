@@ -85,9 +85,7 @@ function formatYaoLine(
     textField(yao, 'liuQin') ? `六亲 ${textField(yao, 'liuQin')}` : undefined,
     textField(yao, 'naJia') ? `纳甲 ${textField(yao, 'naJia')}` : undefined,
     textField(yao, 'naYin') ? `纳音 ${textField(yao, 'naYin')}` : undefined,
-    textField(yao, 'xingXiu')
-      ? `星宿 ${textField(yao, 'xingXiu')}`
-      : undefined,
+    textField(yao, 'xingXiu') ? `星宿 ${textField(yao, 'xingXiu')}` : undefined,
     textField(yao, 'suoBo') ? `锁泊 ${textField(yao, 'suoBo')}` : undefined,
     formatSuiXian(yao),
     zhiYao && yao.isMoving === true ? formatChangedYao(zhiYao) : undefined,
@@ -109,9 +107,7 @@ function formatChangedYao(yao: Record<string, unknown>): string | undefined {
     textField(yao, 'naJia') ? `纳甲 ${textField(yao, 'naJia')}` : undefined,
     textField(yao, 'liuQin') ? `六亲 ${textField(yao, 'liuQin')}` : undefined,
     textField(yao, 'naYin') ? `纳音 ${textField(yao, 'naYin')}` : undefined,
-    textField(yao, 'xingXiu')
-      ? `星宿 ${textField(yao, 'xingXiu')}`
-      : undefined,
+    textField(yao, 'xingXiu') ? `星宿 ${textField(yao, 'xingXiu')}` : undefined,
     textField(yao, 'suoBo') ? `锁泊 ${textField(yao, 'suoBo')}` : undefined,
     formatSuiXian(yao),
   ].filter((part): part is string => Boolean(part));
@@ -232,7 +228,9 @@ function formatXunKong(root: Record<string, unknown>): string | undefined {
     textField(root, 'monthKong')
       ? `月空${textField(root, 'monthKong')}`
       : undefined,
-    textField(root, 'dayKong') ? `日空${textField(root, 'dayKong')}` : undefined,
+    textField(root, 'dayKong')
+      ? `日空${textField(root, 'dayKong')}`
+      : undefined,
   ]);
   return text ? `旬空：${text}` : undefined;
 }
@@ -266,9 +264,7 @@ function formatFuShen(value: unknown): string | undefined {
     ? YAO_LABELS[hostPosition] || `${hostPosition}爻`
     : undefined;
   const parts = joinList([
-    textField(fu, 'fuLiuQin')
-      ? `六亲 ${textField(fu, 'fuLiuQin')}`
-      : undefined,
+    textField(fu, 'fuLiuQin') ? `六亲 ${textField(fu, 'fuLiuQin')}` : undefined,
     textField(fu, 'fuNaJia') ? `纳甲 ${textField(fu, 'fuNaJia')}` : undefined,
     textField(fu, 'fuNaYin') ? `纳音 ${textField(fu, 'fuNaYin')}` : undefined,
     hostLabel ? `伏于${hostLabel}` : undefined,

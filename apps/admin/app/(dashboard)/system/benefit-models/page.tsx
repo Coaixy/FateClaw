@@ -1,5 +1,5 @@
-import { ModelPoolConfigPanel } from '@/components/models/model-pool-config-panel';
+import { redirect } from 'next/navigation';
 
-export default function BenefitModelsPage() {
-  return <ModelPoolConfigPanel poolKey="benefit" />;
+export default function RetiredSettings() {
+  redirect('/overview');
 }

@@ -54,11 +54,16 @@ describe('historical Qimen exports', () => {
 
     for (const dto of [owned, shared]) {
       const entries = JSON.parse(dto.tool_context!);
-      expect(entries[1].output).toBe(promptText);
-      expect(entries[1].output).toContain('神 值符');
-      expect(entries[1].output).toContain('天乙：庚');
-      expect(entries[1].output).toContain('艮宫（庚）：寅:绝');
-      expect(entries[0]).toEqual(JSON.parse(originalContext)[0]);
+      const chart = entries.find(
+        (e: { skill: string }) => e.skill === 'qimen-paipan',
+      );
+      expect(chart.output).toBe(promptText);
+      expect(chart.output).toContain('神 值符');
+      expect(chart.output).toContain('天乙：庚');
+      expect(chart.output).toContain('艮宫（庚）：寅:绝');
+      if (dto === owned)
+        expect(entries[0]).toEqual(JSON.parse(originalContext)[0]);
+      else expect(entries).toHaveLength(1);
     }
     expect(message.tool_context).toBe(originalContext);
   });
@@ -78,4 +83,56 @@ describe('historical Qimen exports', () => {
       expect(dto.tool_context).toBe(tool_context);
     },
   );
+});
+
+it.each(['thinking', 'tool_trace'])(
+  'projects legacy %s without raw arguments and leaves stored history intact',
+  (kind) => {
+    const row = {
+      id: 'old',
+      is_bot_message: true,
+      content: 'private text',
+      tool_context: 'private source',
+      metadata: { kind, tool_name: 'read', tool_args: 'private path' },
+    } as NewMessage;
+    const dto = toMessageDto(row);
+    expect(dto.metadata?.kind).toBe('tool_trace');
+    expect(JSON.stringify(dto)).not.toContain('private');
+    expect(row.content).toBe('private text');
+  },
+);
+
+it('projects malformed historical bot responses as recoverable failures without altering user text or the old ledger', () => {
+  const body =
+    '<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name="create_paipan">userConfirmed';
+  const raw: NewMessage = {
+    id: 'original',
+    account_id: 'web:user-1',
+    sender: 'assistant',
+    sender_name: 'assistant',
+    is_bot_message: true,
+    timestamp: '2026-12-26T15:07:03Z',
+    metadata: { kind: 'final', actual_charge_coins: 0.24 },
+    content: body,
+  };
+  const dto = toMessageDto(raw);
+  const shared = toSharedChatSessionDto({
+    session: {
+      id: 'session-1',
+      account_id: 'web:user-1',
+      user_id: 'user-1',
+      title: 'test',
+      created_at: raw.timestamp,
+      updated_at: raw.timestamp,
+      deleted_at: null,
+    },
+    messages: [raw],
+  }).messages[0];
+  for (const msg of [dto, shared]) {
+    expect(msg.metadata?.kind).toBe('error');
+    expect(msg.content).not.toMatch(/DSML|create_paipan|userConfirmed|不扣/);
+  }
+  expect(dto.metadata?.actual_charge_coins).toBe(0.24);
+  expect(raw.content).toBe(body);
+  expect(toMessageDto({ ...raw, is_bot_message: false }).content).toBe(body);
 });

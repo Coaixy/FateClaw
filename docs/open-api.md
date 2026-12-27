@@ -1,15 +1,8 @@
 # Open API
 
-FateClaw exposes authenticated chart calculation and stateful Agent sessions under
-`/api/v1`. API-key management uses the separate JWT-authenticated `/api/api-keys`
-interface. External requests and responses use `snake_case`.
+> **Pre-V2 reference.** V2 does not register the external HTTP API or key-management endpoints. See the [V2 route inventory](api-reference.md#route-inventory).
 
-This reference describes the current routes in
-[`open-api-routes.ts`](../apps/api/src/interfaces/http/open-api-routes.ts),
-[`open-paipan-routes.ts`](../apps/api/src/interfaces/http/open-paipan-routes.ts), and
-[`open-session-routes.ts`](../apps/api/src/interfaces/http/open-session-routes.ts).
-Human-readable sample content is translated into English; actual chart text,
-labels, and error messages may be Chinese.
+The following pre-V2 examples describe archived integrations only.
 
 ## Authentication and key management
 

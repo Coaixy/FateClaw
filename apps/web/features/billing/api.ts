@@ -1,9 +1,7 @@
-import type { MembershipPlanKey } from '@fateclaw/contracts/membership';
 import type {
   BillingStatusDto,
   CreateRechargeOrderResponseDto,
   DailyUsageRowDto,
-  MembershipSubscribeResultDto,
   RechargeOrderDto,
   RechargePayTypeDto,
   RechargeStatsDto,
@@ -16,7 +14,6 @@ import { createAuthScopedInFlightCache } from '@/lib/auth-scoped-cache';
 import { requestJson } from '@/lib/http/client';
 
 export type BillingStatus = BillingStatusDto;
-export type MembershipSubscribeResult = MembershipSubscribeResultDto;
 export type WalletTransaction = WalletTransactionDto;
 export type UsageStats = UsageStatsDto;
 export type DailyUsageRow = DailyUsageRowDto;
@@ -69,14 +66,6 @@ export const billingApi = {
   dailyUsage: () => requestJson<DailyUsageRow[]>('/api/billing/usage/daily'),
   transactions: () =>
     requestJson<WalletTransaction[]>('/api/billing/transactions'),
-  subscribeMembership: (data?: { plan_key?: MembershipPlanKey }) =>
-    requestJson<MembershipSubscribeResult>(
-      '/api/billing/membership/subscribe',
-      {
-        method: 'POST',
-        body: data ? JSON.stringify(data) : undefined,
-      },
-    ).finally(clearBillingCache),
   rechargeOrders: () =>
     requestJson<RechargeOrder[]>('/api/billing/recharge/orders'),
   rechargeStats: () =>

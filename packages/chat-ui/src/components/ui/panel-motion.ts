@@ -7,6 +7,7 @@ import {
   type RefObject,
   type PointerEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 
 type Edge = 'left' | 'bottom';
 export const reducedMotion = () =>
@@ -56,12 +57,20 @@ export function usePanelDismiss(
       onClose();
       return;
     }
-    panel.dataset.closing = '';
     const floating = !left && matchMedia('(min-width: 768px)').matches;
+    // Interrupt the phone's slide-in at its current position. A drag adds
+    // an independent translate, which should settle as the sheet leaves.
+    const from =
+      !left && !floating
+        ? { transform: getComputedStyle(panel).transform }
+        : {};
     const to = floating
       ? { opacity: 0, translate: '0 12px', scale: '.98' }
-      : { translate: left ? '-100% 0' : '0 102%' };
-    const animation = panel.animate([{}, to], {
+      : left
+        ? { translate: '-100% 0' }
+        : { transform: 'translateY(102%)', translate: '0 0' };
+    panel.dataset.closing = '';
+    const animation = panel.animate([from, to], {
       duration: 210,
       easing: 'cubic-bezier(.4,0,.75,.35)',
       fill: 'forwards',
@@ -70,10 +79,12 @@ export function usePanelDismiss(
     animation.onfinish = () => {
       if (exit.current !== animation) return;
       exit.current = null;
+      // Keep the final frame until React has committed the close. Releasing
+      // it first flashes the open panel for one frame before unmount.
+      flushSync(onClose);
       animation.cancel();
       delete panel.dataset.closing;
       panel.style.removeProperty('translate');
-      onClose();
     };
   }, [enabled, left, onClose, ref]);
 

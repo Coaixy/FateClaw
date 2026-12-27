@@ -13,7 +13,6 @@ import { serviceStatusApi } from '@/features/service-status/api';
 import {
   serviceStatusHistory,
   visibleServiceStatus,
-  visibleBenefitSupply,
 } from '@/features/service-status/history';
 import { BrandSeal } from './brand/brand-marks';
 import { LanguageSwitcher } from './language-switcher';
@@ -78,12 +77,6 @@ export function ServiceStatusPage() {
   }, [refreshKey]);
 
   const networkData = data?.probe_kind === 'http_head' ? data : undefined;
-  const benefit = data?.services?.find(
-    (service) => service.pool_key === 'benefit',
-  );
-  const supply =
-    benefit && now !== null ? visibleBenefitSupply(benefit, now) : 'unknown';
-
   return (
     <div className="min-h-dvh bg-canvas text-ink">
       <header className="border-b border-hairline/70">
@@ -142,20 +135,12 @@ export function ServiceStatusPage() {
           </p>
         )}
         <section
-          className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2"
+          className="mb-5"
           aria-label={t('serviceStatus.history')}
         >
           <ServiceCheckHistory
-            label={t('modelChoice.paid')}
+            label={t('letfate.chatService')}
             service={networkData}
-            now={now}
-          />
-          <ServiceCheckHistory
-            label={t('modelChoice.benefit')}
-            service={networkData ? benefit : undefined}
-            supplyNote={
-              supply !== 'unknown' ? t(`modelChoice.${supply}`) : undefined
-            }
             now={now}
           />
         </section>

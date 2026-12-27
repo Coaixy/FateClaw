@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { closeAgentDb, getAgentAccountConcurrency } from './agent-db.js';
+import { closeAgentDb } from './agent-db.js';
+
 import { initContext } from './context.js';
 import {
   deliverDurableResult,
@@ -23,6 +24,9 @@ import {
   getBlockingRedis,
   getRedis,
 } from './redis.js';
+
+// Serialize turns per account. Global capacity is managed by the scheduler.
+const ACCOUNT_CONCURRENCY = 1;
 
 // 存活心跳：周期性写 `agent:heartbeat:{accountId}`（带 TTL）。宿主侧巡检任务
 // （inbox-stall-sweeper）用它把「runtime 掉线」的发现时间从 inbox 堆积的分钟级
@@ -66,6 +70,9 @@ async function loop(): Promise<void> {
   }, 10_000);
   replayTimer.unref();
 
+  // Serialize turns per account. Global capacity is managed by the scheduler.
+  const ACCOUNT_CONCURRENCY = 1;
+
   // 存活心跳：立即写一次，此后周期续写。SET 带 PX 过期，进程死亡/事件循环
   // 卡死后 key 自动消失，宿主侧即可判定掉线。
   const heartbeatKey = `agent:heartbeat:${ctx.accountId}`;
@@ -91,9 +98,8 @@ async function loop(): Promise<void> {
   };
   const inbox = createInboxConsumer({
     accountId: ctx.accountId,
-    getConcurrency: getAgentAccountConcurrency,
-    pop: (memberQueue, queue, timeout) =>
-      inboxRedis.brpop(memberQueue, queue, timeout),
+    concurrency: ACCOUNT_CONCURRENCY,
+    pop: (queue, timeout) => inboxRedis.brpop(queue, timeout),
     requeue: (queue, encrypted) => redis.lpush(queue, encrypted),
     processMessage: (raw) => processInboxMessage(ctx.accountId, raw, requests),
   });
@@ -200,7 +206,7 @@ async function loop(): Promise<void> {
   })();
 
   log(
-    `常驻 agent 已启动，账号 ${ctx.accountId}，通过 Redis BRPOP 监听，并发=${await getAgentAccountConcurrency()}`,
+    `常驻 agent 已启动，账号 ${ctx.accountId}，通过 Redis BRPOP 监听，并发=${ACCOUNT_CONCURRENCY}`,
   );
 
   await inbox.run();

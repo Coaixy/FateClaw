@@ -1,4 +1,6 @@
-# LetFate 2.0 开发计划
+# LetFate 2.0 开发计划原稿
+
+> 本文保留早期设计取舍。当前产品采用全站按量计费和站长统一发布，实际实现与验证范围见[后端重构记录](backend-refactor.md)。
 
 **[开发版进展与验证](implementation.md) · 原始排期 · 2026-12-25 · 代码基线 `854dc34e`**
 
@@ -76,7 +78,7 @@
 
 - 复用 [useChatDraft](../../apps/web/features/chat/hooks/use-chat-draft.ts)、[会话选择](../../apps/web/features/chat/hooks/use-chat-sessions.ts)、[消息发送](../../apps/web/features/chat/hooks/use-chat-messages.ts)。首屏与底部输入框共享草稿、焦点与输入法状态。保留停止、生成中写下一条、粘贴盘面、发送失败恢复。
 - 登录返回当前主要恢复文本。增加短期的待恢复上下文，包含目标路径、预览引用及过期时间。游客先核对归属，再带入当前账号；换账号、退出、过期后清理。不得将出生信息、预览引用或问题拼到 URL。登录完成不自动启动收费请求。
-- [模型选择](../../apps/web/features/model-settings/use-model-selection.ts) 仍负责服务可用性。将阻塞原因显示在相应操作旁，不能隐藏选择器后留下一个无法解释的灰色按钮。手动预览不受模型不可用、会员到期或欠费影响。
+- [对话服务检查](../../apps/web/features/model-settings/use-chat-service.ts) 仍负责服务可用性。将阻塞原因显示在相应操作旁，不能隐藏选择器后留下一个无法解释的灰色按钮。手动预览不受模型不可用、会员到期或欠费影响。
 - **验收**　中文输入法回车、Shift + Enter、多行、切历史再回来、登录取消、两个账号同设备、模型池不可用、失败重试，逐项确认草稿归属和请求次数。
 
 #### 06　排盘面板与阅读区 · 2–3 人日，依赖 05

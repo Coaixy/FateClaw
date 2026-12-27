@@ -1,5 +1,7 @@
 # Membership and billing
 
+> **Pre-V2 reference.** V2 uses one metered rate schedule and a shared execution queue. Historical cycles and ledger entries are retained. See the [V2 route inventory](api-reference.md#route-inventory).
+
 Membership uses one plan, `membership`. The configured display name can differ across installations. Disabling sales leaves current memberships active until expiry.
 
 | Capability | Non-member | Active member |

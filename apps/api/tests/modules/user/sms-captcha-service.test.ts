@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
-  mockAssertRegistrationInviteValid,
   mockGetUserByPhone,
   mockLoggerError,
   mockLoggerWarn,
@@ -12,7 +11,6 @@ const {
   mockRedisTtl,
   mockSendSmsVerifyCode,
 } = vi.hoisted(() => ({
-  mockAssertRegistrationInviteValid: vi.fn(),
   mockGetUserByPhone: vi.fn(),
   mockLoggerError: vi.fn(),
   mockLoggerWarn: vi.fn(),
@@ -76,10 +74,6 @@ vi.mock('#infrastructure/db', () => ({
   getUserByPhone: mockGetUserByPhone,
 }));
 
-vi.mock('#infrastructure/repositories/registration-invites-repository', () => ({
-  assertRegistrationInviteValid: mockAssertRegistrationInviteValid,
-}));
-
 vi.mock('#infrastructure/logger', () => ({
   logger: {
     error: mockLoggerError,
@@ -101,7 +95,6 @@ import { sendSMSCaptcha } from '#modules/user/sms-captcha-service';
 
 const PHONE_NUMBER = '13800138000';
 const CLIENT_IP = '203.0.113.7';
-const INVITE_CODE = '0123456789ABCDEF01234567';
 
 function successfulProviderResponse() {
   return {
@@ -114,7 +107,6 @@ function successfulProviderResponse() {
 
 describe('sendSMSCaptcha', () => {
   beforeEach(() => {
-    mockAssertRegistrationInviteValid.mockReset();
     mockGetUserByPhone.mockReset();
     mockLoggerError.mockReset();
     mockLoggerWarn.mockReset();
@@ -125,10 +117,6 @@ describe('sendSMSCaptcha', () => {
     mockRedisTtl.mockReset();
     mockSendSmsVerifyCode.mockReset();
 
-    mockAssertRegistrationInviteValid.mockResolvedValue({
-      valid: true,
-      expires_at: '2026-10-24T00:00:00Z',
-    });
     mockGetUserByPhone.mockResolvedValue(null);
     mockRedisEval.mockResolvedValue(1);
     mockRedisExpire.mockResolvedValue(1);
@@ -143,10 +131,8 @@ describe('sendSMSCaptcha', () => {
       clientIp: CLIENT_IP,
       phoneNumber: PHONE_NUMBER,
       type: 1,
-      inviteCode: INVITE_CODE,
     });
 
-    expect(mockAssertRegistrationInviteValid).toHaveBeenCalledWith(INVITE_CODE);
     expect(mockRedisSet).toHaveBeenCalledWith(
       expect.stringMatching(/^sms:captcha:send-lock:/),
       expect.any(String),
@@ -173,13 +159,11 @@ describe('sendSMSCaptcha', () => {
         clientIp: CLIENT_IP,
         phoneNumber: PHONE_NUMBER,
         type: 1,
-        inviteCode: INVITE_CODE,
       }),
       sendSMSCaptcha({
         clientIp: CLIENT_IP,
         phoneNumber: PHONE_NUMBER,
         type: 1,
-        inviteCode: INVITE_CODE,
       }),
     ]);
 
@@ -199,7 +183,6 @@ describe('sendSMSCaptcha', () => {
         clientIp: CLIENT_IP,
         phoneNumber: PHONE_NUMBER,
         type: 1,
-        inviteCode: INVITE_CODE,
       }),
     ).rejects.toMatchObject({
       publicMessage: '3分钟内只能发送一次短信验证码',
@@ -223,7 +206,6 @@ describe('sendSMSCaptcha', () => {
         clientIp: CLIENT_IP,
         phoneNumber: PHONE_NUMBER,
         type: 1,
-        inviteCode: INVITE_CODE,
       }),
     ).rejects.toMatchObject({
       publicMessage: '短信服务暂时不可用，请稍后再试',
@@ -239,35 +221,6 @@ describe('sendSMSCaptcha', () => {
     ]);
   });
 
-  it('rejects an invalid registration invite before Redis or SMS provider usage', async () => {
-    const invalidInvite = new Error('邀请码无效、已使用、已过期或暂不可用');
-    mockAssertRegistrationInviteValid.mockRejectedValueOnce(invalidInvite);
-
-    await expect(
-      sendSMSCaptcha({
-        clientIp: CLIENT_IP,
-        phoneNumber: PHONE_NUMBER,
-        type: 1,
-        inviteCode: 'invalid-invite',
-      }),
-    ).rejects.toBe(invalidInvite);
-
-    expect(mockAssertRegistrationInviteValid).toHaveBeenCalledWith(
-      'invalid-invite',
-    );
-    for (const redisOperation of [
-      mockRedisEval,
-      mockRedisExpire,
-      mockRedisIncr,
-      mockRedisSet,
-      mockRedisTtl,
-    ]) {
-      expect(redisOperation).not.toHaveBeenCalled();
-    }
-    expect(mockGetUserByPhone).not.toHaveBeenCalled();
-    expect(mockSendSmsVerifyCode).not.toHaveBeenCalled();
-  });
-
   it('allows registration SMS without an invitation while keeping verification and send limits', async () => {
     await sendSMSCaptcha({
       clientIp: CLIENT_IP,
@@ -275,7 +228,6 @@ describe('sendSMSCaptcha', () => {
       type: 1,
     });
 
-    expect(mockAssertRegistrationInviteValid).not.toHaveBeenCalled();
     expect(mockRedisSet).toHaveBeenCalledWith(
       expect.stringMatching(/^sms:captcha:send-lock:/),
       expect.any(String),
@@ -296,7 +248,6 @@ describe('sendSMSCaptcha', () => {
       type: 0,
     });
 
-    expect(mockAssertRegistrationInviteValid).not.toHaveBeenCalled();
     expect(mockSendSmsVerifyCode).toHaveBeenCalledOnce();
   });
 });

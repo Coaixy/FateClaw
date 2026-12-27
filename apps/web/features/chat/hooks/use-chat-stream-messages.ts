@@ -87,7 +87,11 @@ export function useChatStreamMessages(
   const toolTraceSequenceRef = useRef(0);
 
   const getActiveStreamingMessageIds = useCallback(
-    () => streamingMessageEntriesRef.current.map((entry) => entry.id),
+    () =>
+      [
+        ...streamingMessageEntriesRef.current,
+        ...toolTraceMessageEntriesRef.current,
+      ].map((entry) => entry.id),
     [],
   );
 
@@ -229,6 +233,7 @@ export function useChatStreamMessages(
       content: string,
       traceOptions: {
         key: string;
+        requestId?: string;
         toolName: string;
         status: 'running' | 'completed' | 'failed';
         path?: string;
@@ -239,6 +244,8 @@ export function useChatStreamMessages(
         (item) => item.key === traceOptions.key,
       );
       if (!entry) {
+        // The tool can start before the pending thinking snapshot's 50 ms batch.
+        flushStreamingMessageUpdates();
         entry = {
           key: traceOptions.key,
           id: `tool-trace-${Date.now()}-${toolTraceSequenceRef.current}`,
@@ -272,6 +279,7 @@ export function useChatStreamMessages(
           is_bot_message: true,
           metadata: {
             kind: 'tool_trace',
+            request_id: traceOptions.requestId,
             stage: `tool_${traceOptions.status}`,
             workflow: 'pi_runtime',
             tool_call_id: traceOptions.key,
@@ -291,7 +299,7 @@ export function useChatStreamMessages(
         return [...previous, nextMessage];
       });
     },
-    [sessionsRef, setMessages],
+    [flushStreamingMessageUpdates, sessionsRef, setMessages],
   );
 
   const projectToolCall = useCallback(
@@ -319,6 +327,7 @@ export function useChatStreamMessages(
         buildToolTraceContent({ toolName: event.toolName, status, path }),
         {
           key: event.toolCallId,
+          requestId: event.requestId,
           toolName: event.toolName,
           status,
           path,

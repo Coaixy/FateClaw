@@ -2,33 +2,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   mockGetBillingRequestReservationByRequestId,
-  mockGetMembershipOverview,
   mockGetUserById,
   mockReserveUserBalanceCoins,
   mockSettleUserModelChargeCoins,
   mockExpireUserBonusBalanceBefore,
-  mockUpdateMembershipConfig,
 } = vi.hoisted(() => ({
   mockGetBillingRequestReservationByRequestId: vi.fn(),
-  mockGetMembershipOverview: vi.fn(),
   mockGetUserById: vi.fn(),
   mockReserveUserBalanceCoins: vi.fn(),
   mockSettleUserModelChargeCoins: vi.fn(),
   mockExpireUserBonusBalanceBefore: vi.fn(),
-  mockUpdateMembershipConfig: vi.fn(),
 }));
 
 vi.mock('#infrastructure/db', () => ({
   getBillingRequestReservationByRequestId:
     mockGetBillingRequestReservationByRequestId,
-  getMembershipOverview: mockGetMembershipOverview,
   getMonthlyModelChargeCoins: vi.fn(),
   getUserById: mockGetUserById,
   expireUserBonusBalanceBefore: mockExpireUserBonusBalanceBefore,
   releaseUserBalanceReservation: vi.fn(),
   reserveUserBalanceCoins: mockReserveUserBalanceCoins,
   settleUserModelChargeCoins: mockSettleUserModelChargeCoins,
-  updateMembershipConfig: mockUpdateMembershipConfig,
 }));
 
 vi.mock('#infrastructure/daily-usage', () => ({
@@ -38,81 +32,19 @@ vi.mock('#infrastructure/daily-usage', () => ({
 
 vi.mock('#infrastructure/logger', () => ({
   logger: {
+    debug: vi.fn(),
     warn: vi.fn(),
   },
 }));
 
 import {
-  applyNonMemberPricingMarkup,
   BILLING_PRICE_MISCONFIGURED_MESSAGE,
-  NON_MEMBER_PRICE_MULTIPLIER,
   recoverStalePendingReservation,
   reserveBillingForRequest,
   settleBillingReservation,
   settleBillingReservationDetailed,
-  updateMembershipPlanConfig,
 } from '#modules/billing/plans';
 import { logger } from '#infrastructure/logger';
-
-it('rejects an unknown membership configuration identity without editing the canonical configuration', async () => {
-  mockUpdateMembershipConfig.mockClear();
-  await expect(
-    updateMembershipPlanConfig('unknown', { name: 'Changed name' }),
-  ).resolves.toEqual({
-    ok: false,
-    statusCode: 404,
-    error: '会员套餐配置不存在',
-  });
-  expect(mockUpdateMembershipConfig).not.toHaveBeenCalled();
-});
-
-describe('applyNonMemberPricingMarkup（非会员专家模式加价）', () => {
-  // 工厂：默认造一个 metered 官方模型快照，按 overrides 改字段；字段不全用 as never 绕类型。
-  const make = (overrides: Record<string, unknown> = {}) =>
-    ({
-      billingMode: 'metered',
-      source: 'official',
-      modelConfigId: 'model-1',
-      model: 'gpt-test',
-      inputTokenPricePerMillionCoins: 3,
-      outputTokenPricePerMillionCoins: 8,
-      ...overrides,
-    }) as never;
-
-  it('会员原价：membershipActive=true 时原样返回，不加价', () => {
-    const result = applyNonMemberPricingMarkup(make(), true);
-    expect(result.inputTokenPricePerMillionCoins).toBe(3);
-    expect(result.outputTokenPricePerMillionCoins).toBe(8);
-  });
-
-  it('非会员加价：metered 官方模型 input/output 单价均 ×系数', () => {
-    const result = applyNonMemberPricingMarkup(make(), false);
-    expect(result.inputTokenPricePerMillionCoins).toBe(
-      3 * NON_MEMBER_PRICE_MULTIPLIER,
-    );
-    expect(result.outputTokenPricePerMillionCoins).toBe(
-      8 * NON_MEMBER_PRICE_MULTIPLIER,
-    );
-  });
-
-  it('BYOK 豁免：source=custom 即便非会员也不加价（结算恒 0）', () => {
-    const result = applyNonMemberPricingMarkup(
-      make({ source: 'custom' }),
-      false,
-    );
-    expect(result.inputTokenPricePerMillionCoins).toBe(3);
-    expect(result.outputTokenPricePerMillionCoins).toBe(8);
-  });
-
-  it('非计费豁免：billingMode=none 不加价', () => {
-    const result = applyNonMemberPricingMarkup(
-      make({ billingMode: 'none' }),
-      false,
-    );
-    expect(result.inputTokenPricePerMillionCoins).toBe(3);
-    expect(result.outputTokenPricePerMillionCoins).toBe(8);
-  });
-});
 
 describe('metered billing plans', () => {
   beforeEach(() => {
@@ -132,14 +64,6 @@ describe('metered billing plans', () => {
     });
     mockGetBillingRequestReservationByRequestId.mockResolvedValue({
       request_id: 'request-1',
-    });
-    mockGetMembershipOverview.mockResolvedValue({
-      config: {
-        enabled: true,
-        monthly_price_coins: 30,
-      },
-      membership: null,
-      active: false,
     });
     mockSettleUserModelChargeCoins.mockResolvedValue({
       actualChargeCoins: 1,
@@ -183,7 +107,7 @@ describe('metered billing plans', () => {
     );
   });
 
-  it('uses prepared entitlement wallet without syncing bonus grants again', async () => {
+  it('uses the prepared wallet without syncing bonus grants again', async () => {
     await expect(
       reserveBillingForRequest({
         userId: 'user-1',
@@ -196,15 +120,12 @@ describe('metered billing plans', () => {
           inputTokenPricePerMillionCoins: 3,
           outputTokenPricePerMillionCoins: 8,
         } as never,
-        entitlementSnapshot: {
-          membershipActive: false,
+        wallet: {
           availableCoins: 10,
-          wallet: {
-            purchased_coins: 10,
-            bonus_coins: 0,
-            reserved_coins: 0,
-            inArrears: false,
-          },
+          purchasedCoins: 10,
+          bonusCoins: 0,
+          reservedCoins: 0,
+          inArrears: false,
         },
       }),
     ).resolves.toMatchObject({

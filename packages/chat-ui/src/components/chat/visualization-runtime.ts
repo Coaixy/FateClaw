@@ -2,7 +2,7 @@ import {
   parseSvgDiagram,
   SVG_NAMESPACE,
   type SvgDiagramNode,
-  type VisualizationArtifact,
+  type VisualizationInput,
 } from '@fateclaw/contracts/visualization';
 import type { TopLevelSpec } from 'vega-lite';
 
@@ -11,7 +11,7 @@ let renderSequence = 0;
 
 export async function mountVisualization(
   host: HTMLElement,
-  artifact: VisualizationArtifact,
+  artifact: VisualizationInput,
   onError: () => void,
 ): Promise<() => void> {
   const style = getComputedStyle(host);
@@ -72,7 +72,21 @@ export async function mountVisualization(
   if (artifact.type === 'mermaid') {
     const render = async () => {
       const { default: mermaid } = await import('mermaid');
+      // Portals can mount before a dialog has a measurable width.
+      const width =
+        host.clientWidth || host.ownerDocument.documentElement.clientWidth;
+      const narrow = width > 0 && width < 540;
       mermaid.initialize({
+        ...(narrow
+          ? {
+              flowchart: {
+                wrappingWidth: 114,
+                nodeSpacing: 28,
+                rankSpacing: 28,
+                padding: 8,
+              },
+            }
+          : {}),
         startOnLoad: false,
         securityLevel: 'strict',
         htmlLabels: false,
@@ -103,14 +117,49 @@ export async function mountVisualization(
           nodeTextColor: ink,
         },
       });
-      const { svg } = await mermaid.render(
-        `fateclaw-visual-${++renderSequence}`,
-        artifact.spec,
-      );
-      const document = new DOMParser().parseFromString(svg, 'image/svg+xml');
-      const root = document.documentElement;
-      if (root.localName !== 'svg' || document.querySelector('parsererror'))
-        throw new Error('Invalid diagram output');
+      const draw = async (spec: string) => {
+        const { svg } = await mermaid.render(
+          `fateclaw-visual-${++renderSequence}`,
+          spec,
+        );
+        const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+        const root = doc.querySelector('svg');
+        if (
+          !root ||
+          root.parentNode !== doc ||
+          doc.querySelector('parsererror')
+        )
+          throw new Error('Invalid diagram output');
+        return root;
+      };
+      let root = await draw(artifact.spec);
+      // A wide fan of nodes can shrink a 16px label to 5px on a phone.
+      // Only change the layout directive of a plain flowchart. Never edit its
+      // edges, labels, stored document or the copyable Markdown source.
+      const native = root.viewBox?.baseVal;
+      if (narrow && native && native.width > width * 1.5) {
+        const end = artifact.spec.indexOf('\n');
+        const header = artifact.spec.slice(0, end).trim();
+        if (
+          end > 0 &&
+          ['flowchart TD', 'flowchart TB', 'graph TD', 'graph TB'].includes(
+            header,
+          )
+        ) {
+          const alternate = await draw(
+            header.slice(0, -2) + 'LR' + artifact.spec.slice(end),
+          ).catch(() => null);
+          const box = alternate?.viewBox?.baseVal;
+          if (
+            alternate &&
+            box &&
+            box.width > 0 &&
+            box.width < native.width &&
+            box.height < box.width * 3
+          )
+            root = alternate;
+        }
+      }
       root.setAttribute('width', '100%');
       root.removeAttribute('height');
       root.style.maxWidth = '100%';

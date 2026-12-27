@@ -1,12 +1,5 @@
 /** The platform owns model configuration for every client. */
 
-export {
-  RUNTIME_CONFIG_LIMITS,
-  type RuntimeConfigValues,
-  type RuntimeConfigDto,
-  type RuntimeConfigUpdateDto,
-} from './runtime.js';
-
 export { modelPoolCooldown, type ModelPoolCooldown } from './cooldown.js';
 export { isOpenCodeGoBaseUrl, openCodeGoHeaders } from './opencode-go.js';
 export {
@@ -19,11 +12,7 @@ export {
 
 export type ModelPoolKey = 'official' | 'benefit';
 export type BenefitSupplyState =
-  | 'available'
-  | 'busy'
-  | 'exhausted'
-  | 'disabled'
-  | 'unknown';
+  'available' | 'busy' | 'exhausted' | 'disabled' | 'unknown';
 
 export interface BenefitPolicyDto {
   daily_turns: number;
@@ -58,12 +47,7 @@ export type ModelAuthModeDto =
   | 'gemini_api_key';
 
 export type ModelThinkingLevelDto =
-  | 'off'
-  | 'minimal'
-  | 'low'
-  | 'medium'
-  | 'high'
-  | 'xhigh';
+  'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
 
 export interface OfficialModelDto {
   id: string;
@@ -123,6 +107,7 @@ export interface AdminModelPoolNodeUpdateDto {
 }
 
 export interface AdminModelSettingsUpdateDto {
+  primary_node_id?: string;
   display_name: string;
   thinking_level: ModelThinkingLevelDto;
   input_token_price_per_million_coins: number;

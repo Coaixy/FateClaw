@@ -1,3 +1,4 @@
+import { agentInboxQueue } from '@fateclaw/contracts/agent';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { log } from './io.js';
 import { decodeAgentIpc } from './ipc-security.js';
@@ -6,12 +7,8 @@ type InboxEnvelope = [queue: string, encrypted: string];
 
 interface InboxConsumerOptions {
   accountId: string;
-  getConcurrency(): Promise<number>;
-  pop(
-    memberQueue: string,
-    queue: string,
-    timeoutSeconds: number,
-  ): Promise<InboxEnvelope | null>;
+  concurrency: number;
+  pop(queue: string, timeoutSeconds: number): Promise<InboxEnvelope | null>;
   requeue(queue: string, encrypted: string): Promise<unknown>;
   processMessage(raw: string): Promise<void>;
 }
@@ -22,28 +19,22 @@ export function createInboxConsumer(options: InboxConsumerOptions) {
   let receiveLoop: Promise<void> | undefined;
 
   async function waitForCapacity(): Promise<void> {
-    while (!stopping) {
-      const limit = await options.getConcurrency();
-      if (stopping || activeTasks.size < limit) return;
+    while (!stopping && activeTasks.size >= options.concurrency) {
       await Promise.race([...activeTasks, sleep(250)]);
     }
   }
 
   async function consume(): Promise<void> {
-    const normalQueue = `ipc:${options.accountId}:inbox`;
-    const memberQueue = `${normalQueue}:member`;
+    const inbox = agentInboxQueue(options.accountId);
     let pendingEnvelope: InboxEnvelope | null = null;
     while (!stopping) {
       try {
         await waitForCapacity();
         if (stopping) break;
 
-        pendingEnvelope ??= await options.pop(memberQueue, normalQueue, 1);
-        if (!pendingEnvelope) continue;
-
-        // Account policy can change while BRPOP is waiting.
-        await waitForCapacity();
+        pendingEnvelope ??= await options.pop(inbox, 1);
         if (stopping) break;
+        if (!pendingEnvelope) continue;
 
         const [queue, encrypted] = pendingEnvelope;
         pendingEnvelope = null;

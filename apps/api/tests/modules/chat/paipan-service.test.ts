@@ -2,10 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { createDirectPaipanFromPreview } from '#infrastructure/repositories/direct-paipan-repository';
 
-vi.mock('#infrastructure/repositories/benefit-repository', () => ({
-  getPreferredModelPool: async () => 'official',
-}));
-
 const {
   mockCreateFromPreview,
   mockFindCommit,

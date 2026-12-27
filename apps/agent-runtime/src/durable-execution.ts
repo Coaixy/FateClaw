@@ -1,3 +1,4 @@
+import { agentResultQueue } from '@fateclaw/contracts/agent';
 import { randomUUID } from 'node:crypto';
 import { getAgentDbPool } from './agent-db.js';
 import { log } from './io.js';
@@ -135,7 +136,7 @@ async function transmitResult(
   }
   try {
     await push(
-      request.outboxQueue ?? `ipc:${request.accountId}:outbox`,
+      request.outboxQueue ?? agentResultQueue(request.accountId),
       JSON.stringify(response),
     );
     return true;

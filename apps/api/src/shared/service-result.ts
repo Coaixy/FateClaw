@@ -3,8 +3,7 @@
  */
 
 export type ServiceResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; statusCode: number; error: string };
+  { ok: true; data: T } | { ok: false; statusCode: number; error: string };
 
 export function ok<T>(data: T): ServiceResult<T> {
   return { ok: true, data };

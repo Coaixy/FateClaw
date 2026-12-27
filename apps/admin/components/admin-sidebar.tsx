@@ -1,5 +1,6 @@
 'use client';
 
+import { BrandSeal } from '@fateclaw/chat-ui/components/brand/brand-marks';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { clearAdminKey } from '@/lib/admin-api';
@@ -11,6 +12,7 @@ import {
 } from '@/lib/admin-navigation';
 import {
   Activity,
+  BadgeCheck,
   CircleDot,
   LayoutDashboard,
   Users,
@@ -19,20 +21,34 @@ import {
   Puzzle,
   ScrollText,
   Bot,
+  SlidersHorizontal,
+  ChartNoAxesCombined,
   Brain,
-  Crown,
   ReceiptText,
   WalletCards,
-  Ticket,
-  Settings2,
   LogOut,
   Menu,
+  Sun,
+  Moon,
   X,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useIssueAwaitingCount } from '@/lib/use-issue-awaiting';
 
 const navItems = [
+  {
+    href: '/system/agent',
+    label: 'Agent 设置',
+    icon: SlidersHorizontal,
+    requiredScopes: ['admin:*'],
+  },
+  {
+    href: '/billing/costs',
+    label: '成本分析',
+    icon: ChartNoAxesCombined,
+    requiredScopes: ['admin:*'],
+  },
+
   {
     href: '/overview',
     label: '总览',
@@ -53,13 +69,13 @@ const navItems = [
   },
   {
     href: '/users',
-    label: '用户',
+    label: '用户管理',
     icon: Users,
     requiredScopes: ['users:read'],
   },
   {
     href: '/messages',
-    label: '消息',
+    label: '消息管理',
     icon: MessageSquare,
     requiredScopes: ['messages:read'],
   },
@@ -78,20 +94,14 @@ const navItems = [
   },
   {
     href: '/logs',
-    label: '日志',
+    label: '全局日志',
     icon: ScrollText,
     requiredScopes: ['admin:*'],
   },
   {
     href: '/system/models',
-    label: '付费模型',
+    label: '对话模型',
     icon: Bot,
-    requiredScopes: ['admin:*'],
-  },
-  {
-    href: '/system/runtime',
-    label: '运行配置',
-    icon: Settings2,
     requiredScopes: ['admin:*'],
   },
   {
@@ -101,27 +111,9 @@ const navItems = [
     requiredScopes: ['admin:*'],
   },
   {
-    href: '/system/benefit-models',
-    label: '免费模型',
-    icon: Bot,
-    requiredScopes: ['admin:*'],
-  },
-  {
     href: '/system/rewards',
     label: '充值配置',
     icon: WalletCards,
-    requiredScopes: ['admin:*'],
-  },
-  {
-    href: '/system/registration-invites',
-    label: '会员邀请',
-    icon: Ticket,
-    requiredScopes: ['admin:*'],
-  },
-  {
-    href: '/system/membership',
-    label: '会员配置',
-    icon: Crown,
     requiredScopes: ['admin:*'],
   },
 ] satisfies {
@@ -154,90 +146,136 @@ export function AdminSidebar({ session }: { session: AdminSession }) {
 
   const normalizedPathname = normalizeAdminPathname(pathname);
 
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    setDark(
+      root.classList.contains('dark') ||
+        (!root.classList.contains('light') &&
+          matchMedia('(prefers-color-scheme: dark)').matches),
+    );
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [open]);
+  const toggleTheme = () => {
+    const next = !dark;
+    document.documentElement.classList.toggle('dark', next);
+    document.documentElement.classList.toggle('light', !next);
+    localStorage.setItem('admin-theme', next ? 'dark' : 'light');
+    setDark(next);
+  };
+  const sections = [
+    { name: '工作台', paths: ['/overview'] },
+    {
+      name: 'AI 能力',
+      paths: ['/system/agent', '/skills', '/system/models', '/system/memory'],
+    },
+    {
+      name: '业务管理',
+      paths: [
+        '/users',
+        '/messages',
+        '/billing',
+        '/billing/costs',
+        '/system/rewards',
+      ],
+    },
+    { name: '运营管理', paths: ['/announcements', '/issues', '/logs'] },
+    { name: '系统', paths: ['/status'] },
+  ];
   return (
     <>
-      {/* Mobile top bar */}
-      <header className="fixed top-0 left-0 right-0 h-12 bg-canvas border-b border-hairline flex items-center gap-3 px-4 z-50 lg:hidden">
+      <header className="desk-mobile">
         <button
-          onClick={() => setOpen(!open)}
-          className="relative shrink-0 p-1.5 -ml-1 rounded-md text-muted hover:text-ink transition-colors cursor-pointer"
           aria-label="菜单"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
         >
-          {open ? <X size={20} /> : <Menu size={20} />}
-          {awaiting > 0 && !open && (
-            <span
-              aria-hidden="true"
-              className="absolute right-0.5 top-0.5 size-2 rounded-full bg-primary ring-2 ring-canvas"
-            />
-          )}
+          <Menu size={20} />
         </button>
-        <span className="text-sm font-semibold">命枢 Admin</span>
+        <span>守义 · 管理后台</span>
       </header>
-
-      {/* Mobile overlay */}
-      {open && (
-        <div
-          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
-          onClick={() => setOpen(false)}
-        />
-      )}
-
-      {/* Sidebar — desktop: always visible, mobile: slide-in drawer */}
-      <aside
-        className={`fixed top-0 left-0 h-full w-56 bg-canvas border-r border-hairline flex flex-col z-50 transition-transform duration-200 lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
-      >
-        {/* Logo */}
-        <div className="flex items-center px-4 h-14 border-b border-hairline">
-          <span className="text-sm font-semibold tracking-tight">
-            命枢 Admin
-          </span>
+      {open && <div className="desk-mask" onClick={() => setOpen(false)} />}
+      <aside className="desk-sidebar" data-open={open}>
+        <div className="desk-brand">
+          <BrandSeal className="size-8" />
+          <span>守义</span>
+          <small>管理后台</small>
+          <button
+            className="ml-auto lg:hidden"
+            aria-label="关闭菜单"
+            onClick={() => setOpen(false)}
+          >
+            <X size={19} />
+          </button>
         </div>
-
-        {/* Nav */}
-        <nav className="flex-1 px-2 py-3 space-y-0.5">
-          {visibleNavItems.map((item) => {
-            const active = normalizedPathname === item.href;
-            const Icon = item.icon;
-            const badge = item.href === '/issues' ? awaiting : 0;
+        <nav aria-label="管理导航">
+          {sections.map(({ name, paths }) => {
+            const items = paths
+              .map((path) => visibleNavItems.find((i) => i.href === path))
+              .filter((i) => !!i);
             return (
-              <Link
-                key={item.href}
-                href={item.href}
-                prefetch={false}
-                aria-label={
-                  badge > 0 ? `${item.label}，${badge} 个待官方回复` : undefined
-                }
-                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-md text-[13px] transition-colors duration-100 cursor-pointer ${
-                  active
-                    ? 'bg-surface-cream-strong text-ink font-medium'
-                    : 'text-muted hover:text-ink hover:bg-surface-card'
-                }`}
-              >
-                <Icon size={16} strokeWidth={active ? 2 : 1.5} />
-                {item.label}
-                {badge > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="ml-auto min-w-5 rounded-full bg-primary px-1.5 py-0.5 text-center text-[11px] font-medium leading-none text-on-primary"
-                  >
-                    {badge > 99 ? '99+' : badge}
-                  </span>
-                )}
-              </Link>
+              items.length > 0 && (
+                <div key={name}>
+                  <h2>{name}</h2>
+                  {items.map(({ href, icon: Icon, label }) => {
+                    const active =
+                      normalizedPathname === href ||
+                      (href !== '/billing' &&
+                        normalizedPathname.startsWith(href + '/'));
+                    const badge = href === '/issues' ? awaiting : 0;
+                    return (
+                      <Link
+                        key={href}
+                        href={href}
+                        prefetch={false}
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => setOpen(false)}
+                      >
+                        <Icon
+                          size={18}
+                          strokeWidth={active ? 2 : 1.7}
+                          aria-hidden
+                        />
+                        {label}
+                        {badge > 0 && (
+                          <span
+                            className="desk-count"
+                            aria-label={badge + ' 个待官方回复'}
+                          >
+                            {badge > 99 ? '99+' : badge}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              )
             );
           })}
         </nav>
-
-        {/* Bottom */}
-        <div className="px-2 py-3 border-t border-hairline">
+        <footer>
+          <span>
+            <BadgeCheck aria-hidden size={16} />
+            {session.role === 'owner' ? '站点所有者' : '用户管理员'}
+          </span>
           <button
-            onClick={handleLogout}
-            className="flex items-center gap-2.5 w-full px-2.5 py-2 rounded-md text-[13px] text-muted hover:text-error transition-colors duration-100 cursor-pointer"
+            aria-label={dark ? '切换日景' : '切换夜景'}
+            title={dark ? '切换日景' : '切换夜景'}
+            onClick={toggleTheme}
           >
-            <LogOut size={16} strokeWidth={1.5} />
-            退出管理
+            {dark ? <Sun size={17} /> : <Moon size={17} />}
           </button>
-        </div>
+          <button aria-label="退出管理" title="退出管理" onClick={handleLogout}>
+            <LogOut size={17} />
+          </button>
+        </footer>
       </aside>
     </>
   );

@@ -3,27 +3,11 @@ import { z } from 'zod';
 import {
   deleteConversationLogsForAdminUser,
   getChatSessionsForAdmin,
-  getConversationLogById,
-  getConversationLogByRequestId,
   getConversationLogSummaries,
   getMessagesForAdmin,
   getUserById,
-  cleanupPiSessionFilesForAdmin,
-  scanPiSessionOrphanFilesForAdmin,
   getAdminChatSessionDetail,
 } from '#modules/admin/admin-service';
-
-const PiSessionCleanupSchema = z.object({
-  mode: z.enum(['soft_deleted', 'inactive']),
-  inactive_days: z.number().int().min(1).max(3650).optional(),
-  limit: z.number().int().min(1).max(5000).optional(),
-});
-
-const PiSessionOrphanScanSchema = z.object({
-  action: z.enum(['audit', 'delete']).default('audit'),
-  limit: z.number().int().min(1).max(50_000).optional(),
-  sample_limit: z.number().int().min(1).max(100).optional(),
-});
 
 export async function adminConversationRoutes(
   app: FastifyInstance,
@@ -87,56 +71,37 @@ export async function adminConversationRoutes(
     },
   );
 
-  // POST /api/admin/chat-sessions/pi-sessions/cleanup — 清理站内 AI Chat 的 Pi session 本地文件
-  app.post('/chat-sessions/pi-sessions/cleanup', async (request, reply) => {
-    const parsed = PiSessionCleanupSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: parsed.error.issues[0]?.message || '参数错误' });
-    }
-    return cleanupPiSessionFilesForAdmin({
-      mode: parsed.data.mode,
-      inactiveDays: parsed.data.inactive_days,
-      limit: parsed.data.limit,
-    });
+  app.get('/logs', async (request, reply) => {
+    const parsed = z
+      .object({
+        accountId: z.string().trim().min(1).max(256).optional(),
+        q: z.string().trim().max(256).optional(),
+        source: z.enum(['tools', 'text', 'waived']).optional(),
+        result: z
+          .enum(['success', 'interrupted', 'user_stop', 'failed'])
+          .optional(),
+        chart: z.string().max(60).optional(),
+        charge: z.enum(['charged', 'pending', 'review']).optional(),
+        minMs: z.coerce.number().int().min(0).max(3600000).optional(),
+        since: z.string().datetime({ offset: true }).optional(),
+        before: z.string().datetime({ offset: true }).optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(20),
+        offset: z.coerce.number().int().nonnegative().max(10000000).default(0),
+      })
+      .safeParse(request.query);
+    if (!parsed.success)
+      return reply.code(400).send({ error: '日志筛选条件无效' });
+    const { accountId, limit, before, ...filters } = parsed.data;
+    return getConversationLogSummaries(accountId, limit, before, filters);
   });
 
-  // POST /api/admin/chat-sessions/pi-sessions/orphans/scan — 审计/删除安全的 Pi session 孤儿文件
-  app.post(
-    '/chat-sessions/pi-sessions/orphans/scan',
-    async (request, reply) => {
-      const parsed = PiSessionOrphanScanSchema.safeParse(request.body);
-      if (!parsed.success) {
-        return reply
-          .code(400)
-          .send({ error: parsed.error.issues[0]?.message || '参数错误' });
-      }
-      return scanPiSessionOrphanFilesForAdmin({
-        action: parsed.data.action,
-        limit: parsed.data.limit,
-        sampleLimit: parsed.data.sample_limit,
-      });
-    },
-  );
-
-  // GET /api/admin/logs?accountId=xxx&limit=20&before=xxx — 查看完整对话日志
-  app.get<{
-    Querystring: { accountId?: string; limit?: string; before?: string };
-  }>('/logs', async (request, reply) => {
-    const { accountId, limit: limitStr, before } = request.query;
-    if (!accountId) {
-      return reply.code(400).send({ error: '缺少 accountId 参数' });
-    }
-    const limit = Math.min(parseInt(limitStr || '20', 10) || 20, 100);
-    return getConversationLogSummaries(accountId, limit, before || undefined);
-  });
-
-  // GET /api/admin/logs/:logId — 查看单条完整日志
+  // Direct links use the same bounded projection, including for historical logs.
   app.get<{ Params: { logId: string } }>(
     '/logs/:logId',
     async (request, reply) => {
-      const log = await getConversationLogById(request.params.logId);
+      const [log] = await getConversationLogSummaries(undefined, 1, undefined, {
+        logId: request.params.logId,
+      });
       if (!log) {
         return reply.code(404).send({ error: '日志不存在' });
       }
@@ -144,15 +109,12 @@ export async function adminConversationRoutes(
     },
   );
 
-  // GET /api/admin/logs/by-request/:requestId — 按 requestId 精确定位单条日志
-  //
-  // **注意**：本接口返回的 trace_events 包含 tool_call args、prompt preview 等
-  // 高敏感数据，仅限 admin 排障使用。鉴权由路由前缀的全局 onRequest hook
-  // （x-admin-key 校验）保证，不要把此接口暴露到普通用户路径。
   app.get<{ Params: { requestId: string } }>(
     '/logs/by-request/:requestId',
     async (request, reply) => {
-      const log = await getConversationLogByRequestId(request.params.requestId);
+      const [log] = await getConversationLogSummaries(undefined, 1, undefined, {
+        requestId: request.params.requestId,
+      });
       if (!log) {
         return reply.code(404).send({ error: '日志不存在' });
       }

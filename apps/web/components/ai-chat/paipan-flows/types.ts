@@ -114,7 +114,6 @@ export interface PaipanFlowProps {
   helpers: PaipanFlowHelpers;
   onChange: (path: string[], value: unknown) => void;
   onManyChanges: (changes: PaipanFlowChange[]) => void;
-  prefillContent?: ReactNode;
   finalContent?: ReactNode;
 }
 

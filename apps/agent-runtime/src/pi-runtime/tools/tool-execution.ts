@@ -1,6 +1,5 @@
 import type { AgentToolResult } from '@earendil-works/pi-coding-agent';
 
-import { appendTranscriptEvent } from '#agent/transcript-store';
 import { traceEvent } from '#agent/trace';
 import type { RequestScope } from '#agent/request-scope';
 import type { PiToolExecutionRecord } from '#agent/pi-runtime/types';
@@ -59,6 +58,8 @@ export function completePiToolExecution<TDetails extends { output: string }>({
   startedAt: number;
   traceFields?: Record<string, unknown>;
 }): AgentToolResult<TDetails> {
+  if (options.requestScope.shared)
+    return { content: [{ type: 'text', text: output }], details };
   options.recordExecution({
     invocation: {
       id: toolCallId,
@@ -68,7 +69,7 @@ export function completePiToolExecution<TDetails extends { output: string }>({
     output,
     isError,
   });
-  appendTranscriptEvent(options.requestScope, {
+  options.requestScope.transcript.push({
     type: 'tool_use',
     invocation: {
       id: toolCallId,
@@ -77,7 +78,7 @@ export function completePiToolExecution<TDetails extends { output: string }>({
       source: 'model',
     },
   });
-  appendTranscriptEvent(options.requestScope, {
+  options.requestScope.transcript.push({
     type: 'tool_result',
     invocationId: toolCallId,
     ok: !isError,
@@ -98,8 +99,6 @@ export function completePiToolExecution<TDetails extends { output: string }>({
       type: 'agent_timing',
       stage: 'tool',
       durationMs: Date.now() - startedAt,
-      toolName,
-      outputBytes: Buffer.byteLength(output, 'utf8'),
     },
     options.requestScope,
   );

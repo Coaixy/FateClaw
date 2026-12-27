@@ -110,8 +110,6 @@ async function setup(
       canEdit: vi.fn(async () => true),
       update: vi.fn(async () => true),
     },
-    skillCatalog: { listEffectiveUserSkills: vi.fn(async () => []) },
-    skillRevisions: { readRevision: vi.fn(async () => null) },
   };
   const input: ContainerInput = {
     accountId: 'web:synthetic-user',

@@ -1,20 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BENEFIT_POLICY } from '@fateclaw/contracts/model-settings';
 const entitlement = vi.hoisted(() => vi.fn());
-vi.mock('#modules/billing/entitlements', () => ({
-  getRuntimeEntitlementSnapshot: entitlement,
-}));
-vi.mock('#infrastructure/repositories/benefit-repository', () => ({
-  getBenefitAllowance: vi.fn(async (userId?: string) => ({
-    remaining_turns: userId ? 3 : null,
-    resets_at: '2026-10-17T00:00:00+08:00',
-  })),
-  getBenefitSupply: vi.fn(async () => 'disabled'),
-  getPreferredModelPool: vi.fn(async () => 'official'),
+vi.mock('#modules/billing/wallet', () => ({
+  getRequestWalletSnapshot: entitlement,
 }));
 
 const db = vi.hoisted(() => ({
-  getRuntimeConfig: vi.fn(),
   getPlatformModelSettings: vi.fn(),
   getPlatformModelRuntimeSettings: vi.fn(),
   getSystemSecret: vi.fn(),
@@ -24,15 +15,8 @@ const db = vi.hoisted(() => ({
 }));
 vi.mock('#infrastructure/db', () => db);
 import {
-  getAgentConcurrencyLimit,
-  getLocalAgentRuntimePolicy,
-  getPiSessionHealthPolicy,
-  getSkillBundleLimitsPolicy,
   getSystemConfigOverview,
   getUserModelSettingsOverview,
-  getUserSkillLimitPolicy,
-  listPublicOfficialModels,
-  resolveOfficialRuntimeByModelKey,
   resolveUserLlmRuntime,
   saveOfficialModelSettings,
 } from '#modules/system/system-config';
@@ -126,38 +110,19 @@ beforeEach(() => {
 
 describe('official model pool', () => {
   it.each([true, false])(
-    'reports free-model eligibility for membershipActive=%s without changing configured limits',
-    async (membershipActive) => {
-      entitlement.mockResolvedValue({ membershipActive });
-      db.getPlatformModelSettings.mockImplementation(async (poolKey) =>
-        poolKey === 'benefit'
-          ? {
-              ...benefitSettings,
-              pool: {
-                ...benefitSettings.pool,
-                benefit_policy: { daily_turns: 7, concurrency_limit: 4 },
-              },
-            }
-          : settings,
-      );
-      expect(
-        (await getUserModelSettingsOverview('user')).benefit,
-      ).toMatchObject({
-        eligible: membershipActive,
-        daily_turns: 7,
-        remaining_turns: membershipActive ? 3 : null,
+    'uses one configured price with no allowance or markup, previous membership=%s',
+    async (member) => {
+      entitlement.mockResolvedValue({ membershipActive: member });
+      const overview = await getUserModelSettingsOverview('user');
+      expect(overview.preferred_pool).toBeUndefined();
+      expect(overview.benefit).toBeUndefined();
+      expect(overview.model).toMatchObject({
+        input_token_price_per_million_coins: 2,
+        output_token_price_per_million_coins: 8,
       });
+      expect(entitlement).not.toHaveBeenCalled();
     },
   );
-  it('shows the current non-member prices without mutating canonical pool prices', async () => {
-    entitlement.mockResolvedValue({ membershipActive: false });
-    const overview = await getUserModelSettingsOverview('user');
-    expect(overview.model).toMatchObject({
-      input_token_price_per_million_coins: 3,
-      output_token_price_per_million_coins: 12,
-    });
-    expect(settings.pool.input_token_price_per_million_coins).toBe(2);
-  });
   it('captures different providers together with a common capacity, prices and thinking level', async () => {
     db.getPlatformModelSettings.mockResolvedValue({
       ...settings,
@@ -211,12 +176,6 @@ describe('official model pool', () => {
   });
 
   it('publishes a single stable pool alias and hides node connections and credentials', async () => {
-    expect(await listPublicOfficialModels()).toEqual([
-      { model_key: 'official', display_name: 'Official pool' },
-    ]);
-    expect(await resolveOfficialRuntimeByModelKey('official')).not.toBeNull();
-    expect(await resolveOfficialRuntimeByModelKey()).not.toBeNull();
-    expect(await resolveOfficialRuntimeByModelKey('provider-a')).toBeNull();
     const overview = await getUserModelSettingsOverview('user');
     expect(overview.model).toMatchObject({
       model_name: 'official',
@@ -271,9 +230,8 @@ describe('official model pool', () => {
       poolKey === 'benefit' ? benefitSettings : { ...settings, nodes: [] },
     );
     await expect(resolveUserLlmRuntime('user')).rejects.toThrow(
-      '官方模型暂不可用',
+      '对话服务暂不可用',
     );
-    expect(await listPublicOfficialModels()).toEqual([]);
     expect(await getUserModelSettingsOverview()).toMatchObject({ model: null });
     expect(await getSystemConfigOverview()).toMatchObject({
       model: { has_secret: false },
@@ -328,28 +286,6 @@ describe('official model pool', () => {
 });
 
 describe('pool updates', () => {
-  it('activates configured free nodes without manually declared upstream quotas', async () => {
-    const configured = {
-      ...benefitSettings,
-      pool: { ...benefitSettings.pool, enabled: true },
-      nodes: settings.nodes,
-    };
-    db.getPlatformModelSettings.mockResolvedValue(configured);
-    db.savePlatformModelConfig.mockResolvedValue(configured);
-    await expect(
-      saveOfficialModelSettings(
-        { ...update, enabled: true, benefit_policy: DEFAULT_BENEFIT_POLICY },
-        'benefit',
-      ),
-    ).resolves.toMatchObject({ enabled: true });
-    expect(await resolveUserLlmRuntime('user', 'benefit')).toMatchObject({
-      poolKey: 'benefit',
-      billingMode: 'none',
-      contextWindowTokens: 256_000,
-      maxOutputTokens: 20_480,
-      poolNodes: [{ modelConfigId: model.id }],
-    });
-  });
   it('normalizes node fields and sends all settings to the same atomic writer', async () => {
     await saveOfficialModelSettings({
       ...update,
@@ -366,7 +302,6 @@ describe('pool updates', () => {
       poolKey: 'official',
       revision: undefined,
       enabled: undefined,
-      benefitPolicy: undefined,
       displayName: 'Official pool',
       thinkingLevel: 'low',
       inputTokenPricePerMillionCoins: 2,
@@ -402,50 +337,5 @@ describe('pool updates', () => {
       }),
     ).rejects.toMatchObject({ statusCode: 400 });
     expect(db.savePlatformModelConfig).not.toHaveBeenCalled();
-  });
-});
-
-describe('admin runtime policies', () => {
-  it('uses persisted policies for every runtime and Skill limit', async () => {
-    db.getRuntimeConfig.mockResolvedValue({
-      agent_concurrency_limit: 3,
-      local_agent_max_processes: 2,
-      local_agent_idle_ttl_ms: 120_000,
-      pi_session_health_enabled: true,
-      pi_session_inactive_cleanup_days: 45,
-      pi_session_orphan_grace_days: 60,
-      user_skill_max_count: 12,
-      skill_bundle_max_files: 20,
-      skill_bundle_max_file_chars: 2000,
-      skill_bundle_max_total_chars: 8000,
-      skill_bundle_max_zip_bytes: 4096,
-    });
-    expect(await getAgentConcurrencyLimit()).toBe(3);
-    expect(await getLocalAgentRuntimePolicy()).toEqual({
-      maxProcesses: 2,
-      idleTtlMs: 120_000,
-    });
-    expect(await getPiSessionHealthPolicy()).toEqual({
-      enabled: true,
-      inactiveCleanupDays: 45,
-      orphanGraceDays: 60,
-    });
-    expect(await getUserSkillLimitPolicy()).toBe(12);
-    expect(await getSkillBundleLimitsPolicy()).toEqual({
-      max_files: 20,
-      max_file_chars: 2000,
-      max_total_chars: 8000,
-      max_zip_bytes: 4096,
-    });
-  });
-
-  it('propagates an unavailable policy instead of substituting fixed limits', async () => {
-    db.getRuntimeConfig.mockRejectedValue(new Error('policy unavailable'));
-    await expect(getAgentConcurrencyLimit()).rejects.toThrow(
-      'policy unavailable',
-    );
-    await expect(getLocalAgentRuntimePolicy()).rejects.toThrow(
-      'policy unavailable',
-    );
   });
 });

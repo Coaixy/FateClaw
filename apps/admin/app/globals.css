@@ -2,6 +2,18 @@
 @import 'highlight.js/styles/github-dark.css';
 @import '@fateclaw/chat-ui/chat.css';
 
+@import './workspace.css';
+@import './overview.css';
+@import './agent.css';
+
+@font-face {
+  font-family: 'LetFate Song';
+  src: url('/fonts/song.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+2000-206F, U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
+}
+
 @source '../../../packages/chat-ui/src';
 
 @theme {
@@ -56,7 +68,8 @@
   --color-chart-badge: rgba(232, 165, 90, 0.14);
 
   /* Typography */
-  --font-sans: 'Songti SC', 'Noto Serif CJK SC', 'STSong', 'SimSun', ui-serif, serif;
+  --font-sans:
+    'Songti SC', 'Noto Serif CJK SC', 'STSong', 'SimSun', ui-serif, serif;
   --font-display: var(--font-sans);
   --font-body: var(--font-sans);
   --font-mono: 'SFMono-Regular', 'Menlo', 'Consolas', ui-monospace, monospace;
@@ -71,64 +84,90 @@
   --radius-full: 9999px;
 }
 
-/* 全站正文和 Tailwind font-sans 工具类统一走系统宋体/衬线回退，避免加载大体积字体文件。 */
+/* Workspace colors follow the user site's day/night paper. */
 :root {
-  --font-sans: 'Songti SC', 'Noto Serif CJK SC', 'STSong', 'SimSun', ui-serif, serif;
-  --font-display: var(--font-sans);
+  --color-canvas: #faf9f6;
+  --color-surface-card: #fffefa;
+  --color-surface-soft: #f4f4ee;
+  --color-surface-cream-strong: #e9efea;
+  --color-primary: #a73f2b;
+  --color-primary-active: #8d301d;
+  --color-ink: #272b28;
+  --color-muted: #626c66;
+  --color-muted-soft: #747b73;
+  --color-hairline: #dedfd7;
+  --color-hairline-soft: #eaeae2;
+  --color-success: #37705a;
+  --color-warning: #93601e;
+  --color-body: #444d46;
+  --color-body-strong: #2a322f;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei',
+    sans-serif;
   --font-body: var(--font-sans);
-}
+  --font-display:
+    'LetFate Song', 'Songti SC', 'STSong', 'Noto Serif CJK SC', serif;
+  --font-number:
+    'Avenir Next', 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif;
+  --jade-rich: light-dark(#22655c, #7ec3ae);
+  --jade-light: light-dark(#5b9b89, #b0d7c3);
+  --azure: light-dark(#456d91, #8cb5d7);
+  --gold: light-dark(#9c6b26, #deb470);
+  --clay: light-dark(#c26142, #e79070);
+  --jade: #3e615b;
 
-/* Dark Mode: Navy Surface Mapping */
+  --rail: #f1f2ec;
+  --river: url(/art/river-preview.webp);
+  color-scheme: light;
+}
 :root.dark {
-  --color-canvas: #181715;
-  --color-surface-soft: #1f1e1b;
-  --color-surface-card: #1f1e1b;
-  --color-surface-cream-strong: #252320;
-  --color-hairline: #2a2824;
-  --color-hairline-soft: #22201d;
-  --color-ink: #faf9f5;
-  --color-body: #a09d96;
-  --color-body-strong: #d4d1cb;
-  --color-muted: #a09d96;
-  --color-muted-soft: #6c6a64;
-  --color-primary-disabled: #3d3a36;
-  --color-chart-metal: #ecc864;
-  --color-chart-wood: #79c892;
-  --color-chart-water: #7ac0e0;
-  --color-chart-fire: #e08d70;
-  --color-chart-earth: #c49a6a;
-  --color-chart-line: #d4d1cb;
-  --color-chart-line-muted: #8e8b82;
-  --color-chart-highlight: rgba(204, 120, 92, 0.16);
-  --color-chart-badge: rgba(232, 165, 90, 0.18);
-}
+  --color-canvas: #1c1f1d;
+  --color-surface-card: #242926;
+  --color-surface-soft: #292f2b;
+  --color-surface-cream-strong: #333f39;
+  --color-primary: #d97960;
+  --color-primary-active: #c0644c;
+  --color-ink: #eceeea;
+  --color-muted: #afb8b0;
+  --color-muted-soft: #939f98;
+  --color-hairline: #3b423b;
+  --color-hairline-soft: #333934;
+  --color-body: #c9d2cb;
+  --color-body-strong: #e5e8e3;
+  --color-success: #87c59f;
+  --color-warning: #e6b471;
+  --color-error: #f18774;
+  --jade: #9bbdb2;
 
+  --rail: #202521;
+  --river: url(/art/moonriver-preview.webp);
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
-    --color-canvas: #181715;
-    --color-surface-soft: #1f1e1b;
-    --color-surface-card: #1f1e1b;
-    --color-surface-cream-strong: #252320;
-    --color-hairline: #2a2824;
-    --color-hairline-soft: #22201d;
-    --color-ink: #faf9f5;
-    --color-body: #a09d96;
-    --color-body-strong: #d4d1cb;
-    --color-muted: #a09d96;
-    --color-muted-soft: #6c6a64;
-    --color-primary-disabled: #3d3a36;
-    --color-chart-metal: #ecc864;
-    --color-chart-wood: #79c892;
-    --color-chart-water: #7ac0e0;
-    --color-chart-fire: #e08d70;
-    --color-chart-earth: #c49a6a;
-    --color-chart-line: #d4d1cb;
-    --color-chart-line-muted: #8e8b82;
-    --color-chart-highlight: rgba(204, 120, 92, 0.16);
-    --color-chart-badge: rgba(232, 165, 90, 0.18);
+    --color-canvas: #1c1f1d;
+    --color-surface-card: #242926;
+    --color-surface-soft: #292f2b;
+    --color-surface-cream-strong: #333f39;
+    --color-primary: #d97960;
+    --color-primary-active: #c0644c;
+    --color-ink: #eceeea;
+    --color-muted: #afb8b0;
+    --color-muted-soft: #939f98;
+    --color-hairline: #3b423b;
+    --color-hairline-soft: #333934;
+    --color-body: #c9d2cb;
+    --color-body-strong: #e5e8e3;
+    --color-success: #87c59f;
+    --color-warning: #e6b471;
+    --color-error: #f18774;
+    --jade: #9bbdb2;
+
+    --rail: #202521;
+    --river: url(/art/moonriver-preview.webp);
+    color-scheme: dark;
   }
 }
-
 /* Base */
 * {
   border-color: var(--color-hairline);
@@ -177,137 +216,310 @@ body {
 }
 
 /* Scrollbar */
-::-webkit-scrollbar { width: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--color-hairline); border-radius: 3px; }
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-hairline);
+  border-radius: 3px;
+}
 
-.scrollbar-hide::-webkit-scrollbar { display: none; }
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
 
 /* Safe Area */
-.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
 
 /* Keep existing animation keyframes unchanged from the original file */
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(40px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(24px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes scale-in {
-  from { opacity: 0; transform: scale(0.92); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes glow-pulse {
-  0%, 100% { opacity: 0.4; }
-  50% { opacity: 0.7; }
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 0.7;
+  }
 }
 
 @keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
 }
 
-.animate-fade-in-up { animation: fade-in-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-fade-in { animation: fade-in 0.6s ease-out both; }
-.animate-scale-in { animation: scale-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-glow-pulse { animation: glow-pulse 4s ease-in-out infinite; }
-.animate-float { animation: float 6s ease-in-out infinite; }
+.animate-fade-in-up {
+  animation: fade-in-up 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-fade-in {
+  animation: fade-in 0.6s ease-out both;
+}
+.animate-scale-in {
+  animation: scale-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-glow-pulse {
+  animation: glow-pulse 4s ease-in-out infinite;
+}
+.animate-float {
+  animation: float 6s ease-in-out infinite;
+}
 
 @keyframes gradient-xy {
-  0%, 100% { background-size: 400% 400%; background-position: left center; }
-  50% { background-size: 200% 200%; background-position: right center; }
+  0%,
+  100% {
+    background-size: 400% 400%;
+    background-position: left center;
+  }
+  50% {
+    background-size: 200% 200%;
+    background-position: right center;
+  }
 }
-.animate-gradient-xy { animation: gradient-xy 8s ease infinite; }
+.animate-gradient-xy {
+  animation: gradient-xy 8s ease infinite;
+}
 
 @keyframes grid-fade {
-  from { opacity: 0.1; }
-  to { opacity: 0.4; }
+  from {
+    opacity: 0.1;
+  }
+  to {
+    opacity: 0.4;
+  }
 }
-.animate-grid-fade { animation: grid-fade 4s ease-in-out infinite alternate; }
+.animate-grid-fade {
+  animation: grid-fade 4s ease-in-out infinite alternate;
+}
 
-.delay-100 { animation-delay: 100ms; }
-.delay-200 { animation-delay: 200ms; }
-.delay-300 { animation-delay: 300ms; }
-.delay-400 { animation-delay: 400ms; }
-.delay-500 { animation-delay: 500ms; }
-.delay-600 { animation-delay: 600ms; }
+.delay-100 {
+  animation-delay: 100ms;
+}
+.delay-200 {
+  animation-delay: 200ms;
+}
+.delay-300 {
+  animation-delay: 300ms;
+}
+.delay-400 {
+  animation-delay: 400ms;
+}
+.delay-500 {
+  animation-delay: 500ms;
+}
+.delay-600 {
+  animation-delay: 600ms;
+}
 
 .reveal {
   opacity: 0;
   transform: translateY(24px);
-  transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  transition:
+    opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.reveal.revealed { opacity: 1; transform: translateY(0); }
+.reveal.revealed {
+  opacity: 1;
+  transform: translateY(0);
+}
 
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+}
 
 @keyframes toast-enter {
-  from { opacity: 0; transform: translateY(16px) scale(0.95); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 @keyframes toast-exit {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(-8px) scale(0.95); }
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.95);
+  }
 }
-.animate-toast-enter { animation: toast-enter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both; }
-.animate-toast-exit { animation: toast-exit 0.2s ease-in both; }
+.animate-toast-enter {
+  animation: toast-enter 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.animate-toast-exit {
+  animation: toast-exit 0.2s ease-in both;
+}
 
 @keyframes page-enter {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
-.animate-page-enter { animation: page-enter 0.25s ease-out both; }
+.animate-page-enter {
+  animation: page-enter 0.25s ease-out both;
+}
 
-@keyframes dialog-overlay-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes dialog-content-in {
-  from { opacity: 0; transform: scale(0.95) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+@keyframes dialog-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
-.animate-dialog-overlay { animation: dialog-overlay-in 0.2s ease-out both; }
-.animate-dialog-content { animation: dialog-content-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@keyframes dialog-content-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+.animate-dialog-overlay {
+  animation: dialog-overlay-in 0.2s ease-out both;
+}
+.animate-dialog-content {
+  animation: dialog-content-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
 @keyframes bottom-sheet-slide-up {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
-.animate-bottom-sheet-slide-up { animation: bottom-sheet-slide-up 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-bottom-sheet-slide-up {
+  animation: bottom-sheet-slide-up 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
 @keyframes bottom-sheet-center-in {
-  from { opacity: 0; transform: scale(0.96) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
-.animate-bottom-sheet-center-in { animation: bottom-sheet-center-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-bottom-sheet-center-in {
+  animation: bottom-sheet-center-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
 @keyframes thinking-dot {
-  0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
-  40% { opacity: 1; transform: scale(1); }
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 @keyframes step-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(204, 120, 92, 0.4); }
-  50% { box-shadow: 0 0 0 6px rgba(204, 120, 92, 0); }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(204, 120, 92, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(204, 120, 92, 0);
+  }
 }
 @keyframes step-complete {
-  from { transform: scale(0); opacity: 0; }
-  to { transform: scale(1); opacity: 1; }
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 @keyframes message-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
-.animate-thinking-dot { animation: thinking-dot 1.4s ease-in-out infinite; }
-.animate-step-pulse { animation: step-pulse 2s ease-in-out infinite; }
-.animate-step-complete { animation: step-complete 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
-.animate-message-in { animation: message-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-thinking-dot {
+  animation: thinking-dot 1.4s ease-in-out infinite;
+}
+.animate-step-pulse {
+  animation: step-pulse 2s ease-in-out infinite;
+}
+.animate-step-complete {
+  animation: step-complete 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.animate-message-in {
+  animation: message-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
 
 @media (prefers-reduced-motion: reduce) {
   * {
@@ -315,6 +527,11 @@ html { scroll-behavior: smooth; }
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
-  .reveal { opacity: 1; transform: none; }
-  html { scroll-behavior: auto; }
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
 }

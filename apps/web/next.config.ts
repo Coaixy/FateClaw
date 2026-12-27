@@ -42,6 +42,8 @@ function readRepoRootEnvValue(name: string): string | undefined {
 
 const nextConfig: NextConfig = {
   webpack(config, { isServer }) {
+    // Interactive diagrams run in the browser. Static rendering does not need a native canvas.
+    if(isServer)config.resolve.alias={...config.resolve.alias,canvas:false};
     if (!isServer && !isDev) config.plugins.push(createReleaseLicensePlugin());
     return config;
   },

@@ -1,3 +1,4 @@
+import { settleRechargeOrderPaid } from '#infrastructure/repositories/recharge-repository';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -25,7 +26,6 @@ vi.mock('#modules/skills/legacy-skill-import', () => ({
 }));
 
 import { closeDatabase, deleteUser, initDatabase } from '#infrastructure/db';
-import { saveModelPoolPreference } from '#infrastructure/repositories/benefit-repository';
 import { createManualMemory } from '#modules/memory/service';
 
 // Only the explicit disposable test server is used; workspace configuration is never read.
@@ -54,11 +54,125 @@ describe.skipIf(!connectionString)('user deletion with benefit records', () => {
     await admin?.end();
   });
 
+  it('does not write invitation or allowance state on the paid path', async () => {
+    const db = state.pool!;
+    await db.query(`INSERT INTO users(id,created_at) VALUES('paid-only',now());
+        INSERT INTO recharge_orders(id,user_id,trade_id,pay_type,amount_coins) VALUES ('order-only','paid-only','order-only','alipay',8);
+        UPDATE recharge_orders SET status='paid',credit_status='credited' WHERE id='order-only'`);
+    expect(
+      (
+        await db.query(
+          "SELECT FROM registration_invite_accounts WHERE user_id='paid-only'",
+        )
+      ).rowCount,
+    ).toBe(0);
+    expect(
+      (
+        await db.query(
+          "SELECT FROM pg_trigger WHERE tgname in ('registration_invite_recharge_qualification','benefit_execution_boundary')",
+        )
+      ).rowCount,
+    ).toBe(0);
+  });
+  it('credits one payment once under concurrent delivery and preserves its closed-account receipt', async () => {
+    const db = state.pool!;
+    await db.query(`INSERT INTO users(id,created_at,purchased_coins) VALUES('notice-owner',now(),5);
+     INSERT INTO recharge_orders(id,user_id,trade_id,pay_type,amount_coins)
+       VALUES('notice-id','notice-owner','notice-order','alipay',10)`);
+    const settle = () =>
+      settleRechargeOrderPaid({
+        tradeId: 'notice-order',
+        providerTradeId: 'test-transaction',
+      });
+    const replies = await Promise.all(Array.from({ length: 8 }, settle));
+    expect(
+      replies.every(
+        (order) =>
+          order.status === 'paid' && order.credit_status === 'credited',
+      ),
+    ).toBe(true);
+    expect(
+      (
+        await db.query(
+          "SELECT purchased_coins::float8 balance FROM users WHERE id='notice-owner'",
+        )
+      ).rows[0].balance,
+    ).toBe(15);
+    await deleteUser('notice-owner');
+    expect((await settle()).credit_status).toBe('credited');
+    const audit =
+      await db.query(`SELECT o.credit_status,w.amount_coins::float8 amount,w.user_id
+      FROM recharge_orders o JOIN wallet_transactions w USING(closed_account_id)
+      WHERE o.id='notice-id' AND w.kind='recharge_topup'`);
+    expect(audit.rows).toEqual([
+      { credit_status: 'credited', amount: 10, user_id: null },
+    ]);
+  });
+
+  it('marks payment received after closure for reconciliation without crediting a different owner', async () => {
+    const db = state.pool!;
+    await db.query(`INSERT INTO users(id,created_at,purchased_coins) VALUES('former-owner',now(),5);
+      INSERT INTO recharge_orders(id,user_id,trade_id,pay_type,amount_coins)
+        VALUES('late-id','former-owner','late-order','alipay',10)`);
+    await deleteUser('former-owner');
+    const receipt = () =>
+      settleRechargeOrderPaid({
+        tradeId: 'late-order',
+        providerTradeId: 'delayed-tx',
+      });
+    for (const row of await Promise.all([receipt(), receipt()]))
+      expect(row).toMatchObject({
+        status: 'paid',
+        credit_status: 'reconciliation_required',
+        user_id: null,
+      });
+    expect(
+      (
+        await db.query(
+          "SELECT * FROM wallet_transactions WHERE request_id='late-order'",
+        )
+      ).rowCount,
+    ).toBe(0);
+    expect(
+      (
+        await db.query(
+          "SELECT a.purchased_coins::float8 amount FROM closed_billing_accounts a JOIN recharge_orders o ON a.id=o.closed_account_id WHERE o.id='late-id'",
+        )
+      ).rows[0].amount,
+    ).toBe(5);
+  });
+
+  it('keeps cash and settlement evidence after closure and rejects closing a pending wallet', async () => {
+    const db = state.pool!;
+    await db.query(`INSERT INTO users(id,created_at,purchased_coins) VALUES('closed',now(),9);
+       INSERT INTO billing_request_reservations(request_id,user_id,year_month,reserved_coins,hold_state,charge_state,metadata) VALUES('receipt','closed','2026-12',0,'none','pending','{"wallet":{}}');
+       INSERT INTO wallet_transactions(id,user_id,kind,amount_coins,request_id,note) VALUES('tx','closed','overage_charge',-1,'receipt','remove me');
+       INSERT INTO recharge_orders(id,user_id,trade_id,pay_type,amount_coins) VALUES ('closed-order','closed','closed-order','alipay',10)`);
+    await expect(deleteUser('closed')).rejects.toMatchObject({
+      statusCode: 409,
+    });
+    await db.query(
+      "UPDATE billing_request_reservations SET charge_state='charged',actual_charge_coins=1 WHERE request_id='receipt'",
+    );
+    await deleteUser('closed');
+    expect(
+      (
+        await db.query(`SELECT w.user_id,w.note,w.amount_coins::int amount,a.purchased_coins::int balance,
+      b.actual_charge_coins::int billed FROM wallet_transactions w JOIN billing_request_reservations b USING(request_id,closed_account_id)
+       JOIN closed_billing_accounts a ON a.id=w.closed_account_id JOIN recharge_orders o ON o.closed_account_id=a.id WHERE w.id='tx'`)
+      ).rows,
+    ).toEqual([
+      { user_id: null, note: null, amount: -1, balance: 9, billed: 1 },
+    ]);
+  });
+
   it('deletes users who only saved an official preference while the benefit pool is disabled', async () => {
     await state.pool!.query(
       "INSERT INTO users(id,phone,created_at) VALUES('preference-user','13000000001',now())",
     );
-    await saveModelPoolPreference('preference-user', 'official');
+    await state.pool!.query(
+      "INSERT INTO user_model_preferences(user_id,pool_key) VALUES('preference-user','official')",
+    );
     expect(
       (
         await state.pool!.query(

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { castMethodName, jingzhanLines } from '@fateclaw/contracts/chat';
 import type {
   GaoDaoYiDuan,
   IchingGua,
@@ -34,9 +35,9 @@ function getDongYaoRule(count?: number): string | null {
     case 3:
       return '三爻动，以本卦、变卦卦辞合断';
     case 4:
-      return '四爻动，以两静爻爻辞断';
+      return '四爻动，以变卦两静爻爻辞断，以下爻为主';
     case 5:
-      return '五爻动，以唯一静爻爻辞断';
+      return '五爻动，以变卦唯一静爻爻辞断';
     case 6:
       return '六爻皆动，乾用"用九"、坤用"用六"，余卦以变卦卦辞断';
     default:
@@ -146,7 +147,15 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
     );
   }
 
-  const ruleText = getDongYaoRule(dongYaoCount);
+  const moves = benGua.yaoList
+    .filter(
+      (line) => line.isMoving || line.yaoValue === 6 || line.yaoValue === 9,
+    )
+    .map((line) => line.position);
+  const reading = jingzhanLines(moves);
+  const verses = reading.changed ? zhiGua.yaoCi : benGua.yaoCi;
+  const count = dongYaoCount ?? moves.length;
+  const ruleText = getDongYaoRule(count);
 
   return (
     <div className="w-full bg-surface-card border border-hairline rounded-xl overflow-hidden font-sans shadow-sm">
@@ -154,7 +163,7 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
       {method && (
         <div className="px-3 @[480px]/artifact:px-4 py-2 border-b border-hairline-soft bg-surface-soft flex flex-col gap-0.5">
           <div className="text-[11px] @[480px]/artifact:text-xs text-muted">
-            起卦: {method}
+            起卦方式　{castMethodName(method) ?? method}
           </div>
         </div>
       )}
@@ -223,7 +232,7 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
               {benGua.guaCi}
             </div>
           )}
-          {dongYaoCount === 3 && zhiGua.guaCi && (
+          {(count === 3 || count === 6) && zhiGua.guaCi && (
             <div>
               <span className="font-bold text-ink">【变卦卦辞】</span>：
               {zhiGua.guaCi}
@@ -231,22 +240,18 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
           )}
 
           {/* 2. 爻辞 */}
-          {benGua.yaoCi &&
-            benGua.yaoList.map((y, i) => {
-              const isMoving =
-                y.isMoving || y.yaoValue !== zhiGua.yaoList[i]?.yaoValue;
-              if (isMoving && benGua.yaoCi?.[i]) {
-                return (
-                  <div key={i}>
-                    <span className="font-bold text-ink">
-                      【{YAO_POS[i]}爻辞】
-                    </span>
-                    ：{benGua.yaoCi[i]}
-                  </div>
-                );
-              }
-              return null;
-            })}
+          {reading.positions.map((position) => {
+            const verse = verses?.[position - 1];
+            return verse ? (
+              <div key={position}>
+                <span className="font-bold text-ink">
+                  【{reading.changed ? '变卦' : ''}
+                  {YAO_POS[position - 1]}爻辞】
+                </span>
+                ：{verse}
+              </div>
+            ) : null;
+          })}
 
           {/* 3. 象 */}
           {benGua.tuanCi && (

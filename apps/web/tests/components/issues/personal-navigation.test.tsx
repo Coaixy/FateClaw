@@ -81,7 +81,7 @@ describe('personal navigation', () => {
     );
     expect(
       Array.from(container.querySelectorAll('a'), (el) => el.pathname),
-    ).toEqual(['/memory', '/membership', '/profile', '/issues']);
+    ).toEqual(['/memory', '/wallet', '/profile', '/issues']);
     expect(container.querySelector('button')?.textContent).toBe('退出登录');
   });
   it.each([ClientsPage, ClientDetail])(

@@ -9,27 +9,9 @@ import {
   listWalletTransactionsForAdmin,
   reconcileStaleBillingReservations,
   updateAdminRechargePaymentConfig,
-  getMembershipPlanConfigsForAdmin,
-  updateMembershipPlanConfig,
 } from '#modules/admin/admin-service';
-import { toMembershipPlanDto } from '#contracts-adapter/billing-contract';
 import { roundCoinsToCents } from '#shared/balance-coins';
 import { resolvePaymentCallbackUrls } from './payment-callback-urls.js';
-
-/**
- * 管理员更新会员套餐配置的请求体；所有字段可选，至少提供一个才生效。
- */
-const UpdateMembershipConfigSchema = z
-  .object({
-    monthly_price_coins: z.number().min(0).optional(),
-    display_price_coins: z.number().min(0).optional(),
-    name: z.string().trim().min(1).max(80).optional(),
-    enabled: z.boolean().optional(),
-  })
-  .refine(
-    (value) => Object.values(value).some((v) => v !== undefined),
-    '至少需要提供一个更新字段',
-  );
 
 const AdminRechargeOrdersQuerySchema = z.object({
   user_id: z.string().trim().min(1).max(120).optional(),
@@ -99,41 +81,15 @@ const RechargePaymentConfigSchema = z
   });
 
 export async function adminBillingRoutes(app: FastifyInstance): Promise<void> {
-  // GET /api/admin/membership-config — 读取全部会员套餐配置（含已停用，后台改价用）
-  app.get('/membership-config', async () => {
-    const summaries = await getMembershipPlanConfigsForAdmin();
-    // 转为对外稳定的 snake_case DTO，与用户侧 /api/billing 的套餐字段一致。
-    return { plans: summaries.map(toMembershipPlanDto) };
-  });
-
-  // PATCH /api/admin/membership-config/:planKey — 更新套餐价格/展示价/名称/启用状态
-  app.patch('/membership-config/:planKey', async (request, reply) => {
-    const { planKey } = request.params as { planKey: string };
-    const parsed = UpdateMembershipConfigSchema.safeParse(request.body);
-    if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: parsed.error.issues[0]?.message || '参数错误' });
-    }
-    const result = await updateMembershipPlanConfig(planKey, {
-      monthlyPriceCoins: parsed.data.monthly_price_coins,
-      displayPriceCoins: parsed.data.display_price_coins,
-      name: parsed.data.name,
-      enabled: parsed.data.enabled,
-    });
-    if (!result.ok) {
-      return reply.code(result.statusCode).send({ error: result.error });
-    }
-    return toMembershipPlanDto(result.data);
-  });
-
   // GET /api/admin/recharge-config — 读取数据库中的充值配置
-  app.get('/recharge-config', async (request) => {
+  app.get('/recharge-config', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     return getAdminRechargePaymentConfig(resolvePaymentCallbackUrls(request));
   });
 
   // PUT /api/admin/recharge-config — 更新易支付充值配置
   app.put('/recharge-config', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const parsed = RechargePaymentConfigSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply

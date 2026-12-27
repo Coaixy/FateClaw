@@ -2,9 +2,9 @@
   "name": "@fateclaw/agent-runtime",
   "version": "1.0.0",
   "type": "module",
-  "description": "Account-scoped Agent Runtime for FateClaw (OpenAI-compatible)",
+  "description": "LetFate request-scoped Agent Core and model adapters",
   "license": "GPL-3.0-only",
-  "main": "dist/daemon.js",
+  "main": "dist/shared-turn.js",
   "imports": {
     "#agent/*": {
       "development": "./src/*.ts",
@@ -12,19 +12,19 @@
     }
   },
   "scripts": {
-    "build": "node ../../scripts/clean-build-dist.mjs agent-runtime && tsc -p tsconfig.build.json && node ../../scripts/copy-shared-assets.mjs agent-runtime",
-    "start": "node dist/daemon.js"
+    "build": "node ../../scripts/clean-build-dist.mjs agent-runtime && tsc -p tsconfig.build.json && node ../../scripts/copy-shared-assets.mjs agent-runtime"
   },
   "dependencies": {
     "@fateclaw/contracts": "workspace:*",
+    "@earendil-works/pi-agent-core": "1.6.0",
     "@earendil-works/pi-ai": "1.6.0",
-    "@earendil-works/pi-coding-agent": "1.6.0",
     "ioredis": "^6.1.0",
     "pg": "^8.23.1",
     "tyme4ts": "^1.5.6",
     "typebox": "^1.4.7"
   },
   "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.6.0",
     "@types/node": "^24.19.2",
     "@types/pg": "^8.23.1",
     "typescript": "^6.0.3"

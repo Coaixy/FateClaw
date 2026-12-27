@@ -2,9 +2,8 @@
 import { act, type PropsWithChildren } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import { MEMBERSHIP_PLAN_KEY } from '@fateclaw/contracts/membership';
 import { I18nProvider } from '@/lib/i18n';
-import { MembershipWorkspace } from '@/components/settings/membership/membership-workspace';
+import { WalletWorkspace } from '@/components/settings/wallet/wallet-workspace';
 import { billingApi } from '@/features/billing/api';
 
 const { confirm, info } = vi.hoisted(() => ({
@@ -67,11 +66,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 async function show(hash = '') {
-  history.replaceState(null, '', '/membership/' + hash);
+  history.replaceState(null, '', '/wallet/' + hash);
   await act(async () =>
     root.render(
       <I18nProvider locale="zh-CN">
-        <MembershipWorkspace />
+        <WalletWorkspace />
       </I18nProvider>,
     ),
   );
@@ -104,11 +103,11 @@ describe('personal account', () => {
     expect(overview).toBe(host.querySelector('.lf-balance-card'));
     expect(overview.textContent).toContain('••••');
     await act(async () => {
-      tabs()[2].dispatchEvent(
+      tabs()[1].dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
       );
     });
-    expect(document.activeElement).toBe(tabs()[1]);
+    expect(document.activeElement).toBe(tabs()[0]);
     expect(
       active().querySelector<HTMLInputElement>('input[inputmode="decimal"]')!
         .value,
@@ -118,25 +117,13 @@ describe('personal account', () => {
     expect(billingApi.createRechargeOrder).not.toHaveBeenCalled();
   });
   it.each([false, true])(
-    'preserves the purchase confirmation and price, active=%s',
+    'shows only the wallet even if a legacy account has a plan, active=%s',
     async (activePlan) => {
       info.membership.active = activePlan;
-      info.membership.current_period_end = activePlan
-        ? '2027-01-06T00:00:00Z'
-        : null;
-      await show();
-      const label = activePlan ? '续费会员' : '开通会员';
-      expect(active().textContent?.includes('到期时间')).toBe(activePlan);
-      confirm.mockResolvedValueOnce(false);
-      await click(label);
-      expect(confirm.mock.calls[0][0].message).toContain('66.00 积分');
-      expect(confirm.mock.calls[0][0].message).toContain('测试会员');
-      expect(billingApi.subscribeMembership).not.toHaveBeenCalled();
-      confirm.mockResolvedValueOnce(true);
-      await click(label);
-      expect(billingApi.subscribeMembership).toHaveBeenCalledExactlyOnceWith({
-        plan_key: MEMBERSHIP_PLAN_KEY,
-      });
+      await show('#subscription');
+      expect(tabs().map((tab) => tab.textContent)).toEqual(['充值', '明细']);
+      expect(host.textContent).not.toMatch(/会员|续费|到期时间|免费模型/);
+      expect(host.textContent).toContain('按实际用量扣积分');
     },
   );
 });

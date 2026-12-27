@@ -78,28 +78,12 @@ describe('shared service status worker', () => {
       worker.runServiceStatusCheckOnce(),
       worker.runServiceStatusCheckOnce(),
     ]);
-    expect(f.claim).toHaveBeenCalledTimes(2);
-    expect(f.claim).toHaveBeenCalledWith('benefit');
+    expect(f.claim).toHaveBeenCalledExactlyOnceWith('official');
     expect(f.probe).toHaveBeenCalledOnce();
     expect(f.complete).toHaveBeenCalledWith(
       'lease',
       { status: 'operational', latency_ms: 23, checked_at: expect.any(String) },
       'official',
-    );
-  });
-  it('checks the free pool with the same network probe', async () => {
-    f.claim.mockResolvedValueOnce(null).mockResolvedValueOnce('free-lease');
-    f.probe.mockResolvedValueOnce(0);
-    await worker.runServiceStatusCheckOnce();
-    expect(f.listNodes).toHaveBeenCalledExactlyOnceWith('benefit');
-    expect(f.probe).toHaveBeenCalledExactlyOnceWith(
-      origins[0],
-      expect.any(AbortSignal),
-    );
-    expect(f.complete).toHaveBeenCalledWith(
-      'free-lease',
-      { status: 'operational', latency_ms: 0, checked_at: expect.any(String) },
-      'benefit',
     );
   });
   it('does not load nodes or probe when the shared interval is not due', async () => {

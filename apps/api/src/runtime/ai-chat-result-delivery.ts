@@ -15,7 +15,7 @@ import {
   withAgentInterruptionDelivery,
   withAgentResultDelivery,
 } from '#infrastructure/repositories/agent-requests-repository';
-import { settleBenefitTurn } from '#infrastructure/repositories/benefit-repository';
+import { settleBenefitTurn } from '#infrastructure/repositories/historical-allowance';
 import { resolveMessageVisualizations } from '#modules/chat/conversation-visualization-service';
 import {
   getUserIdFromWebChatRuntimeId,
@@ -83,6 +83,7 @@ async function incrementAiChatDailyMessageCount(
 }
 
 async function storeAiChatConversationLog(args: {
+  shared?: boolean;
   accountId: string;
   payload: ResponseIpcPayload;
   db: pg.PoolClient;
@@ -97,6 +98,7 @@ async function storeAiChatConversationLog(args: {
         requestId: args.payload.requestId,
         sessionId: args.payload.sessionId,
         transcript: args.payload.transcript ?? [],
+        summaryOnly: args.shared,
         usage: args.payload.usage,
         chargeWaived: waiveFailedModelCharge(args.payload),
         model: args.payload.model,
@@ -166,11 +168,13 @@ async function storeAiChatFinalResponseMessages(args: {
   accountId: string;
   pending?: PendingInboxRequest;
   payload: ResponseIpcPayload;
+  shared?: boolean;
   responseText: string;
   assistantMessages: string[];
   finalMetadata: Record<string, unknown>;
 }): Promise<string | null> {
   if (
+    !args.shared &&
     args.db &&
     args.payload.requestId &&
     (args.pending?.llmRuntime?.poolKey === 'benefit' || !args.pending)
@@ -316,6 +320,7 @@ export function persistAiChatFinalResult(args: {
   accountId: string;
   pending?: PendingInboxRequest;
   payload: ResponseIpcPayload;
+  shared?: boolean;
   responseText: string;
   assistantMessages: string[];
   finalMetadata: Record<string, unknown>;
@@ -338,9 +343,54 @@ export function persistAiChatFinalResult(args: {
     requestId,
     accountId,
     async (db) => {
-      await storeAiChatConversationLog({ accountId, payload, db });
+      if (args.shared) {
+        // Cost recovery must keep working even when the operator clears logs.
+        const waived = waiveFailedModelCharge(payload);
+        const charge = await db.query(
+          `UPDATE billing_request_reservations SET metadata=coalesce(metadata,'{}')||
+         jsonb_build_object('usageReceipt',$2::jsonb),updated_at=now() WHERE request_id=$1 AND charge_state='pending'`,
+          [
+            requestId,
+            JSON.stringify({
+              input: waived ? 0 : (payload.usage?.promptTokens ?? 0),
+              output: waived ? 0 : (payload.usage?.completionTokens ?? 0),
+              waived,
+            }),
+          ],
+        );
+        if (!charge.rowCount) throw new Error('Missing billing receipt');
+      }
+      await storeAiChatConversationLog({
+        accountId,
+        payload,
+        db,
+        shared: args.shared,
+      });
       await recordAiChatTokenUsage({ accountId, pending, payload, db });
-      return storeMessages(db);
+      const messageId = await storeMessages(db);
+      if (args.shared && messageId) {
+        if (args.finalMetadata.questions) {
+          await db.query(
+            `INSERT INTO turn_questions(request_id,session_id,message_id,generation,items,expires_at)
+           SELECT request_id,session_id,$2,(memory_scope->>'contextGeneration')::int,$3::jsonb,now()+interval '24 hours'
+           FROM agent_requests WHERE request_id=$1 ON CONFLICT DO NOTHING`,
+            [
+              requestId,
+              messageId,
+              JSON.stringify(args.finalMetadata.questions),
+            ],
+          );
+        }
+        if (payload.status === 'success')
+          await db.query(
+            `UPDATE pi_session_contexts c SET initialized=true,updated_at=now()
+          FROM agent_requests a WHERE a.request_id=$1 AND a.session_id=c.session_id
+           AND c.context_audience=coalesce(a.memory_scope->>'contextAudience','')
+           AND c.context_generation=(a.memory_scope->>'contextGeneration')::int`,
+            [requestId],
+          );
+      }
+      return messageId;
     },
     payload,
   );

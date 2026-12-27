@@ -8,6 +8,7 @@ import {
   filterProgressMessages,
   formatChatCostLabels,
   formatChatDuration,
+  getLatestProgressLabel,
   hasFinalAssistantAfterLatestUser,
   isStreamingAssistantMessage,
   isToolTraceMessage,
@@ -15,6 +16,17 @@ import {
 import { sanitizeToolPath } from '../../../../features/chat/utils/tool-path';
 
 describe('chat display message state helpers', () => {
+  it('stops showing a previous tool stage when a follow-up starts', () => {
+    const tool = createMessage({
+      id: 'tool',
+      isBot: true,
+      metadata: { kind: 'tool_trace', stage: 'tool_running' },
+    });
+    const next = createMessage({ id: 'follow-up', isBot: false });
+    expect(getLatestProgressLabel([tool])).toBe('查阅');
+    expect(getLatestProgressLabel([tool, next])).toBeNull();
+  });
+
   it('refreshes a reply when only settled billing metadata changes', () => {
     const previous = createMessage({
       id: 'reply',

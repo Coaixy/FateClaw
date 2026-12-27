@@ -6,7 +6,13 @@ import rehypeHighlight from 'rehype-highlight';
 import remarkGfm from 'remark-gfm';
 import type { Components } from 'react-markdown';
 import { splitMarkdownBlocks } from './markdown-blocks';
-import { VisualizationReference } from './visualization-context';
+import {
+  VisualizationPlaceholder,
+  VisualizationReference,
+} from './visualization-context';
+import { MarkdownDiagram } from './markdown-diagram';
+import { ReadingTerm, ReadingContext } from '../reading/thread';
+import { FlowParagraph, ReadingQuote } from '../reading/prose';
 
 interface MarkdownContentProps {
   content: string;
@@ -17,11 +23,16 @@ interface MarkdownContentProps {
 const CodeBlockContext = createContext(false);
 const REMARK_PLUGINS = [remarkGfm];
 const HIGHLIGHT_PLUGINS: Parameters<typeof ReactMarkdown>[0]['rehypePlugins'] =
-  [[rehypeHighlight, { ignoreMissing: true, plainText: ['visualization'] }]];
+  [
+    [
+      rehypeHighlight,
+      { ignoreMissing: true, plainText: ['visualization', 'mermaid'] },
+    ],
+  ];
 const NO_REHYPE_PLUGINS: [] = [];
 const DISALLOWED_ELEMENTS = ['script', 'iframe', 'object', 'embed', 'style'];
 
-function createComponents(isBot: boolean): Components {
+function createComponents(isBot: boolean, complete = true): Components {
   const codeBg = isBot ? 'bg-canvas/60' : 'bg-canvas/10';
   const codeText = isBot ? 'text-primary' : 'text-canvas';
   const blockquoteBorder = isBot ? 'border-primary/50' : 'border-canvas/30';
@@ -31,9 +42,7 @@ function createComponents(isBot: boolean): Components {
 
   return {
     p: ({ children }) => (
-      <p className="mb-4 last:mb-0 break-words whitespace-pre-wrap">
-        {children}
-      </p>
+      <FlowParagraph growing={isBot && !complete}>{children}</FlowParagraph>
     ),
     // Keep answer headings in the body face and scale them with the reading text.
     h1: ({ children }) => (
@@ -83,38 +92,63 @@ function createComponents(isBot: boolean): Components {
     },
     pre: ({ children, node }) => {
       const code = node?.children[0];
-      if (
-        isBot &&
-        code?.type === 'element' &&
-        code.tagName === 'code' &&
-        Array.isArray(code.properties.className) &&
-        code.properties.className.includes('language-visualization')
-      ) {
-        const artifactId = code.children
-          .map((child) => (child.type === 'text' ? child.value : ''))
-          .join('')
-          .trim();
-        return <VisualizationReference artifactId={artifactId} />;
-      }
-      return (
+      const example = (
         <pre
           className={`${codeBg} ${borderColor} border rounded-lg px-4 py-3 mb-4 overflow-x-auto text-[13px] sm:text-[14px] lg:text-[15px] font-mono leading-relaxed`}
         >
           <CodeBlockContext value>{children}</CodeBlockContext>
         </pre>
       );
+      if (
+        !isBot ||
+        code?.type !== 'element' ||
+        code.tagName !== 'code' ||
+        !Array.isArray(code.properties.className)
+      )
+        return example;
+      const languages = code.properties.className;
+      const diagram = languages.includes('language-mermaid');
+      if (!diagram && !languages.includes('language-visualization'))
+        return example;
+      const source = code.children
+        .map((child) => (child.type === 'text' ? child.value : ''))
+        .join('')
+        .trim();
+      if (!diagram) return <VisualizationReference artifactId={source} />;
+      // Never feed an incomplete, growing diagram into the layout engine.
+      return complete ? (
+        <MarkdownDiagram source={source}>{example}</MarkdownDiagram>
+      ) : (
+        <VisualizationPlaceholder loading />
+      );
     },
-    blockquote: ({ children }) => (
-      <blockquote
-        className={`border-l-2 ${blockquoteBorder} pl-4 mb-4 ${textMuted}`}
-      >
-        {children}
-      </blockquote>
-    ),
-    strong: ({ children }) => (
-      <strong className="font-semibold">{children}</strong>
-    ),
-    em: ({ children }) => <em className="italic">{children}</em>,
+    blockquote: ({ children, node }) => {
+      const elements = node?.children.filter(
+        (c) => c.type !== 'text' || c.value.trim(),
+      );
+      const p = elements?.length === 1 ? elements[0] : null;
+      const strong =
+        p?.type === 'element' && p.tagName === 'p' && p.children.length === 1
+          ? p.children[0]
+          : null;
+      const text =
+        strong?.type === 'element' &&
+        strong.tagName === 'strong' &&
+        strong.children.length === 1
+          ? strong.children[0]
+          : null;
+      return (
+        <ReadingQuote text={text?.type === 'text' ? text.value : undefined}>
+          <blockquote
+            className={`border-l-2 ${blockquoteBorder} pl-4 mb-4 ${textMuted}`}
+          >
+            {children}
+          </blockquote>
+        </ReadingQuote>
+      );
+    },
+    strong: ({ children }) => <ReadingTerm>{children}</ReadingTerm>,
+    em: ({ children }) => <ReadingTerm echo>{children}</ReadingTerm>,
     a: ({ href, children }) => (
       <a
         href={href}
@@ -122,7 +156,7 @@ function createComponents(isBot: boolean): Components {
         rel="noopener noreferrer"
         className={`${isBot ? 'text-primary' : 'text-canvas'} underline underline-offset-2 hover:opacity-80`}
       >
-        {children}
+        <ReadingContext value={null}>{children}</ReadingContext>
       </a>
     ),
     hr: () => <hr className={`${borderColor} border-t my-6`} />,
@@ -157,6 +191,7 @@ function createComponents(isBot: boolean): Components {
 }
 
 const BOT_COMPONENTS = createComponents(true);
+const STREAMING_BOT_COMPONENTS = createComponents(true, false);
 const USER_COMPONENTS = createComponents(false);
 
 const MarkdownBlockContent = memo(function MarkdownBlockContent({
@@ -173,7 +208,13 @@ const MarkdownBlockContent = memo(function MarkdownBlockContent({
     <ReactMarkdown
       remarkPlugins={REMARK_PLUGINS}
       rehypePlugins={highlightCode ? HIGHLIGHT_PLUGINS : NO_REHYPE_PLUGINS}
-      components={isBot ? BOT_COMPONENTS : USER_COMPONENTS}
+      components={
+        !isBot
+          ? USER_COMPONENTS
+          : highlight
+            ? BOT_COMPONENTS
+            : STREAMING_BOT_COMPONENTS
+      }
       skipHtml
       disallowedElements={DISALLOWED_ELEMENTS}
     >

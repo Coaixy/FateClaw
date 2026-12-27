@@ -13,8 +13,6 @@ import { processMemoryToolPayload } from './memory-tool-handler.js';
 import {
   releaseGlobalAgentSlot,
   resetAgentScheduler,
-  getAgentConcurrencyKeys,
-  dequeueGlobalAgentWaiter,
 } from './agent-scheduler.js';
 export { releaseGlobalAgentSlot } from './agent-scheduler.js';
 import type { AiChatSubmission } from './request-types.js';
@@ -30,7 +28,7 @@ import {
 
 import { Redis } from 'ioredis';
 
-import { processOutboxPayload } from './ipc-outbox-handler.js';
+import { agentResultQueue } from '@fateclaw/contracts/agent';
 import { processAiChatOutboxPayload } from './ipc-ai-chat-outbox-handler.js';
 
 const IPC_LISTENER_RESTART_INITIAL_MS = 1_000;
@@ -57,8 +55,6 @@ import { requestAgentCancellation } from '#infrastructure/repositories/agent-req
 export type { InboxRequestResult } from './ipc-payloads.js';
 
 let ipcWorkerRunning = false;
-const pendingInboxRequests = new Map<string, PendingInboxRequest>();
-/** AI Chat 专属的 pending 请求 Map（完全隔离） */
 const pendingAiChatRequests = new Map<string, PendingInboxRequest>();
 const accountListeners = new Map<
   string,
@@ -66,44 +62,22 @@ const accountListeners = new Map<
 >();
 const desiredAccountListeners = new Set<string>();
 const listenerSupervisors = new Map<string, { running: boolean }>();
-/**
- * 常驻（pinned）监听账号：微信 Claw 账号随进程生命周期常驻，不参与空闲回收。
- * 站内 AI Chat 的 `web:{userId}` 监听是发消息时懒创建的，历史上只增不删——
- * 每个监听器独占一条 Redis duplicate 连接 + 常驻 BRPOP 协程，随活跃用户数
- * 无界增长。非 pinned 监听器空闲超时且无在途请求时自动退出（见 listenForAccount），
- * 回收后迟到的 outbox 消息由 inbox-stall-sweeper 的 outbox 巡检兜底消费，不会丢。
- */
-const pinnedAccountListeners = new Set<string>();
-/** 非 pinned 监听器的空闲回收阈值：超过此时长无任何 outbox 消息且无在途请求即退出。 */
+// Reclaim idle listeners. The outbox sweeper picks up late replies.
 const ACCOUNT_LISTENER_IDLE_TTL_MS = 10 * 60 * 1000;
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isResponseQueue(queue: string): boolean {
-  return queue.endsWith(':outbox') || queue.endsWith(':ai-chat:outbox');
-}
-
-function pendingMapForQueue(
-  queue: string,
-): Map<string, PendingInboxRequest> | null {
-  if (queue.endsWith(':ai-chat:outbox')) return pendingAiChatRequests;
-  if (queue.endsWith(':outbox')) return pendingInboxRequests;
-  return null;
-}
-
 async function releaseGlobalAgentSlotForPayload(
-  queue: string,
   payload: unknown,
 ): Promise<void> {
-  if (!isResponseQueue(queue)) return;
   if (!payload || typeof payload !== 'object') return;
   const type = (payload as { type?: unknown }).type;
   if (type !== 'response') return;
   const requestId = (payload as { requestId?: unknown }).requestId;
   if (typeof requestId !== 'string') return;
-  const pending = pendingMapForQueue(queue)?.get(requestId);
+  const pending = pendingAiChatRequests.get(requestId);
   await releaseGlobalAgentSlot(pending?.concurrencySlotId ?? requestId);
   await releasePerUserMeteredSlotByRequestId(requestId);
 }
@@ -208,9 +182,6 @@ function hasPendingRequestsForAccount(accountId: string): boolean {
   for (const pending of pendingAiChatRequests.values()) {
     if (pending.accountId === accountId) return true;
   }
-  for (const pending of pendingInboxRequests.values()) {
-    if (pending.accountId === accountId) return true;
-  }
   return false;
 }
 
@@ -249,31 +220,20 @@ async function listenForAccount(accountId: string): Promise<void> {
       aiRedis.connect(),
       memoryRedis.connect(),
     ]);
+    const outbox = agentResultQueue(accountId);
+    const charts = paipanRequestQueue(accountId);
+    const visualizations = visualizationRequestQueue(accountId);
     const consume = async (aiChat: boolean) => {
       while (listener.running) {
-        const queueName = aiChat
-          ? `ipc:${accountId}:ai-chat:outbox`
-          : `ipc:${accountId}:outbox`;
-        const aiRaw = aiChat
-          ? await claimAiChatResult(queueName, aiRedis)
-          : null;
-        const result = aiChat
-          ? aiRaw === null
-            ? null
-            : [queueName, aiRaw]
-          : await redis.brpop(
-              queueName,
-              paipanRequestQueue(accountId),
-              visualizationRequestQueue(accountId),
-              1,
-            );
-
+        let result: [string, string] | null;
+        if (aiChat) {
+          const raw = await claimAiChatResult(outbox, aiRedis);
+          result = raw === null ? null : [outbox, raw];
+        } else {
+          result = await redis.brpop(charts, visualizations, 1);
+        }
         if (!result) {
-          // 空闲回收：非 pinned 监听器长时间没有任何消息、且账号名下无在途请求时
-          // 自行退出，释放 duplicate 连接。同时摘掉 desired 标记，让 supervisor
-          // 一并退出而不是立刻重启。
           if (
-            !pinnedAccountListeners.has(accountId) &&
             Date.now() - lastActivityAtMs > ACCOUNT_LISTENER_IDLE_TTL_MS &&
             !hasPendingRequestsForAccount(accountId)
           ) {
@@ -294,94 +254,35 @@ async function listenForAccount(accountId: string): Promise<void> {
           const payload = JSON.parse(
             decodeRuntimeIpc(accountId, queue, raw),
           ) as unknown;
-          if (queue === paipanRequestQueue(accountId)) {
+          if (queue === charts) {
             await processPaipanToolPayload(payload, accountId);
-          } else if (queue === visualizationRequestQueue(accountId)) {
+          } else if (queue === visualizations) {
             await processVisualizationToolPayload(payload, accountId);
-          } else if (queue.endsWith(':ai-chat:outbox')) {
-            // AI Chat 专属队列：永远不发微信
+          } else if (queue === outbox) {
             await processAiChatOutboxPayload(
               payload,
               accountId,
               pendingAiChatRequests,
             );
             await acknowledgeAiChatResult(queue, raw);
-          } else if (queue.endsWith(':outbox')) {
-            await processOutboxPayload(
-              payload,
-              accountId,
-              pendingInboxRequests,
-            );
-          }
-          await releaseGlobalAgentSlotForPayload(queue, payload).catch(
-            (err) => {
+            await releaseGlobalAgentSlotForPayload(payload).catch((err) => {
               logger.warn({ accountId, queue, err }, '释放 agent 并发槽位失败');
-            },
-          );
+            });
+          }
         } catch (error) {
-          // AI Chat keeps its processing copy for retry; external-message delivery
-          // retains its existing non-replay policy.
           logger.error(
             { accountId, queue, err: error },
             '处理 Redis IPC 消息失败',
           );
-
-          // 兜底：如果 outbox response 处理失败且 pending 仍未被 resolve，在此清理
-          if (queue.endsWith(':ai-chat:outbox')) {
-            if (
-              error instanceof SyntaxError ||
-              error instanceof InvalidRuntimeIpcError ||
-              error instanceof InvalidAiChatPayloadError
-            )
-              await quarantineAiChatResult(queue, raw);
-            // Storage failures retain the transport copy and pending waiter for retry.
-            await new Promise((resolve) => setTimeout(resolve, 1000));
-            continue;
-          }
-          if (queue.endsWith(':outbox')) {
-            try {
-              const parsed = JSON.parse(raw) as Record<string, unknown>;
-              const requestId =
-                typeof parsed.requestId === 'string'
-                  ? parsed.requestId
-                  : undefined;
-              if (requestId) {
-                // 根据队列类型选择对应的 pending Map
-                const pendingMap = queue.endsWith(':ai-chat:outbox')
-                  ? pendingAiChatRequests
-                  : pendingInboxRequests;
-                const pending = pendingMap.get(requestId);
-                if (pending) {
-                  clearTimeout(pending.timeout);
-                  pendingMap.delete(requestId);
-                  const errorMsg =
-                    error instanceof Error ? error.message : String(error);
-                  logger.warn(
-                    { accountId, requestId },
-                    '兜底 reject 未完成的 pending 请求',
-                  );
-                  await releaseGlobalAgentSlot(pending.concurrencySlotId).catch(
-                    () => {},
-                  );
-                  await releasePerUserMeteredSlotByRequestId(requestId).catch(
-                    () => {},
-                  );
-                  await releaseLocalAgentLeaseForPending(pending, {
-                    accountId,
-                    requestId,
-                    reason: 'outbox_fallback_error',
-                  });
-                  await releaseSessionProcessingLock(
-                    pending.sessionId,
-                    pending.sessionProcessingRequestId ?? requestId,
-                  ).catch(() => {});
-                  pending.reject(new Error(`outbox 处理失败: ${errorMsg}`));
-                }
-              }
-            } catch {
-              // JSON 已经在上面成功解析过，这里不应失败，但保险起见忽略
-            }
-          }
+          if (queue !== outbox) continue;
+          if (
+            error instanceof SyntaxError ||
+            error instanceof InvalidRuntimeIpcError ||
+            error instanceof InvalidAiChatPayloadError
+          )
+            await quarantineAiChatResult(queue, raw);
+          // Storage failures retain the processing copy and pending waiter for retry.
+          await delay(1000);
         }
       }
     };
@@ -537,7 +438,7 @@ async function failInFlightAiChatRequestsForAccount(
   }
 }
 
-export function startIpcWorker(enabledAccountIds: string[]): void {
+export function startIpcWorker(): void {
   if (ipcWorkerRunning) {
     logger.debug('IPC 工作线程已在运行，跳过重复启动');
     return;
@@ -553,37 +454,15 @@ export function startIpcWorker(enabledAccountIds: string[]): void {
   });
 
   ipcWorkerRunning = true;
-  logger.info(
-    { accounts: enabledAccountIds.length },
-    'Redis IPC 工作线程已启动',
-  );
-
-  for (const accountId of enabledAccountIds) {
-    // 微信 Claw 账号监听随进程常驻，不参与空闲回收。
-    addAccountListener(accountId, { pinned: true });
-  }
+  logger.info('Redis IPC 工作线程已启动');
 }
 
-/**
- * 为指定账号确保 outbox 监听协程存在。
- *
- * @param accountId 运行时账号 ID（微信账号或 `web:{userId}`）。
- * @param options.pinned 为 true 时监听器常驻、不参与空闲回收（微信场景）；
- *                       默认 false（站内 AI Chat 懒创建监听，空闲自动回收）。
- */
-export function addAccountListener(
-  accountId: string,
-  options?: { pinned?: boolean },
-): void {
-  if (options?.pinned) {
-    pinnedAccountListeners.add(accountId);
-  }
+export function addAccountListener(accountId: string): void {
   desiredAccountListeners.add(accountId);
   startAccountListenerSupervisor(accountId);
 }
 
 export function removeAccountListener(accountId: string): void {
-  pinnedAccountListeners.delete(accountId);
   desiredAccountListeners.delete(accountId);
   const supervisor = listenerSupervisors.get(accountId);
   if (supervisor) {
@@ -600,10 +479,6 @@ export function removeAccountListener(accountId: string): void {
 export interface IpcWorkerStatus {
   /** 活跃监听器账号列表。 */
   listenerAccounts: string[];
-  /** 常驻（pinned，微信）监听器数量。 */
-  pinnedListenerCount: number;
-  /** 微信 pending 请求数。 */
-  pendingInboxCount: number;
   /** AI Chat pending 请求数。 */
   pendingAiChatCount: number;
 }
@@ -616,18 +491,12 @@ export interface IpcWorkerStatus {
 export function getIpcWorkerStatus(): IpcWorkerStatus {
   return {
     listenerAccounts: [...accountListeners.keys()],
-    pinnedListenerCount: pinnedAccountListeners.size,
-    pendingInboxCount: pendingInboxRequests.size,
     pendingAiChatCount: pendingAiChatRequests.size,
   };
 }
 
 export function _resetIpcWorkerForTests(): void {
   resetAgentScheduler();
-  for (const pending of pendingInboxRequests.values()) {
-    clearTimeout(pending.timeout);
-  }
-  pendingInboxRequests.clear();
   for (const pending of pendingAiChatRequests.values()) {
     clearTimeout(pending.timeout);
   }
@@ -640,7 +509,6 @@ export function _resetIpcWorkerForTests(): void {
   }
   accountListeners.clear();
   desiredAccountListeners.clear();
-  pinnedAccountListeners.clear();
   for (const supervisor of listenerSupervisors.values()) {
     supervisor.running = false;
   }
@@ -657,25 +525,6 @@ export function getPendingAiChatRequests(): Map<string, PendingInboxRequest> {
   return pendingAiChatRequests;
 }
 
-export function __getGlobalAgentConcurrencyStateForTests(): Promise<{
-  activeKey: string;
-  memberQueue: string;
-  normalQueue: string;
-  limit: number;
-}> {
-  return getAgentConcurrencyKeys();
-}
-
-export async function __peekNextGlobalAgentWaiterForTests(): Promise<
-  string | null
-> {
-  return dequeueGlobalAgentWaiter();
-}
-
-/**
- * AI Chat 专属的入队函数。
- * 响应写入 `ipc:{accountId}:ai-chat:outbox`，永远不发微信。
- */
 export function submitAiChatInboxRequest(
   input: AiChatSubmission,
 ): Promise<InboxRequestResult> {

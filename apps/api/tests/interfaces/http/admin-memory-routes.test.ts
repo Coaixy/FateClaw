@@ -34,47 +34,7 @@ import { adminMemoryRoutes } from '#interfaces/http/admin-memory-routes';
 import { MemoryError } from '#modules/memory/domain';
 
 const headers = { 'x-admin-key': 'synthetic-owner-admin' };
-const nodes = [
-  {
-    model: {
-      id: 'official-openai',
-      enabled: true,
-      pi_api: 'openai-completions',
-      display_name: 'Synthetic OpenAI',
-      model_name: 'synthetic-chat',
-      api_key_secret_key: 'synthetic-metadata-reference',
-    },
-    hasSecret: true,
-  },
-  {
-    model: {
-      id: 'official-google',
-      enabled: true,
-      pi_api: 'google-generative-ai',
-      display_name: 'Synthetic Google',
-      model_name: 'synthetic-gemini',
-    },
-  },
-  {
-    model: {
-      id: 'official-anthropic',
-      enabled: true,
-      pi_api: 'anthropic-messages',
-      display_name: 'Synthetic Anthropic',
-      model_name: 'synthetic-claude',
-    },
-  },
-  {
-    model: {
-      id: 'official-disabled',
-      enabled: false,
-      pi_api: 'openai-completions',
-      display_name: 'Disabled',
-      model_name: 'disabled',
-    },
-  },
-];
-
+const control = { enabled: true, revision: 1 };
 describe('admin memory HTTP routes', () => {
   let app: FastifyInstance;
   beforeEach(async () => {
@@ -86,14 +46,11 @@ describe('admin memory HTTP routes', () => {
       ...value,
       revision: value.revision + 1,
     }));
-    models.getPlatformModelSettings.mockResolvedValue({
-      pool: { enabled: true },
-      nodes,
-    });
     service.memoryStatus.mockResolvedValue({
       pending_jobs: 2,
       failed_jobs: 1,
       active_items: 3,
+      by_origin: { automatic: 2, manual: 1, explicit: 0 },
       indexed_items: 2,
       recent_jobs: [],
     });
@@ -147,13 +104,14 @@ describe('admin memory HTTP routes', () => {
     },
   );
 
-  it('returns aggregate status and enabled model choices without loading or returning credentials', async () => {
+  it('returns aggregate status and one switch without loading or returning credentials', async () => {
     const response = await app.inject({ url: '/api/admin/memory', headers });
     expect(response.statusCode).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.json()).toMatchObject({
       pending_jobs: 2,
-      policy: DEFAULT_MEMORY_RUNTIME_POLICY,
+      policy: control,
+      by_origin: { automatic: 2, manual: 1, explicit: 0 },
       usage_today: [
         {
           purpose: 'memory.extract',
@@ -163,23 +121,8 @@ describe('admin memory HTTP routes', () => {
         },
       ],
     });
-    expect(response.json().model_choices).toEqual([
-      {
-        id: 'official-openai',
-        display_name: 'Synthetic OpenAI',
-        model_name: 'synthetic-chat',
-      },
-      {
-        id: 'official-google',
-        display_name: 'Synthetic Google',
-        model_name: 'synthetic-gemini',
-      },
-      {
-        id: 'official-anthropic',
-        display_name: 'Synthetic Anthropic',
-        model_name: 'synthetic-claude',
-      },
-    ]);
+    expect(response.json().policy).toEqual(control);
+    expect(models.getPlatformModelSettings).not.toHaveBeenCalled();
     expect(service.memoryStatus).toHaveBeenCalledWith();
     expect(models.getPlatformModelRuntimeSettings).not.toHaveBeenCalled();
     expect(response.body).not.toContain('api_key_secret_key');
@@ -187,11 +130,8 @@ describe('admin memory HTTP routes', () => {
     expect(response.body).not.toContain('hasSecret');
   });
 
-  it('validates explicit model nodes and returns the saved policy with its new revision', async () => {
-    const input = {
-      ...DEFAULT_MEMORY_RUNTIME_POLICY,
-      extraction_model_id: 'official-openai',
-    };
+  it('updates only the global switch and returns its new revision', async () => {
+    const input = { ...control, enabled: false };
     const response = await app.inject({
       method: 'PUT',
       url: '/api/admin/memory/policy',
@@ -219,30 +159,12 @@ describe('admin memory HTTP routes', () => {
         method: 'PUT',
         url: '/api/admin/memory/policy',
         headers,
-        payload: { ...DEFAULT_MEMORY_RUNTIME_POLICY, ...change },
+        payload: { ...control, ...change },
       });
       expect(response.statusCode).toBe(400);
       expect(policy.saveMemoryRuntimePolicy).not.toHaveBeenCalled();
     },
   );
-
-  it('rejects model selection when the official pool is disabled', async () => {
-    models.getPlatformModelSettings.mockResolvedValueOnce({
-      pool: { enabled: false },
-      nodes,
-    });
-    const response = await app.inject({
-      method: 'PUT',
-      url: '/api/admin/memory/policy',
-      headers,
-      payload: {
-        ...DEFAULT_MEMORY_RUNTIME_POLICY,
-        extraction_model_id: 'official-openai',
-      },
-    });
-    expect(response.statusCode).toBe(400);
-    expect(policy.saveMemoryRuntimePolicy).not.toHaveBeenCalled();
-  });
 
   it('retries a job through the owning service and preserves domain conflicts', async () => {
     jobs.retryMemoryJob.mockResolvedValueOnce({ id: 'job', state: 'pending' });

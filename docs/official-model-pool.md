@@ -3,8 +3,7 @@
 The platform exposes one official model alias and one pair of input/output token
 prices. Administrators can supply that alias with multiple provider/model nodes,
 including different underlying models. Users cannot configure providers or keys.
-Users can also select the independently configured [free service](benefit-model-pool.md).
-This document describes the paid pool; free limits and accounting are separate.
+V2 routes all new turns through this service. A user must confirm metered billing before continuing a historical allowance session.
 
 ## Configuration and admission
 

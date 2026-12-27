@@ -1,3 +1,4 @@
+import { TOOL_MARKUP_PATTERN } from '@fateclaw/contracts/chat';
 import type pg from 'pg';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -98,7 +99,7 @@ describe('conversation log repository', () => {
       'openai-compatible',
       2,
       1,
-      1,
+      0,
     ]);
     expect(clientCalls[1]?.params?.[9]).toBe(JSON.stringify({ nodes: 1 }));
     expect(clientCalls[1]?.params?.[10]).toBeNull();
@@ -108,14 +109,14 @@ describe('conversation log repository', () => {
     expect(clientCalls[2]?.params).toEqual([
       'log-1',
       JSON.stringify([{ type: 'message' }, { type: 'tool_use' }]),
-      JSON.stringify(traceEvents),
+      null,
       JSON.stringify({ summary: { nodes: 1 }, raw: true }),
     ]);
     expect(clientCalls[3]?.sql).toBe('COMMIT');
     expect(client.release).toHaveBeenCalledOnce();
   });
 
-  it('preserves timing traces alongside the pi session snapshot', async () => {
+  it('retains only the completion stamp and the recoverable session snapshot', async () => {
     const { clientCalls } = createMockPool();
 
     await storeConversationLog({
@@ -123,7 +124,16 @@ describe('conversation log repository', () => {
       accountId: 'web:user-1',
       requestId: 'request-1',
       transcript: [],
-      traceEvents: [{ type: 'pi_turn_start' }, { type: 'pi_turn_end' }],
+      traceEvents: [
+        { type: 'request_start', promptPreview: 'do not retain' },
+        { type: 'agent_timing', stage: 'generation', durationMs: 300 },
+        { type: 'pi_turn_end', timestamp: '2026-01-01T00:00:00Z' },
+        {
+          type: 'pi_turn_end',
+          timestamp: '2026-01-01T00:00:01Z',
+          details: 'private',
+        },
+      ],
       piSession: {
         id: 'session-1',
         file: '/tmp/session.json',
@@ -135,12 +145,11 @@ describe('conversation log repository', () => {
 
     expect(clientCalls[1]?.params?.[6]).toBe(0);
     expect(clientCalls[1]?.params?.[7]).toBe(0);
-    expect(clientCalls[1]?.params?.[8]).toBe(3);
+    expect(clientCalls[1]?.params?.[8]).toBe(2);
     expect(clientCalls[2]?.params?.[1]).toBe(JSON.stringify([]));
     const storedTraceEvents = JSON.parse(clientCalls[2]?.params?.[2] as string);
     expect(storedTraceEvents).toEqual([
-      { type: 'pi_turn_start' },
-      { type: 'pi_turn_end' },
+      { type: 'pi_turn_end', timestamp: '2026-01-01T00:00:01Z' },
       {
         type: 'pi_session_snapshot',
         timestamp: expect.any(String),
@@ -167,12 +176,38 @@ describe('conversation log repository', () => {
 
     expect(calls[0]?.sql).toContain('FROM conversation_logs');
     expect(calls[0]?.sql).not.toContain('conversation_log_payloads');
-    expect(calls[0]?.sql).toContain('created_at < $3');
+    expect(calls[0]?.sql).toContain('created_at < $4');
+    expect(calls[0]?.sql).not.toMatch(/trace_events|agent_graph|transcript/);
+    expect(calls[0]?.sql).toContain('s.deleted_at IS NULL');
+    expect(calls[0]?.sql).toContain('f.deleted_at IS NULL');
+    expect(calls[0]?.sql).toContain('q.deleted_at IS NULL');
     expect(calls[0]?.params).toEqual([
       'web:user-1',
       20,
+      TOOL_MARKUP_PATTERN,
       '2026-05-27T00:00:00.000Z',
     ]);
+  });
+
+  it('filters global summaries before paging and keeps search input parameterized', async () => {
+    const { calls } = createMockPool();
+    await getConversationLogSummaries(undefined, 21, undefined, {
+      q: 'some-model',
+      source: 'tools',
+      since: '2026-02-01T00:00:00Z',
+      offset: 20,
+    });
+    expect(calls[0].params).toEqual([
+      null,
+      21,
+      'some-model',
+      '2026-02-01T00:00:00Z',
+      TOOL_MARKUP_PATTERN,
+      20,
+    ]);
+    expect(calls[0].sql).toContain('tool_call_count > 0');
+    expect(calls[0].sql).toContain('OFFSET $6');
+    expect(calls[0].sql).not.toContain('some-model');
   });
 
   it('deletes logs for multiple runtime accounts in one statement', async () => {

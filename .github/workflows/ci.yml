@@ -78,7 +78,7 @@ jobs:
           POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
           REDIS_PORT: ${{ job.services.redis.ports[6379] }}
         run: |
-          for database in durable runtime_durable frames paipan migration soul memory_test; do
+          for database in durable runtime_durable frames paipan migration soul memory_test issues; do
             docker exec "$POSTGRES_CONTAINER" createdb -U fateclaw_test "$database"
           done
           postgres_url="postgres://fateclaw_test:fateclaw_test@127.0.0.1:$POSTGRES_PORT"
@@ -86,6 +86,9 @@ jobs:
           export FATECLAW_TEST_DURABLE_DATABASE_URL="$postgres_url/durable"
           export FATECLAW_DURABLE_TEST_DATABASE_URL="$postgres_url/runtime_durable"
           export FATECLAW_TEST_FRAMES_DATABASE_URL="$postgres_url/frames"
+          export FATECLAW_TEST_SECURITY_DATABASE_URL="$postgres_url/migration"
+          export FATECLAW_TEST_ISSUES_DATABASE_URL="$postgres_url/issues"
+          export FATECLAW_TEST_ISSUES_REDIS_URL="$redis_url/5"
           export FATECLAW_TEST_MIGRATIONS_DATABASE_URL="$postgres_url/migration"
           export FATECLAW_TEST_DATABASE_URL="$postgres_url/soul"
           export FATECLAW_TEST_BENEFIT_DATABASE_URL="$postgres_url/migration"
@@ -104,10 +107,12 @@ jobs:
           export FATECLAW_TEST_PAIPAN_REDIS_URL="$redis_url/4"
           pnpm exec vitest run --maxWorkers=1 \
             apps/api/tests/infrastructure/agent-requests-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/benefit-postgres.integration.test.ts \
+            apps/api/tests/infrastructure/user-deletion-postgres.integration.test.ts \
+            apps/api/tests/infrastructure/issues-postgres.integration.test.ts \
+            apps/api/tests/infrastructure/security-boundaries-postgres.integration.test.ts \
             apps/api/tests/infrastructure/migrations-postgres.integration.test.ts \
             apps/api/tests/infrastructure/pi-session-frames-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/registration-invites-postgres.integration.test.ts \
+            apps/api/tests/infrastructure/registration-postgres.integration.test.ts \
             apps/api/tests/infrastructure/runtime-config-postgres.integration.test.ts \
             apps/api/tests/infrastructure/service-status-postgres.integration.test.ts \
             apps/api/tests/infrastructure/skill-bundles-postgres.integration.test.ts \

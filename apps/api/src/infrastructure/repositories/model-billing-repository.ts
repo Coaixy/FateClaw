@@ -2,6 +2,8 @@ import {
   toCoins,
   normalizeUserCoins,
   deductModelChargeCoinsAllowDebt,
+  expireLockedGrants,
+  pendingExposure,
   insertWalletTransaction,
 } from './wallet-repository.js';
 import type { User } from '#shared/types';
@@ -87,7 +89,7 @@ export interface ModelChargeSettlementResult {
   user: User;
 }
 
-async function insertBillingRequestReservation(
+export async function insertBillingRequestReservation(
   client: pg.PoolClient,
   input: {
     requestId: string;
@@ -279,11 +281,11 @@ export async function listStalePendingReservations(
      FROM billing_request_reservations r
      WHERE charge_state = 'pending'
        AND created_at < $1
-       AND (NOT EXISTS (SELECT 1 FROM agent_requests a WHERE a.request_id=r.request_id)
+       AND (r.metadata ? 'usageReceipt' OR NOT EXISTS (SELECT 1 FROM agent_requests a WHERE a.request_id=r.request_id)
          OR EXISTS (SELECT 1 FROM conversation_logs l WHERE l.request_id=r.request_id)
          OR EXISTS (
            SELECT 1 FROM agent_requests a WHERE a.request_id=r.request_id
-             AND a.state IN ('result_ready','completed')
+             AND a.engine='legacy' AND a.state IN ('result_ready','completed')
              AND (a.result #> '{metadata,synthetic_terminal}') IS DISTINCT FROM 'true'::jsonb
              AND (jsonb_typeof(a.result #> '{usage,promptTokens}') = 'number'
                OR jsonb_typeof(a.result #> '{usage,completionTokens}') = 'number'
@@ -530,8 +532,32 @@ export async function settleUserModelChargeCoins(
     // 入口 arrears 检查会拦住欠费用户的后续请求，此处只为低余额并发门放行的那个请求兜底，
     // 把单账户最坏赊账损失锁死在 MAX_OVERDRAFT_COINS，防止透支任意金额后弃号薅羊毛。
     const normalizedUser = normalizeUserCoins(user);
+    let protectedCoins = 0;
+    if (
+      reservation.metadata &&
+      typeof reservation.metadata === 'object' &&
+      'usageReceipt' in reservation.metadata
+    ) {
+      if (normalizedUser.bonus_coins > 0) {
+        const { totalCoinsExpired } = await expireLockedGrants(
+          client,
+          reservation.user_id,
+        );
+        normalizedUser.bonus_coins = roundCoinsToCents(
+          Math.max(0, normalizedUser.bonus_coins - totalCoinsExpired),
+        );
+      }
+      const { held } = await pendingExposure(
+        client,
+        reservation.user_id,
+        requestId,
+      );
+      protectedCoins = held + Math.max(0, normalizedUser.reserved_coins);
+    }
     const spendableCoins =
-      normalizedUser.bonus_coins + normalizedUser.purchased_coins;
+      normalizedUser.bonus_coins +
+      normalizedUser.purchased_coins -
+      protectedCoins;
     const maxDeductibleCoins = Math.max(
       0,
       spendableCoins + MAX_OVERDRAFT_COINS,

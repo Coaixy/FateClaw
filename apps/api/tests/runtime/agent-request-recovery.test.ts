@@ -123,6 +123,48 @@ describe('durable request recovery', () => {
       }),
     );
   });
+  it('carries forward only the wallet from an older metered request', async () => {
+    const row = request();
+    const wallet = {
+      purchasedCoins: 10,
+      bonusCoins: 1,
+      reservedCoins: 2,
+      availableCoins: 9,
+      inArrears: false,
+    };
+    const snapshot = {
+      userId: row.owner_user_id,
+      wallet,
+      membershipActive: true,
+      hasPriorityQueue: true,
+    };
+    row.input.entitlementSnapshot = snapshot;
+    await recoverAgentRequest(row);
+    const submitted = f.submit.mock.calls[0][0];
+    expect(submitted.walletSnapshot).toEqual({
+      userId: row.owner_user_id,
+      wallet,
+    });
+    expect(submitted).not.toHaveProperty('entitlementSnapshot');
+  });
+  it('finishes an unstarted allowance turn without resolving a model or converting it to a charge', async () => {
+    const row = request();
+    row.runtime.poolKey = 'benefit';
+    row.runtime.billingMode = 'none';
+    await recoverAgentRequest(row);
+    expect(f.runtime).not.toHaveBeenCalled();
+    expect(f.submit).not.toHaveBeenCalled();
+    expect(f.failure).toHaveBeenCalledOnce();
+    expect(f.deliver).toHaveBeenCalledOnce();
+    const result = { status: 'success', requestId: row.request_id };
+    await recoverAgentRequest({ ...row, state: 'result_ready', result });
+    expect(f.deliver).toHaveBeenLastCalledWith(
+      result,
+      'web:user',
+      expect.any(Map),
+    );
+    expect(f.failure).toHaveBeenCalledOnce();
+  });
   it('fails unstarted legacy requests without a frozen memory identity before provider resolution', async () => {
     const row = request({ memory_scope: null });
     delete row.input.memoryScope;
@@ -132,7 +174,7 @@ describe('durable request recovery', () => {
     expect(f.failure).toHaveBeenCalledOnce();
     expect(f.deliver).toHaveBeenCalledOnce();
   });
-  it('uses the current backend thinking level for unstarted historical requests', async () => {
+  it('preserves the admitted thinking level for previously queued requests', async () => {
     const row = request();
     row.runtime.thinkingLevel = 'xhigh';
     f.runtime.mockResolvedValue({
@@ -145,7 +187,7 @@ describe('durable request recovery', () => {
     expect(f.submit).toHaveBeenCalledWith(
       expect.objectContaining({
         llmRuntime: expect.objectContaining({
-          thinkingLevel: 'low',
+          thinkingLevel: 'xhigh',
           inputTokenPricePerMillionCoins: 12,
         }),
       }),
@@ -230,6 +272,42 @@ describe('durable request recovery', () => {
     f.failure.mockResolvedValue(null);
     await recoverAgentRequest(request({ cancel_requested_at: new Date() }));
     expect(f.deliver).not.toHaveBeenCalled();
+  });
+  it('renews once per tick while a blocked recovery continues and drains renewal on stop', async () => {
+    // The worker's stopped state belongs to its process lifetime.
+    vi.resetModules();
+    const { startAgentRequestRecovery, stopAgentRequestRecovery } =
+      await import('#runtime/agent-request-recovery');
+    vi.useFakeTimers();
+    const scan = Promise.withResolvers<DurableRequest[]>();
+    const renewing = Promise.withResolvers<void>();
+    f.take.mockReturnValueOnce(scan.promise);
+    f.renew
+      .mockResolvedValueOnce(undefined)
+      .mockReturnValueOnce(renewing.promise);
+    try {
+      startAgentRequestRecovery();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(f.renew).toHaveBeenCalledOnce();
+      expect(f.take).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(f.renew).toHaveBeenCalledTimes(2);
+      expect(f.take).toHaveBeenCalledOnce();
+      scan.resolve([]);
+      const done = vi.fn();
+      const stopped = stopAgentRequestRecovery().then(done);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(done).not.toHaveBeenCalled();
+      renewing.resolve();
+      await stopped;
+      expect(f.take).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      scan.resolve([]);
+      renewing.resolve();
+      await stopAgentRequestRecovery();
+      vi.useRealTimers();
+    }
   });
   it('claims one request at a time and continues after a recoverable failure', async () => {
     f.take

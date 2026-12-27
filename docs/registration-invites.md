@@ -1,5 +1,7 @@
 # Registration invitations
 
+> **Pre-V2 reference.** V2 phone registration does not accept invitation benefits. See the [V2 route inventory](api-reference.md#route-inventory).
+
 Public phone registration is open without an invitation. Image CAPTCHA, SMS
 verification, password rules and registration rate limits still apply. An optional
 valid invitation grants the new user 72 hours of the existing `membership` identity,

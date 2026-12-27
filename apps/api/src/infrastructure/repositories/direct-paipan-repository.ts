@@ -106,7 +106,22 @@ async function saveBoardMessages(
   await storeMessage(messages.requestMessage, db);
   await storeMessage(messages.resultMessage, db);
   await touchChatSession(session.id, db);
-  return { status: 'saved', data: { session, ...messages } };
+  // Emit exactly the same authoritative message rows as a repeated preview commit.
+  const {
+    rows: [saved],
+  } = await db.query<DirectPaipanMessages>(
+    `SELECT row_to_json(q) AS "requestMessage",row_to_json(a) AS "resultMessage"
+   FROM messages q JOIN messages a ON a.session_id=q.session_id AND a.account_id=q.account_id
+   WHERE q.session_id=$1 AND q.id=$2 AND a.id=$3 AND q.account_id=$4`,
+    [
+      session.id,
+      messages.requestMessage.id,
+      messages.resultMessage.id,
+      session.account_id,
+    ],
+  );
+  if (!saved) throw new Error('原盘未成功保存');
+  return { status: 'saved', data: { session, ...saved } };
 }
 
 export async function createDirectPaipanFromPreview(input: {

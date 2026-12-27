@@ -8,11 +8,6 @@ import type {
   AdminModelSettingsUpdate,
   AdminRuntimeStatus,
 } from './admin-api';
-import type {
-  RuntimeConfigDto,
-  RuntimeConfigUpdateDto,
-} from '@fateclaw/contracts/model-settings';
-
 export const adminSystemApi = {
   verify: () =>
     adminRequest<AdminSession>('/api/admin/verify', {
@@ -43,19 +38,10 @@ export const adminSystemApi = {
   status: () => adminRequest<AdminStatusStats>('/api/admin/status'),
   systemConfig: () =>
     adminRequest<AdminSystemConfigOverview>('/api/admin/system-config'),
-  runtimeConfig: () =>
-    adminRequest<RuntimeConfigDto>('/api/admin/system-config/runtime'),
-  updateRuntimeConfig: (data: RuntimeConfigUpdateDto) =>
-    adminRequest<RuntimeConfigDto>('/api/admin/system-config/runtime', {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    }),
-  benefitModelSettings: () =>
-    adminRequest<AdminSystemConfigOverview>('/api/admin/system-config/benefit'),
-  updateBenefitModelSettings: (data: AdminModelSettingsUpdate) =>
-    adminRequest<AdminSystemConfigOverview>(
-      '/api/admin/system-config/benefit',
-      { method: 'PUT', body: JSON.stringify(data) },
+  modelKey: (id: string, signal?: AbortSignal) =>
+    adminRequest<{ revision: number; api_key: string }>(
+      '/api/admin/system-config/model/' + encodeURIComponent(id) + '/key',
+      { signal, cache: 'no-store' },
     ),
   updateModelSettings: (data: AdminModelSettingsUpdate) =>
     adminRequest<AdminSystemConfigOverview>('/api/admin/system-config/model', {

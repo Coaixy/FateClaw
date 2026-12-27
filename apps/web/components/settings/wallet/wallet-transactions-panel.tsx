@@ -82,7 +82,7 @@ export function WalletTransactionsPanel({
                           (transaction.kind === 'recharge_topup'
                             ? t('pages.wallet.rechargeReceived')
                             : badgeLabel ||
-                              t('pages.membership.tabs.transactions'))}
+                              t('letfate.modeBill'))}
                       </span>
                       {badgeLabel &&
                         transaction.note &&

@@ -543,6 +543,83 @@ export async function grantBonusBalance(input: {
   }
 }
 
+// Caller owns the user's wallet row. A settlement must not count grants
+// that expired between admission and the final receipt toward the debt limit.
+export async function expireLockedGrants(
+  client: pg.PoolClient,
+  userId: string,
+  beforeIso: string | null = null,
+) {
+  const { rows } = await client.query(
+    `SELECT * FROM balance_grants
+       WHERE user_id = $1
+         AND status = 'active'
+         AND remaining_coins > 0
+         AND expires_at IS NOT NULL
+         AND (expires_at < $2 OR ($2::timestamptz IS NULL AND expires_at<=now()))
+       ORDER BY expires_at ASC, created_at ASC
+       FOR UPDATE`,
+    [userId, beforeIso],
+  );
+  const batches = (rows as BalanceGrantRow[]).map(normalizeBalanceGrantRow);
+  const totalCoinsExpired = roundCoinsToCents(
+    batches.reduce((sum, batch) => sum + batch.remaining_coins, 0),
+  );
+  if (batches.length === 0 || totalCoinsExpired <= 0) {
+    return { expired: 0, totalCoinsExpired: 0 };
+  }
+
+  const grantIds = batches.map((batch) => batch.id);
+  await client.query(
+    `UPDATE balance_grants
+       SET status = 'expired',
+           remaining_coins = 0,
+           updated_at = NOW()
+       WHERE id = ANY($1::text[])`,
+    [grantIds],
+  );
+  await client.query(
+    `UPDATE users
+       SET bonus_coins = GREATEST(0, bonus_coins - $1)
+       WHERE id = $2`,
+    [totalCoinsExpired, userId],
+  );
+
+  for (const batch of batches) {
+    await insertWalletTransaction(client, {
+      userId,
+      kind: 'bonus_expire',
+      amountCoins: -batch.remaining_coins,
+      balanceSource: 'bonus',
+      balanceGrantId: batch.id,
+      note: `赠送积分过期（批次 ${batch.id}）`,
+      metadata: {
+        batch_source: batch.source,
+        expires_at: batch.expires_at,
+        original_amount: batch.amount_coins,
+        source: 'user_wallet_sync',
+      },
+    });
+  }
+
+  return { expired: batches.length, totalCoinsExpired };
+}
+
+export async function pendingExposure(
+  client: pg.PoolClient,
+  userId: string,
+  excluding?: string,
+) {
+  const {
+    rows: [row],
+  } = await client.query(
+    `SELECT coalesce(sum(held),0)::float8 AS held,count(*)::int active
+  FROM turn_commitments WHERE user_id=$1 AND ($2::text IS NULL OR request_id<>$2)`,
+    [userId, excluding ?? null],
+  );
+  return row as { held: number; active: number };
+}
+
 /**
  * 在读取用户钱包前同步该用户已过期赠送批次。
  *
@@ -561,61 +638,9 @@ export async function expireUserBonusBalanceBefore(
       return { expired: 0, totalCoinsExpired: 0 };
     }
 
-    const { rows } = await client.query(
-      `SELECT * FROM balance_grants
-       WHERE user_id = $1
-         AND status = 'active'
-         AND remaining_coins > 0
-         AND expires_at IS NOT NULL
-         AND expires_at < $2
-       ORDER BY expires_at ASC, created_at ASC
-       FOR UPDATE`,
-      [userId, beforeIso],
-    );
-    const batches = (rows as BalanceGrantRow[]).map(normalizeBalanceGrantRow);
-    const totalCoinsExpired = roundCoinsToCents(
-      batches.reduce((sum, batch) => sum + batch.remaining_coins, 0),
-    );
-    if (batches.length === 0 || totalCoinsExpired <= 0) {
-      await client.query('COMMIT');
-      return { expired: 0, totalCoinsExpired: 0 };
-    }
-
-    const grantIds = batches.map((batch) => batch.id);
-    await client.query(
-      `UPDATE balance_grants
-       SET status = 'expired',
-           remaining_coins = 0,
-           updated_at = NOW()
-       WHERE id = ANY($1::text[])`,
-      [grantIds],
-    );
-    await client.query(
-      `UPDATE users
-       SET bonus_coins = GREATEST(0, bonus_coins - $1)
-       WHERE id = $2`,
-      [totalCoinsExpired, userId],
-    );
-
-    for (const batch of batches) {
-      await insertWalletTransaction(client, {
-        userId,
-        kind: 'bonus_expire',
-        amountCoins: -batch.remaining_coins,
-        balanceSource: 'bonus',
-        balanceGrantId: batch.id,
-        note: `赠送积分过期（批次 ${batch.id}）`,
-        metadata: {
-          batch_source: batch.source,
-          expires_at: batch.expires_at,
-          original_amount: batch.amount_coins,
-          source: 'user_wallet_sync',
-        },
-      });
-    }
-
+    const totals = await expireLockedGrants(client, userId, beforeIso);
     await client.query('COMMIT');
-    return { expired: batches.length, totalCoinsExpired };
+    return totals;
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -661,6 +686,11 @@ export async function adjustUserPurchasedBalance(
     }
 
     const nextPurchased = roundCoinsToCents(user.purchased_coins + amountCoins);
+    if (amountCoins < 0) {
+      const { held } = await pendingExposure(client, userId);
+      if (held > 0 && nextPurchased < held + user.reserved_coins)
+        throw new Error('仍有对话费用待结算，请在结算后再调减余额。');
+    }
 
     const { rows: updatedRows } = await client.query(
       `UPDATE users

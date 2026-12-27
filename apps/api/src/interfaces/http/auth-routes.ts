@@ -31,11 +31,8 @@ import {
   rateLimitClear,
   rateLimitRecordFail,
 } from './rate-limit.js';
-import {
-  RegistrationInviteCodeSchema,
-  allowRegistrationAttempt,
-} from './registration-invite-routes.js';
-import { RegistrationInviteError } from '#modules/user/registration-invite-errors';
+import { allowRegistrationAttempt } from './registration-limit.js';
+import { RegistrationError } from '#modules/user/registration-errors';
 
 type AuthTokenUser = {
   id: string;
@@ -49,16 +46,10 @@ const PhoneSchema = z
   .transform((value) => normalizePhoneNumber(value))
   .refine(isValidMainlandChinaPhone, '手机号格式不正确');
 
-const OptionalRegistrationInviteCodeSchema = z.preprocess(
-  (value) => (typeof value === 'string' && !value.trim() ? undefined : value),
-  RegistrationInviteCodeSchema.optional(),
-);
-
 const RegisterSchema = z.object({
   phoneNumber: PhoneSchema,
   password: z.string().min(8, '密码至少 8 位'),
   smsCaptchaCode: z.string().trim().min(1, '短信验证码不能为空'),
-  inviteCode: OptionalRegistrationInviteCodeSchema,
 });
 
 const LoginSchema = z.object({
@@ -73,7 +64,6 @@ const SendSMSCaptchaSchema = z.object({
   phoneNumber: PhoneSchema,
   captcha_token: z.string().min(1),
   captcha_answer: z.string().min(1),
-  inviteCode: OptionalRegistrationInviteCodeSchema,
 });
 
 const ChangePasswordSchema = z.object({
@@ -136,7 +126,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         type: body.type,
         phoneNumber: body.phoneNumber,
         clientIp: request.ip,
-        inviteCode: body.type === 1 ? body.inviteCode : undefined,
       });
       return { success: true };
     } catch (err) {
@@ -193,14 +182,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         body.password,
         body.smsCaptchaCode,
         request.ip,
-        body.inviteCode,
       );
       const token = signAuthToken(app, user);
       const safe: UserDto = toUserDto(user);
       const response: AuthResponseDto = { token, user: safe };
       return reply.code(201).send(response);
     } catch (err) {
-      if (err instanceof RegistrationInviteError)
+      if (err instanceof RegistrationError)
         return reply.code(err.statusCode).send({ error: err.message });
       if (err instanceof SMSCaptchaError)
         return reply

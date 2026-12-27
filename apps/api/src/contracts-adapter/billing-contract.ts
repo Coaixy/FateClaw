@@ -1,27 +1,15 @@
 import type {
   BillingStatusDto,
   DailyUsageRowDto,
-  MembershipEntitlementDto,
-  MembershipPlanDto,
-  MembershipStatusDto,
-  MembershipSubscribeResultDto,
   RechargeOrderDto,
   RechargeStatsDto,
   UsageStatsDto,
   WalletTransactionDto,
 } from '@fateclaw/contracts/billing';
 
-import type {
-  MembershipEntitlementRow,
-  RechargeOrderRow,
-  RechargeStatsRow,
-} from '#infrastructure/db';
-import type {
-  MembershipBillingSummary,
-  MembershipPlanSummary,
-  MonthlyMeteredBillingSummary,
-  WalletBalanceSummary,
-} from '#modules/billing/plans';
+import type { RechargeOrderRow, RechargeStatsRow } from '#infrastructure/db';
+import type { MonthlyMeteredBillingSummary } from '#modules/billing/plans';
+import type { WalletBalanceSummary } from '#modules/billing/wallet';
 
 /** 统一的钱包余额 contract 字段，所有余额变动响应都应保持这四项。 */
 export type WalletBalanceDto = Pick<
@@ -50,100 +38,18 @@ export function toWalletBalanceDto(
 }
 
 /**
- * 将会员状态摘要转换为 contract DTO。
- *
- * @param membership 内部会员结算摘要。
- * @returns 对外会员状态 DTO。
- */
-export function toMembershipStatusDto(
-  membership: MembershipBillingSummary,
-): MembershipStatusDto {
-  return {
-    enabled: membership.enabled,
-    active: membership.active,
-    plan_key: membership.planKey,
-    monthly_price_coins: membership.monthlyPriceCoins,
-    display_price_coins: membership.displayPriceCoins,
-    current_period_start: membership.currentPeriodStart,
-    current_period_end: membership.currentPeriodEnd,
-  };
-}
-
-/**
- * 将会员权益时间轴行转换为 contract DTO。
- *
- * @param entitlement repository 返回的权益时间轴片段。
- * @returns 对外权益时间轴 DTO。
- */
-export function toMembershipEntitlementDto(
-  entitlement: MembershipEntitlementRow,
-): MembershipEntitlementDto {
-  return {
-    plan_key: entitlement.plan_key,
-    name: entitlement.name,
-    effective_start: entitlement.effective_start,
-    effective_end: entitlement.effective_end,
-    is_current: entitlement.is_current,
-  };
-}
-
-/**
- * 将会员套餐摘要转换为 contract DTO。
- *
- * @param plan 内部会员套餐摘要。
- * @returns 对外套餐 DTO。
- */
-export function toMembershipPlanDto(
-  plan: MembershipPlanSummary,
-): MembershipPlanDto {
-  return {
-    plan_key: plan.planKey,
-    name: plan.name,
-    enabled: plan.enabled,
-    monthly_price_coins: plan.monthlyPriceCoins,
-    display_price_coins: plan.displayPriceCoins,
-    updated_at: plan.updatedAt,
-  };
-}
-
-/**
  * 将计费概览内部结构转换为 contract DTO。
  *
- * @param data 内部计费、钱包、会员摘要。
- * @returns Current billing, wallet and membership fields.
+ * @param data 内部计费和钱包摘要。
+ * @returns Metered usage and wallet balance.
  */
 export function toBillingStatusDto(data: {
   billing: MonthlyMeteredBillingSummary;
   wallet: WalletBalanceSummary;
-  membership: MembershipBillingSummary;
-  membershipEntitlements: MembershipEntitlementRow[];
-  membershipPlans: MembershipPlanSummary[];
 }): BillingStatusDto {
-  const monthlyChargedCoins = data.billing.chargedCoins;
   return {
     monthly_tokens_used: data.billing.usedTokens,
-    monthly_charged_coins: monthlyChargedCoins,
-    ...toWalletBalanceDto(data.wallet),
-    membership: toMembershipStatusDto(data.membership),
-    membership_entitlements: data.membershipEntitlements.map(
-      toMembershipEntitlementDto,
-    ),
-    membership_plans: data.membershipPlans.map(toMembershipPlanDto),
-  };
-}
-
-/**
- * 将会员订阅结果转换为 contract DTO。
- *
- * @param data 内部会员和钱包摘要。
- * @returns 对外订阅结果 DTO。
- */
-export function toMembershipSubscribeResultDto(data: {
-  membership: MembershipBillingSummary;
-  wallet: WalletBalanceSummary;
-}): MembershipSubscribeResultDto {
-  return {
-    membership: toMembershipStatusDto(data.membership),
+    monthly_charged_coins: data.billing.chargedCoins,
     ...toWalletBalanceDto(data.wallet),
   };
 }

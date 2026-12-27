@@ -25,7 +25,6 @@ import {
 import { readTosses, tossCoins } from './paipan-flows/coin-toss';
 import { ChartCatalog, chartLabel } from './chart-catalog';
 import { ArtifactRenderer } from '@/components/chat/artifact-renderer';
-import { ClientProfileSelector } from '@/components/ai-chat/client-profile-selector';
 import {
   resolvePaipanFlow,
   type PaipanFlowFieldKit,
@@ -34,7 +33,6 @@ import {
   PAIPAN_FLOW_HELPERS,
   PAIPAN_SHEET_HELPERS,
 } from '@/components/ai-chat/paipan-sheet-helpers';
-import type { ClientProfile } from '@/features/chat/client-profiles-api';
 import type { GuestPreview } from '@/features/chat/login-handoff';
 import {
   type PaipanCatalogItem,
@@ -44,14 +42,6 @@ import {
 } from '@/features/paipan/api';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/use-toast';
-
-/**
- * 支持按客户档案预填生辰的术数集合。
- *
- * 仅八字、紫微以个人出生年月日时 + 性别为输入，关联客户档案预填才有意义；
- * 其余术数（卦例、奇门等）以事件时间或起卦数为输入，不展示客户选择器。
- */
-const CLIENT_PREFILL_SKILLS = new Set(['bazi-paipan', 'ziwei-paipan']);
 
 type PaipanSheetMode = 'pre-chat' | 'current-session';
 
@@ -63,9 +53,6 @@ interface PaipanSheetProps {
   sessionId?: string;
   initialSkill?: string | null;
   recovered?: GuestPreview;
-  /** 外部带入需自动预选并预填的客户 id（如客户卡片"发起排盘"）。 */
-  initialClientId?: string | null;
-  allowClientProfiles?: boolean;
   lockSkill?: boolean;
   canCommit?: boolean;
   onClose: () => void;
@@ -549,8 +536,6 @@ export function PaipanSheet({
   sessionId,
   initialSkill,
   recovered,
-  initialClientId,
-  allowClientProfiles = false,
   lockSkill = false,
   canCommit = true,
   onClose,
@@ -600,8 +585,6 @@ export function PaipanSheet({
     [hiddenPaths, selectedCatalogItem],
   );
 
-  // Initial selections from customer profiles still go straight to their
-  // form. The catalog is a real step, including when navigating back.
   const [autopick, setAutopick] = useState(!recovered);
   useEffect(() => {
     if (!open) {
@@ -626,34 +609,6 @@ export function PaipanSheet({
     changes: Array<{ path: string[]; value: unknown }>,
   ) => {
     dispatchSheet({ type: 'changeManyDraft', changes });
-  };
-
-  // 选中（或清除）客户档案：记录关联 id，并把客户生辰预填到排盘表单的对应字段。
-  const handleSelectClient = (profile: ClientProfile | null) => {
-    if (!profile) {
-      dispatchSheet({ type: 'selectClient', clientId: null });
-      return;
-    }
-
-    const changes: Array<{ path: string[]; value: unknown }> = [];
-    if (typeof profile.solar_date === 'string' && profile.solar_date) {
-      changes.push({ path: ['solarDate'], value: profile.solar_date });
-    }
-    if (typeof profile.hour === 'number') {
-      changes.push({ path: ['hour'], value: profile.hour });
-      changes.push({
-        path: ['minute'],
-        value: typeof profile.minute === 'number' ? profile.minute : 0,
-      });
-    }
-    if (profile.gender === '男' || profile.gender === '女') {
-      changes.push({ path: ['gender'], value: profile.gender });
-    }
-    dispatchSheet({
-      type: 'selectClient',
-      clientId: profile.id ?? null,
-      changes,
-    });
   };
 
   const buildCurrentSubmitInput = (): Record<string, unknown> | null => {
@@ -690,7 +645,6 @@ export function PaipanSheet({
       const result = await paipanApi.preview({
         skill: selectedCatalogItem.skill,
         input: submitInput,
-        ...(allowClientProfiles ? { client_id: sheet.selectedClientId } : {}),
       });
       dispatchSheet({
         type: 'previewSuccess',
@@ -771,7 +725,6 @@ export function PaipanSheet({
       const result = await paipanApi.commit({
         target: 'new_session_from_preview',
         previewId: sheet.previewResult.previewId,
-        ...(allowClientProfiles ? { client_id: sheet.selectedClientId } : {}),
       });
       await onCommitted(result);
       onClose();
@@ -944,17 +897,6 @@ export function PaipanSheet({
                 helpers={PAIPAN_FLOW_HELPERS}
                 onChange={handleChange}
                 onManyChanges={handleManyChanges}
-                prefillContent={
-                  allowClientProfiles &&
-                  canCommit &&
-                  CLIENT_PREFILL_SKILLS.has(selectedCatalogItem.skill) ? (
-                    <ClientProfileSelector
-                      selectedClientId={sheet.selectedClientId}
-                      onSelect={handleSelectClient}
-                      autoSelectClientId={initialClientId}
-                    />
-                  ) : undefined
-                }
                 finalContent={advancedContent}
               />
             ) : (

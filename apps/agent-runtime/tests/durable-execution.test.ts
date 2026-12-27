@@ -51,7 +51,10 @@ describe('durable execution boundary', () => {
       expect(JSON.parse(query.mock.calls[0][1][3])).toEqual(response);
     });
     await deliverDurableResult(request, response, push);
-    expect(push).toHaveBeenCalledWith('ipc:a:outbox', JSON.stringify(response));
+    expect(push).toHaveBeenCalledWith(
+      'ipc:a:ai-chat:outbox',
+      JSON.stringify(response),
+    );
     expect(query.mock.calls[0][0]).toContain(
       "state IN ('running','interrupted')",
     );
@@ -60,7 +63,10 @@ describe('durable execution boundary', () => {
     query.mockRejectedValueOnce(new Error('synthetic PG unavailable'));
     const push = vi.fn().mockResolvedValue(1);
     await deliverDurableResult(request, response, push);
-    expect(push).toHaveBeenCalledWith('ipc:a:outbox', JSON.stringify(response));
+    expect(push).toHaveBeenCalledWith(
+      'ipc:a:ai-chat:outbox',
+      JSON.stringify(response),
+    );
   });
   it('leaves a persisted response for recovery when Redis fails', async () => {
     query.mockResolvedValueOnce({ rowCount: 1 });
@@ -74,11 +80,9 @@ describe('durable execution boundary', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
   it('does not publish an already completed or fenced execution result', async () => {
-    query
-      .mockResolvedValueOnce({ rowCount: 0 })
-      .mockResolvedValueOnce({
-        rows: [{ execution_id: 'e', account_id: 'a', state: 'completed' }],
-      });
+    query.mockResolvedValueOnce({ rowCount: 0 }).mockResolvedValueOnce({
+      rows: [{ execution_id: 'e', account_id: 'a', state: 'completed' }],
+    });
     const push = vi.fn();
     await deliverDurableResult(request, response, push);
     expect(push).not.toHaveBeenCalled();

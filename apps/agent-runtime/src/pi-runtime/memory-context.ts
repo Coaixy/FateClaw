@@ -1,9 +1,3 @@
-import {
-  createSyntheticSourceInfo,
-  type AgentSession,
-  type Extension,
-  type SessionBeforeCompactEvent,
-} from '@earendil-works/pi-coding-agent';
 import type { MemoryCaller } from '@fateclaw/contracts/agent/memory';
 import type {
   MemoryExcerpt,
@@ -32,11 +26,15 @@ import {
   type MemoryToolMetadata,
 } from '#agent/pi-runtime/tools/memory-tool';
 
-type ContextTransform = NonNullable<AgentSession['agent']['transformContext']>;
-type ContextMessages = Parameters<ContextTransform>[0];
+type ContextTransform = NonNullable<
+  import('@earendil-works/pi-agent-core').AgentLoopConfig['transformContext']
+>;
+export type ContextMessages = Parameters<ContextTransform>[0];
 type ContextMessage = ContextMessages[number];
 
-function readMetadata(message: ContextMessage): MemoryToolMetadata | undefined {
+export function readMetadata(
+  message: ContextMessage,
+): MemoryToolMetadata | undefined {
   if (
     message.role !== 'toolResult' ||
     !MANAGED_MEMORY_TOOL_NAMES.has(message.toolName)
@@ -82,7 +80,7 @@ function readMetadata(message: ContextMessage): MemoryToolMetadata | undefined {
   };
 }
 
-function withMetadata(
+export function withMetadata(
   message: ContextMessage,
   metadata: MemoryToolMetadata,
   excerpts?: MemoryExcerpt[],
@@ -100,49 +98,6 @@ function withMetadata(
   };
 }
 
-/** Reduces memory tool results to references so no legacy body reaches the summarizer. */
-function sanitizeForCompaction(messages: ContextMessages): ContextMessages {
-  return messages.map((message) => {
-    const metadata = readMetadata(message);
-    return metadata ? withMetadata(message, metadata) : message;
-  });
-}
-
-export function createManagedMemoryCompactionExtension(): Extension {
-  const path = 'fateclaw:memory-compaction';
-  const extension: Extension = {
-    path,
-    resolvedPath: path,
-    sourceInfo: createSyntheticSourceInfo(path, {
-      source: 'fateclaw-managed-memory',
-      baseDir: process.cwd(),
-    }),
-    handlers: new Map(),
-    tools: new Map(),
-    messageRenderers: new Map(),
-    commands: new Map(),
-    flags: new Map(),
-    shortcuts: new Map(),
-  };
-  extension.handlers.set('session_before_compact', [
-    async (event) => {
-      const { preparation } = event as SessionBeforeCompactEvent;
-      try {
-        // Replace only transient preparation arrays; the default compactor owns the summary.
-        const messages = sanitizeForCompaction(preparation.messagesToSummarize);
-        const prefix = sanitizeForCompaction(preparation.turnPrefixMessages);
-        preparation.messagesToSummarize = messages;
-        preparation.turnPrefixMessages = prefix;
-        return undefined;
-      } catch {
-        // Pi swallows handler errors, so an unsanitized summary must be refused explicitly.
-        return { cancel: true };
-      }
-    },
-  ]);
-  return extension;
-}
-
 function latestUserIndex(messages: ContextMessages): number {
   for (let index = messages.length - 1; index >= 0; index -= 1)
     if (messages[index].role === 'user') return index;
@@ -157,7 +112,7 @@ function latestUserIndex(messages: ContextMessages): number {
  * and tool results keep references only.
  */
 export function installManagedMemoryProjection(options: {
-  agent: AgentSession['agent'];
+  agent: { transformContext?: ContextTransform };
   memory?: MemoryCaller;
   scope: MemoryRequestScope;
   query: string;
@@ -222,17 +177,18 @@ export function installManagedMemoryProjection(options: {
     } catch {
       // Memory is best effort; the turn continues without it.
     }
-    traceEvent(
-      {
-        type: 'pi_memory_context',
-        status,
-        referenceCount: supplied.length,
-        excerptCount: added,
-        epoch: options.scope.epoch,
-        contextGeneration: options.scope.contextGeneration,
-      },
-      options.requestScope,
-    );
+    if (!options.requestScope.shared)
+      traceEvent(
+        {
+          type: 'pi_memory_context',
+          status,
+          referenceCount: supplied.length,
+          excerptCount: added,
+          epoch: options.scope.epoch,
+          contextGeneration: options.scope.contextGeneration,
+        },
+        options.requestScope,
+      );
   };
 
   const previous = options.agent.transformContext;

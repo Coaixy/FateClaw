@@ -1,6 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_BENEFIT_POLICY } from '@fateclaw/contracts/model-settings';
 
 const {
   mockRateLimitCheck,
@@ -21,15 +20,6 @@ vi.mock('#infrastructure/config', () => ({
   MANAGER_KEY: 'test-manager-key',
   USER_MANAGER_KEY: 'test-user-manager-key',
 }));
-
-vi.mock('#infrastructure/repositories/runtime-config-repository', () => ({
-  getRuntimeConfig: vi.fn(),
-  saveRuntimeConfig: vi.fn(),
-}));
-import {
-  getRuntimeConfig,
-  saveRuntimeConfig,
-} from '#infrastructure/repositories/runtime-config-repository';
 
 vi.mock('#interfaces/http/rate-limit', () => ({
   rateLimitCheck: mockRateLimitCheck,
@@ -76,6 +66,7 @@ vi.mock('#modules/admin/admin-service', () => ({
   getCustomSkillsForAdmin: vi.fn(),
   getMessagesForAdmin: vi.fn(),
   getSystemConfigOverview: vi.fn(),
+  getAdminModelKey: vi.fn(),
   saveOfficialModelSettings: vi.fn(),
   getUserById: vi.fn(),
   getUserCustomSkillById: vi.fn(),
@@ -83,19 +74,16 @@ vi.mock('#modules/admin/admin-service', () => ({
   grantBonusBalance: vi.fn(),
   hasOfficialSkill: vi.fn(),
   listAdminGlobalSkills: vi.fn(),
-  listSkillCommentsForAdmin: vi.fn(),
   listAdminUsersWithStats: vi.fn(),
   listBillingRequestReservations: vi.fn(),
   listBillingRequestReservationsPageForAdmin: vi.fn(),
   listRechargeOrdersForAdmin: vi.fn(),
   listWalletTransactionsForAdmin: vi.fn(),
   reconcileStaleBillingReservations: vi.fn(),
-  reviewSkillCommentForAdmin: vi.fn(),
   resetAdminUserPassword: vi.fn(),
   setAdminUserMembership: vi.fn(),
   scanPiSessionOrphanFilesForAdmin: vi.fn(),
   setSkillGlobalEnabled: vi.fn(),
-  setSkillCommentPinnedForAdmin: vi.fn(),
   setUserCustomSkillAdminState: vi.fn(),
   updateAdminRechargePaymentConfig: vi.fn(),
 }));
@@ -116,39 +104,20 @@ import {
   deleteConversationLogsForAdminUser,
   deleteUser,
   getAdminGlobalStats,
+  getAdminModelKey,
+  getAdminRechargePaymentConfig,
   getAdminStatusOverview,
   grantBonusBalance,
   getMessagesForAdmin,
   listBillingRequestReservationsPageForAdmin,
   listRechargeOrdersForAdmin,
   listAdminUsersWithStats,
-  listSkillCommentsForAdmin,
   listWalletTransactionsForAdmin,
-  reviewSkillCommentForAdmin,
   resetAdminUserPassword,
   scanPiSessionOrphanFilesForAdmin,
   setAdminUserMembership,
-  setSkillCommentPinnedForAdmin,
   saveOfficialModelSettings,
 } from '#modules/admin/admin-service';
-
-function skillCommentFixture(overrides: Record<string, unknown> = {}) {
-  return {
-    id: 'comment-1',
-    skill_id: 'skill-1',
-    skill_name: '公开 Skill',
-    user_id: 'user-1',
-    user_phone: '13800000000',
-    body: '评论内容',
-    status: 'pending',
-    pinned: false,
-    reviewed_by: null,
-    reviewed_at: null,
-    created_at: '2026-06-12T00:00:00.000Z',
-    updated_at: '2026-06-12T00:00:00.000Z',
-    ...overrides,
-  };
-}
 
 describe('adminRoutes authentication throttling', () => {
   let app: FastifyInstance;
@@ -184,7 +153,6 @@ describe('adminRoutes authentication throttling', () => {
       total: 0,
     } as Awaited<ReturnType<typeof getMessagesForAdmin>>);
     vi.mocked(listAdminUsersWithStats).mockResolvedValue([]);
-    vi.mocked(listSkillCommentsForAdmin).mockResolvedValue([]);
     vi.mocked(listBillingRequestReservationsPageForAdmin).mockResolvedValue({
       reservations: [],
       total: 0,
@@ -332,6 +300,60 @@ describe('adminRoutes authentication throttling', () => {
       scopes: ['users:read', 'users:create', 'messages:read'],
       home_path: '/users',
     });
+  });
+
+  it('loads the selected model key for the owner only and never caches it', async () => {
+    const url = '/system-config/model/node-a/key';
+    const headers = { 'x-admin-key': 'test-manager-key' };
+    const denied = await app.inject({
+      url,
+      headers: { 'x-admin-key': 'test-user-manager-key' },
+    });
+    expect(denied.statusCode).toBe(403);
+    expect(getAdminModelKey).not.toHaveBeenCalled();
+    const data = { api_key: 'example-key-for-test', revision: 3 };
+    vi.mocked(getAdminModelKey)
+      .mockResolvedValueOnce(data)
+      .mockResolvedValueOnce(null);
+    const response = await app.inject({ url, headers });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(getAdminModelKey).toHaveBeenCalledWith('node-a');
+    expect(response.json()).toEqual(data);
+    expect((await app.inject({ url, headers })).statusCode).toBe(404);
+  });
+  it('returns the owner payment editor fields without caching', async () => {
+    const url = '/recharge-config';
+    expect(
+      (
+        await app.inject({
+          url,
+          headers: { 'x-admin-key': 'test-user-manager-key' },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(getAdminRechargePaymentConfig).not.toHaveBeenCalled();
+    const data = {
+      enabled: false,
+      min_coins: '1.00',
+      max_coins: '100.00',
+      epay_platform_id: null,
+      epay_url_prefix: '',
+      epay_merchant_key: 'example-query',
+      epay_merchant_private_key: 'example-private',
+      epay_platform_public_key: 'example-public',
+      notify_url: '',
+      return_url: '',
+      updated_at: '2026-01-01T00:00:00Z',
+    };
+    vi.mocked(getAdminRechargePaymentConfig).mockResolvedValueOnce(data);
+    const response = await app.inject({
+      url,
+      headers: { 'x-admin-key': 'test-manager-key' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toContain('no-store');
+    expect(response.json()).toEqual(data);
   });
 
   it('allows the owner key to access owner-only endpoints', async () => {
@@ -558,21 +580,36 @@ describe('adminRoutes authentication throttling', () => {
     }
   });
 
-  it('rejects unsupported membership identities at the admin HTTP boundary', async () => {
-    const response = await app.inject({
-      method: 'POST',
-      url: '/users/user-1/membership',
-      headers: {
-        'x-admin-key': 'test-manager-key',
-      },
-      payload: {
-        plan_key: 'unknown',
-        current_period_end: '2026-07-01T00:00:00.000+08:00',
-      },
-    });
-
-    expect(response.statusCode).toBe(400);
+  it('retires membership writes, including for the owner', async () => {
+    for (const method of ['POST', 'DELETE'] as const) {
+      const result = await app.inject({
+        method,
+        url: '/users/user-1/membership',
+        headers: { 'x-admin-key': 'test-manager-key' },
+      });
+      expect(result.statusCode).toBe(404);
+    }
     expect(setAdminUserMembership).not.toHaveBeenCalled();
+  });
+  it.each(['/agent', '/skills/custom/test/activity', '/provider-costs'])(
+    'keeps %s owner only',
+    async (url) => {
+      const result = await app.inject({
+        method: 'GET',
+        url,
+        headers: { 'x-admin-key': 'test-user-manager-key' },
+      });
+      expect(result.statusCode).toBe(403);
+    },
+  );
+  it('reserves site skill releases for the owner', async () => {
+    const result = await app.inject({
+      method: 'PUT',
+      url: '/skills/custom/test/release',
+      headers: { 'x-admin-key': 'test-user-manager-key' },
+      payload: { revision_id: null },
+    });
+    expect(result.statusCode).toBe(403);
   });
 
   it('blocks the user manager key from high-risk user operations', async () => {
@@ -642,8 +679,8 @@ describe('adminRoutes authentication throttling', () => {
     expect(grantResponse.statusCode).toBe(403);
     expect(adjustResponse.statusCode).toBe(403);
     expect(passwordResponse.statusCode).toBe(403);
-    expect(setMembershipResponse.statusCode).toBe(403);
-    expect(cancelMembershipResponse.statusCode).toBe(403);
+    expect(setMembershipResponse.statusCode).toBe(404);
+    expect(cancelMembershipResponse.statusCode).toBe(404);
     expect(clearLogsResponse.statusCode).toBe(403);
     expect(deleteResponse.statusCode).toBe(403);
     expect(grantBonusBalance).not.toHaveBeenCalled();
@@ -677,8 +714,8 @@ describe('adminRoutes authentication throttling', () => {
       },
     });
 
-    expect(cleanupResponse.statusCode).toBe(403);
-    expect(orphanScanResponse.statusCode).toBe(403);
+    expect(cleanupResponse.statusCode).toBe(404);
+    expect(orphanScanResponse.statusCode).toBe(404);
     expect(cleanupPiSessionFilesForAdmin).not.toHaveBeenCalled();
     expect(scanPiSessionOrphanFilesForAdmin).not.toHaveBeenCalled();
   });
@@ -742,38 +779,15 @@ describe('adminRoutes authentication throttling', () => {
     expect(mockRateLimitClear).not.toHaveBeenCalled();
   });
 
-  it('accepts free supply without manually configured upstream quotas', async () => {
-    const payload = {
-      display_name: '免费模型',
-      thinking_level: 'off',
-      input_token_price_per_million_coins: 0,
-      output_token_price_per_million_coins: 0,
-      revision: 1,
-      enabled: true,
-      benefit_policy: DEFAULT_BENEFIT_POLICY,
-      nodes: [
-        {
-          display_name: '免费节点',
-          pi_api: 'openai-completions',
-          base_url: null,
-          model_name: 'synthetic-model',
-          context_window_tokens: null,
-          enabled: true,
-          weight: 1,
-        },
-      ],
-    };
+  it('does not expose the old free pool configuration', async () => {
     const response = await app.inject({
       method: 'PUT',
       url: '/system-config/benefit',
       headers: { 'x-admin-key': 'test-manager-key' },
-      payload,
+      payload: {},
     });
-    expect(response.statusCode).toBe(200);
-    expect(saveOfficialModelSettings).toHaveBeenCalledWith(
-      { ...payload, actor: 'manager' },
-      'benefit',
-    );
+    expect(response.statusCode).toBe(404);
+    expect(saveOfficialModelSettings).not.toHaveBeenCalled();
   });
 
   it('saves mixed-model pool nodes and common pricing atomically', async () => {
@@ -919,74 +933,9 @@ describe('adminRoutes authentication throttling', () => {
     expect(saveOfficialModelSettings).not.toHaveBeenCalled();
   });
 
-  it('reads and saves owner runtime configuration while rejecting restricted administrators', async () => {
-    const config = {
-      revision: 2,
-      agent_concurrency_limit: 3,
-      agent_account_concurrency: 2,
-      local_agent_max_processes: 2,
-      local_agent_idle_ttl_ms: 120_000,
-      pi_session_health_enabled: false,
-      pi_session_inactive_cleanup_days: 30,
-      pi_session_orphan_grace_days: 30,
-      skill_bundle_max_files: 50,
-      skill_bundle_max_file_chars: 100_000,
-      skill_bundle_max_total_chars: 500_000,
-      skill_bundle_max_zip_bytes: 8_388_608,
-      user_skill_max_count: 30,
-      wechat_claw_enabled: false,
-    };
-    const overview = { ...config, updated_at: '2026-10-21T00:00:00.000Z' };
-    vi.mocked(getRuntimeConfig).mockResolvedValue(overview);
-    vi.mocked(saveRuntimeConfig).mockResolvedValue({
-      ...overview,
-      revision: 3,
-    });
-    const headers = { 'x-admin-key': 'test-manager-key' };
-    const read = await app.inject({
-      method: 'GET',
-      url: '/system-config/runtime',
-      headers,
-    });
-    expect(read.statusCode).toBe(200);
-    expect(read.json()).toEqual(overview);
-    const write = await app.inject({
-      method: 'PUT',
-      url: '/system-config/runtime',
-      headers,
-      payload: config,
-    });
-    expect(write.statusCode).toBe(200);
-    expect(saveRuntimeConfig).toHaveBeenCalledWith(config, 'owner');
-    const writes = vi.mocked(saveRuntimeConfig).mock.calls.length;
-    for (const method of ['GET', 'PUT'] as const) {
-      const restricted = await app.inject({
-        method,
-        url: '/system-config/runtime',
-        headers: { 'x-admin-key': 'test-user-manager-key' },
-        ...(method === 'PUT' ? { payload: config } : {}),
-      });
-      expect(restricted.statusCode).toBe(403);
-    }
-    expect(vi.mocked(saveRuntimeConfig).mock.calls).toHaveLength(writes);
-    for (const invalid of [
-      { ...config, agent_account_concurrency: 0 },
-      { ...config, skill_bundle_max_total_chars: 1 },
-      { ...config, wechat_claw_enabled: 'true' },
-      { ...config, default_official_model_id: 'retired' },
-    ]) {
-      const rejected = await app.inject({
-        method: 'PUT',
-        url: '/system-config/runtime',
-        headers,
-        payload: invalid,
-      });
-      expect(rejected.statusCode).toBe(400);
-    }
-    expect(vi.mocked(saveRuntimeConfig).mock.calls).toHaveLength(writes);
-  });
-
   it.each([
+    ['GET', '/system-config/runtime'],
+    ['PUT', '/system-config/runtime'],
     ['PUT', '/system-config/model-billing'],
     ['POST', '/system-config/providers'],
     ['PATCH', '/system-config/providers/legacy'],
@@ -1005,231 +954,56 @@ describe('adminRoutes authentication throttling', () => {
     },
   );
 
-  it('scans Pi session orphan files with admin parameters', async () => {
-    vi.mocked(scanPiSessionOrphanFilesForAdmin).mockResolvedValueOnce({
-      success: true,
-      action: 'delete',
-      grace_days: 30,
-      session_dir: '/tmp/pi-sessions',
-      total_files: 1,
-      scanned_files: 1,
-      truncated: false,
-      scanned_path_files: 1,
-      scanned_jsonl_files: 0,
-      dangling_path_files: 1,
-      unmapped_jsonl_files: 0,
-      unknown_files: 0,
-      unsafe_path_files: 0,
-      safe_deletable_files: 1,
-      deleted_path_files: 1,
-      deleted_jsonl_files: 0,
-      skipped_recent_files: 0,
-      skipped_unarchived_files: 0,
-      skipped_unmapped_session_files: 0,
-      samples: {
-        dangling_path_files: ['session-1.path'],
-        unmapped_jsonl_files: [],
-        unknown_files: [],
-        unsafe_path_files: [],
-        safe_deletable_files: ['session-1.path'],
-        skipped_recent_files: [],
-        skipped_unarchived_files: [],
-        skipped_unmapped_session_files: [],
-      },
-    });
+  it.each(['cleanup', 'orphans/scan'])(
+    'does not expose retired file maintenance: %s',
+    async (suffix) => {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/chat-sessions/pi-sessions/' + suffix,
+        headers: { 'x-admin-key': 'test-manager-key' },
+      });
+      expect(response.statusCode).toBe(404);
+    },
+  );
 
+  it.each([
+    ['GET', '/skills/custom'],
+    ['GET', '/skills/trash'],
+    ['DELETE', '/skills/custom/test'],
+    ['POST', '/skills/custom/test/restore'],
+    ['GET', '/skills/global'],
+    ['POST', '/skills/drafts'],
+    ['PUT', '/skills/custom/test/routing'],
+    ['POST', '/skills/custom/test/preview'],
+    ['GET', '/agent'],
+    ['GET', '/provider-costs'],
+    ['POST', '/skills/global/test/disable'],
+    ['PUT', '/skills/custom/test/release'],
+  ] as const)(
+    'protects skill management for the owner only: %s %s',
+    async (method, url) => {
+      const response = await app.inject({
+        method,
+        url,
+        headers: { 'x-admin-key': 'test-user-manager-key' },
+      });
+      expect(response.statusCode).toBe(403);
+    },
+  );
+
+  it('requires the currently displayed revision when deleting from the owner catalog', async () => {
     const response = await app.inject({
-      method: 'POST',
-      url: '/chat-sessions/pi-sessions/orphans/scan',
-      headers: {
-        'x-admin-key': 'test-manager-key',
-      },
-      payload: {
-        action: 'delete',
-        limit: 100,
-        sample_limit: 5,
-      },
+      method: 'DELETE',
+      url: '/skills/custom/test',
+      headers: { 'x-admin-key': 'test-manager-key' },
     });
-
-    expect(response.statusCode).toBe(200);
-    expect(scanPiSessionOrphanFilesForAdmin).toHaveBeenCalledWith({
-      action: 'delete',
-      limit: 100,
-      sampleLimit: 5,
-    });
-  });
-
-  it('rejects Pi session orphan scan outside configured ranges', async () => {
-    const response = await app.inject({
-      method: 'POST',
-      url: '/chat-sessions/pi-sessions/orphans/scan',
-      headers: {
-        'x-admin-key': 'test-manager-key',
-      },
-      payload: {
-        action: 'audit',
-        sample_limit: 101,
-      },
-    });
-
     expect(response.statusCode).toBe(400);
-    expect(scanPiSessionOrphanFilesForAdmin).not.toHaveBeenCalled();
   });
-
-  it('lists Skill comments with review filters for owner admins', async () => {
-    vi.mocked(listSkillCommentsForAdmin).mockResolvedValueOnce([
-      skillCommentFixture({
-        status: 'approved',
-        pinned: true,
-        reviewed_by: 'owner',
-        reviewed_at: '2026-06-13T00:00:00.000Z',
-      }),
-    ] as Awaited<ReturnType<typeof listSkillCommentsForAdmin>>);
-
+  it('removes the retired marketplace moderation API', async () => {
     const response = await app.inject({
-      method: 'GET',
-      url: '/skills/comments?status=approved&skill_id=skill-1&limit=20',
-      headers: {
-        'x-admin-key': 'test-manager-key',
-      },
+      url: '/skills/comments',
+      headers: { 'x-admin-key': 'test-manager-key' },
     });
-
-    expect(response.statusCode).toBe(200);
-    expect(listSkillCommentsForAdmin).toHaveBeenCalledWith({
-      status: 'approved',
-      skillId: 'skill-1',
-      limit: 20,
-    });
-    expect(response.json()).toEqual({
-      items: [
-        expect.objectContaining({
-          id: 'comment-1',
-          user_phone: '13800000000',
-          status: 'approved',
-          pinned: true,
-        }),
-      ],
-    });
-  });
-
-  it('approves and rejects Skill comments for owner admins', async () => {
-    vi.mocked(reviewSkillCommentForAdmin).mockResolvedValueOnce(
-      skillCommentFixture({
-        status: 'approved',
-        reviewed_by: 'owner',
-        reviewed_at: '2026-06-13T00:00:00.000Z',
-      }) as Awaited<ReturnType<typeof reviewSkillCommentForAdmin>>,
-    );
-
-    const response = await app.inject({
-      method: 'PATCH',
-      url: '/skills/comments/comment-1/review',
-      headers: {
-        'x-admin-key': 'test-manager-key',
-      },
-      payload: {
-        status: 'approved',
-      },
-    });
-
-    expect(response.statusCode).toBe(200);
-    expect(reviewSkillCommentForAdmin).toHaveBeenCalledWith({
-      id: 'comment-1',
-      status: 'approved',
-      reviewedBy: 'owner',
-    });
-    expect(response.json()).toEqual(
-      expect.objectContaining({
-        id: 'comment-1',
-        status: 'approved',
-      }),
-    );
-  });
-
-  it('pins approved Skill comments only when repository returns a row', async () => {
-    vi.mocked(setSkillCommentPinnedForAdmin).mockResolvedValueOnce(
-      skillCommentFixture({
-        status: 'approved',
-        pinned: true,
-      }) as Awaited<ReturnType<typeof setSkillCommentPinnedForAdmin>>,
-    );
-
-    const response = await app.inject({
-      method: 'PATCH',
-      url: '/skills/comments/comment-1/pin',
-      headers: {
-        'x-admin-key': 'test-manager-key',
-      },
-      payload: {
-        pinned: true,
-      },
-    });
-
-    expect(response.statusCode).toBe(200);
-    expect(setSkillCommentPinnedForAdmin).toHaveBeenCalledWith(
-      'comment-1',
-      true,
-    );
-    expect(response.json()).toEqual(
-      expect.objectContaining({
-        id: 'comment-1',
-        pinned: true,
-      }),
-    );
-  });
-
-  it('returns 404 when pinning a missing or unapproved Skill comment', async () => {
-    // 评论不存在或未通过审核时，repository 返回 null，路由应映射为 404
-    vi.mocked(setSkillCommentPinnedForAdmin).mockResolvedValueOnce(null);
-
-    const response = await app.inject({
-      method: 'PATCH',
-      url: '/skills/comments/comment-1/pin',
-      headers: {
-        'x-admin-key': 'test-manager-key',
-      },
-      payload: {
-        pinned: true,
-      },
-    });
-
     expect(response.statusCode).toBe(404);
-    expect(response.json()).toEqual({ error: '评论不存在或尚未通过审核' });
-  });
-
-  it('rejects invalid Skill comment review operations', async () => {
-    const listResponse = await app.inject({
-      method: 'GET',
-      url: '/skills/comments?status=unknown',
-      headers: {
-        'x-admin-key': 'test-manager-key',
-      },
-    });
-    const reviewResponse = await app.inject({
-      method: 'PATCH',
-      url: '/skills/comments/comment-1/review',
-      headers: {
-        'x-admin-key': 'test-manager-key',
-      },
-      payload: {
-        status: 'pending',
-      },
-    });
-    const pinResponse = await app.inject({
-      method: 'PATCH',
-      url: '/skills/comments/comment-1/pin',
-      headers: {
-        'x-admin-key': 'test-manager-key',
-      },
-      payload: {
-        pinned: 'yes',
-      },
-    });
-
-    expect(listResponse.statusCode).toBe(400);
-    expect(reviewResponse.statusCode).toBe(400);
-    expect(pinResponse.statusCode).toBe(400);
-    expect(reviewSkillCommentForAdmin).not.toHaveBeenCalled();
-    expect(setSkillCommentPinnedForAdmin).not.toHaveBeenCalled();
   });
 });
