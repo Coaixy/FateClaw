@@ -1,3 +1,5 @@
+import { transaction } from '#infrastructure/transaction';
+import type { PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 import type {
   ModelProviderType,
@@ -182,100 +184,108 @@ function defaultAuthMode(piApi: ModelProviderType): ModelAuthModeDto {
 export async function savePlatformModelConfig(
   input: PlatformModelConfigInput,
 ): Promise<PlatformModelSettings> {
+  return transaction((db) => writeModelConfig(db, input));
+}
+
+export function readModelConfig(
+  db: DbQueryable,
+): Promise<PlatformModelSettings> {
+  return readPlatformModelSettings(
+    db,
+    false,
+    'official',
+    localCredentials.get(getDbPool()),
+  );
+}
+
+/** The caller owns the transaction, including any profile and skill changes. */
+export async function writeModelConfig(
+  client: PoolClient,
+  input: PlatformModelConfigInput,
+): Promise<PlatformModelSettings> {
   if (input.poolKey && input.poolKey !== 'official')
     throw new ModelConfigurationError('仅可编辑官方服务');
-  const db = getDbPool();
-  const credentials = localCredentials.get(db);
-  const client = await db.connect();
+  const credentials = localCredentials.get(getDbPool());
   const poolId = 'default';
-  try {
-    await client.query('BEGIN');
-    // All pool membership, connection and price changes have one writer boundary.
-    await client.query(
-      'SELECT id FROM official_model_pool_settings WHERE id = $1 FOR UPDATE',
-      [poolId],
-    );
-    const current = await readPlatformModelSettings(
-      client,
-      false,
-      input.poolKey,
-      credentials,
-    );
-    if (
-      input.revision !== undefined &&
-      input.revision !== current.pool.revision
-    )
-      throw new ModelConfigurationError('配置已更新，请刷新后重新编辑');
-    if (!input.nodes.some((n) => n.enabled))
-      throw new ModelConfigurationError('至少启用一个模型');
-    if (
-      input.primaryNodeId &&
-      !input.nodes.some((n) => n.id === input.primaryNodeId && n.enabled)
-    )
-      throw new ModelConfigurationError('请选择已启用的主节点');
-    if (
-      !input.primaryNodeId &&
-      current.pool.primary_node_id &&
-      !input.nodes.some((node) => node.id === current.pool.primary_node_id)
-    ) {
+  // All pool membership, connection and price changes have one writer boundary.
+  await client.query(
+    'SELECT id FROM official_model_pool_settings WHERE id = $1 FOR UPDATE',
+    [poolId],
+  );
+  const current = await readPlatformModelSettings(
+    client,
+    false,
+    input.poolKey,
+    credentials,
+  );
+  if (input.revision !== undefined && input.revision !== current.pool.revision)
+    throw new ModelConfigurationError('配置已更新，请刷新后重新编辑');
+  if (!input.nodes.some((n) => n.enabled))
+    throw new ModelConfigurationError('至少启用一个模型');
+  if (
+    input.primaryNodeId &&
+    !input.nodes.some((n) => n.id === input.primaryNodeId && n.enabled)
+  )
+    throw new ModelConfigurationError('请选择已启用的主节点');
+  if (
+    !input.primaryNodeId &&
+    current.pool.primary_node_id &&
+    !input.nodes.some((node) => node.id === current.pool.primary_node_id)
+  ) {
+    throw new ModelConfigurationError('主节点必须保留，可以编辑配置，不能删除');
+  }
+  let primaryNodeId = input.primaryNodeId ?? current.pool.primary_node_id;
+  const retainedIds: string[] = [];
+  for (const node of input.nodes) {
+    const previous = current.nodes.find((entry) => entry.model.id === node.id);
+    if (node.id && !previous)
+      throw new ModelConfigurationError('模型节点不存在，请刷新后重试');
+    const id = previous?.model.id ?? randomUUID();
+    if (retainedIds.includes(id))
+      throw new ModelConfigurationError('模型节点不能重复');
+    retainedIds.push(id);
+    primaryNodeId ??= id;
+    const secretValue = node.secretValue?.trim();
+    if (node.enabled && !secretValue && !previous?.hasSecret) {
+      throw new ModelConfigurationError('启用模型节点前，请先配置 API 密钥');
+    }
+    const authMode =
+      node.authMode ??
+      (previous?.model.pi_api === node.piApi
+        ? previous.model.extra_json?.auth_mode
+        : undefined) ??
+      defaultAuthMode(node.piApi);
+    const connectionChanged =
+      previous &&
+      (previous.model.pi_api !== node.piApi ||
+        previous.model.base_url !== node.baseUrl ||
+        (previous.model.extra_json?.auth_mode ??
+          defaultAuthMode(previous.model.pi_api)) !== authMode);
+    if (!secretValue && previous?.hasSecret && connectionChanged) {
       throw new ModelConfigurationError(
-        '主节点必须保留，可以编辑配置，不能删除',
+        '更换接口协议、地址或认证方式时，请填写新的 API 密钥',
       );
     }
-    let primaryNodeId = input.primaryNodeId ?? current.pool.primary_node_id;
-    const retainedIds: string[] = [];
-    for (const node of input.nodes) {
-      const previous = current.nodes.find(
-        (entry) => entry.model.id === node.id,
-      );
-      if (node.id && !previous)
-        throw new ModelConfigurationError('模型节点不存在，请刷新后重试');
-      const id = previous?.model.id ?? randomUUID();
-      if (retainedIds.includes(id))
-        throw new ModelConfigurationError('模型节点不能重复');
-      retainedIds.push(id);
-      primaryNodeId ??= id;
-      const secretValue = node.secretValue?.trim();
-      if (node.enabled && !secretValue && !previous?.hasSecret) {
-        throw new ModelConfigurationError('启用模型节点前，请先配置 API 密钥');
-      }
-      const authMode =
-        node.authMode ??
-        (previous?.model.pi_api === node.piApi
-          ? previous.model.extra_json?.auth_mode
-          : undefined) ??
-        defaultAuthMode(node.piApi);
-      const connectionChanged =
-        previous &&
-        (previous.model.pi_api !== node.piApi ||
-          previous.model.base_url !== node.baseUrl ||
-          (previous.model.extra_json?.auth_mode ??
-            defaultAuthMode(previous.model.pi_api)) !== authMode);
-      if (!secretValue && previous?.hasSecret && connectionChanged) {
-        throw new ModelConfigurationError(
-          '更换接口协议、地址或认证方式时，请填写新的 API 密钥',
-        );
-      }
-      const previousKey = previous?.model.api_key_secret_key;
-      const secretKey =
-        previousKey && !(secretValue && previousKey === 'runtime:' + id)
-          ? previousKey
-          : 'official-model:' + id + ':secret';
-      if (secretValue) {
-        await client.query(
-          `INSERT INTO system_secrets (key, secret_value, updated_by, updated_at)
+    const previousKey = previous?.model.api_key_secret_key;
+    const secretKey =
+      previousKey && !(secretValue && previousKey === 'runtime:' + id)
+        ? previousKey
+        : 'official-model:' + id + ':secret';
+    if (secretValue) {
+      await client.query(
+        `INSERT INTO system_secrets (key, secret_value, updated_by, updated_at)
            VALUES ($1, $2, $3, NOW()) ON CONFLICT (key) DO UPDATE SET
            secret_value = EXCLUDED.secret_value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
-          [secretKey, secretValue, input.actor ?? 'admin'],
-        );
-      }
-      const extraJson = {
-        ...previous?.model.extra_json,
-        auth_mode: authMode,
-        context_window_tokens: node.contextWindowTokens,
-      };
-      await client.query(
-        `INSERT INTO official_model_configs (
+        [secretKey, secretValue, input.actor ?? 'admin'],
+      );
+    }
+    const extraJson = {
+      ...previous?.model.extra_json,
+      auth_mode: authMode,
+      context_window_tokens: node.contextWindowTokens,
+    };
+    await client.query(
+      `INSERT INTO official_model_configs (
            id, model_key, pi_api, display_name, enabled, priority, base_url, model_name,
            api_key_secret_key, input_token_price_per_million_coins,
            output_token_price_per_million_coins, extra_json, created_at, updated_at
@@ -283,41 +293,39 @@ export async function savePlatformModelConfig(
          ON CONFLICT (id) DO UPDATE SET pi_api=EXCLUDED.pi_api, display_name=EXCLUDED.display_name,
            enabled=EXCLUDED.enabled, base_url=EXCLUDED.base_url, model_name=EXCLUDED.model_name,
            api_key_secret_key=EXCLUDED.api_key_secret_key, extra_json=EXCLUDED.extra_json, updated_at=NOW()`,
-        [
-          id,
-          previous?.model.model_key ?? `pool-node-${id}`,
-          node.piApi,
-          node.displayName,
-          node.enabled,
-          node.baseUrl,
-          node.modelName,
-          secretKey,
-          input.inputTokenPricePerMillionCoins,
-          input.outputTokenPricePerMillionCoins,
-          JSON.stringify(extraJson),
-        ],
-      );
-      // Unit costs belong to a particular provider and model. Usage already
-      // recorded has its own rate snapshot and is never repriced.
-      if (
-        previous &&
-        (connectionChanged || previous.model.model_name !== node.modelName)
-      ) {
-        await client.query('DELETE FROM provider_rates WHERE model_id=$1', [
-          id,
-        ]);
-      }
-      const resetHealth = Boolean(
-        secretValue ||
-        connectionChanged ||
-        (previous &&
-          (previous.model.model_name !== node.modelName ||
-            previous.model.enabled !== node.enabled ||
-            previous.model.extra_json?.context_window_tokens !==
-              node.contextWindowTokens)),
-      );
-      await client.query(
-        `INSERT INTO official_model_pool_nodes (model_config_id, weight,pool_id) VALUES ($1,$2,$4)
+      [
+        id,
+        previous?.model.model_key ?? `pool-node-${id}`,
+        node.piApi,
+        node.displayName,
+        node.enabled,
+        node.baseUrl,
+        node.modelName,
+        secretKey,
+        input.inputTokenPricePerMillionCoins,
+        input.outputTokenPricePerMillionCoins,
+        JSON.stringify(extraJson),
+      ],
+    );
+    // Unit costs belong to a particular provider and model. Usage already
+    // recorded has its own rate snapshot and is never repriced.
+    if (
+      previous &&
+      (connectionChanged || previous.model.model_name !== node.modelName)
+    ) {
+      await client.query('DELETE FROM provider_rates WHERE model_id=$1', [id]);
+    }
+    const resetHealth = Boolean(
+      secretValue ||
+      connectionChanged ||
+      (previous &&
+        (previous.model.model_name !== node.modelName ||
+          previous.model.enabled !== node.enabled ||
+          previous.model.extra_json?.context_window_tokens !==
+            node.contextWindowTokens)),
+    );
+    await client.query(
+      `INSERT INTO official_model_pool_nodes (model_config_id, weight,pool_id) VALUES ($1,$2,$4)
          ON CONFLICT (model_config_id) DO UPDATE SET weight=EXCLUDED.weight,
            revision=official_model_pool_nodes.revision + CASE WHEN $3 THEN 1 ELSE 0 END,
            health_generation=official_model_pool_nodes.health_generation + CASE WHEN $3 THEN 1 ELSE 0 END,
@@ -326,48 +334,42 @@ export async function savePlatformModelConfig(
            cooldown_reason=CASE WHEN $3 THEN NULL ELSE official_model_pool_nodes.cooldown_reason END,
            probe_until=CASE WHEN $3 THEN NULL ELSE official_model_pool_nodes.probe_until END,
            probe_token=CASE WHEN $3 THEN NULL ELSE official_model_pool_nodes.probe_token END`,
-        [id, node.weight, resetHealth, poolId],
-      );
-    }
-    await client.query(
-      'UPDATE official_model_pool_settings SET primary_node_id=$2 WHERE id=$1',
-      [poolId, primaryNodeId],
+      [id, node.weight, resetHealth, poolId],
     );
-    // Historical model rows and their credential references remain available to billing records.
-    await client.query(
-      'DELETE FROM official_model_pool_nodes WHERE pool_id=$2 AND NOT (model_config_id = ANY($1::text[]))',
-      [retainedIds, poolId],
-    );
-    await client.query(
-      `UPDATE official_model_pool_settings SET display_name=$1, thinking_level=$2,
+  }
+  await client.query(
+    'UPDATE official_model_pool_settings SET primary_node_id=$2 WHERE id=$1',
+    [poolId, primaryNodeId],
+  );
+  // Historical model rows and their credential references remain available to billing records.
+  await client.query(
+    'DELETE FROM official_model_pool_nodes WHERE pool_id=$2 AND NOT (model_config_id = ANY($1::text[]))',
+    [retainedIds, poolId],
+  );
+  await client.query(
+    `UPDATE official_model_pool_settings SET display_name=$1, thinking_level=$2,
          input_token_price_per_million_coins=$3, output_token_price_per_million_coins=$4,
          primary_node_id=$5, updated_at=NOW(),revision=revision+1,enabled=$7,benefit_policy=$8
        WHERE id=$6`,
-      [
-        input.displayName,
-        input.thinkingLevel,
-        input.inputTokenPricePerMillionCoins,
-        input.outputTokenPricePerMillionCoins,
-        primaryNodeId,
-        poolId,
-        true,
-        null,
-      ],
-    );
-    const updated = await readPlatformModelSettings(
-      client,
-      false,
-      input.poolKey,
-      credentials,
-    );
-    await client.query('COMMIT');
-    return updated;
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+    [
+      input.displayName,
+      input.thinkingLevel,
+      input.inputTokenPricePerMillionCoins,
+      input.outputTokenPricePerMillionCoins,
+      primaryNodeId,
+      poolId,
+      true,
+      null,
+    ],
+  );
+  const updated = await readPlatformModelSettings(
+    client,
+    false,
+    input.poolKey,
+    credentials,
+  );
+
+  return updated;
 }
 
 export async function createConfigAuditLog(input: {

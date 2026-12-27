@@ -37,6 +37,18 @@ import { useIssueAwaitingCount } from '@/lib/use-issue-awaiting';
 
 const navItems = [
   {
+    href: '/system/releases',
+    label: '联合发布',
+    icon: BadgeCheck,
+    requiredScopes: ['admin:*'],
+  },
+  {
+    href: '/system/releases',
+    label: '联合发布',
+    icon: BadgeCheck,
+    requiredScopes: ['admin:*'],
+  },
+  {
     href: '/system/agent',
     label: 'Agent 设置',
     icon: SlidersHorizontal,

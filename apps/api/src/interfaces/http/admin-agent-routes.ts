@@ -1,3 +1,8 @@
+import {
+  releaseOverview,
+  previewRelease,
+  publishRelease,
+} from '#modules/agent/site-release';
 import { replayReading } from '#modules/agent/replay';
 import { CHART_TITLES } from '@fateclaw/contracts/agent';
 import type { FastifyInstance } from 'fastify';
@@ -35,6 +40,9 @@ export async function adminAgentRoutes(app: FastifyInstance) {
   app.addHook('onRequest', async (_, reply) => {
     reply.header('Cache-Control', 'private, no-store');
   });
+  app.get('/site-releases', async () => releaseOverview());
+  app.post('/site-releases/preview', async (req) => previewRelease(req.body));
+  app.post('/site-releases/publish', async (req) => publishRelease(req.body));
   app.get('/agent', async () => {
     const { rows } = await getDbPool().query(
       'SELECT revision,profile,created_at FROM agent_profiles ORDER BY revision DESC LIMIT 20',

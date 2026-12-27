@@ -184,6 +184,19 @@ export async function admitAgentRequest(args: {
       if (active.rowCount)
         throw new SessionBillingConflict('会话正在处理其他请求');
     }
+    if (args.shared && runtime.poolRevision !== undefined) {
+      // A joint release serializes on this row. Do not mix an earlier quoted
+      // model with the next persona and skill catalogue after a concurrent publish.
+      const {
+        rows: [current],
+      } = await client.query(
+        "SELECT revision, EXISTS(SELECT 1 FROM site_releases) AS managed FROM official_model_pool_settings WHERE id='default' FOR SHARE",
+      );
+      if (current?.managed && current.revision !== runtime.poolRevision)
+        throw new SessionBillingConflict(
+          '服务版本已更新，请确认价格后重新发送。',
+        );
+    }
     args.input.capabilities = await captureCapabilities(client);
     const decision = args.shared ? await freezeTurn(client, args) : undefined;
     const executionId = randomUUID();

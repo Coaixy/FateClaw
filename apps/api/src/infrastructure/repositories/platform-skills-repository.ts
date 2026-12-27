@@ -40,7 +40,7 @@ async function withLockedSkill<T>(
 
 // Publish a cancellation in the same transaction as withdrawal. An ordinary
 // edit/rollback keeps its generation and does not interrupt an active reading.
-async function withdrawRelease(db: import('pg').PoolClient, id: string) {
+export async function withdrawRelease(db: import('pg').PoolClient, id: string) {
   const {
     rows: [release],
   } = await db.query(

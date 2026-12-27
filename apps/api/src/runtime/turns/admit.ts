@@ -1,3 +1,4 @@
+import { liveReleaseKey } from '#modules/agent/release-identity';
 import { TurnRejected } from './failures.js';
 import { applyChartClock } from '#modules/chat/chart-input';
 import { getPaipanRegistryEntry } from '#modules/chat/paipan-registry';
@@ -228,7 +229,14 @@ export async function freezeTurn(
   const selectedIds = input.sessionBoardContexts
     ?.filter((x) => x.selectedByUser)
     .map((x) => x.sourceMessageId);
+  const release = (
+    await db.query<{ id: string }>(
+      'SELECT id FROM site_releases WHERE state_key=$1',
+      [liveReleaseKey(capabilities, runtime.poolRevision)],
+    )
+  ).rows[0]?.id;
   const manifest = {
+    release,
     template: 12,
     profile: capabilities.profile.revision,
     skills: capabilities.skills,
@@ -331,6 +339,7 @@ export async function freezeTurn(
   };
   return {
     publication,
+    release,
     // Decide from the authorized request shape, never by guessing intent from prose.
     workClass:
       board ||

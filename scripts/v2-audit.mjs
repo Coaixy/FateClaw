@@ -61,6 +61,7 @@ async function verifyFrame(db, row) {
 }
 
 const added = [
+  'site_releases',
   'provider_cost_evidence',
   'chart_bookmarks',
   'reading_matters',
@@ -130,6 +131,7 @@ export async function auditV2(db) {
     121: ['reading_matters', 'reading_updates'],
     122: ['chart_bookmarks'],
     123: ['provider_cost_evidence'],
+    124: ['site_releases'],
   };
   const pending = Object.entries(increments)
     .filter(([v]) => Number(v) > currentVersion)

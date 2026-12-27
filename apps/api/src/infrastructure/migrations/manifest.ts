@@ -1,3 +1,4 @@
+import { siteReleasesMigration } from '#infrastructure/migrations/versions/0124-site-releases';
 import { providerEvidenceMigration } from '#infrastructure/migrations/versions/0123-provider-evidence';
 import { chartBookmarksMigration } from '#infrastructure/migrations/versions/0122-chart-bookmarks';
 import { readingJournalMigration } from '#infrastructure/migrations/versions/0121-reading-journal';
@@ -113,6 +114,7 @@ export const MIGRATIONS: readonly DatabaseMigration[] = [
   readingJournalMigration,
   chartBookmarksMigration,
   providerEvidenceMigration,
+  siteReleasesMigration,
 ];
 
 export const BASELINES: readonly DatabaseBaseline[] = [currentSchemaBaseline];
