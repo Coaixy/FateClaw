@@ -50,7 +50,11 @@ isolatedDatabase(
        ('c4','flash','t7','chat',1000,100,true,'success'),('c5','flash',null,'preview',1000,100,true,'success')`);
       const second = await opsMetrics(30);
       expect(second.cost_turns).toBe(1);
-      expect(second.estimate.covered).toBe(4);
+      expect(second.estimate).toEqual({
+        total: expect.any(Number),
+        covered: 4,
+      });
+      expect(second).not.toHaveProperty('disclaimer');
       expect(second.avg_turn_cny).toBeCloseTo(second.avg_provider_cost! * 2, 7);
       expect((await opsMetrics(7)).first_answers).toBe(1);
     });

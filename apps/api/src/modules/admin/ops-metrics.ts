@@ -62,13 +62,11 @@ export async function opsMetrics(days: number) {
   return {
     days,
     ...row,
-    estimate,
+    estimate: { total: estimate.total, covered: estimate.covered },
     avg_provider_cost:
       estimate.covered && estimate.total !== null
         ? estimate.total / estimate.covered
         : null,
     cost_gaps: estimate.calls - estimate.covered,
-    disclaimer:
-      '价格仅按 DeepSeek 公开价估算，单位为元。未覆盖的调用不参与均值。用户积分单独结算。',
   };
 }
