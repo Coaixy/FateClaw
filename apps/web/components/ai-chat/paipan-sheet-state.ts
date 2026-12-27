@@ -23,7 +23,11 @@ type PaipanSheetState = {
 };
 
 type PaipanSheetAction =
-  | { type: 'pick'; item?: PaipanCatalogItem }
+  | {
+      type: 'pick';
+      item?: PaipanCatalogItem;
+      preferences?: Record<string, unknown>;
+    }
   | { type: 'changeDraft'; path: string[]; value: unknown }
   | {
       type: 'changeManyDraft';
@@ -66,8 +70,10 @@ export function paipanSheetReducer(
       const item = action.item;
       if (!item) return { ...INITIAL_PAIPAN_SHEET_STATE, drafts };
       const saved = drafts[item.skill];
-      const draft =
-        saved?.draft ?? buildInitialDraftForSkill(item.skill, item.parameters);
+      const draft = saved?.draft ?? {
+        ...buildInitialDraftForSkill(item.skill, item.parameters),
+        ...action.preferences,
+      };
       return {
         ...INITIAL_PAIPAN_SHEET_STATE,
         selectedSkill: item.skill,

@@ -22,6 +22,11 @@ import {
   INITIAL_PAIPAN_SHEET_STATE,
   paipanSheetReducer,
 } from './paipan-sheet-state';
+import {
+  chartPreferences,
+  readPreferences,
+  savePreferences,
+} from '@/features/paipan/preferences';
 import { readTosses, tossCoins } from './paipan-flows/coin-toss';
 import { ChartCatalog, chartLabel } from './chart-catalog';
 import { ArtifactRenderer } from '@/components/chat/artifact-renderer';
@@ -53,6 +58,7 @@ interface PaipanSheetProps {
   mode: PaipanSheetMode;
   catalog: PaipanCatalogItem[];
   catalogLoading: boolean;
+  preferenceOwner?: string;
   sessionId?: string;
   initialSkill?: string | null;
   recovered?: GuestPreview;
@@ -540,6 +546,7 @@ export function PaipanSheet({
   catalog,
   catalogLoading,
   sessionId,
+  preferenceOwner,
   initialSkill,
   recovered,
   revision,
@@ -615,10 +622,14 @@ export function PaipanSheet({
     if (initialSkill || !chooseFirst) {
       const item =
         catalog.find((item) => item.skill === initialSkill) ?? catalog[0];
-      dispatchSheet({ type: 'pick', item });
+      dispatchSheet({
+        type: 'pick',
+        item,
+        preferences: readPreferences(preferenceOwner, item),
+      });
     }
     setAutopick(false);
-  }, [open, catalog, initialSkill, chooseFirst, autopick]);
+  }, [open, catalog, initialSkill, chooseFirst, autopick, preferenceOwner]);
 
   const handleChange = (path: string[], value: unknown) => {
     dispatchSheet({ type: 'changeDraft', path, value });
@@ -799,6 +810,36 @@ export function PaipanSheet({
       </div>
     ) : null;
 
+  const [preferencesRevision, setPreferencesRevision] = useState(0);
+  const storedPrefs = useMemo(
+    () =>
+      selectedCatalogItem &&
+      readPreferences(preferenceOwner, selectedCatalogItem),
+    [selectedCatalogItem, preferenceOwner, preferencesRevision],
+  );
+  const hasPrefs = storedPrefs && Object.keys(storedPrefs).length > 0;
+  const prefsApplicable =
+    selectedCatalogItem &&
+    Object.keys(chartPreferences(selectedCatalogItem, sheet.draft)).length > 0;
+  const updatePrefs = (clear = false) => {
+    if (!selectedCatalogItem || !preferenceOwner) return;
+    const saved = savePreferences(
+      preferenceOwner,
+      selectedCatalogItem,
+      clear ? undefined : sheet.draft,
+    );
+    if (!saved) {
+      toast('error', '无法保存，请检查浏览器存储设置。');
+      return;
+    }
+    setPreferencesRevision((n) => n + 1);
+    toast(
+      'success',
+      clear
+        ? '已清除，下次打开时恢复默认选项。'
+        : '已保存，下次打开此术数时使用。',
+    );
+  };
   const skill = selectedCatalogItem?.skill;
   const selected = selectedCatalogItem
     ? chartLabel(selectedCatalogItem, t)
@@ -928,7 +969,13 @@ export function PaipanSheet({
         ) : !selectedCatalogItem ? (
           <ChartCatalog
             catalog={catalog}
-            onChoose={(item) => dispatchSheet({ type: 'pick', item })}
+            onChoose={(item) =>
+              dispatchSheet({
+                type: 'pick',
+                item,
+                preferences: readPreferences(preferenceOwner, item),
+              })
+            }
             onPaste={onPaste}
             memoryToggle={memoryToggle}
             onBoards={onBoards}
@@ -948,6 +995,37 @@ export function PaipanSheet({
               />
             ) : (
               advancedContent
+            )}
+            {preferenceOwner && (prefsApplicable || hasPrefs) && (
+              <details className="rounded-xl bg-surface-soft p-3 text-sm text-muted">
+                <summary className="cursor-pointer">
+                  常用参数{hasPrefs ? ' · 已保存' : ''}
+                </summary>
+                <p className="my-2 text-xs leading-relaxed">
+                  仅在此设备的当前账号保存所选盘式、起盘方式和历法规则，不保存生辰、性别、报数或摇卦结果。
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    type="button"
+                    disabled={!prefsApplicable}
+                    onClick={() => updatePrefs()}
+                  >
+                    保存当前常用参数
+                  </Button>
+                  {hasPrefs && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      onClick={() => updatePrefs(true)}
+                    >
+                      清除常用参数
+                    </Button>
+                  )}
+                </div>
+              </details>
             )}
           </fieldset>
         )}

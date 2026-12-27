@@ -1563,6 +1563,9 @@ export function AiChatWorkspace() {
           catalogLoading={paipanCatalogState.loading}
           sessionId={selectedSession || undefined}
           revision={paipanSheetConfig.revision}
+          preferenceOwner={
+            selectedSession.startsWith('session-temp-') ? undefined : user?.id
+          }
           initialSkill={paipanSheetConfig.skill}
           recovered={paipanSheetConfig.recovered}
           lockSkill={paipanSheetConfig.lockSkill}
