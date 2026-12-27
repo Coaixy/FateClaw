@@ -20,6 +20,21 @@ describe('normalizeChatSessionMessageBody', () => {
     ])
       expect(normalizeChatSessionMessageBody(input).ok).toBe(false);
   });
+  it('validates a cents-precision per-turn ceiling for metered messages', () => {
+    for (const value of [0, -1, '1.2', NaN, null, 1.005, Infinity])
+      expect(
+        normalizeChatSessionMessageBody({
+          content: '你好',
+          max_charge_coins: value,
+        }).ok,
+      ).toBe(false);
+    expect(
+      normalizeChatSessionMessageBody({
+        content: '你好',
+        max_charge_coins: 0.29,
+      }),
+    ).toMatchObject({ ok: true, data: { maxChargeCoins: 0.29 } });
+  });
   it('marks answers without changing the user message', () => {
     expect(
       normalizeChatSessionMessageBody({

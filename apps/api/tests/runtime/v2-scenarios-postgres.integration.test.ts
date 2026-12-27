@@ -891,6 +891,59 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     await finish(c);
     expect(await wallet()).toEqual([-0.03, -0.03]);
   });
+  it('limits each dispatch, aggregate attempts, and recovery settlement to the user-selected cents', async () => {
+    user = 'budget-' + randomUUID();
+    await db.query(
+      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
+      [user],
+    );
+    await open(user);
+    const row = await receive('本轮最多两分', { maxChargeCoins: 0.02 });
+    expect(row.input.maxChargeCoins).toBe(0.02);
+    const node = { ...row.runtime.poolNodes![0], apiKey: 'synthetic' };
+    const make = (estimatedInput: number) => ({
+      attemptId: randomUUID(),
+      node,
+      skillIds: [],
+      estimatedInput,
+      maxOutput: 1000,
+    });
+    await expect(beginAttempt(row, make(2500))).rejects.toMatchObject({
+      reason: 'budget',
+    });
+    const first = make(1000);
+    expect(await beginAttempt(row, first)).toEqual({ maxOutput: 500 });
+    await expect(beginAttempt(row, make(1))).rejects.toMatchObject({
+      reason: 'budget',
+    });
+    await finishAttempt(row, {
+      attemptId: first.attemptId,
+      outcome: 'failure',
+      input: 100,
+      output: 100,
+      known: true,
+    });
+    const second = make(1000);
+    expect(await beginAttempt(row, second)).toEqual({ maxOutput: 500 });
+    await finishAttempt(row, {
+      attemptId: second.attemptId,
+      outcome: 'success',
+      input: 5000,
+      output: 2000,
+      known: true,
+    });
+    await expect(beginAttempt(row, make(1))).rejects.toMatchObject({
+      reason: 'budget',
+    });
+    const done = await finish(row);
+    await deliverTurn(done);
+    expect(await wallet()).toEqual([-0.02]);
+    const result = await db.query(
+      'SELECT actual_charge_coins::float8 paid,total_overage_cost_coins::float8 raw FROM billing_request_reservations WHERE request_id=$1',
+      [row.request_id],
+    );
+    expect(result.rows[0]).toEqual({ paid: 0.02, raw: 0.09 });
+  });
   example('B03', async ([text, again]) => {
     const row = await receive(text);
     await charge(row, 'failure');

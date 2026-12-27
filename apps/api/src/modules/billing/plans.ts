@@ -68,6 +68,7 @@ function calculateTokenCostCoins(input: {
 }
 
 export async function reserveBillingForRequest(input: {
+  maxChargeCoins?: number;
   userId: string;
   requestId: string;
   runtime: LlmRuntimeSnapshot;
@@ -116,6 +117,9 @@ export async function reserveBillingForRequest(input: {
     modelConfigId: input.runtime.modelConfigId,
     note: '模型请求开始，登记待结算 Token 费用',
     metadata: {
+      ...(input.maxChargeCoins !== undefined
+        ? { maxChargeCoins: input.maxChargeCoins }
+        : {}),
       source: input.runtime.source,
       billingMode: input.runtime.billingMode,
       modelConfigId: input.runtime.modelConfigId,

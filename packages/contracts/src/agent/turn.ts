@@ -33,7 +33,7 @@ export interface TurnHost {
     skillIds: string[];
     estimatedInput: number;
     maxOutput: number;
-  }) => Promise<void | 'busy'>;
+  }) => Promise<void | 'busy' | { maxOutput: number }>;
   afterModel: (data: {
     attemptId: string;
     outcome: 'success' | 'failure' | 'cancelled';

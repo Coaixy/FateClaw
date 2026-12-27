@@ -562,8 +562,15 @@ export async function settleUserModelChargeCoins(
       0,
       spendableCoins + MAX_OVERDRAFT_COINS,
     );
+    // The durable reservation applies to normal delivery and recovery alike.
+    // Keep the original cost for reconciliation, including provider overruns.
+    const limit = numberFromMetadata(reservation.metadata, 'maxChargeCoins');
     const actualChargeCoins = roundCoinsToCents(
-      Math.min(rawChargeCoins, maxDeductibleCoins),
+      Math.min(
+        rawChargeCoins,
+        maxDeductibleCoins,
+        limit === undefined ? Infinity : Math.max(0, limit),
+      ),
     );
     const nextChargeCoins = roundCoinsToCents(
       previousChargeCoins + actualChargeCoins,
@@ -617,6 +624,7 @@ export async function settleUserModelChargeCoins(
           requestTokens,
           requestCostCoins: actualChargeCoins,
           rawRequestCostCoins: rawChargeCoins,
+          ...(limit !== undefined ? { maxChargeCoins: limit } : {}),
           previousChargeCoins,
           nextChargeCoins,
           bonusDeducted: deduction.bonusDeducted,

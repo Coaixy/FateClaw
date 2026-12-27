@@ -122,6 +122,7 @@ export async function admitAiChatRequest(
   const admissionInput = { ...input, walletSnapshot };
   const register = (client?: import('pg').PoolClient) =>
     reserveBillingForRequest({
+      maxChargeCoins: input.maxChargeCoins,
       userId: ownerUserId,
       requestId,
       runtime: llmRuntime,

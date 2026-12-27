@@ -70,7 +70,7 @@ export async function beginAttempt(
   const { attemptId, node, skillIds, estimatedInput, maxOutput } = options;
   const scope = row.memory_scope!;
   const price = row.runtime;
-  const cap =
+  let cap =
     Math.ceil(
       (estimatedInput * (price.inputTokenPricePerMillionCoins ?? 0) +
         maxOutput * (price.outputTokenPricePerMillionCoins ?? 0)) /
@@ -131,6 +131,39 @@ export async function beginAttempt(
       ],
     );
     if (!active.rowCount) throw new TurnRejected('withdrawn');
+    let approvedOutput = maxOutput;
+    const limit = row.input.maxChargeCoins;
+    if (limit !== undefined) {
+      const {
+        rows: [current],
+      } = await db.query(
+        'SELECT held FROM turn_commitments WHERE request_id=$1 AND user_id=$2 FOR UPDATE',
+        [row.request_id, row.owner_user_id],
+      );
+      if (!current) throw new TurnRejected('budget');
+      // One cent = 10,000 token × credits/million units. Bound every
+      // model call, counting earlier actual receipts and in-flight calls.
+      const remaining =
+        Math.round(limit * 100) - Math.round(Number(current.held) * 100);
+      const inputCost =
+        estimatedInput * (price.inputTokenPricePerMillionCoins ?? 0);
+      const outputRate = price.outputTokenPricePerMillionCoins ?? 0;
+      const available = remaining * 10000 - inputCost;
+      if (outputRate > 0)
+        approvedOutput = Math.min(
+          maxOutput,
+          Math.floor(available / outputRate),
+        );
+      if (
+        !Number.isFinite(available) ||
+        available < 0 ||
+        approvedOutput < 1 ||
+        remaining <= 0
+      )
+        throw new TurnRejected('budget');
+      cap = Math.ceil((inputCost + approvedOutput * outputRate) / 10000) / 100;
+      if (Math.round(cap * 100) > remaining) throw new TurnRejected('budget');
+    }
     const capacity = await checkCapacity(db, node, 'chat');
     if (capacity === 'missing') throw new TurnRejected('withdrawn');
     if (capacity === 'busy') return 'busy' as const;
@@ -160,6 +193,7 @@ export async function beginAttempt(
       `UPDATE agent_requests SET first_attempt_at=coalesce(first_attempt_at,clock_timestamp()) WHERE request_id=$1`,
       [row.request_id],
     );
+    if (approvedOutput !== maxOutput) return { maxOutput: approvedOutput };
   });
 }
 

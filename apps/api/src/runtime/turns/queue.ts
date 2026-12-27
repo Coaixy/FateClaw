@@ -141,7 +141,7 @@ const failureMessages: Record<FailureReason | 'user_stop', string> = {
   withdrawn: '这次对话使用的资料或设置已更新，请重新提问。本次不扣积分。',
   context_limit:
     '本轮材料超出模型上下文容量，请精简内容或另开对话。本次不扣积分。',
-  budget: '本轮预计用量超出可用额度，已停止解读。本次不扣积分。',
+  budget: '本轮预计用量超出可用余额或单轮上限，已停止解读。本次不扣积分。',
   invalid_chart: '这次没有生成新盘，请检查排盘信息后再试。本次不扣积分。',
   invalid_output: INVALID_OUTPUT_MESSAGE,
   user_stop: '已停止回复。',
@@ -236,6 +236,9 @@ export async function commitResult(
           ? { retry_board_message_id: lock.original }
           : {}),
         duration_ms: Math.max(0, Date.now() - row.created_at.getTime()),
+        ...(row.input.maxChargeCoins !== undefined
+          ? { max_charge_coins: row.input.maxChargeCoins }
+          : {}),
         metered_rates: {
           input: row.runtime.inputTokenPricePerMillionCoins,
           output: row.runtime.outputTokenPricePerMillionCoins,

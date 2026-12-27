@@ -125,8 +125,10 @@ export function createHost(row: SharedTurn, controller: AbortController) {
     },
     async beforeModel(data) {
       signal.throwIfAborted();
+      let approved;
       try {
-        if ((await beginAttempt(row, data)) === 'busy') return 'busy';
+        approved = await beginAttempt(row, data);
+        if (approved === 'busy') return 'busy';
       } catch (error) {
         rejection =
           error instanceof TurnRejected ? error.reason : 'unavailable';
@@ -143,6 +145,7 @@ export function createHost(row: SharedTurn, controller: AbortController) {
         provider: data.node.piApi,
       });
       metrics.prepareMs ??= Date.now() - start;
+      return approved;
     },
     async afterModel(data) {
       if (data.firstContentMs !== undefined)

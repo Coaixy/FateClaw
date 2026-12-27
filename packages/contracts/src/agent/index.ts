@@ -176,6 +176,7 @@ export interface AgentCapabilities {
 }
 
 export interface AgentRequestData {
+  maxChargeCoins?: number;
   newChartPair?: [string, string];
   /** Verified fields from the one form answered in this turn. */
   questionReply?: Array<{ title: string; answer: string }>;

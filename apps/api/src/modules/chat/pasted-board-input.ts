@@ -1,5 +1,6 @@
 import { CHART_TITLES } from '@fateclaw/contracts/agent';
 import {
+  validTurnLimit,
   isQuestionResponseList,
   type QuestionResponse,
 } from '@fateclaw/contracts/chat';
@@ -13,6 +14,7 @@ export type ChatInputKind = ChatInputKindDto;
 export type UserPastedBoardInput = UserPastedBoardInputDto;
 
 export interface NormalizedChatSessionMessageInput {
+  maxChargeCoins?: number;
   expectedPool?: 'official' | 'benefit';
   content: string;
   interactiveAnswer?: boolean;
@@ -71,6 +73,13 @@ export function normalizeChatSessionMessageBody(
   }
 
   const typedBody = body as ChatSessionSendRequestDto;
+  const limit = typedBody.max_charge_coins;
+  if (limit !== undefined && !validTurnLimit(limit))
+    return {
+      ok: false,
+      statusCode: 400,
+      error: '单轮上限需为 0.01 至 1000000 积分，最多两位小数',
+    };
   const pool = typedBody.expected_pool;
   if (pool !== undefined && pool !== 'official' && pool !== 'benefit')
     return { ok: false, statusCode: 400, error: '对话费用来源无效' };
@@ -114,6 +123,7 @@ export function normalizeChatSessionMessageBody(
       ok: true,
       data: {
         ...pastedBoardResult.data,
+        ...(limit !== undefined ? { maxChargeCoins: limit } : {}),
         ...(pool ? { expectedPool: pool } : {}),
         selectedBoardMessageId: trimOptionalString(
           typedBody.selected_board_message_id,
@@ -158,6 +168,7 @@ export function normalizeChatSessionMessageBody(
       typedBody.interactive_answer === true
         ? { interactiveAnswer: true }
         : {}),
+      ...(limit !== undefined ? { maxChargeCoins: limit } : {}),
       ...(pool ? { expectedPool: pool } : {}),
       pastedBoard: undefined,
     },

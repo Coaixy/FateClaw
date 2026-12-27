@@ -349,7 +349,7 @@ export function installModelPool(
           });
           return;
         }
-        const maxOutput = Math.min(
+        let maxOutput = Math.min(
           requestOptions?.maxTokens ?? 16384,
           node.maxOutputTokens ?? runtime.maxOutputTokens ?? 16384,
         );
@@ -419,6 +419,7 @@ export function installModelPool(
               await finishHealth(node, claim, 'release', undefined, attemptId);
               continue;
             }
+            if (admitted) maxOutput = Math.min(maxOutput, admitted.maxOutput);
             requests++;
             startedAttempts.add(attemptId);
             signal.throwIfAborted();

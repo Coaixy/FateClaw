@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import type { LlmRuntimeSnapshot } from '@fateclaw/contracts/agent';
 import {
   nativeChatQuestions,
+  validTurnLimit,
   legacyBranchAnswer,
   resolveQuestionAnswers,
 } from '@fateclaw/contracts/chat';
@@ -45,6 +46,11 @@ export async function freezeTurn(
   },
 ) {
   const { input, ownerUserId, requestId, runtime } = args;
+  if (
+    input.maxChargeCoins !== undefined &&
+    !validTurnLimit(input.maxChargeCoins)
+  )
+    throw new SessionBillingConflict('单轮费用上限无效，请重新设置。');
   const capabilities = input.capabilities!;
   const scope = input.memoryScope!;
   const { wallet, active } = await lockTurnBudget(db, ownerUserId);
@@ -253,6 +259,7 @@ export async function freezeTurn(
   };
   return {
     publication,
+    maxChargeCoins: input.maxChargeCoins,
     answered: Boolean(input.questionId),
     profile: manifest.profile,
     ...(selectedIds?.length === 2 ? { boards: selectedIds } : {}),

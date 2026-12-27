@@ -56,6 +56,7 @@ import { parseToolContext } from '@/features/chat/utils/tool-context';
 import { OriginalBoard } from './original-board';
 import { BoardPicker } from './board-picker';
 import {
+  validTurnLimit,
   boardIdentity,
   boardLabel,
   type OriginalBoardDto,
@@ -346,6 +347,13 @@ export function AiChatWorkspace() {
     userId: user?.id,
     sessionId: 'dismissed-question:' + selectedSession,
   });
+  const { input: rawLimit, setInput: setRawLimit } = useChatDraft({
+    userId: user?.id,
+    sessionId: 'settings:turn-limit',
+  });
+  const maxChargeCoins = rawLimit ? Number(rawLimit) : undefined;
+  const invalidLimit =
+    maxChargeCoins !== undefined && !validTurnLimit(maxChargeCoins);
   const [original, setOriginal] = useState<string>();
   const [choosing, setChoosing] = useState(false);
   const [reload, setReload] = useState(0);
@@ -495,7 +503,12 @@ export function AiChatWorkspace() {
       )}
     </div>
   ) : (
-    <MeteredPriceButton model={service.overview?.model} guest={!user} />
+    <MeteredPriceButton
+      model={service.overview?.model}
+      guest={!user}
+      limit={rawLimit}
+      onLimit={setRawLimit}
+    />
   );
   const selectedSessionMessagesLoaded =
     !selectedSession || chatMessages.loadedSessionId === selectedSession;
@@ -674,7 +687,7 @@ export function AiChatWorkspace() {
         return;
       if (continuationBlocked) return;
       if (authLoading) return;
-      if (selectedBoard === null) return;
+      if (selectedBoard === null || invalidLimit) return;
       if (!answer && !selectedBoard && dismissedQuestion !== replyId) {
         const choice = typedQuestionChoice(lastMessage, text);
         if (choice) {
@@ -708,6 +721,7 @@ export function AiChatWorkspace() {
                 ...(answerTo && questionAnswers ? { questionAnswers } : {}),
               }
             : {}),
+          maxChargeCoins,
           selectedBoardMessageId: selectedBoard?.id,
           comparisonBoardMessageId: selectedBoard?.compareId,
           newChartPair: selectedBoard?.newPair,
@@ -737,6 +751,8 @@ export function AiChatWorkspace() {
       selectedSessionMessagesLoaded,
       pendingPreview,
       selectedBoard,
+      maxChargeCoins,
+      invalidLimit,
       setBoard,
       replyId,
       dismissedQuestion,
@@ -855,6 +871,10 @@ export function AiChatWorkspace() {
         toast('error', t('aiChat.previousMessageProcessing'));
         return false;
       }
+      if (invalidLimit) {
+        toast('error', '请检查单轮上限');
+        return false;
+      }
       return startUserPastedBoardSubmission({
         pastedBoard,
         sendMessage: async (content, options) => {
@@ -864,7 +884,7 @@ export function AiChatWorkspace() {
           try {
             const sent = await chatMessages.sendMessageWithOptions(
               content,
-              options,
+              { ...options, maxChargeCoins },
               onRejected,
             );
             if (!sent && submission) restoreDraft(submission);
@@ -885,6 +905,8 @@ export function AiChatWorkspace() {
       continuationBlocked,
       chatMessages,
       pastedBoardSheet.draftSource,
+      maxChargeCoins,
+      invalidLimit,
       takeDraft,
       restoreDraft,
       requestLogin,
@@ -1177,6 +1199,7 @@ export function AiChatWorkspace() {
       modelControl={modelControl}
       sendDisabled={
         awaitingReceipt ||
+        invalidLimit ||
         selectedBoard === null ||
         !selectedSessionMessagesLoaded ||
         service.blocked ||
@@ -1383,6 +1406,11 @@ export function AiChatWorkspace() {
               {t('common.cancel')}
             </Button>
           </div>
+        )}
+        {invalidLimit && (
+          <p className="text-sm text-error" role="alert">
+            单轮上限已失效，请重新设置。
+          </p>
         )}
         {selectedBoard === null && (
           <div className="lf-recover" role="alert">

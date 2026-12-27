@@ -60,6 +60,7 @@ export function durableSubmissionInput(
     history: input.history,
     sessionBoardContexts: input.sessionBoardContexts,
     newChartPair: input.newChartPair,
+    maxChargeCoins: input.maxChargeCoins,
     piSessionBase: input.piSessionBase,
     userName: input.userName,
     assistantName: input.assistantName,

@@ -71,6 +71,7 @@ export interface ToolResultPreviewDto {
 }
 
 export interface MessageMetadataDto {
+  max_charge_coins?: number;
   metered_rates?: { input: number; output: number };
   usage?: {
     promptTokens?: number;
@@ -323,7 +324,17 @@ export interface UserPastedBoardInputDto {
   question: string;
 }
 
+export function validTurnLimit(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0.01 &&
+    value <= 1000000 &&
+    Math.round(value * 100) / 100 === value
+  );
+}
 export interface NormalChatSessionSendRequestDto {
+  max_charge_coins?: number;
   comparison_board_message_id?: string;
   new_chart_pair?: [string, string];
   submission_id?: string;
@@ -337,6 +348,7 @@ export interface NormalChatSessionSendRequestDto {
 }
 
 export interface UserPastedBoardChatSessionSendRequestDto {
+  max_charge_coins?: number;
   submission_id?: string;
   expected_pool?: 'benefit' | 'official';
   content?: string;
