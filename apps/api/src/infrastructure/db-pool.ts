@@ -8,12 +8,16 @@ let pool: pg.Pool | null = null;
 
 export type DbQueryable = pg.Pool | pg.PoolClient;
 
-export function initDbPool(connectionString: string): pg.Pool {
+export function initDbPool(
+  connectionString: string,
+  readOnly = false,
+): pg.Pool {
   if (pool) {
     return pool;
   }
   pool = new Pool({
     connectionString,
+    ...(readOnly ? { options: '-c default_transaction_read_only=on' } : {}),
     max: 10,
     connectionTimeoutMillis: 5_000,
     idleTimeoutMillis: 30_000,

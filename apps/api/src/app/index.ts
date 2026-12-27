@@ -3,7 +3,11 @@ import { superviseExecutor } from './executor-supervisor.js';
 import { pathToFileURL } from 'url';
 
 import { startApiServer } from '#interfaces/http/server';
-import { initDatabase, closeDatabase } from '#infrastructure/db';
+import {
+  initDatabase,
+  closeDatabase,
+  attachDatabase,
+} from '#infrastructure/db';
 import { runRuntimeUpgrades } from '#runtime/runtime-upgrades';
 import { connectRedis, disconnectRedis } from '#infrastructure/redis';
 import { startRetentionWorker, stopRetentionWorker } from '#runtime/retention';
@@ -22,6 +26,25 @@ import { startMemoryWorker, stopMemoryWorker } from '#runtime/memory-worker';
 export async function main(): Promise<void> {
   logger.info('FateClaw 启动中...');
 
+  if (process.env.LETFATE_RECOVERY) {
+    if (process.env.LETFATE_RECOVERY !== 'read-only')
+      throw new Error('未知的回退模式，已暂停启动');
+    const db = attachDatabase(true);
+    const {
+      rows: [status],
+    } = await db.query('SHOW default_transaction_read_only');
+    if (status.default_transaction_read_only !== 'on')
+      throw new Error('回退连接未进入只读状态');
+    const server = await startApiServer(true);
+    logger.info('LetFate 只读维护模式，未启动迁移、执行器或后台写入');
+    const stop = async () => {
+      await server.close();
+      await closeDatabase();
+    };
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    return;
+  }
   await initDatabase();
   logger.info('数据库已初始化（PostgreSQL）');
 

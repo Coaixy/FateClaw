@@ -230,9 +230,9 @@ export function getDbPool(): pg.Pool {
   return getSharedDbPool();
 }
 
-export function attachDatabase(): pg.Pool {
+export function attachDatabase(readOnly = false): pg.Pool {
   if (!DATABASE_URL) throw new Error('缺少 DATABASE_URL 环境变量');
-  pool = initDbPool(DATABASE_URL);
+  pool = initDbPool(DATABASE_URL, readOnly);
   return pool;
 }
 

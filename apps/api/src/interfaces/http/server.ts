@@ -35,6 +35,7 @@ import { paipanRoutes } from './paipan-routes.js';
 import { registerAiChatStreamWebSocket } from '#runtime/ai-chat-stream';
 
 import { normalizeHttpError } from './http-error.js';
+import { recoveryRoutes } from './recovery-routes.js';
 import { resolveStaticExportRequest } from './static-export.js';
 const API_PORT = parseInt(process.env.API_PORT || '3000', 10);
 const API_HOST = process.env.API_HOST || '0.0.0.0';
@@ -150,7 +151,9 @@ function shouldBlockFontAssetRequest(
   );
 }
 
-export async function createApiServer(): Promise<FastifyInstance> {
+export async function createApiServer(
+  recovery = false,
+): Promise<FastifyInstance> {
   const app = Fastify({
     logger: false, // use our own pino logger
     // 信任反向代理以还原真实客户端 IP；否则 request.ip 取到代理 IP，
@@ -238,7 +241,7 @@ export async function createApiServer(): Promise<FastifyInstance> {
   await app.register(fastifyJwt, {
     secret: JWT_SECRET,
   });
-  await registerAiChatStreamWebSocket(app);
+  if (!recovery) await registerAiChatStreamWebSocket(app);
 
   // Auth decorator — routes call request.requireAuth() to enforce JWT
   app.decorateRequest('requireAuth', async () => {
@@ -324,6 +327,11 @@ export async function createApiServer(): Promise<FastifyInstance> {
     }
     reply.status(status).send({ error: normalizedError.publicMessage });
   });
+
+  if (recovery) {
+    await recoveryRoutes(app);
+    return app;
+  }
 
   // Register routes
   await app.register(adminRoutes, { prefix: '/api/admin' });
@@ -450,8 +458,10 @@ export async function createApiServer(): Promise<FastifyInstance> {
   return app;
 }
 
-export async function startApiServer(): Promise<FastifyInstance> {
-  const app = await createApiServer();
+export async function startApiServer(
+  recovery = false,
+): Promise<FastifyInstance> {
+  const app = await createApiServer(recovery);
 
   await app.listen({ port: API_PORT, host: API_HOST });
   logger.info(`API server listening on ${API_HOST}:${API_PORT}`);
