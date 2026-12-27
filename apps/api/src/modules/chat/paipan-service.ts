@@ -1,3 +1,4 @@
+import { validStoredReceipt } from './chart-receipt.js';
 import { isDeepStrictEqual } from 'node:util';
 import { getOwnedOriginalBoard } from './chat-session-history.js';
 import { randomUUID } from 'node:crypto';
@@ -349,6 +350,8 @@ async function commitStoredPreview(
       await findDirectPaipanCommit(previewId, userId, undefined, destination),
     );
   }
+  if (!validStoredReceipt(preview.skillContextEntry))
+    return fail(409, '预览内容已变化，请重新排盘。');
   if (preview.userId && preview.userId !== userId)
     return fail(403, '无权提交该预览结果');
 

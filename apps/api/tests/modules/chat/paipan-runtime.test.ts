@@ -12,6 +12,7 @@ vi.mock('#infrastructure/db', () => ({
   ]),
 }));
 
+import { chartReceipt, validStoredReceipt } from '#modules/chat/chart-receipt';
 import { executeDirectPaipan } from '#modules/chat/paipan-runtime';
 
 describe('executeDirectPaipan', () => {
@@ -218,4 +219,32 @@ it('retains actual coin tosses and distinguishes reported inputs that produce th
     });
     expect(entry.output).toContain(numbers.join('、'));
   }
+});
+
+it('canonicalizes equivalent clocks and six-line input before creating a reproducible receipt', async () => {
+  const run = async (yao: string | number[], datetime: string) =>
+    (
+      await executeDirectPaipan({
+        accountId: 'web:a',
+        skillDir: 'iching-paipan',
+        input: { method: 'manual', yao, datetime },
+      })
+    ).skillContextEntry;
+  const a = await run([6, 8, 8, 8, 7, 8], '2026-03-10T09:30');
+  const b = await run('688878', '2026-03-10 09:30');
+  expect(a.receipt?.digest).toHaveLength(64);
+  expect(a.receipt).toEqual(b.receipt);
+  expect(validStoredReceipt(JSON.parse(JSON.stringify(a)))).toBe(true);
+  expect(
+    validStoredReceipt({
+      ...a,
+      chartInput: { ...a.chartInput, yao: '786877' },
+    }),
+  ).toBe(false);
+  expect(() =>
+    chartReceipt(a.skill, a.chartInput!, {
+      ...(a.artifactData as object),
+      yaoString: '786877',
+    }),
+  ).toThrow('不完整');
 });

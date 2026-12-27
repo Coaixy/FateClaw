@@ -10,6 +10,7 @@ import {
   listDirectPaipanCatalog,
 } from '#modules/chat/paipan-runtime';
 import { DirectPaipanError } from '#modules/chat/paipan-errors';
+import { fingerprint } from '#modules/chat/chart-receipt';
 import { chartToolInput } from '#modules/chat/chart-input';
 import { resolveOfficialLlmRuntime } from '#modules/system/system-config';
 import { llmRuntimeToSnapshot } from '#runtime/ai-chat-admission';
@@ -65,6 +66,7 @@ export async function replayReading(
     outputTokens = 0,
     attempts = 0,
     truncated = false;
+  const calls = new Map<string, string>();
   const boards = new Map<string, Awaited<ReturnType<TurnHost['paipan']>>>();
   const actions: string[] = [];
   const active = async (ref: OfficialSkillRef) => {
@@ -154,7 +156,7 @@ export async function replayReading(
               (!op.skill || op.skill === s.skill),
           ),
         };
-      if (boards.has(op.skill)) return boards.get(op.skill)!;
+
       if (!caps.charts.includes(op.skill))
         return {
           ok: false,
@@ -163,6 +165,15 @@ export async function replayReading(
         };
       try {
         const input = chartToolInput(op.skill, op.input, now);
+        const hash = fingerprint(input);
+        if (boards.has(op.skill))
+          return calls.get(op.skill) === hash
+            ? boards.get(op.skill)!
+            : {
+                ok: false,
+                code: 'PAIPAN.CALL_CONFLICT',
+                error: '同一轮的排盘输入发生变化。',
+              };
         const { skillContextEntry: entry } = await executeDirectPaipan({
           skillDir: op.skill,
           input,
@@ -183,6 +194,7 @@ export async function replayReading(
             isCurrent: true,
           },
         };
+        calls.set(op.skill, hash);
         boards.set(op.skill, saved);
         return saved;
       } catch (error) {

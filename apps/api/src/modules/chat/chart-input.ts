@@ -51,6 +51,19 @@ export function applyChartClock(
   acceptedAt: Date,
 ) {
   const { date: solarDate, hour, minute, dateTime } = chartClock(acceptedAt);
+  if (
+    (skill === 'iching-paipan' || skill === 'jingzhan-paipan') &&
+    input.method === 'manual' &&
+    Array.isArray(input.yao)
+  ) {
+    const code = manualYaoCode(input.yao);
+    if (!code) invalid('请按初爻到上爻填写六位爻码。');
+    input = { ...input, yao: code };
+  }
+  if (skill === 'bazi-paipan' || skill === 'ziwei-paipan') {
+    if (input.gender === 'male' || input.gender === 'female')
+      input = { ...input, gender: input.gender === 'male' ? '男' : '女' };
+  }
   if (['iching-paipan', 'jingzhan-paipan', 'meihua-paipan'].includes(skill)) {
     return input.datetime === undefined
       ? { ...input, datetime: dateTime.replace('T', ' ') }

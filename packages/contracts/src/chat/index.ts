@@ -448,6 +448,7 @@ export interface BoardRevisionDto {
   changed: string[];
 }
 export interface SkillContextEntryDto {
+  receipt?: { engine: string; digest: string };
   chartInput?: Record<string, unknown>;
   revision?: BoardRevisionDto;
   skill: string;

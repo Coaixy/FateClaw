@@ -1,5 +1,6 @@
 import type { SkillContextEntryDto } from '@fateclaw/contracts/chat';
 
+import { validStoredReceipt } from './chart-receipt.js';
 import { isDirectPaipanSkill } from './paipan-runtime.js';
 import { formatOfficialPaipan } from './paipan-formatters.js';
 
@@ -46,36 +47,44 @@ export function parseStoredSkillContext(
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((item) => {
-      if (!item || typeof item !== 'object') return [];
-      const entry = item as Record<string, unknown>;
-      if (typeof entry.skill !== 'string' || typeof entry.output !== 'string') {
-        return [];
-      }
-      return [
-        {
-          skill: entry.skill,
-          output: entry.output,
-          artifactType:
-            typeof entry.artifactType === 'string'
-              ? entry.artifactType
-              : undefined,
-          artifactTitle:
-            typeof entry.artifactTitle === 'string'
-              ? entry.artifactTitle
-              : undefined,
-          ...(entry.chartInput &&
-          typeof entry.chartInput === 'object' &&
-          !Array.isArray(entry.chartInput)
-            ? { chartInput: entry.chartInput as Record<string, unknown> }
-            : {}),
-          ...(entry.revision && typeof entry.revision === 'object'
-            ? { revision: entry.revision as SkillContextEntryDto['revision'] }
-            : {}),
-          artifactData: entry.artifactData,
-        },
-      ];
-    });
+    return parsed
+      .flatMap((item) => {
+        if (!item || typeof item !== 'object') return [];
+        const entry = item as Record<string, unknown>;
+        if (
+          typeof entry.skill !== 'string' ||
+          typeof entry.output !== 'string'
+        ) {
+          return [];
+        }
+        return [
+          {
+            skill: entry.skill,
+            ...(entry.receipt !== undefined
+              ? { receipt: entry.receipt as SkillContextEntryDto['receipt'] }
+              : {}),
+            output: entry.output,
+            artifactType:
+              typeof entry.artifactType === 'string'
+                ? entry.artifactType
+                : undefined,
+            artifactTitle:
+              typeof entry.artifactTitle === 'string'
+                ? entry.artifactTitle
+                : undefined,
+            ...(entry.chartInput &&
+            typeof entry.chartInput === 'object' &&
+            !Array.isArray(entry.chartInput)
+              ? { chartInput: entry.chartInput as Record<string, unknown> }
+              : {}),
+            ...(entry.revision && typeof entry.revision === 'object'
+              ? { revision: entry.revision as SkillContextEntryDto['revision'] }
+              : {}),
+            artifactData: entry.artifactData,
+          },
+        ];
+      })
+      .filter(validStoredReceipt);
   } catch {
     return [];
   }

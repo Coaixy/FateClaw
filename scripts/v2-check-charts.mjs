@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { listPaipanRegistry } from '../apps/api/dist/modules/chat/paipan-registry.js';
 import { formatOfficialPaipan } from '../apps/api/dist/modules/chat/paipan-formatters.js';
+import { chartReceipt } from '../apps/api/dist/modules/chat/chart-receipt.js';
 import { chartPool } from '../apps/api/dist/modules/chat/chart-pool.js';
 
 process.env.TZ = 'Asia/Shanghai';
@@ -83,6 +84,12 @@ try {
         toWire(received[i]),
         toWire(expected[i]),
         chart.dir + ' ' + datetime,
+      );
+      const normalized = { ...jobs[i].input };
+      const verified = chartReceipt(chart.dir, normalized, received[i]);
+      assert.deepEqual(
+        verified,
+        chartReceipt(chart.dir, normalized, expected[i]),
       );
       const rendered = formatOfficialPaipan(chart.dir, received[i]);
       assert.ok(rendered?.trim(), chart.dir);

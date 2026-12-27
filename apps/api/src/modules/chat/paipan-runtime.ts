@@ -16,7 +16,7 @@ import {
   type SkillParamType,
   type SkillParametersSchema,
 } from './paipan-registry.js';
-import { formatOfficialPaipan } from './paipan-formatters.js';
+import { chartReceipt } from './chart-receipt.js';
 import { DirectPaipanError } from './paipan-errors.js';
 
 export { DirectPaipanError } from './paipan-errors.js';
@@ -105,9 +105,9 @@ function isMissingValue(value: unknown): boolean {
 function matchesSingleType(value: unknown, type: SkillParamType): boolean {
   switch (type) {
     case 'integer':
-      return typeof value === 'number' && Number.isInteger(value);
+      return typeof value === 'number' && Number.isSafeInteger(value);
     case 'number':
-      return typeof value === 'number';
+      return typeof value === 'number' && Number.isFinite(value);
     case 'boolean':
       return typeof value === 'boolean';
     case 'string':
@@ -347,6 +347,14 @@ export function normalizeChartParameters(args: {
     );
   }
 
+  if (
+    typeof args.input.datetime === 'string' &&
+    args.input.datetime.includes('T')
+  )
+    args = {
+      ...args,
+      input: { ...args.input, datetime: args.input.datetime.replace('T', ' ') },
+    };
   const issue = chartInputIssue(args.skill.dir, args.input);
   if (issue) throw new DirectPaipanError('PAIPAN.PARAM_INVALID', issue, 400);
   const validatedInput = validateDirectPaipanInput(
@@ -427,7 +435,7 @@ export async function executeDirectPaipan(args: {
     skill,
     input: applyChartClock(skill.dir, args.input, acceptedAt),
   });
-  const output = formatOfficialPaipan(skill.dir, artifactData);
+  const { output, receipt } = chartReceipt(skill.dir, chartInput, artifactData);
 
   return {
     skill,
@@ -438,6 +446,7 @@ export async function executeDirectPaipan(args: {
       output,
       artifactType: `skill.${skill.dir}`,
       artifactTitle: title,
+      receipt,
       chartInput,
       artifactData,
     },

@@ -89,6 +89,14 @@ export function OriginalBoard({
           {!sessionId.startsWith('session-temp-') && (
             <Bookmark session={sessionId} id={messageId} />
           )}
+          {board.entry.receipt && (
+            <details className="mb-2 text-left text-xs text-muted">
+              <summary>计算记录</summary>
+              <p className="break-all py-1">
+                {board.entry.receipt.engine} · {board.entry.receipt.digest}
+              </p>
+            </details>
+          )}
           <BoardRevision
             entry={board.entry}
             before={board.parent_input}

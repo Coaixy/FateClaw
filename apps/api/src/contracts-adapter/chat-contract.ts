@@ -31,7 +31,7 @@ function refreshChartText(context: string | null | undefined): string | null {
     if (
       !entry ||
       typeof entry !== 'object' ||
-      !['qimen-paipan', 'liuren-paipan'].includes(entry.skill) ||
+      !Object.hasOwn(CHART_TITLES, entry.skill) ||
       entry.artifactData == null
     ) {
       return entry;
@@ -182,7 +182,12 @@ function shareableArtifacts(raw: string | null | undefined) {
       ? refreshChartText(
           JSON.stringify(
             visible.map(
-              ({ chartInput: _input, revision: _revision, ...rest }) => rest,
+              ({
+                chartInput: _input,
+                revision: _revision,
+                receipt: _receipt,
+                ...rest
+              }) => rest,
             ),
           ),
         )
