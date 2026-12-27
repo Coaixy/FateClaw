@@ -3,6 +3,7 @@ import { createQuestionTool } from '../../../agent-runtime/src/pi-runtime/questi
 import { currentCastFacts } from '../../../agent-runtime/src/pi-runtime/turn-prompt.js';
 import {
   grantBonusBalance,
+  getVisibleWalletTransactionsByUserId,
   adjustUserPurchasedBalance,
 } from '#infrastructure/repositories/wallet-repository';
 import { MAX_OVERDRAFT_COINS } from '#infrastructure/config';
@@ -938,6 +939,26 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     const done = await finish(row);
     await deliverTurn(done);
     expect(await wallet()).toEqual([-0.02]);
+    const [receipt] = await getVisibleWalletTransactionsByUserId(user);
+    const delivered = await readTurn(user, session, row.request_id);
+    expect(receipt).toMatchObject({
+      request_id: row.request_id,
+      reply_session_id: session,
+      reply_message_id: delivered?.message?.id,
+      reply_archived: false,
+    });
+    expect(
+      await getVisibleWalletTransactionsByUserId(user, 20, receipt.id),
+    ).toHaveLength(0);
+    expect(
+      await getVisibleWalletTransactionsByUserId('unrelated'),
+    ).toHaveLength(0);
+    await db.query('UPDATE chat_sessions SET deleted_at=now() WHERE id=$1', [
+      session,
+    ]);
+    expect((await getVisibleWalletTransactionsByUserId(user))[0]).toMatchObject(
+      { reply_session_id: null, reply_message_id: null, reply_archived: true },
+    );
     const result = await db.query(
       'SELECT actual_charge_coins::float8 paid,total_overage_cost_coins::float8 raw FROM billing_request_reservations WHERE request_id=$1',
       [row.request_id],

@@ -68,14 +68,27 @@ export async function billingRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // GET /api/billing/transactions — recent wallet transactions
-  app.get('/transactions', async (request, reply) => {
-    await request.requireAuth();
-    const result = await getBillingTransactions(request.user.userId, 20);
-    if (!result.ok) {
-      return reply.code(result.statusCode).send({ error: result.error });
-    }
-    return result.data;
-  });
+  app.get<{ Querystring: { before?: string } }>(
+    '/transactions',
+    async (request, reply) => {
+      await request.requireAuth();
+      const before = request.query.before;
+      if (
+        before !== undefined &&
+        (typeof before !== 'string' || !before || before.length > 256)
+      )
+        return reply.code(400).send({ error: '明细游标无效' });
+      const result = await getBillingTransactions(
+        request.user.userId,
+        20,
+        before,
+      );
+      if (!result.ok) {
+        return reply.code(result.statusCode).send({ error: result.error });
+      }
+      return result.data;
+    },
+  );
 
   // GET /api/billing/recharge/orders — 最近充值单
   app.get('/recharge/orders', async (request, reply) => {

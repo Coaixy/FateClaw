@@ -53,6 +53,7 @@ import {
 } from '@/features/chat/login-handoff';
 import { useBoardDraft } from '@/features/chat/hooks/use-board-draft';
 import { parseToolContext } from '@/features/chat/utils/tool-context';
+import { BilledReply } from './billed-reply';
 import { OriginalBoard } from './original-board';
 import { BoardPicker } from './board-picker';
 import {
@@ -354,6 +355,7 @@ export function AiChatWorkspace() {
   const maxChargeCoins = rawLimit ? Number(rawLimit) : undefined;
   const invalidLimit =
     maxChargeCoins !== undefined && !validTurnLimit(maxChargeCoins);
+  const [receipt, setReceipt] = useState<{ request: string; reply: string }>();
   const [original, setOriginal] = useState<string>();
   const [choosing, setChoosing] = useState(false);
   const [reload, setReload] = useState(0);
@@ -531,6 +533,7 @@ export function AiChatWorkspace() {
     createdForPaste.current = null;
     previousScope.current = { selectedSession, userId: user?.id };
     setOriginal(undefined);
+    setReceipt(undefined);
     setChoosing(false);
     dispatchPaipanSheetConfig({ type: 'close' });
     dispatchPasteChoice({ type: 'clear' });
@@ -541,7 +544,16 @@ export function AiChatWorkspace() {
     if (!selectedSession || !selectedSessionMessagesLoaded || !user?.id) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get('sid') !== selectedSession) return;
-    const target = new URLSearchParams(url.hash.slice(1)).get('board');
+    const hash = new URLSearchParams(url.hash.slice(1));
+    const request = hash.get('receipt'),
+      reply = hash.get('reply');
+    if (request && reply && request.length <= 256 && reply.length <= 256) {
+      setReceipt({ request, reply });
+      url.hash = '';
+      window.history.replaceState(window.history.state, '', url);
+      return;
+    }
+    const target = hash.get('board');
     if (target && target.length <= 256) {
       setOriginal(target);
       url.hash = '';
@@ -1459,6 +1471,14 @@ export function AiChatWorkspace() {
           <p className="lf-disclaimer">{t('aiChat.composer.aiDisclaimer')}</p>
         )}
       </ComposerDock>
+      {receipt && selectedSession && (
+        <BilledReply
+          key={receipt.request}
+          session={selectedSession}
+          {...receipt}
+          close={() => setReceipt(undefined)}
+        />
+      )}
       {original && selectedSession && (
         <OriginalBoard
           key={JSON.stringify([selectedSession, original])}

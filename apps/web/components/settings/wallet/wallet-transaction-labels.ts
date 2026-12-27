@@ -70,7 +70,5 @@ export function walletTransactionBadgeLabel(
 export function isWalletTransactionVisible(
   transaction: WalletTransaction,
 ): boolean {
-  return (
-    transaction.kind !== 'overage_charge' && transaction.amount_coins !== 0
-  );
+  return transaction.amount_coins !== 0;
 }

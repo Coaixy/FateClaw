@@ -64,8 +64,11 @@ export const billingApi = {
   usage: () =>
     usageRequestCache.get(() => requestJson<UsageStats>('/api/billing/usage')),
   dailyUsage: () => requestJson<DailyUsageRow[]>('/api/billing/usage/daily'),
-  transactions: () =>
-    requestJson<WalletTransaction[]>('/api/billing/transactions'),
+  transactions: (before?: string) =>
+    requestJson<WalletTransaction[]>(
+      '/api/billing/transactions' +
+        (before ? '?before=' + encodeURIComponent(before) : ''),
+    ),
   rechargeOrders: () =>
     requestJson<RechargeOrder[]>('/api/billing/recharge/orders'),
   rechargeStats: () =>

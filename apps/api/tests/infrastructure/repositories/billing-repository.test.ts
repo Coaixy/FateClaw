@@ -180,15 +180,16 @@ describe('billing repository', () => {
     expect(client.release).toHaveBeenCalledOnce();
   });
 
-  it('excludes official model token charges from visible wallet flow', async () => {
+  it('links model charges using owner-scoped deliveries', async () => {
     const { calls } = createMockPool();
 
     await expect(
       getVisibleWalletTransactionsByUserId('user-1', 20),
     ).resolves.toEqual([]);
 
-    expect(calls[0]?.sql).toContain("kind <> 'overage_charge'");
-    expect(calls[0]?.params).toEqual(['user-1', 20]);
+    expect(calls[0]?.sql).toContain("w.kind='overage_charge'");
+    expect(calls[0]?.sql).toContain('a.owner_user_id=w.user_id');
+    expect(calls[0]?.params).toEqual(['user-1', 20, null]);
   });
 
   it('caps billing reservation list filters and keeps params ordered', async () => {

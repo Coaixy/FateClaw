@@ -42,6 +42,9 @@ export interface DailyUsageRowDto {
 }
 
 export interface WalletTransactionDto {
+  reply_session_id?: string | null;
+  reply_message_id?: string | null;
+  reply_archived?: boolean;
   id: string;
   user_id: string;
   kind: string;
@@ -62,7 +65,6 @@ export interface BillingStatusDto {
   bonus_coins: number;
   reserved_coins: number;
   available_coins: number;
-
 }
 
 /** 会员权益时间轴片段，按实际生效顺序返回给前端展示。 */

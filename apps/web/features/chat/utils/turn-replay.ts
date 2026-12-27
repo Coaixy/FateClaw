@@ -1,6 +1,7 @@
 import type { ChatSessionStreamEvent } from '@fateclaw/contracts/chat';
 export type TurnEvent = Exclude<ChatSessionStreamEvent, { type: 'connected' }>;
 export interface ReplySnapshot {
+  message?: import('@fateclaw/contracts/chat').MessageDto | null;
   request_id: string;
   epoch: number;
   state: string;

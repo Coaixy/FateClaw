@@ -48,7 +48,7 @@ describe('walletTransactionBadgeLabel', () => {
 });
 
 describe('isWalletTransactionVisible', () => {
-  it('hides model token charges from wallet flow', () => {
+  it('shows model token charges in wallet flow', () => {
     expect(
       isWalletTransactionVisible({
         id: 'wtx-1',
@@ -63,7 +63,7 @@ describe('isWalletTransactionVisible', () => {
         metadata: null,
         created_at: '2026-05-28T00:00:01.000Z',
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it('keeps recharge records in wallet flow', () => {

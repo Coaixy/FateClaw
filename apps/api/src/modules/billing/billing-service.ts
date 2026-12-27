@@ -69,6 +69,7 @@ export async function getBillingDailyUsage(
 export async function getBillingTransactions(
   userId: string,
   limit: number,
+  before?: string,
 ): Promise<ServiceResult<WalletTransactionDto[]>> {
   const user = await getUserById(userId);
   if (!user) {
@@ -76,7 +77,7 @@ export async function getBillingTransactions(
   }
   return ok(
     toWalletTransactionsDto(
-      await getVisibleWalletTransactionsByUserId(user.id, limit),
+      await getVisibleWalletTransactionsByUserId(user.id, limit, before),
     ),
   );
 }

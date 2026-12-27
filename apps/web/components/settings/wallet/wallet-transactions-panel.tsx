@@ -4,7 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, ReceiptText } from 'lucide-react';
 import { EmptyState } from '@fateclaw/chat-ui/ui';
 import { useState } from 'react';
 
-import type { WalletTransaction } from '@/features/billing/api';
+import { billingApi, type WalletTransaction } from '@/features/billing/api';
 import { useI18n } from '@/lib/i18n';
 import { formatSignedCoins, formatCoins } from '@/lib/soft-currency';
 
@@ -28,7 +28,35 @@ export function WalletTransactionsPanel({
 }) {
   const { formatDate, formatNumber, locale, t } = useI18n();
   const [transactionsOpen, setTransactionsOpen] = useState(false);
-  const visibleTransactions = transactions.filter(isWalletTransactionVisible);
+  const [older, setOlder] = useState<{
+    base: WalletTransaction[];
+    rows: WalletTransaction[];
+    done: boolean;
+  }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const extra = older?.base === transactions ? older : undefined;
+  const visibleTransactions = [...transactions, ...(extra?.rows ?? [])].filter(
+    isWalletTransactionVisible,
+  );
+  async function loadOlder() {
+    const before = visibleTransactions.at(-1)?.id;
+    if (!before || busy) return;
+    setBusy(true);
+    setError(false);
+    try {
+      const next = await billingApi.transactions(before);
+      setOlder({
+        base: transactions,
+        rows: [...(extra?.rows ?? []), ...next],
+        done: next.length < 20,
+      });
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
   const canToggleTransactions =
     visibleTransactions.length > TRANSACTION_PREVIEW_LIMIT;
   const shownTransactions = transactionsOpen
@@ -81,8 +109,7 @@ export function WalletTransactionsPanel({
                         {transaction.note ||
                           (transaction.kind === 'recharge_topup'
                             ? t('pages.wallet.rechargeReceived')
-                            : badgeLabel ||
-                              t('letfate.modeBill'))}
+                            : badgeLabel || t('letfate.modeBill'))}
                       </span>
                       {badgeLabel &&
                         transaction.note &&
@@ -101,6 +128,29 @@ export function WalletTransactionsPanel({
                         minute: '2-digit',
                       })}
                     </div>
+                    {transaction.request_id &&
+                      transaction.kind === 'overage_charge' && (
+                        <div className="mt-1 text-xs leading-relaxed">
+                          <span className="block break-all text-muted">
+                            请求号 {transaction.request_id}
+                          </span>
+                          {transaction.reply_session_id &&
+                          transaction.reply_message_id ? (
+                            <a
+                              className="inline-block py-1 text-primary underline underline-offset-2"
+                              href={`/ai-chat?sid=${encodeURIComponent(transaction.reply_session_id)}#receipt=${encodeURIComponent(transaction.request_id)}&reply=${encodeURIComponent(transaction.reply_message_id)}`}
+                            >
+                              查看对应回复
+                            </a>
+                          ) : (
+                            <span className="text-muted">
+                              {transaction.reply_archived
+                                ? '会话已归档，恢复后可查看'
+                                : '暂无可查看的回复'}
+                            </span>
+                          )}
+                        </div>
+                      )}
                   </div>
                   <div
                     className="lf-transaction-amount"
@@ -113,6 +163,16 @@ export function WalletTransactionsPanel({
             })}
           </div>
 
+          {transactionsOpen && transactions.length === 20 && !extra?.done && (
+            <button
+              type="button"
+              className="w-full py-3 text-sm text-primary"
+              disabled={busy}
+              onClick={() => void loadOlder()}
+            >
+              {error ? '加载失败，重试' : busy ? '正在加载' : '更早明细'}
+            </button>
+          )}
           {canToggleTransactions && (
             <div className="border-t border-hairline/50 px-4 py-3 text-center">
               <button

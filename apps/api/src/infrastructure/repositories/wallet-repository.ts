@@ -50,6 +50,9 @@ function normalizeBalanceGrantRow(row: BalanceGrantRow): BalanceGrantRow {
 }
 
 export interface WalletTransactionRow {
+  reply_session_id?: string | null;
+  reply_message_id?: string | null;
+  reply_archived?: boolean;
   id: string;
   user_id: string;
   kind: string;
@@ -237,29 +240,27 @@ export async function listWalletTransactionsForAdmin(
 export async function getVisibleWalletTransactionsByUserId(
   userId: string,
   limit = 20,
+  before?: string,
 ): Promise<WalletTransactionRow[]> {
   const { rows } = await getDbPool().query(
-    `SELECT
-       id,
-       user_id,
-       kind,
-       amount_coins::float8 AS amount_coins,
-       reserved_delta_coins::float8 AS reserved_delta_coins,
-       balance_source,
-       balance_grant_id,
-       request_id,
-       note,
-       metadata,
-       created_at
-     FROM wallet_transactions
-     WHERE user_id = $1
-       AND amount_coins <> 0
-       AND kind <> 'overage_charge'
-       AND kind <> 'skill_subscription'
-       AND kind <> 'bundle_subscription'
-     ORDER BY created_at DESC
-     LIMIT $2`,
-    [userId, limit],
+    `WITH ledger AS (
+     SELECT w.* FROM wallet_transactions w WHERE w.user_id=$1 AND w.amount_coins<>0 AND w.kind NOT IN('skill_subscription','bundle_subscription')
+       AND ($3::text IS NULL OR (w.created_at,w.id)<(SELECT a.created_at,a.id FROM wallet_transactions a WHERE a.id=$3 AND a.user_id=$1))
+     ORDER BY w.created_at DESC,w.id DESC LIMIT $2
+    )
+    SELECT w.id,w.user_id,w.kind,w.amount_coins::float8 AS amount_coins,w.reserved_delta_coins::float8 AS reserved_delta_coins,
+      w.balance_source,w.balance_grant_id,w.request_id,w.note,w.metadata,w.created_at,
+      CASE WHEN s.deleted_at IS NULL AND m.id IS NOT NULL THEN s.id END AS reply_session_id,
+      CASE WHEN s.deleted_at IS NULL THEN m.id END AS reply_message_id,
+      s.deleted_at IS NOT NULL AS reply_archived
+    FROM ledger w LEFT JOIN agent_requests a ON w.kind='overage_charge' AND a.request_id=w.request_id AND a.owner_user_id=w.user_id
+      AND a.account_id='web:'||w.user_id
+    LEFT JOIN chat_sessions s ON s.id=a.session_id AND s.account_id=a.account_id AND s.user_id=w.user_id
+    LEFT JOIN agent_result_deliveries d ON d.request_id=a.request_id AND d.account_id=a.account_id AND d.delivered
+    LEFT JOIN messages m ON m.session_id=s.id AND m.account_id=s.account_id AND m.id=d.final_message_id
+      AND m.is_bot_message AND m.metadata->>'request_id'=w.request_id AND m.deleted_at IS NULL AND (m.user_id IS NULL OR m.user_id=w.user_id)
+    ORDER BY w.created_at DESC,w.id DESC`,
+    [userId, limit, before ?? null],
   );
   return (rows as WalletTransactionRow[]).map(normalizeWalletTransactionRow);
 }
