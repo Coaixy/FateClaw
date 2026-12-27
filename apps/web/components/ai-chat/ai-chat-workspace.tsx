@@ -30,7 +30,6 @@ import {
 import { MeteredPriceButton } from '@/components/settings/metered-pricing';
 import { useChatService } from '@/features/model-settings/use-chat-service';
 import { ChatLoadingState } from '@/components/chat/chat-loading-state';
-import { PaipanSheet } from '@/components/ai-chat/paipan-sheet';
 import {
   shouldPromptForPastedBoard,
   type UserPastedBoardInput,
@@ -53,12 +52,8 @@ import {
 } from '@/features/chat/login-handoff';
 import { useBoardDraft } from '@/features/chat/hooks/use-board-draft';
 import { parseToolContext } from '@/features/chat/utils/tool-context';
-import { MatterDialog } from './journal';
 import { TurnPermissions, memoryActions, chartModes } from './turn-permissions';
 import type { MemoryPermission, ChartMode } from '@fateclaw/contracts/chat';
-import { TurnMemory } from './turn-memory';
-import { BilledReply } from './billed-reply';
-import { OriginalBoard } from './original-board';
 import { BoardPicker } from './board-picker';
 import {
   validTurnLimit,
@@ -67,7 +62,6 @@ import {
   type OriginalBoardDto,
   type QuestionResponse,
 } from '@fateclaw/contracts/chat';
-import { QuestionCard } from './question-card';
 import {
   replySteps,
   typedQuestionChoice,
@@ -111,6 +105,31 @@ const AiChatMessageList = lazy(() =>
   import('./ai-chat-message-list').then(({ AiChatMessageList }) => ({
     default: AiChatMessageList,
   })),
+);
+
+const PaipanSheet = dynamic(
+  () => import('./paipan-sheet').then((m) => m.PaipanSheet),
+  { ssr: false, loading: () => <ChatSheetLoading /> },
+);
+const MatterDialog = dynamic(
+  () => import('./journal').then((m) => m.MatterDialog),
+  { ssr: false, loading: () => <ChatSheetLoading /> },
+);
+const TurnMemory = dynamic(
+  () => import('./turn-memory').then((m) => m.TurnMemory),
+  { ssr: false, loading: () => <ChatSheetLoading /> },
+);
+const BilledReply = dynamic(
+  () => import('./billed-reply').then((m) => m.BilledReply),
+  { ssr: false, loading: () => <ChatSheetLoading /> },
+);
+const OriginalBoard = dynamic(
+  () => import('./original-board').then((m) => m.OriginalBoard),
+  { ssr: false, loading: () => <ChatSheetLoading /> },
+);
+const QuestionCard = dynamic(
+  () => import('./question-card').then((m) => m.QuestionCard),
+  { ssr: false, loading: () => <ChatSheetLoading /> },
 );
 
 const PastedBoardSheet = dynamic(

@@ -126,3 +126,15 @@
     font-size: 18px;
   }
 }
+
+/* Subset of the bundled Song face (fonts/OFL.txt) used by the chart menu.
+   Dynamic labels outside the subset use the platform serif. */
+@font-face {
+  font-family: 'LetFate Charts';
+  src: url('/fonts/charts.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+:root:lang(zh) .ui-sheet:has(.lf-sheet-step) {
+  --lf-display: 'LetFate Charts', var(--lf-serif);
+}

@@ -390,6 +390,7 @@ export async function createApiServer(): Promise<FastifyInstance> {
       root: webOutDir,
       prefix: '/',
       wildcard: false,
+      preCompressed: true,
       cacheControl: false,
       setHeaders: (reply, filePath) => {
         if (FONT_ASSET_FILE_PATTERN.test(filePath)) {

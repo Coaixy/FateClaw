@@ -6,7 +6,11 @@ import {
   questionChartInput,
 } from '@fateclaw/contracts/chat';
 import type { PaipanCatalogItem } from '@/features/paipan/api';
-import { PaipanSheet } from './paipan-sheet';
+import dynamic from 'next/dynamic';
+const PaipanSheet = dynamic(
+  () => import('./paipan-sheet').then((m) => m.PaipanSheet),
+  { ssr: false },
+);
 
 export function ChartAnswer({
   skill,
