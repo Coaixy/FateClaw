@@ -2,7 +2,7 @@
 
 import { Input, ChoiceGroup, Button, ActionRow } from '@fateclaw/chat-ui/ui';
 import { Check, Search } from 'lucide-react';
-import { useReducer, useState } from 'react';
+import { useReducer, useRef, useState } from 'react';
 
 import { PaipanForm } from '../shared/paipan-form';
 import type { PaipanFlowProps } from '../types';
@@ -58,10 +58,12 @@ function reverseSearchReducer(
       return {
         ...state,
         form: { ...state.form, [action.field]: action.value },
+        result: null,
+        loading: false,
         error: '',
       };
     case 'searchStart':
-      return { ...state, loading: true, error: '' };
+      return { ...state, loading: true, error: '', result: null };
     case 'searchSuccess':
       // 命中为空时回填「无匹配」提示，命中非空则保持无错误。
       return {
@@ -221,14 +223,50 @@ export function BaziFlow({
         )}`
       : '';
 
+  const queryVersion = useRef(0);
+  const solarBeforeLookup = useRef<PaipanFlowProps['draft'] | null>(null);
+  const clearCandidate = () => {
+    queryVersion.current++;
+    onManyChanges(
+      ['solarDate', 'hour', 'minute'].map((key) => ({
+        path: [key],
+        value: undefined,
+      })),
+    );
+  };
+  const switchMode = (next: BaziInputMode) => {
+    if (next === inputMode) return;
+    if (next === 'ganzhi') {
+      solarBeforeLookup.current = draft;
+      clearCandidate();
+    } else {
+      queryVersion.current++;
+      reverseDispatch({
+        type: 'updateField',
+        field: 'hour',
+        value: reverseForm.hour,
+      });
+      if (!selectedReverseLabel && solarBeforeLookup.current)
+        onManyChanges(
+          ['solarDate', 'hour', 'minute'].map((key) => ({
+            path: [key],
+            value: solarBeforeLookup.current?.[key],
+          })),
+        );
+    }
+    setInputMode(next);
+  };
   const updateReverseForm = (
     field: keyof BaziGanzhiReverseForm,
     value: string,
   ) => {
+    clearCandidate();
     reverseDispatch({ type: 'updateField', field, value });
   };
 
   const runReverseSearch = async () => {
+    clearCandidate();
+    const version = queryVersion.current;
     const startYear = parseYearInput(reverseForm.startYear);
     const endYear = parseYearInput(reverseForm.endYear);
     if (!reverseForm.year || !reverseForm.month || !reverseForm.day) {
@@ -264,12 +302,14 @@ export function BaziFlow({
         endYear,
         limit: GANZHI_REVERSE_LIMIT,
       });
+      if (version !== queryVersion.current) return;
       reverseDispatch({
         type: 'searchSuccess',
         result,
         emptyMessage: t('aiChat.paipanFlows.bazi.noMatches'),
       });
     } catch (error) {
+      if (version !== queryVersion.current) return;
       reverseDispatch({
         type: 'searchError',
         message:
@@ -283,6 +323,8 @@ export function BaziFlow({
   const applyReverseMatch = (
     match: PaipanGanzhiReverseResponse['matches'][number],
   ) => {
+    if (!reverseResult?.matches.includes(match) || match.hour === undefined)
+      return;
     onManyChanges([
       {
         path: ['solarDate'],
@@ -309,7 +351,7 @@ export function BaziFlow({
   return (
     <PaipanForm finalContent={finalContent}>
       {enableGanzhiReverse && (
-        <BaziModeSwitch mode={inputMode} onChange={setInputMode} />
+        <BaziModeSwitch mode={inputMode} onChange={switchMode} />
       )}
       {enableGanzhiReverse && inputMode === 'ganzhi' ? (
         <div className="space-y-3">

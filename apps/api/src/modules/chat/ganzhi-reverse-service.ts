@@ -30,7 +30,7 @@ const BRANCHES = [
   '戌',
   '亥',
 ];
-const GANZHI_PATTERN = /[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]/u;
+const GANZHI_PATTERN = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/u;
 const VALID_SIXTY_CYCLES = new Set(
   Array.from({ length: 60 }, (_, index) => {
     return `${STEMS[index % STEMS.length]}${BRANCHES[index % BRANCHES.length]}`;
@@ -122,6 +122,15 @@ function solarTimeToMatch(time: SolarTime): PaipanGanzhiReverseMatchDto {
 export function reverseGanzhiForPaipan(
   rawInput: unknown,
 ): ServiceResult<PaipanGanzhiReverseResponseDto> {
+  if (
+    rawInput &&
+    typeof rawInput === 'object' &&
+    'hour' in rawInput &&
+    rawInput.hour != null &&
+    rawInput.hour !== '' &&
+    !normalizePillar(rawInput.hour)
+  )
+    return fail(400, '时柱无效，请填写完整干支或留空。');
   const input = normalizeRequest(rawInput);
   if (!input) {
     return fail(400, '缺少有效的干支反推参数');

@@ -56,3 +56,29 @@ describe('reverseGanzhiForPaipan', () => {
     expect(result.statusCode).toBe(400);
   });
 });
+
+it('distinguishes invalid hours from intentionally omitted hours', () => {
+  const pillars = {
+    year: '丙午',
+    month: '庚子',
+    day: '乙亥',
+    startYear: 2026,
+    endYear: 2026,
+  };
+  expect(reverseGanzhiForPaipan(pillars)).toMatchObject({
+    ok: true,
+    data: { mode: 'three_pillars' },
+  });
+  expect(reverseGanzhiForPaipan({ ...pillars, hour: '甲丑' })).toMatchObject({
+    ok: false,
+    statusCode: 400,
+  });
+  for (const [hour, expected] of [
+    ['辛巳', 10],
+    ['己卯', 6],
+  ] as const)
+    expect(reverseGanzhiForPaipan({ ...pillars, hour })).toMatchObject({
+      ok: true,
+      data: { matches: [{ hour: expected }] },
+    });
+});
