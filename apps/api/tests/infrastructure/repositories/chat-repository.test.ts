@@ -246,6 +246,9 @@ describe('chat repository', () => {
       database.exec(`CREATE TABLE chat_sessions (
         id TEXT, user_id TEXT, client_id TEXT, deleted_at TEXT, updated_at TEXT
       )`);
+      database.exec(`CREATE TABLE chat_shares(session_id TEXT,owner_id TEXT,expires_at TEXT);
+        INSERT INTO chat_shares VALUES('active','user-1','2026-10-30T00:00:00Z'),
+          ('active','user-2','2027-01-01T00:00:00Z')`);
       const insert = database.prepare(
         'INSERT INTO chat_sessions VALUES (?, ?, ?, ?, ?)',
       );
@@ -264,12 +267,15 @@ describe('chat repository', () => {
           );
           return {
             rows: database
-              .prepare(sql.replaceAll('NOW()', `'${databaseNow}'`))
+              .prepare(sql.replaceAll(/now\(\)/gi, `'${databaseNow}'`))
               .all(bindings),
           };
         },
       });
 
+      expect((await getChatSessionsByUserId('user-1'))[0]).toMatchObject({
+        share_active: 1,
+      });
       const archived = await getArchivedChatSessionsByUserId('user-1');
       expect(archived.map((session) => session.id)).toEqual([
         'unlinked',
@@ -291,6 +297,11 @@ describe('chat repository', () => {
       });
       expect(restored?.deleted_at).toBeNull();
       databaseNow = '2026-10-30T01:00:00Z';
+      expect(
+        (await getChatSessionsByUserId('user-1')).find(
+          (s) => s.id === 'active',
+        ),
+      ).toMatchObject({ share_active: 0 });
       expect(
         await restoreArchivedChatSession({
           userId: 'user-1',
