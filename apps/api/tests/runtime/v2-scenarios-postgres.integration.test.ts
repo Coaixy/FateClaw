@@ -1972,9 +1972,8 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
         [user],
       );
       await open(user);
-      const turn = await receive(
-        created ? '用略筮法起一卦，问财' : '介绍一下六爻',
-      );
+      const prompt = created ? '用略筮法起一卦，问财' : '介绍一下六爻';
+      const turn = await receive(prompt);
       const saved = created
         ? await cast(turn, { method: 'lueshifa' })
         : undefined;
@@ -1988,6 +1987,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       expect(done.result?.text).toContain(
         created ? '盘面已保存' : '取回原问题',
       );
+      if (created) expect(done.result?.text).toContain('本次不扣积分');
       expect(done.result?.text).not.toContain('DSML');
       const snapshot = await readTurn(user, session, turn.request_id);
       expect(snapshot?.message?.metadata?.kind).toBe('error');
@@ -2008,9 +2008,18 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       ).toBe(0);
       const follow = await receive('继续');
       if (created) expect(follow.decision.board).toBe(saved?.sourceMessageId);
-      expect(JSON.stringify(await loadTurnHistory(follow))).not.toContain(
-        'DSML',
+      const context = await loadTurnHistory(follow);
+      expect(JSON.stringify(context)).not.toMatch(/DSML|不扣积分|取回原问题/);
+      expect(context.history.map((m) => m.content)).toEqual(
+        created ? [prompt, expect.stringContaining('已生成')] : [],
       );
+      if (created) {
+        const fresh = {
+          ...follow,
+          input: { ...follow.input, sessionBoardContexts: [] },
+        };
+        expect((await loadTurnHistory(fresh)).history).toEqual([]);
+      }
       await finish(follow);
       const stamp = new Date();
       expect(

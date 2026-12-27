@@ -36,7 +36,7 @@ export async function deliverTurn(row: SharedTurn) {
     `SELECT event FROM (
    SELECT DISTINCT ON (event->>'tool_call_id') event, step_no FROM turn_steps
    WHERE request_id=$1 AND execution_epoch=$2 ORDER BY event->>'tool_call_id',step_no DESC
- ) s ORDER BY step_no LIMIT 20`,
+ ) s ORDER BY step_no`,
     [requestId, row.execution_epoch],
   );
   const finalMetadata: Record<string, unknown> = {

@@ -1,11 +1,22 @@
 'use client';
-import { useEffect, useState } from 'react';
-import {
-  validTurnLimit,
-  type MemoryPermission,
-  type ChartMode,
-} from '@fateclaw/contracts/chat';
+import { useEffect } from 'react';
+import { validTurnLimit } from '@fateclaw/contracts/chat';
 import { useChatDraft } from './use-chat-draft';
+
+export function useTurnLimit(userId?: string) {
+  const { input, setInput } = useChatDraft({
+    userId,
+    sessionId: 'settings:turn-limit',
+  });
+  const maxChargeCoins = input ? Number(input) : undefined;
+  return {
+    limit: input,
+    setLimit: setInput,
+    maxChargeCoins,
+    invalidLimit:
+      maxChargeCoins !== undefined && !validTurnLimit(maxChargeCoins),
+  };
+}
 
 export function useTurnDraft(
   userId: string | undefined,
@@ -39,29 +50,7 @@ export function useTurnDraft(
     userId: userId,
     sessionId: 'dismissed-question:' + selectedSession,
   });
-  const { input: rawLimit, setInput: setRawLimit } = useChatDraft({
-    userId: userId,
-    sessionId: 'settings:turn-limit',
-  });
-  const maxChargeCoins = rawLimit ? Number(rawLimit) : undefined;
-  const invalidLimit =
-    maxChargeCoins !== undefined && !validTurnLimit(maxChargeCoins);
-  const [memoryAction, allowMemory] = useState<MemoryPermission>();
-  const { input: mode, setInput: saveMode } = useChatDraft({
-    userId: userId,
-    sessionId: 'chart-mode:' + selectedSession,
-  });
-  const chartMode: ChartMode | undefined = mode
-    ? mode === 'new'
-      ? 'new'
-      : 'read'
-    : undefined;
-  const { input: memoryFlag, setInput: setMemoryFlag } = useChatDraft({
-    userId: userId,
-    sessionId: 'memory:skip:' + selectedSession,
-  });
-  const skipMemory =
-    memoryFlag === '1' || selectedSession.startsWith('session-temp-');
+  const { maxChargeCoins, invalidLimit } = useTurnLimit(userId);
 
   return {
     input,
@@ -71,15 +60,7 @@ export function useTurnDraft(
     adoptDraft,
     dismissedQuestion,
     dismissQuestion,
-    rawLimit,
-    setRawLimit,
     maxChargeCoins,
     invalidLimit,
-    memoryAction,
-    allowMemory,
-    saveMode,
-    chartMode,
-    setMemoryFlag,
-    skipMemory,
   };
 }

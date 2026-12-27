@@ -84,7 +84,7 @@ export async function readTurn(
   const [{ rows }, sealed] = await Promise.all([
     db.query(
       `SELECT event,step_no FROM turn_steps WHERE request_id=$1 AND execution_epoch=$2
-       AND coalesce((event->>'sequence')::int,step_no)>$3 ORDER BY step_no LIMIT 40`,
+       AND coalesce((event->>'sequence')::int,step_no)>$3 ORDER BY step_no`,
       [id, row.epoch, cursor],
     ),
     Promise.resolve()

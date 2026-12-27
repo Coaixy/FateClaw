@@ -23,6 +23,7 @@ type SecurityMode = 'change' | 'recover';
 
 interface PasswordInputProps {
   label: string;
+  current?: boolean;
   placeholder: string;
   hideLabel: string;
   showLabel: string;
@@ -159,6 +160,7 @@ function recoverFormReducer(
 
 function PasswordInput({
   label,
+  current,
   placeholder,
   hideLabel,
   showLabel,
@@ -180,6 +182,7 @@ function PasswordInput({
       <div className="relative">
         <Input
           id={id}
+          autoComplete={current ? 'current-password' : 'new-password'}
           type={showPassword ? 'text' : 'password'}
           value={value}
           disabled={disabled}
@@ -218,6 +221,7 @@ export function TabSecurity() {
   const { toast } = useToast();
   const { t } = useI18n();
   const [choice, setMode] = useState<SecurityMode>('change');
+  const [settingPassword, setSettingPassword] = useState(false);
 
   const [change, dispatchChange] = useReducer(
     changeFormReducer,
@@ -390,6 +394,11 @@ export function TabSecurity() {
     }
   }
 
+  function returnToCode() {
+    setSettingPassword(false);
+    dispatchRecover({ type: 'error', value: '' });
+  }
+
   async function handleResetPassword(event: FormEvent) {
     event.preventDefault();
     dispatchRecover({ type: 'error', value: '' });
@@ -403,11 +412,16 @@ export function TabSecurity() {
       });
       return;
     }
-    if (!smsCode.trim()) {
+    if (!/^\d{6}$/.test(smsCode)) {
+      setSettingPassword(false);
       dispatchRecover({
         type: 'error',
         value: t('pages.profile.enterSmsCaptcha'),
       });
+      return;
+    }
+    if (!settingPassword) {
+      setSettingPassword(true);
       return;
     }
     const validationError = validatePasswordPair(
@@ -428,8 +442,14 @@ export function TabSecurity() {
       setAuthToken(response.token);
       await refresh();
       dispatchRecover({ type: 'resetSecret' });
+      setSettingPassword(false);
+      setMode('change');
       toast('success', t('pages.profile.passwordReset'));
     } catch (error) {
+      if (error instanceof Error && /验证码|短信/.test(error.message)) {
+        setSettingPassword(false);
+        dispatchRecover({ type: 'field', name: 'smsCode', value: '' });
+      }
       dispatchRecover({
         type: 'error',
         value: getErrorMessage(error, t('pages.profile.resetPasswordFailed')),
@@ -465,9 +485,12 @@ export function TabSecurity() {
                 ),
               }))}
               onChange={(value) => {
+                if (changeSubmitting || recoverSubmitting || smsSending) return;
                 setMode(value);
+                returnToCode();
+                dispatchChange({ type: 'resetSecret' });
                 dispatchChange({ type: 'error', value: '' });
-                dispatchRecover({ type: 'error', value: '' });
+                dispatchRecover({ type: 'resetSecret' });
               }}
             />
           )}
@@ -479,6 +502,7 @@ export function TabSecurity() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <PasswordInput
+                    current
                     label={t('pages.profile.currentPassword')}
                     placeholder={t('pages.profile.currentPasswordPlaceholder')}
                     hideLabel={t('pages.profile.hidePassword')}
@@ -537,129 +561,170 @@ export function TabSecurity() {
               </div>
             </form>
           ) : (
-            <form className="space-y-4" onSubmit={handleResetPassword}>
+            <form
+              key={settingPassword ? 'password' : 'code'}
+              className="space-y-4"
+              onSubmit={handleResetPassword}
+            >
               <InlineMessage message={recoverError} />
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-                <label className="block">
-                  <span className="mb-1.5 block text-sm font-medium text-muted">
-                    {t('pages.profile.imageCaptcha')}
-                  </span>
-                  <Input
-                    value={captchaInput}
-                    onChange={(event) =>
-                      dispatchRecover({
-                        type: 'field',
-                        name: 'captchaInput',
-                        value: event.target.value,
-                      })
-                    }
-                    disabled={captchaLoading || smsSending}
-                    placeholder={t('pages.profile.imageCaptchaPlaceholder')}
-                  />
-                </label>
-                <div className="flex items-center gap-2">
-                  <div className="flex h-12 w-[140px] items-center justify-center overflow-hidden rounded-lg border border-hairline bg-canvas">
-                    {captchaSrc ? (
-                      <img
-                        src={captchaSrc}
-                        alt={t('pages.profile.captchaAlt')}
-                        className="h-full w-full object-contain"
-                      />
-                    ) : (
-                      <span className="text-sm text-muted">
-                        {t('pages.profile.captchaUnloaded')}
+              {!settingPassword ? (
+                <>
+                  <div className="lf-code-row">
+                    <label className="min-w-0">
+                      <span className="mb-1.5 block text-sm font-medium text-muted">
+                        {t('pages.profile.imageCaptcha')}
                       </span>
-                    )}
+                      <Input
+                        value={captchaInput}
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        onChange={(event) =>
+                          dispatchRecover({
+                            type: 'field',
+                            name: 'captchaInput',
+                            value: event.target.value,
+                          })
+                        }
+                        disabled={captchaLoading || smsSending}
+                        placeholder={t('pages.profile.imageCaptchaPlaceholder')}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="lf-captcha"
+                      aria-label={t('pages.profile.refreshImageCaptcha')}
+                      title={t('pages.profile.refreshImageCaptcha')}
+                      onClick={() => void refreshCaptcha()}
+                      disabled={captchaLoading || smsSending}
+                    >
+                      {captchaSrc ? (
+                        <img
+                          src={captchaSrc}
+                          alt={t('pages.profile.captchaAlt')}
+                        />
+                      ) : (
+                        <span>
+                          {t(
+                            captchaLoading
+                              ? 'common.loading'
+                              : 'pages.profile.captchaUnloaded',
+                          )}
+                        </span>
+                      )}
+                      <RefreshCw
+                        size={16}
+                        aria-hidden="true"
+                        className={captchaLoading ? 'animate-spin' : ''}
+                      />
+                    </button>
                   </div>
-                  <IconButton
-                    onClick={() => void refreshCaptcha()}
-                    disabled={captchaLoading}
-                    label={t('pages.profile.refreshImageCaptcha')}
+                  <div className="lf-code-row">
+                    <label className="min-w-0">
+                      <span className="mb-1.5 block text-sm font-medium text-muted">
+                        {t('pages.profile.smsCaptcha')}
+                      </span>
+                      <Input
+                        value={smsCode}
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        onChange={(event) =>
+                          dispatchRecover({
+                            type: 'field',
+                            name: 'smsCode',
+                            value: event.target.value
+                              .replace(/\D/g, '')
+                              .slice(0, 6),
+                          })
+                        }
+                        placeholder={t('pages.profile.smsCaptchaPlaceholder')}
+                      />
+                    </label>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="whitespace-nowrap"
+                      loading={smsSending}
+                      onClick={() => void handleSendSMSCaptcha()}
+                      disabled={
+                        !canUsePhoneSecurity ||
+                        smsSending ||
+                        smsCooldown > 0 ||
+                        captchaLoading ||
+                        !captcha ||
+                        !captchaInput.trim()
+                      }
+                    >
+                      {smsCooldown > 0
+                        ? smsCooldown + 's'
+                        : t('pages.profile.sendCaptcha')}
+                    </Button>
+                  </div>
+                  <Button
+                    type="submit"
+                    className="w-full"
+                    disabled={smsSending || smsCode.length !== 6}
                   >
-                    <RefreshCw
-                      size={17}
-                      className={captchaLoading ? 'animate-spin' : ''}
+                    {t('common.next')}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <PasswordInput
+                      label={t('pages.profile.newPassword')}
+                      placeholder={t('pages.profile.newPasswordPlaceholder')}
+                      hideLabel={t('pages.profile.hidePassword')}
+                      showLabel={t('pages.profile.showPassword')}
+                      value={recoverPassword}
+                      onChange={(value) =>
+                        dispatchRecover({
+                          type: 'field',
+                          name: 'password',
+                          value,
+                        })
+                      }
+                      disabled={recoverSubmitting}
                     />
-                  </IconButton>
-                </div>
-              </div>
+                    <PasswordInput
+                      label={t('pages.profile.confirmNewPassword')}
+                      placeholder={t(
+                        'pages.profile.confirmNewPasswordPlaceholder',
+                      )}
+                      hideLabel={t('pages.profile.hidePassword')}
+                      showLabel={t('pages.profile.showPassword')}
+                      value={recoverConfirmPassword}
+                      onChange={(value) =>
+                        dispatchRecover({
+                          type: 'field',
+                          name: 'confirmPassword',
+                          value,
+                        })
+                      }
+                      disabled={recoverSubmitting}
+                    />
+                  </div>
 
-              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-                <label className="block">
-                  <span className="mb-1.5 block text-sm font-medium text-muted">
-                    {t('pages.profile.smsCaptcha')}
-                  </span>
-                  <Input
-                    value={smsCode}
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    onChange={(event) =>
-                      dispatchRecover({
-                        type: 'field',
-                        name: 'smsCode',
-                        value: event.target.value,
-                      })
-                    }
-                    disabled={recoverSubmitting}
-                    placeholder={t('pages.profile.smsCaptchaPlaceholder')}
-                  />
-                </label>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  loading={smsSending}
-                  onClick={() => void handleSendSMSCaptcha()}
-                  disabled={
-                    !canUsePhoneSecurity ||
-                    smsSending ||
-                    smsCooldown > 0 ||
-                    captchaLoading
-                  }
-                >
-                  {smsCooldown > 0
-                    ? `${smsCooldown}s`
-                    : t('pages.profile.sendCaptcha')}
-                </Button>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <PasswordInput
-                  label={t('pages.profile.newPassword')}
-                  placeholder={t('pages.profile.newPasswordPlaceholder')}
-                  hideLabel={t('pages.profile.hidePassword')}
-                  showLabel={t('pages.profile.showPassword')}
-                  value={recoverPassword}
-                  onChange={(value) =>
-                    dispatchRecover({ type: 'field', name: 'password', value })
-                  }
-                  disabled={recoverSubmitting}
-                />
-                <PasswordInput
-                  label={t('pages.profile.confirmNewPassword')}
-                  placeholder={t('pages.profile.confirmNewPasswordPlaceholder')}
-                  hideLabel={t('pages.profile.hidePassword')}
-                  showLabel={t('pages.profile.showPassword')}
-                  value={recoverConfirmPassword}
-                  onChange={(value) =>
-                    dispatchRecover({
-                      type: 'field',
-                      name: 'confirmPassword',
-                      value,
-                    })
-                  }
-                  disabled={recoverSubmitting}
-                />
-              </div>
-
-              <div className="flex justify-end">
-                <Button
-                  type="submit"
-                  className="w-full"
-                  disabled={!canUsePhoneSecurity || recoverSubmitting}
-                >
-                  {t('pages.profile.resetPassword')}
-                </Button>
-              </div>
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={recoverSubmitting}
+                      onClick={returnToCode}
+                    >
+                      {t('letfate.back')}
+                    </Button>
+                    <Button
+                      type="submit"
+                      loading={recoverSubmitting}
+                      disabled={!canUsePhoneSecurity || recoverSubmitting}
+                    >
+                      {t('pages.profile.resetPassword')}
+                    </Button>
+                  </div>
+                </>
+              )}
             </form>
           )}
         </div>

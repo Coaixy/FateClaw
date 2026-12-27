@@ -241,23 +241,34 @@ async function frame() {
   });
 }
 const openSource = vi.fn();
+const linkedReplyShown = vi.fn();
 const selectSource = vi.fn(),
   restore = vi.fn();
 async function render(
   run: (
     host: HTMLElement,
-    show: (messages: Message[], live?: boolean) => Promise<void>,
+    show: (
+      messages: Message[],
+      live?: boolean,
+      linkedReplyId?: string,
+    ) => Promise<void>,
   ) => Promise<void>,
 ) {
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  async function show(messages: Message[], live = false) {
+  async function show(
+    messages: Message[],
+    live = false,
+    linkedReplyId?: string,
+  ) {
     await act(async () => {
       root.render(
         <I18nProvider locale="zh-CN">
           <AiChatMessageList
             modern
+            linkedReplyId={linkedReplyId}
+            onLinkedReplyShown={linkedReplyShown}
             onSelectBoard={selectSource}
             onRestoreQuestion={restore}
             onOpenBoard={openSource}
@@ -288,6 +299,40 @@ async function render(
   }
 }
 
+it('opens a linked reply inline with its collapsed tool header and keeps the reader in place', async () => {
+  await render(async (host, show) => {
+    host.setAttribute('data-artifact-viewport', '');
+    const scroll = vi.fn();
+    host.scrollTo = scroll;
+    const jump = vi.fn();
+    host.addEventListener('reading-jump', jump);
+    const answer = message('linked', 'final', '查看这条回复');
+    answer.metadata!.steps = [
+      { tool_call_id: 'read-1', tool_name: 'read', tool_status: 'completed' },
+    ];
+    const messages = [
+      user,
+      answer,
+      message('next', undefined, '再问一句'),
+      message('other', 'final', '其他回复'),
+    ];
+    await show(messages);
+    const header = host.querySelector<HTMLElement>('.lf-process')!;
+    header.getBoundingClientRect = () => ({ top: 220 }) as DOMRect;
+    await show(messages, false, 'linked');
+    expect(scroll).toHaveBeenCalledWith({ top: 208, behavior: 'instant' });
+    expect(jump).toHaveBeenCalledOnce();
+    expect(linkedReplyShown).toHaveBeenCalledOnce();
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
+    const updated = [...messages, message('later', undefined, '新的消息')];
+    await show(updated);
+    expect(scroll).toHaveBeenCalledOnce();
+    await show(updated, false, 'linked');
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(linkedReplyShown).toHaveBeenCalledTimes(2);
+  });
+});
+
 it('stages a separate metered interpretation draft for the exact failed request', async () => {
   await render(async (host, show) => {
     const error = message('error', 'error', '解读中断');
@@ -297,7 +342,7 @@ it('stages a separate metered interpretation draft for the exact failed request'
     const button = Array.from(host.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('沿用此盘重新解读'),
     )!;
-    expect(host.textContent).toContain('确认发送后');
+    expect(host.textContent).not.toContain('确认发送后');
     button.click();
     expect(selectSource).toHaveBeenLastCalledWith(
       'q',

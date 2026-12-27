@@ -68,6 +68,7 @@ export function WalletTransactionsPanel({
           <div className="divide-y divide-hairline/50">
             {shownTransactions.map((transaction) => {
               const badgeLabel = walletTransactionBadgeLabel(transaction, t);
+              const reading = transaction.kind === 'overage_charge';
               const amountCoins = transaction.amount_coins;
               const amountText =
                 amountCoins !== 0
@@ -100,12 +101,15 @@ export function WalletTransactionsPanel({
                   <div className="min-w-0 flex-1">
                     <div className="lf-transaction-title">
                       <span className="font-medium">
-                        {transaction.note ||
-                          (transaction.kind === 'recharge_topup'
-                            ? t('pages.wallet.rechargeReceived')
-                            : badgeLabel || t('letfate.modeBill'))}
+                        {reading && transaction.note === '模型 Token 扣费'
+                          ? t('letfate.priceTitle')
+                          : transaction.note ||
+                            (transaction.kind === 'recharge_topup'
+                              ? t('pages.wallet.rechargeReceived')
+                              : badgeLabel || t('letfate.modeBill'))}
                       </span>
-                      {badgeLabel &&
+                      {!reading &&
+                        badgeLabel &&
                         transaction.note &&
                         transaction.note !== badgeLabel && (
                           <span className="shrink-0 ui-muted">
@@ -122,29 +126,28 @@ export function WalletTransactionsPanel({
                         minute: '2-digit',
                       })}
                     </div>
-                    {transaction.request_id &&
-                      transaction.kind === 'overage_charge' && (
-                        <div className="mt-1 text-xs leading-relaxed">
-                          <span className="block break-all text-muted">
-                            请求号 {transaction.request_id}
+                    {transaction.request_id && reading && (
+                      <div className="mt-1 text-xs leading-relaxed">
+                        {transaction.reply_session_id &&
+                        transaction.reply_message_id ? (
+                          <a
+                            className="inline-block py-1 text-sm text-primary"
+                            href={`/ai-chat?sid=${encodeURIComponent(transaction.reply_session_id)}#receipt=${encodeURIComponent(transaction.request_id)}&reply=${encodeURIComponent(transaction.reply_message_id)}`}
+                          >
+                            {t('letfate.viewReply')} ›
+                          </a>
+                        ) : (
+                          <span
+                            className="text-muted"
+                            title={transaction.request_id}
+                          >
+                            {transaction.reply_archived
+                              ? '会话已归档，恢复后可查看'
+                              : '暂无可查看的回复'}
                           </span>
-                          {transaction.reply_session_id &&
-                          transaction.reply_message_id ? (
-                            <a
-                              className="inline-block py-1 text-primary underline underline-offset-2"
-                              href={`/ai-chat?sid=${encodeURIComponent(transaction.reply_session_id)}#receipt=${encodeURIComponent(transaction.request_id)}&reply=${encodeURIComponent(transaction.reply_message_id)}`}
-                            >
-                              查看对应回复
-                            </a>
-                          ) : (
-                            <span className="text-muted">
-                              {transaction.reply_archived
-                                ? '会话已归档，恢复后可查看'
-                                : '暂无可查看的回复'}
-                            </span>
-                          )}
-                        </div>
-                      )}
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div
                     className="lf-transaction-amount"

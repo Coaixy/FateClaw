@@ -70,7 +70,7 @@ flowchart LR
 | --- | --- | --- |
 | 对话 | 全站最多 8 轮，复杂任务最多 6 轮，后台调用占用相应名额 | [领取队列](../apps/api/src/runtime/turns/queue.ts) |
 | 用户 | 同时最多 2 轮，低余额最多 1 轮。同一会话只允许一轮在途 | [准入](../apps/api/src/runtime/turns/admit.ts) |
-| 整轮 | 480 秒，最多 6 步推理、12 次常规工具操作、8 次供应商尝试 | [受理时限](../apps/api/src/runtime/resident-agent.ts) · [引擎循环](../apps/agent-runtime/src/shared-turn.ts) |
+| 整轮 | 480 秒。工具调用和模型请求不设累计次数上限。连续两轮只重复读取或连续五轮没有新结果时结束查阅 | [受理时限](../apps/api/src/runtime/resident-agent.ts) · [查阅状态](../apps/agent-runtime/src/pi-runtime/turn-reads.ts) |
 | 单次模型调用 | 首次有效内容 45 秒，流停顿 60 秒，单次总时限 180 秒 | [模型调用](../apps/agent-runtime/src/pi-runtime/model-pool.ts) |
 | 执行权 | 租约 60 秒，10 秒续期，2.5 秒补查队列 | [执行进程](../apps/api/src/runtime/turns/worker.ts) |
 | 排盘 | 每个进程最多 2 个计算线程，最多 16 项等候，排队与计算合计 8 秒 | [排盘线程池](../apps/api/src/modules/chat/chart-pool.ts) |

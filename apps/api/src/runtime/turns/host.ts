@@ -116,7 +116,7 @@ export function createHost(row: SharedTurn, controller: AbortController) {
       });
     },
     progress(event) {
-      if (signal.aborted || step >= 40 || !event.metadata?.tool_name) return;
+      if (signal.aborted || !event.metadata?.tool_name) return;
       const n = ++step;
       const { tool_name, tool_call_id, tool_status } = event.metadata;
       const stepSequence = sequence;

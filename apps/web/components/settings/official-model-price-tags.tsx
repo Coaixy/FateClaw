@@ -12,19 +12,18 @@ export function OfficialModelPriceTags({ model }: OfficialModelPriceTagsProps) {
   const { locale, t } = useI18n();
 
   return (
-    <span className="mt-auto grid w-full gap-1 text-xs leading-5">
+    <dl className="grid gap-2">
       {officialModelPriceParts(model, locale, t).map((part) => (
-        <span
+        <div
           key={part.label}
           className="flex flex-wrap justify-between gap-x-1"
         >
-          <span className="text-muted">{part.label}</span>
-          <span className="tabular-nums text-ink">{part.coins}</span>
-        </span>
+          <dt className="text-muted">{part.label}</dt>
+          <dd className="tabular-nums text-ink">
+            {part.coins} / {t('pages.modelSettings.perMillionToken')}
+          </dd>
+        </div>
       ))}
-      <span className="text-[10px] text-muted">
-        / {t('pages.modelSettings.perMillionToken')}
-      </span>
-    </span>
+    </dl>
   );
 }

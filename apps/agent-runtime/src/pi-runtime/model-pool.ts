@@ -220,7 +220,6 @@ export function installModelPool(
   });
   const startedAttempts = new Set<string>();
   const firstContent = new Map<string, number>();
-  let requests = 0;
   const finishHealth = async (
     node: RuntimeModelPoolNode,
     claim: ModelPoolClaim,
@@ -450,7 +449,6 @@ export function installModelPool(
         try {
           if (options.host) {
             options.host.signal.throwIfAborted();
-            if (requests >= 8) throw new Error('本轮调用次数已达上限');
             const admitted = await options.host.beforeModel({
               attemptId,
               node,
@@ -472,7 +470,6 @@ export function installModelPool(
               continue;
             }
             if (admitted) maxOutput = Math.min(maxOutput, admitted.maxOutput);
-            requests++;
             startedAttempts.add(attemptId);
             signal.throwIfAborted();
           }

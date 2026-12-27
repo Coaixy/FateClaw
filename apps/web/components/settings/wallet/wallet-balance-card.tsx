@@ -23,18 +23,13 @@ export function WalletBalanceCard({ billing }: { billing: BillingStatus }) {
       aria-label={t('pages.wallet.availableBalance')}
     >
       <div className="lf-balance-top">
-        <div>
-          <h2>{t('pages.wallet.availableBalance')}</h2>
-          <IconButton
-            label={t(
-              hidden ? 'letfate.balanceVisible' : 'letfate.balanceHidden',
-            )}
-            onClick={() => setHidden(!hidden)}
-          >
-            {hidden ? <EyeOff size={17} /> : <Eye size={17} />}
-          </IconButton>
-        </div>
-        <span className="lf-plan-status">{t('letfate.chargeNote')}</span>
+        <h2>{t('pages.wallet.availableBalance')}</h2>
+        <IconButton
+          label={t(hidden ? 'letfate.balanceVisible' : 'letfate.balanceHidden')}
+          onClick={() => setHidden(!hidden)}
+        >
+          {hidden ? <EyeOff size={17} /> : <Eye size={17} />}
+        </IconButton>
       </div>
       <strong
         className="lf-amount"

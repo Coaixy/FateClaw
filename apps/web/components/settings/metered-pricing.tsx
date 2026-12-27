@@ -1,101 +1,105 @@
 'use client';
+
+import { useState, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { validTurnLimit } from '@fateclaw/contracts/chat';
-import { useState } from 'react';
-import { BottomSheet, Input, Button } from '@fateclaw/chat-ui/ui';
+import { Input, Button } from '@fateclaw/chat-ui/ui';
+import { useTurnLimit } from '@/features/chat/hooks/use-turn-draft';
 import { useI18n } from '@/lib/i18n';
+import { formatCoins } from '@/lib/soft-currency';
 import type { OfficialModelPricingInput } from './model-pricing';
 import { OfficialModelPriceTags } from './official-model-price-tags';
 
-type Props = { model?: OfficialModelPricingInput | null; guest?: boolean };
-export function MeteredPricing({ model, guest }: Props) {
-  const { t } = useI18n();
-  return (
-    <div className="space-y-2 text-xs leading-relaxed text-muted">
-      <p>{t('letfate.priceManual')}</p>
-      {model &&
-      Number.isFinite(model.input_token_price_per_million_coins) &&
-      Number.isFinite(model.output_token_price_per_million_coins) ? (
-        <OfficialModelPriceTags model={model} />
-      ) : (
-        <p>{t(guest ? 'letfate.priceLogin' : 'letfate.noPrice')}</p>
-      )}
-      <p>{t('letfate.priceRules')}</p>
-    </div>
-  );
-}
-export function MeteredPriceButton({
-  limit,
-  onLimit,
-  ...props
-}: Props & { limit: string; onLimit: (value: string) => void }) {
-  const [draft, setDraft] = useState(limit);
+export function MeteredPricing({
+  owner,
+  model,
+  notice,
+}: {
+  owner: string;
+  model?: OfficialModelPricingInput | null;
+  notice?: ReactNode;
+}) {
+  const { t, locale } = useI18n();
+  const { limit, setLimit, maxChargeCoins, invalidLimit } = useTurnLimit(owner);
+  const [draft, setDraft] = useState<string>();
+  const value = draft ?? limit;
   const valid =
-    !draft ||
-    (/^\d+(?:\.\d{1,2})?$/.test(draft) && validTurnLimit(Number(draft)));
-  const [open, setOpen] = useState(false);
-  const { t } = useI18n();
+    !value ||
+    (/^\d+(?:\.\d{1,2})?$/.test(value) && validTurnLimit(Number(value)));
+
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          setDraft(limit);
-          setOpen(true);
-        }}
-        className="min-h-10 text-xs leading-relaxed text-muted hover:text-ink"
-        aria-haspopup="dialog"
-        aria-label={t('letfate.priceTitle')}
-      >
-        {limit ? '上限 ' + limit + ' 积分' : t('letfate.priceButton')} ›
-      </button>
-      {open && (
-        <BottomSheet
-          open
-          title={t('letfate.priceTitle')}
-          closeLabel={t('letfate.close')}
-          onClose={() => setOpen(false)}
-          size="sm"
+    <details
+      className="group mt-3 rounded-2xl border border-hairline bg-surface-card px-4 text-sm"
+      open={invalidLimit || undefined}
+      onToggle={(event) => {
+        if (!event.currentTarget.open) setDraft(undefined);
+      }}
+    >
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+        <span className="flex-1 font-medium">{t('letfate.priceTitle')}</span>
+        {maxChargeCoins !== undefined && !invalidLimit && (
+          <span className="text-muted">
+            {t('letfate.readingLimitValue', {
+              amount: formatCoins(maxChargeCoins, locale),
+            })}
+          </span>
+        )}
+        <ChevronDown
+          aria-hidden="true"
+          size={17}
+          className="text-muted group-open:rotate-180"
+        />
+      </summary>
+      <div className="space-y-3 border-t border-hairline pt-3 pb-4">
+        {notice}
+        {model &&
+        Number.isFinite(model.input_token_price_per_million_coins) &&
+        Number.isFinite(model.output_token_price_per_million_coins) ? (
+          <OfficialModelPriceTags model={model} />
+        ) : (
+          !notice && <p className="text-muted">{t('letfate.noPrice')}</p>
+        )}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!valid || value === limit) return;
+            setLimit(value ? Number(value).toFixed(2) : '');
+            setDraft(undefined);
+            const panel = event.currentTarget.closest('details');
+            if (panel) {
+              panel.open = false;
+              panel.querySelector('summary')?.focus();
+            }
+          }}
         >
-          <div className="px-3 py-4">
-            <MeteredPricing {...props} />
-            {!props.guest && (
-              <div className="mt-4 border-t border-hairline pt-4">
-                <label className="block text-sm">
-                  单轮上限（积分）
-                  <Input
-                    inputMode="decimal"
-                    maxLength={10}
-                    value={draft}
-                    placeholder="不限"
-                    aria-invalid={!valid}
-                    onChange={(e) => setDraft(e.target.value.trim())}
-                    className="mt-2"
-                  />
-                </label>
-                <p className="my-2 text-xs leading-relaxed text-muted">
-                  此设备上的当前账号每轮独立生效，含补问和重试。超限会缩短回复或停止，清空即取消。已发送的请求沿用发送时的设置。
-                </p>
-                {!valid && (
-                  <p className="text-xs text-error" role="alert">
-                    请输入 0.01 至 1000000，最多两位小数。
-                  </p>
-                )}
-                <Button
-                  type="button"
-                  className="mt-3 w-full"
-                  disabled={!valid}
-                  onClick={() => {
-                    onLimit(draft ? Number(draft).toFixed(2) : '');
-                    setOpen(false);
-                  }}
-                >
-                  保存设置
-                </Button>
-              </div>
-            )}
+          <label className="mb-2 block" htmlFor="reading-limit">
+            {t('letfate.readingLimit')}
+          </label>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(5rem,max-content)] items-stretch gap-2">
+            <Input
+              id="reading-limit"
+              inputMode="decimal"
+              maxLength={10}
+              value={value}
+              placeholder={t('letfate.noLimit')}
+              aria-invalid={!valid}
+              onChange={(event) => setDraft(event.target.value.trim())}
+            />
+            <Button
+              type="submit"
+              className="shrink-0 whitespace-nowrap"
+              disabled={!valid || value === limit}
+            >
+              {t('common.save')}
+            </Button>
           </div>
-        </BottomSheet>
-      )}
-    </>
+          {!valid && (
+            <p className="mt-1 text-error" role="alert">
+              {t('letfate.limitRange')}
+            </p>
+          )}
+        </form>
+      </div>
+    </details>
   );
 }

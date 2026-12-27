@@ -4,16 +4,47 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TabSecurity } from '@/components/settings/tab-security';
 import { I18nProvider } from '@/lib/i18n';
 
-const { changePassword, logout, replace, toast } = vi.hoisted(() => ({
+const {
+  changePassword,
+  resetCurrentUserPassword,
+  captcha,
+  sendCurrentUserSMSCaptcha,
+  refresh,
+  setAuthToken,
+  logout,
+  replace,
+  toast,
+} = vi.hoisted(() => ({
   changePassword: vi.fn(),
+  resetCurrentUserPassword: vi.fn(),
+  captcha: vi.fn(),
+  sendCurrentUserSMSCaptcha: vi.fn(),
+  refresh: vi.fn(),
+  setAuthToken: vi.fn(),
   logout: vi.fn(),
   replace: vi.fn(),
   toast: vi.fn(),
 }));
-vi.mock('@/features/auth/api', () => ({ authApi: { changePassword } }));
-vi.mock('@/features/auth/hooks/use-auth', () => ({
-  useAuth: () => ({ user: { has_password: true }, logout }),
+vi.mock('@/features/auth/api', () => ({
+  authApi: {
+    changePassword,
+    resetCurrentUserPassword,
+    captcha,
+    sendCurrentUserSMSCaptcha,
+  },
 }));
+vi.mock('@/features/auth/hooks/use-auth', () => ({
+  useAuth: () => ({
+    user: {
+      has_password: true,
+      phone_masked: '139****0000',
+      phone_verified: true,
+    },
+    logout,
+    refresh,
+  }),
+}));
+vi.mock('@/lib/auth-scoped-cache', () => ({ setAuthToken }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
 vi.mock('@/lib/use-toast', () => ({ useToast: () => ({ toast }) }));
 
@@ -72,4 +103,78 @@ it('keeps the form active if the current password is rejected', async () => {
   );
   expect(logout).not.toHaveBeenCalled();
   expect(replace).not.toHaveBeenCalled();
+});
+
+it('shows the verification fields separately and returns to the code on an invalid SMS', async () => {
+  captcha.mockResolvedValue({ token: 'mock-challenge', svg: '<svg />' });
+  sendCurrentUserSMSCaptcha.mockResolvedValue({ success: true });
+  const enter = async (input: HTMLInputElement, value: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  const submit = () =>
+    act(async () => host.querySelector('form')!.requestSubmit());
+  await act(async () =>
+    host.querySelector<HTMLInputElement>('input[value="recover"]')!.click(),
+  );
+  expect(host.querySelector('input[type="password"]')).toBeNull();
+  expect(host.querySelector('form')?.textContent).not.toMatch(
+    /新密码|重置密码/,
+  );
+  const rows = host.querySelectorAll('.lf-code-row');
+  expect(rows).toHaveLength(2);
+  expect(rows[0].querySelector('button img')).toBeTruthy();
+  await enter(rows[0].querySelector('input')!, 'mock-input');
+  await act(async () => rows[1].querySelector('button')!.click());
+  expect(sendCurrentUserSMSCaptcha).toHaveBeenCalledExactlyOnceWith(
+    'mock-challenge',
+    'mock-input',
+  );
+  expect(
+    host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled,
+  ).toBe(true);
+  await enter(rows[1].querySelector('input')!, '123456');
+  await submit();
+  expect(resetCurrentUserPassword).not.toHaveBeenCalled();
+  expect(host.querySelector('.lf-code-row')).toBeNull();
+  const fields = host.querySelectorAll<HTMLInputElement>(
+    'input[autocomplete="new-password"]',
+  );
+  expect(fields).toHaveLength(2);
+  for (const field of fields) await enter(field, 'new-example');
+  resetCurrentUserPassword.mockRejectedValueOnce(new Error('短信验证码错误'));
+  await submit();
+  expect(resetCurrentUserPassword).toHaveBeenCalledExactlyOnceWith(
+    'new-example',
+    '123456',
+  );
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    '短信验证码错误',
+  );
+  expect(
+    host.querySelector<HTMLInputElement>('[autocomplete="one-time-code"]')
+      ?.value,
+  ).toBe('');
+  expect(setAuthToken).not.toHaveBeenCalled();
+  await enter(
+    host.querySelector<HTMLInputElement>('[autocomplete="one-time-code"]')!,
+    '654321',
+  );
+  await submit();
+  resetCurrentUserPassword.mockResolvedValueOnce({ token: 'mock-response' });
+  await submit();
+  expect(resetCurrentUserPassword).toHaveBeenLastCalledWith(
+    'new-example',
+    '654321',
+  );
+  expect(setAuthToken).toHaveBeenCalledExactlyOnceWith('mock-response');
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(
+    host.querySelector('input[autocomplete="current-password"]'),
+  ).toBeTruthy();
+  expect(changePassword).not.toHaveBeenCalled();
 });

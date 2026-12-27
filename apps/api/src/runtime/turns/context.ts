@@ -132,7 +132,8 @@ export async function loadTurnHistory(row: SharedTurn) {
   ];
   const { rows } = await getDbPool().query<Pair>(
     `
-   SELECT f.id,u.content question,f.content answer,u.timestamp asked,f.timestamp answered,
+   SELECT coalesce(saved.id,f.id) id,u.content question,coalesce(saved.content,f.content) answer,
+    u.timestamp asked,coalesce(saved.timestamp,f.timestamp) answered,
     CASE WHEN form.answered_by=$10 THEN 2
       WHEN (a.decision->>'board'=ANY($11::text[]) OR (a.decision->'boards') ?| $11::text[]) THEN 1 ELSE 0 END AS priority,
     form.items,reply.metadata->'question_path' AS selected,reply.content AS reply,parent.items AS parent_items
@@ -140,6 +141,11 @@ export async function loadTurnHistory(row: SharedTurn) {
    JOIN messages u ON u.id=a.user_message_id AND u.account_id=c.account_id AND u.session_id=c.id
    JOIN agent_result_deliveries d ON d.request_id=a.request_id AND d.account_id=a.account_id AND d.delivered
    JOIN messages f ON f.id=d.final_message_id AND f.account_id=c.account_id AND f.session_id=c.id
+   LEFT JOIN messages saved ON f.metadata->>'kind'='error' AND a.outcome='invalid_output'
+    AND a.decision->>'boardOrigin'='created' AND a.decision->>'board'=ANY($11::text[])
+    AND saved.id=a.decision->>'board' AND saved.account_id=c.account_id AND saved.session_id=c.id
+    AND saved.user_id=c.user_id AND saved.is_bot_message AND saved.deleted_at IS NULL
+    AND saved.metadata->>'kind'='board_result' AND saved.metadata->>'request_id'=a.request_id
    LEFT JOIN turn_questions form ON form.request_id=a.request_id AND form.session_id=c.id
    LEFT JOIN agent_requests child ON child.request_id=form.answered_by AND child.session_id=c.id AND child.owner_user_id=c.user_id
    LEFT JOIN messages reply ON reply.id=child.user_message_id AND reply.session_id=c.id AND reply.account_id=c.account_id AND reply.deleted_at IS NULL
@@ -150,7 +156,7 @@ export async function loadTurnHistory(row: SharedTurn) {
    WHERE c.id=$1 AND c.user_id=$2 AND c.account_id=$3 AND c.deleted_at IS NULL AND a.state='completed'
    AND a.created_at<=$9 AND a.request_id<>$10 AND u.deleted_at IS NULL AND f.deleted_at IS NULL
    AND u.user_id=c.user_id AND f.user_id=c.user_id AND NOT u.is_bot_message AND f.is_bot_message
-   AND f.metadata->>'kind'='final' AND f.metadata->>'request_id'=a.request_id
+   AND (f.metadata->>'kind'='final' OR saved.id IS NOT NULL) AND f.metadata->>'request_id'=a.request_id
    AND a.memory_scope->>'ownerUserId'=$2 AND a.memory_scope->>'actorKey'=$4 AND a.memory_scope->>'audienceKey'=$5
    AND a.memory_scope->>'contextAudience'=$6 AND a.memory_scope->>'contextGeneration'=$7
    AND coalesce(a.memory_scope->>'bindingRevision','1')=$8

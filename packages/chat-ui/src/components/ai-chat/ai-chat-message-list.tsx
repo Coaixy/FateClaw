@@ -6,6 +6,7 @@ import {
   memo,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -36,6 +37,7 @@ import {
   createThread,
   OriginalText,
   ReadingContext,
+  reduceMotion,
   ThreadContext,
 } from '../reading/thread';
 import { BottomSheet } from '../ui/bottom-sheet';
@@ -92,6 +94,8 @@ const MESSAGE_BODY_TEXT =
 
 export const AiChatMessageList = memo(function AiChatMessageList({
   messages,
+  linkedReplyId,
+  onLinkedReplyShown,
   liveRequestId,
   newBoardId,
   loading,
@@ -121,6 +125,8 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   renderMessageContext,
 }: {
   messages: Message[];
+  linkedReplyId?: string;
+  onLinkedReplyShown?: () => void;
   liveRequestId?: string;
   newBoardId?: string;
   loading: boolean;
@@ -150,6 +156,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   renderMessageContext?: (message: Message) => React.ReactNode;
 }) {
   const { t } = useI18n();
+  const contentRef = useRef<HTMLDivElement>(null);
   const latestMessageNoticeRef = useRef<HTMLDivElement | null>(null);
   const thread = useMemo(() => createThread(), [selectedSession]);
   const byId = useMemo(
@@ -220,15 +227,55 @@ export const AiChatMessageList = memo(function AiChatMessageList({
     [messages, sending, modern],
   );
 
+  const revealLatestNotice = useEffectEvent(() => {
+    if (!linkedReplyId)
+      latestMessageNoticeRef.current?.scrollIntoView({ block: 'nearest' });
+  });
+
   useEffect(() => {
     if (!latestMessageNotice) return;
-
-    const frame = window.requestAnimationFrame(() => {
-      latestMessageNoticeRef.current?.scrollIntoView({ block: 'nearest' });
-    });
-
+    const frame = window.requestAnimationFrame(() => revealLatestNotice());
     return () => window.cancelAnimationFrame(frame);
   }, [latestMessageNotice]);
+
+  useEffect(() => {
+    if (!linkedReplyId || switchingSession) return;
+    const content = contentRef.current;
+    const target = Array.from(
+      content?.querySelectorAll<HTMLElement>('[data-lf-reply]') ?? [],
+    ).find((node) => node.dataset.lfReply === linkedReplyId);
+    const viewport = content?.closest<HTMLElement>('[data-artifact-viewport]');
+    if (!target || !viewport) return;
+    const frame = requestAnimationFrame(() => {
+      viewport.dispatchEvent(new CustomEvent('reading-jump'));
+      const previous = target.closest(
+        '.chat-content > div',
+      )?.previousElementSibling;
+      const start =
+        previous?.matches('.lf-process') &&
+        !previous.querySelector('[aria-expanded="true"]')
+          ? previous
+          : target;
+      const offset =
+        start.getBoundingClientRect().top -
+        viewport.getBoundingClientRect().top;
+      viewport.scrollTo({
+        top: viewport.scrollTop + offset - 12,
+        behavior: 'instant',
+      });
+      if (!reduceMotion()) {
+        target.animate?.(
+          [
+            { backgroundColor: 'var(--ui-accent-wash)' },
+            { backgroundColor: 'transparent' },
+          ],
+          { duration: 1600, easing: 'ease-out' },
+        );
+      }
+      onLinkedReplyShown?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [linkedReplyId, switchingSession, selectedSession, onLinkedReplyShown]);
 
   if (showCenteredComposer) {
     const title = emptyStateTitle ?? t('aiChat.empty.defaultTitle');
@@ -333,7 +380,10 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   return (
     <ThreadContext value={modern ? thread : null}>
       <VisualizationContext value={visualizationContext}>
-        <div className="chat-content space-y-6 pb-4 sm:space-y-8">
+        <div
+          ref={contentRef}
+          className="chat-content space-y-6 pb-4 sm:space-y-8"
+        >
           {loadingOlder && (
             <div className="flex justify-center py-1.5">
               <Loader2 size={15} className="animate-spin text-muted" />
@@ -843,6 +893,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
       <div
         className="mx-auto w-full animate-message-in"
         data-lf-role="assistant"
+        data-lf-reply={message.id}
       >
         {renderMessageContext?.(message)}
         {!hasProcessHeader && <AssistantByline />}
@@ -874,6 +925,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
     >
       <div
         data-lf-role={modern ? (isBot ? 'assistant' : 'user') : undefined}
+        data-lf-reply={modern && isBot ? message.id : undefined}
         className={`flex min-w-0 flex-col ${messageColumnClass}`}
       >
         {renderMessageContext?.(message)}
@@ -1084,9 +1136,6 @@ function ReplyFailure({
           </button>
         ) : null}
       </div>
-      {retryBoard && !showWalletRecovery && (
-        <p className="mt-1 text-xs text-muted">{t('letfate.retryHint')}</p>
-      )}
     </div>
   );
 }

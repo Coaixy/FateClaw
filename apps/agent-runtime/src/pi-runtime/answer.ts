@@ -1,3 +1,5 @@
+import type { Message } from '@earendil-works/pi-ai';
+import { toolOutcome } from './turn-reads.js';
 import type { TokenUsage } from '#agent/types';
 import {
   readModelFailure,
@@ -19,6 +21,35 @@ export function textFromContent(content: unknown): string {
       return '';
     })
     .join('');
+}
+
+export function answerMessages(messages: Message[], system: string): Message[] {
+  let index = messages.length - 1;
+  while (index >= 0 && messages[index].role !== 'user') index--;
+  const user = messages[index];
+  if (user?.role !== 'user') throw new Error('找不到本轮提问');
+  const evidence: string[] = [];
+  for (const message of messages.slice(index + 1)) {
+    if (message.role !== 'toolResult' || toolOutcome(message) !== 'new')
+      continue;
+    const text = textFromContent(message.content);
+    if (text) evidence.push(text);
+  }
+  return [
+    { role: 'system', content: system, timestamp: user.timestamp },
+    ...messages
+      .slice(0, index)
+      .filter((m) => m.role === 'user' || m.role === 'assistant'),
+    {
+      ...user,
+      content: evidence.length
+        ? '## 本次取得的参考材料\n' +
+          evidence.join('\n\n') +
+          '\n\n## 用户本次输入\n' +
+          textFromContent(user.content)
+        : user.content,
+    },
+  ];
 }
 
 export function isAssistantMessage(value: unknown): value is {

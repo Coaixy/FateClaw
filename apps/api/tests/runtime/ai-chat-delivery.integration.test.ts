@@ -620,6 +620,10 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
       await cancelTurn(owner, sessionId, completed.request_id);
       await commitResult(completed, undefined);
       await deliverTurn((await takeResult())!);
+      const chapters = Array.from({ length: 18 }, (_, i) => ({
+        path: 'chapters/part-' + (i + 1) + '.md',
+        content: '延伸阅读第' + (i + 1) + '章',
+      }));
       async function publish(name: string, alias: string) {
         const id = await saveSiteSkillDraft({
           name,
@@ -631,6 +635,7 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
                 '# ' + name + '求财篇\n## 占讨债\n有借有还\n\n该章末尾的原文',
             },
             { path: 'other.md', content: '不相关的全文' },
+            ...chapters,
           ],
         });
         const {
@@ -1005,6 +1010,11 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
       script.push(
         { name: 'read', args: { path: 'K1/chapters/money.md' } },
         { name: 'grep', args: { query: '回款' } },
+        { name: 'read', args: { path: 'K1/SKILL.md' } },
+        ...chapters.map(({ path }) => ({
+          name: 'read',
+          args: { path: 'K1/' + path },
+        })),
         '查到了求财与回款的资料。',
       );
       await executeTurn(cleared, runSharedTurn);
@@ -1017,8 +1027,35 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
           [topic],
         )
       ).rows.map((row) => row.name);
-      expect(stepNames).toEqual(['grep', 'read', 'grep']);
+      expect(stepNames).toEqual([
+        'grep',
+        'read',
+        'grep',
+        'read',
+        ...chapters.map(() => 'read'),
+      ]);
+      expect(searched.result?.metadata).toMatchObject({
+        steps: 22,
+        operations: 21,
+      });
+      expect(searched.result?.usage?.totalTokens).toBe(22 * 1500);
+      expect(JSON.stringify(requests.at(-1)?.messages.at(-1))).toContain(
+        '延伸阅读第18章',
+      );
       await deliverTurn(searched);
+      const delivered = (await readTurn(owner, sessionId, topic))?.message;
+      expect(delivered?.content).toContain('查到了求财与回款的资料。');
+      expect(delivered?.metadata?.steps?.map((s) => s.tool_name)).toEqual(
+        stepNames,
+      );
+      expect(
+        (
+          await dbPool.query(
+            'SELECT 1 FROM wallet_transactions WHERE request_id=$1',
+            [topic],
+          )
+        ).rowCount,
+      ).toBe(1);
       const initial = requests[start].messages;
       expect(initial.at(-1)).toMatchObject({ role: 'user', content: '财运' });
       const guide = JSON.stringify(initial.filter((m) => m.role === 'system'));

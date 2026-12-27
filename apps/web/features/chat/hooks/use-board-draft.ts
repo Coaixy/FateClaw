@@ -2,10 +2,7 @@
 import { useCallback, useMemo } from 'react';
 import { useChatDraft, type ChatDraftScope } from './use-chat-draft';
 
-export type DraftBoard = { title: string } & (
-  | { id: string; compareId?: string; newPair?: never }
-  | { newPair: [string, string]; id?: never; compareId?: never }
-);
+export type DraftBoard = { title: string; id: string; compareId?: string };
 export function boardDraftScope({ userId, sessionId }: ChatDraftScope) {
   return { userId, sessionId: 'board:' + JSON.stringify(sessionId ?? null) };
 }
@@ -15,14 +12,8 @@ export function parseBoardChoice(raw: string): DraftBoard | null | undefined {
     const value = JSON.parse(raw);
     if (typeof value?.title !== 'string') return null;
     if (value.newPair !== undefined)
-      return value.id === undefined &&
-        value.compareId === undefined &&
-        Array.isArray(value.newPair) &&
-        value.newPair.length === 2 &&
-        value.newPair.every(
-          (s: unknown) => typeof s === 'string' && s.endsWith('-paipan'),
-        )
-        ? value
+      return value.id === undefined && value.compareId === undefined
+        ? undefined
         : null;
     if (
       value.compareId !== undefined &&
@@ -31,12 +22,7 @@ export function parseBoardChoice(raw: string): DraftBoard | null | undefined {
         value.id === value.compareId)
     )
       return null;
-    if (
-      typeof value?.id === 'string' &&
-      value.id.trim() &&
-      typeof value.title === 'string'
-    )
-      return value;
+    if (typeof value.id === 'string' && value.id.trim()) return value;
   } catch {}
   return null;
 }

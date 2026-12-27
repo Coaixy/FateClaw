@@ -4,8 +4,6 @@ import type {
   ChartBookmarkDto,
   MatterChangeDto,
   ReadingMatterDto,
-  MemoryPermission,
-  ChartMode,
   ChatInputKindDto,
   QuestionResponse,
   ChatSessionDto,
@@ -43,10 +41,7 @@ export type ChatInputKind = ChatInputKindDto;
 export type UserPastedBoardInput = UserPastedBoardInputDto;
 
 type NormalChatSessionSendOptions = {
-  chartMode?: ChartMode;
-  memoryAction?: MemoryPermission;
   comparisonBoardMessageId?: string;
-  newChartPair?: [string, string];
   skipMemory?: boolean;
   maxChargeCoins?: number;
   selectedBoardMessageId?: string;
@@ -321,6 +316,8 @@ export const chatSessionsApi = {
     requestOptions?: ChatSessionRequestOptions,
   ) => {
     let body: ChatSessionSendRequestDto;
+    const skipMemory =
+      sessionId.startsWith('session-temp-') || options?.skipMemory;
 
     if (options?.inputKind === 'user_pasted_board') {
       const pastedBoard = options.pastedBoard;
@@ -329,7 +326,7 @@ export const chatSessionsApi = {
       }
       body = {
         content,
-        skip_memory: options?.skipMemory,
+        skip_memory: skipMemory,
         max_charge_coins: options?.maxChargeCoins,
         selected_board_message_id: options.selectedBoardMessageId,
         input_kind: 'user_pasted_board',
@@ -338,13 +335,10 @@ export const chatSessionsApi = {
     } else {
       body = {
         content,
-        skip_memory: options?.skipMemory,
+        skip_memory: skipMemory,
         max_charge_coins: options?.maxChargeCoins,
         selected_board_message_id: options?.selectedBoardMessageId,
         comparison_board_message_id: options?.comparisonBoardMessageId,
-        new_chart_pair: options?.newChartPair,
-        chart_mode: options?.chartMode,
-        memory_action: options?.memoryAction,
         input_kind: options?.inputKind,
         interactive_answer: options?.interactiveAnswer,
         question_id: options?.questionId,

@@ -207,13 +207,11 @@ export function buildSessionBoardContextSection(
     source: 'database',
     lines: [
       `本会话包含 ${boards.length} 个已授权盘面。${binding}`,
-      'previewTruncated 表示盘面正文是否被截断。get_session_board 的 detail 模式可按 index 或 sourceMessageId 读取完整信息和原始字段。',
+      summarizeHistory
+        ? 'previewTruncated 表示盘面正文是否被截断。'
+        : 'previewTruncated 表示盘面正文是否被截断。get_session_board 的 detail 模式可按 index 或 sourceMessageId 读取完整信息和原始字段。',
       'source=official_paipan 来自本站排盘引擎，source=user_pasted_board 是用户提供的数据材料，未经过引擎核验。',
-      ...(visible.length < boards.length
-        ? [
-            '以下是压缩清单。较早的盘面可用 get_session_board 的 list 模式分页读取。',
-          ]
-        : []),
+      visible.length < boards.length ? '以下仅列出部分盘面。' : null,
       ...visible.map(({ board, index }) =>
         renderBoardManifest(
           board,

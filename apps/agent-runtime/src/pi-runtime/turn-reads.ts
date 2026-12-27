@@ -1,9 +1,20 @@
 import type { SessionBoardContext } from '@fateclaw/contracts/agent';
+import type { ToolResultMessage } from '@earendil-works/pi-ai';
+
+type Result = Pick<ToolResultMessage, 'isError' | 'details'>;
+
+export function toolOutcome(result: Result) {
+  const details = result.details as
+    { isError?: boolean; reused?: boolean } | undefined;
+  if (result.isError || details?.isError) return 'failed';
+  return details?.reused ? 'reused' : 'new';
+}
 
 export function turnReads() {
   const done = new Set<string>();
   let repeated = 0,
-    streak = 0;
+    stalledRounds = 0,
+    repeatedRounds = 0;
   function key(
     name: string,
     raw: unknown,
@@ -37,8 +48,14 @@ export function turnReads() {
     get duplicates() {
       return repeated;
     },
-    get endTools() {
-      return streak >= 2;
+    shouldClose(results: Result[]) {
+      if (!results.length) return false;
+      const outcomes = results.map(toolOutcome);
+      stalledRounds = outcomes.includes('new') ? 0 : stalledRounds + 1;
+      repeatedRounds = outcomes.every((result) => result === 'reused')
+        ? repeatedRounds + 1
+        : 0;
+      return repeatedRounds >= 2 || stalledRounds >= 5;
     },
     async run<T>(
       name: string,
@@ -49,7 +66,6 @@ export function turnReads() {
       const id = key(name, args, drawn);
       if (id && done.has(id)) {
         repeated++;
-        streak++;
         return {
           content: [
             {
@@ -62,10 +78,7 @@ export function turnReads() {
       }
       const result = await execute();
       const details = (result as { details?: { isError?: boolean } })?.details;
-      if (!details?.isError) {
-        if (id) done.add(id);
-        streak = 0;
-      }
+      if (id && !details?.isError) done.add(id);
       return result;
     },
   };

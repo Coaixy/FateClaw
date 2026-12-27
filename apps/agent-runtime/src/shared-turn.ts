@@ -27,6 +27,7 @@ import {
   buildVisibleSessionBoardContexts,
 } from '#agent/pi-runtime/context-layer';
 import {
+  answerInstructions,
   turnInstructions,
   questionBlockReason,
 } from '#agent/pi-runtime/turn-prompt';
@@ -50,6 +51,7 @@ import { buildToolProgressMessage } from '#agent/pi-runtime/progress-messages';
 import { installManagedMemoryProjection } from '#agent/pi-runtime/memory-context';
 import { installModelPool } from '#agent/pi-runtime/model-pool';
 import {
+  answerMessages,
   extractLatestAssistantResult,
   withFigureIntroduction,
   mergeAssistantUsage,
@@ -415,9 +417,9 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       return {
         ...tool,
         execute: async (...args: Parameters<AgentTool['execute']>) => {
-          if (question || ++operations > 12)
-            throw new Error('本轮已完成必要操作，请直接回应。');
+          if (question) throw new Error('问题已提交，请等用户回答。');
           host.signal.throwIfAborted();
+          operations++;
           return reads.run(tool.name, args[1], board.drawn ?? [], () =>
             tool.execute(...args),
           );
@@ -450,8 +452,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       answerSessionId: sessionId,
       routingSessionId: sessionId,
     });
-    const atLimit = () =>
-      reads.endTools || steps >= 5 || operations >= 12 || failedForms >= 2;
     const config: AgentLoopConfig = {
       model: primary.model,
       sessionId,
@@ -461,37 +461,32 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
           ? undefined
           : (llmRuntime.thinkingLevel ?? 'medium'),
       toolExecution: 'sequential',
-      convertToLlm: (messages) =>
-        messages.filter((m): m is Message =>
+      convertToLlm: (messages) => {
+        const projected = messages.filter((m): m is Message =>
           ['system', 'user', 'assistant', 'toolResult'].includes(m.role),
-        ),
+        );
+        return closing
+          ? answerMessages(
+              projected,
+              answerInstructions(turn, ctx.materials, timestamp) +
+                fitted.fittedSummary,
+            )
+          : projected;
+      },
       prepareNextTurn: ({ context }) => {
         host.signal.throwIfAborted();
-        if (atLimit()) {
-          closing = true;
-          return {
-            context: { ...context, tools: [] },
-            messages: [
-              {
-                role: 'system',
-                timestamp: Date.now(),
-                content:
-                  '本轮工具调用已结束。已有的结果仍可用于回答。未成功的操作没有产生可用结果。',
-              },
-            ],
-          };
-        }
+        if (closing) return { context: { ...context, tools: [] } };
       },
       prepareRequest: () => {
         host.signal.throwIfAborted();
         steps++;
       },
-      finishTurn: () =>
-        question ||
-        closing ||
-        (board.failed && (board.repeatedRejection || atLimit()))
-          ? { action: 'end' }
-          : undefined,
+      finishTurn: ({ toolResults }) => {
+        if (question || closing || (board.failed && board.repeatedRejection))
+          return { action: 'end' };
+        closing = reads.shouldClose(toolResults);
+        if (closing && board.failed) return { action: 'end' };
+      },
     };
     installManagedMemoryProjection({
       agent: config,

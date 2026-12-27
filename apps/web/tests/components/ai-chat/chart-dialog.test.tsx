@@ -28,19 +28,23 @@ const preview = {
 };
 
 describe('chart dialog', () => {
-  it('presents only enabled methods, then paste, without mounting form fields', () => {
+  it('keeps the chart picker focused on enabled methods, pasting and saved charts', () => {
     const html = renderToStaticMarkup(
       <I18nProvider>
         <ChartCatalog
           catalog={[qi, six]}
           onChoose={vi.fn()}
           onPaste={vi.fn()}
+          onBoards={vi.fn()}
         />
       </I18nProvider>,
     );
     expect(html.indexOf('六爻')).toBeLessThan(html.indexOf('奇门遁甲'));
     expect(html).toContain('粘贴盘面');
-    expect(html).not.toMatch(/<input|<textarea|<select|八字|付费模型/);
+    expect(html).toContain('选择盘面');
+    expect(html).not.toMatch(
+      /<input|<textarea|<select|<details|八字|付费模型|记忆/,
+    );
   });
   it('revises a frozen chart without throwing the coins or drawing a random hour again', () => {
     const draft = revisionDraft({

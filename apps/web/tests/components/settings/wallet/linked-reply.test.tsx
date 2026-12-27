@@ -14,7 +14,7 @@ it('links only the matching active reply and keeps the request ID for archived i
     reserved_delta_coins: 0,
     balance_source: 'purchased',
     balance_grant_id: null,
-    note: 'AI',
+    note: '模型 Token 扣费',
     metadata: null,
     created_at: '2026-03-01T00:00:00Z',
   };
@@ -29,7 +29,9 @@ it('links only the matching active reply and keeps the request ID for archived i
     </I18nProvider>,
   );
   expect(html).toContain('/ai-chat?sid=session#receipt=req-1&amp;reply=answer');
-  expect(html).toContain('请求号 req-2');
+  expect(html).toContain('title="req-2"');
+  expect(html).toContain('解读费用');
+  expect(html).not.toMatch(/请求号|模型 Token 扣费/);
   expect(html).toContain('会话已归档');
   expect(html).not.toContain('receipt=req-2');
 });

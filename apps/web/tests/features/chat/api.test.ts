@@ -161,6 +161,20 @@ describe('chatSessionsApi.send', () => {
     );
   });
 
+  it('skips memory for ordinary and pasted messages in a temporary session', async () => {
+    await chatSessionsApi.send('session-temp-1', '问财运');
+    await chatSessionsApi.send('session-temp-1', '看看事业', {
+      inputKind: 'user_pasted_board',
+      pastedBoard,
+    });
+    expect(requestJsonMock).toHaveBeenCalledTimes(2);
+    for (const [, request] of requestJsonMock.mock.calls) {
+      expect(JSON.parse(String(request?.body))).toMatchObject({
+        skip_memory: true,
+      });
+    }
+  });
+
   it('passes abort signals to the send request', async () => {
     const controller = new AbortController();
 

@@ -1302,6 +1302,7 @@ export function useChatMessages({
       : '',
     hasMoreOlder,
     loadingOlder,
+    loadOlderMessages,
     scrollRef,
     inputRef,
     sendMessage,

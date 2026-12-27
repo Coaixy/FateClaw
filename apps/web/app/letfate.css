@@ -264,22 +264,10 @@
   flex: none;
   position: relative;
   z-index: 2;
-  padding-bottom: max(23px, calc(env(safe-area-inset-bottom) + 12px));
-}
-.lf-disclaimer {
-  position: absolute;
-  width: 100%;
-  text-align: center;
-  bottom: max(3px, env(safe-area-inset-bottom));
-  color: var(--lf-dim);
-  font: 400 11px/1.5 var(--lf-text);
-  pointer-events: none;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 12px);
 }
 :root[data-keyboard] .lf-dock {
   padding-bottom: 8px;
-}
-:root[data-keyboard] .lf-disclaimer {
-  display: none;
 }
 .lf-loading {
   margin: auto auto 24px;
@@ -292,7 +280,7 @@
 .lf-composer {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'input input input' 'tools model send';
+  grid-template-areas: 'input input input' 'tools . send';
   align-items: center;
   position: relative;
   background: var(--ui-glass);
@@ -337,6 +325,27 @@
 .lf-tools {
   grid-area: tools;
   display: flex;
+  align-items: center;
+}
+.lf-memory-off {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: 13px;
+  font: 500 13px/1.5 var(--lf-text);
+  letter-spacing: 0.025em;
+  color: var(--ui-accent-ink);
+  white-space: nowrap;
+}
+.lf-memory-off::before {
+  content: '';
+  width: 1px;
+  height: 14px;
+  margin-inline-end: 7px;
+  background: var(--lf-edge);
+}
+.lf-memory-off svg {
+  fill: var(--ui-accent-wash);
 }
 .lf-tools .ui-icon,
 .lf-send {
@@ -366,15 +375,10 @@
 .lf-tools[data-active] .ui-icon svg {
   transform: rotate(45deg);
 }
-.lf-model {
-  grid-area: model;
-  min-width: 0;
-  max-width: 100%;
-  margin-left: 3px;
-  justify-self: end;
-}
 .lf-service-notice {
   display: flex;
+  width: 100%;
+  justify-content: center;
   align-items: center;
   flex-wrap: wrap;
   gap: 0 14px;
@@ -386,10 +390,6 @@
   color: var(--lf-paint);
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.lf-model:has(div[aria-live]:not(:empty)) {
-  grid-column: 1/-1;
-  grid-row: 3;
 }
 .lf-send {
   grid-area: send;
@@ -1041,13 +1041,14 @@
 }
 @media (max-height: 680px) {
   .lf-workspace:has(.lf-question) .lf-composer {
-    grid-template-areas: 'tools input send' 'model model model';
+    grid-template-areas: 'tools input send';
     padding: 4px 6px;
   }
   .lf-workspace:has(.lf-question) .lf-tools .ui-icon {
     width: 44px;
   }
-  .lf-workspace:has(.lf-question) .lf-tools .ui-icon span {
+  .lf-workspace:has(.lf-question) .lf-tools .ui-icon span,
+  .lf-workspace:has(.lf-question) .lf-memory-off {
     display: none;
   }
   .lf-workspace:has(.lf-question) .lf-input {
@@ -1386,9 +1387,6 @@
 .lf-tools .ui-icon:hover {
   background: transparent;
 }
-.lf-dock .lf-model {
-  margin-right: 6px;
-}
 .lf-chart:focus-visible {
   outline: 2px solid var(--ui-focus);
   outline-offset: 3px;
@@ -1435,9 +1433,6 @@
 @media (max-width: 359px) {
   .lf-tools .ui-icon {
     padding-inline: 9px;
-  }
-  .lf-dock .lf-model {
-    margin-right: 0;
   }
 }
 @supports (animation-timeline: view()) {

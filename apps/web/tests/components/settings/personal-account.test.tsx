@@ -4,6 +4,7 @@ import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { I18nProvider } from '@/lib/i18n';
 import { WalletWorkspace } from '@/components/settings/wallet/wallet-workspace';
 import { billingApi } from '@/features/billing/api';
+import { useTurnDraft } from '@/features/chat/hooks/use-turn-draft';
 
 const { confirm, info } = vi.hoisted(() => ({
   confirm: vi.fn(),
@@ -39,9 +40,17 @@ vi.mock('@/features/billing/hooks/use-membership-overview', () => ({
 }));
 vi.mock('@/features/billing/hooks/use-wallet-overview', () => ({
   useWalletOverview: () => ({
+    owner: 'wallet-test',
     billingInfo: info,
     parts: {
-      pricing: {},
+      pricing: {
+        value: {
+          model: {
+            input_token_price_per_million_coins: 4,
+            output_token_price_per_million_coins: 8,
+          },
+        },
+      },
       status: {},
       ledger: { value: [] },
       orders: {},
@@ -129,7 +138,58 @@ describe('personal account', () => {
       await show('#subscription');
       expect(tabs().map((tab) => tab.textContent)).toEqual(['充值', '明细']);
       expect(host.textContent).not.toMatch(/会员|续费|到期时间|免费模型/);
-      expect(host.textContent).toContain('按实际用量扣积分');
+      expect(host.textContent).not.toMatch(
+        /按实际用量扣积分|输入用量包含|手动排盘免费/,
+      );
     },
   );
+  it('keeps rates folded and applies a saved or cleared limit to the same account in chat', async () => {
+    function ChatLimit({ owner }: { owner: string }) {
+      const { maxChargeCoins } = useTurnDraft(owner, 'session');
+      return <output>{maxChargeCoins ?? '不限'}</output>;
+    }
+    async function enter(value: string) {
+      const input = host.querySelector<HTMLInputElement>('#reading-limit')!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value',
+        )!.set!.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    await show();
+    const summary = host.querySelector<HTMLElement>('.lf-overview summary')!;
+    expect(summary.closest('details')?.open).toBe(false);
+    expect(summary.textContent).toBe('解读费用');
+    await act(async () => summary.click());
+    expect(summary.closest('details')?.open).toBe(true);
+    expect(host.querySelector('details')?.textContent).toMatch(
+      /4\.00 积分.*8\.00 积分/,
+    );
+    await enter('0.001');
+    expect(
+      host.querySelector<HTMLButtonElement>('#reading-limit + button')
+        ?.disabled,
+    ).toBe(true);
+    await enter('1.25');
+    await click('保存');
+    expect(summary.textContent).toContain('每次最多 1.25 积分');
+    for (const [owner, expected] of [
+      ['wallet-test', '1.25'],
+      ['other', '不限'],
+    ]) {
+      await act(async () => root.render(<ChatLimit owner={owner} />));
+      expect(host.textContent).toBe(expected);
+    }
+    await show();
+    await act(async () =>
+      host.querySelector<HTMLElement>('.lf-overview summary')!.click(),
+    );
+    await enter('');
+    await click('保存');
+    await act(async () => root.render(<ChatLimit owner="wallet-test" />));
+    expect(host.textContent).toBe('不限');
+    expect(billingApi.createRechargeOrder).not.toHaveBeenCalled();
+  });
 });

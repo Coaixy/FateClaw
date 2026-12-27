@@ -39,7 +39,7 @@ interface PastedBoardSheetProps {
     input: UserPastedBoardInput,
     onRejected: (reason: string) => void,
   ) => Promise<boolean>;
-  modelControl?: ReactNode;
+  serviceNotice?: ReactNode;
 }
 
 interface DraftState {
@@ -70,7 +70,7 @@ export function PastedBoardSheet({
   retained,
   catalog,
   submitBlockedMessage = '',
-  modelControl,
+  serviceNotice,
   onClose,
   onSubmit,
 }: PastedBoardSheetProps) {
@@ -168,7 +168,7 @@ export function PastedBoardSheet({
             : reason}
         </p>
       )}
-      {modelControl ? <div className="w-full">{modelControl}</div> : null}
+      {serviceNotice}
       <Button
         type="button"
         variant="secondary"

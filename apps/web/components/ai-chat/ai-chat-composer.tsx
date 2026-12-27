@@ -84,7 +84,6 @@ export function AiChatComposer({
   disabledMessage,
   selectedSession,
   hasMessages = Boolean(selectedSession),
-  modelControl,
   tools,
   sendDisabled,
   paipanAction,
@@ -107,7 +106,6 @@ export function AiChatComposer({
   disabledMessage?: string;
   selectedSession: string;
   hasMessages?: boolean;
-  modelControl?: ReactNode;
   tools?: ReactNode;
   sendDisabled?: boolean;
   paipanAction?: ComposerPaipanAction;
@@ -228,13 +226,6 @@ export function AiChatComposer({
               <Sparkles size={20} />
             )}
           </button>
-        )}
-        {modelControl && (
-          <div
-            className={tools ? 'lf-model' : 'col-start-2 row-start-2 min-w-0'}
-          >
-            {modelControl}
-          </div>
         )}
         <button
           type="button"

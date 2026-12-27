@@ -1704,9 +1704,105 @@ describe('V2 provider tools and board receipts', () => {
     expect(readReference).toHaveBeenCalledOnce();
     expect(bodies).toHaveLength(4);
     expect(toolsOf(bodies[3])).toEqual([]);
+    expect(JSON.stringify(bodies[3])).not.toMatch(
+      /tool_calls|tool_call_id|本轮已有该项结果/,
+    );
     expect(
       JSON.stringify(bodies[3].messages).match(/unique-test-chapter/g),
     ).toHaveLength(1);
+  });
+  it('keeps reading new chapters across a protocol switch and closes only after a repeated loop', async () => {
+    vi.spyOn(databaseModelPoolHealth, 'recent').mockResolvedValue(new Map());
+    const bodies: RequestBody[] = [];
+    let primaryCalls = 0;
+    const primary = await serve((req, res) => {
+      req.resume();
+      if (++primaryCalls === 1)
+        return structuredCall(res, 'openai-completions', 'create_paipan', {
+          mode: 'create',
+          skill: 'qimen-paipan',
+          input: {},
+        });
+      res.destroy();
+    });
+    const backup = await serve(async (req, res) => {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+      if (bodies.length <= 16)
+        return structuredCall(res, 'anthropic-messages', 'read', {
+          path:
+            bodies.length === 1
+              ? 'K1/SKILL.md'
+              : 'K1/part' + Math.min(bodies.length, 14) + '.md',
+        });
+      replyAnthropic(res, 'deepseek-flash', [
+        '根据你选的时间范围，结合这张盘来看。',
+      ]);
+    });
+    const { turn, host } = setup(node('first', primary), '问近期');
+    turn.summary = '更早的对话摘录';
+    turn.questionReply = [{ title: '想看多久？', answer: '接下来三个月' }];
+    turn.capabilities!.charts = ['qimen-paipan'];
+    turn.capabilities!.skills = [
+      {
+        name: '参考资料',
+        id: 's',
+        revision: 'r',
+        generation: 'g',
+        checksum: 'c',
+        priority: 50,
+        scope: '解读',
+      },
+    ];
+    turn.llmRuntime.poolNodes!.push({
+      ...node('backup', backup),
+      model: 'deepseek-flash',
+      piApi: 'anthropic-messages',
+      authMode: 'anthropic_api_key',
+    });
+    host.paipan.mockResolvedValue({
+      ok: true,
+      mode: 'create',
+      sessionId: turn.sessionId,
+      board: {
+        source: 'official_paipan',
+        skill: 'qimen-paipan',
+        sourceMessageId: 'original',
+        promptText: '阳遁四局，开门在离九宫',
+        artifactData: { 盘式: '转盘' },
+      },
+    });
+    const readReference = vi.fn(async (_ref, path: string) => [
+      { path, body: '参考内容-' + path },
+    ]);
+    const result = await runSharedTurn(turn, { ...host, readReference });
+    expect(primaryCalls).toBe(2);
+    expect(bodies).toHaveLength(17);
+    expect(readReference).toHaveBeenCalledTimes(14);
+    for (const body of bodies.slice(0, -1))
+      expect(toolsOf(body)).toContain('read');
+    const final = bodies.at(-1)!;
+    expect(toolsOf(final)).toEqual([]);
+    const sent = JSON.stringify(final);
+    expect(sent).toContain('问财运');
+    expect(sent).toContain('更早的对话摘录');
+    expect(final.messages.at(-1)?.role).toBe('user');
+    expect(sent).toContain('接下来三个月');
+    expect(sent).toContain('开门在离九宫');
+    expect(sent).toContain('参考内容-part14.md');
+    expect(sent).not.toMatch(
+      /本轮工具|tool_use|tool_result|create_paipan|real_action/,
+    );
+    expect(result.status).toBe('success');
+    expect(result.metadata).toMatchObject({
+      steps: 18,
+      operations: 17,
+      duplicate_reads: 2,
+      reading: { boardMessageId: 'original' },
+    });
+    expect(host.paipan).toHaveBeenCalledOnce();
+    expect(host.afterModel).toHaveBeenCalledTimes(19);
   });
   it('keeps fixed tools and permission-based tools independent of wording and reads no skill bodies eagerly', async () => {
     const bodies: RequestBody[] = [];

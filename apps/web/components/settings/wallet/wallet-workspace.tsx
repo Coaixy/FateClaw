@@ -65,27 +65,24 @@ export function WalletWorkspace() {
           <h1>{t('letfate.allowance')}</h1>
         </PageHeader>
         <div className="lf-account-body">
-          {notice(parts.status, t('pages.wallet.availableBalance'))}
-          {billingInfo && (
-            <div className="lf-overview">
-              <WalletBalanceCard billing={billingInfo} />
-              {billingInfo.available_coins < 0 && (
-                <p className="lf-account-error">
-                  <AlertCircle size={17} />
-                  {t('pages.wallet.arrearsHint')}
-                </p>
-              )}
-            </div>
-          )}
-          {notice(parts.pricing, t('letfate.priceTitle'))}
-          {parts.pricing.value && (
-            <section className="rounded-xl border border-hairline bg-surface-card p-4">
-              <h2 className="mb-2 text-sm font-medium">
-                {t('letfate.priceTitle')}
-              </h2>
-              <MeteredPricing model={parts.pricing.value.model} />
-            </section>
-          )}
+          <div className="lf-overview">
+            {notice(parts.status, t('pages.wallet.availableBalance'))}
+            {billingInfo && <WalletBalanceCard billing={billingInfo} />}
+            {billingInfo && billingInfo.available_coins < 0 && (
+              <p className="lf-account-error">
+                <AlertCircle size={17} />
+                {t('pages.wallet.arrearsHint')}
+              </p>
+            )}
+            {owner && (
+              <MeteredPricing
+                key={owner}
+                owner={owner}
+                model={parts.pricing.value?.model}
+                notice={notice(parts.pricing, t('letfate.priceTitle'))}
+              />
+            )}
+          </div>
           <WorkspaceTabs
             key={owner}
             label={t('letfate.allowance')}

@@ -619,7 +619,17 @@ it('does not rehydrate a repeated board or skill page and invalidates the board 
   await reads.run('grep', { query: '财运', page: 2 }, [], run);
   expect(run).toHaveBeenCalledTimes(6);
   expect(reads.duplicates).toBe(3);
-  expect(reads.endTools).toBe(false);
+  const duplicate = { isError: false, details: { reused: true } };
+  const missing = { isError: false, details: { isError: true } };
+  const fresh = { isError: false, details: {} };
+  for (let round = 0; round < 10; round++) {
+    expect(reads.shouldClose([duplicate])).toBe(false);
+    expect(reads.shouldClose([fresh, missing, duplicate, duplicate])).toBe(
+      false,
+    );
+  }
+  expect(reads.shouldClose([duplicate])).toBe(false);
+  expect(reads.shouldClose([duplicate])).toBe(true);
 });
 it('does not resubmit a known structured answer with changed punctuation', () => {
   const t = turn('日期');

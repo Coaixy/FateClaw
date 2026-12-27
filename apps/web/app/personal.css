@@ -48,6 +48,50 @@
 .lf-mode-facts {
   padding: 0 var(--ui-pad) 20px;
 }
+.lf-code-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(110px, 34vw, 166px);
+  align-items: end;
+  gap: clamp(8px, 2.5vw, 12px);
+}
+.lf-code-row :is(.ui-button, .ui-input, .lf-captcha) {
+  min-width: 0;
+  height: max(var(--ui-height), 46px);
+  padding-inline: 10px;
+}
+.lf-code-row .ui-button {
+  color: var(--ui-accent-ink);
+  background: var(--ui-accent-wash);
+}
+.lf-code-row .lf-captcha {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  background: var(--lf-sheet);
+  border: 1px solid var(--lf-edge);
+  border-radius: var(--ui-radius);
+  color: var(--lf-dim);
+  padding-inline: 4px 9px;
+  overflow: hidden;
+}
+.lf-captcha img {
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.lf-captcha svg {
+  flex: none;
+}
+@media (max-width: 400px) {
+  .lf-code-row .lf-captcha {
+    padding: 0;
+  }
+  .lf-captcha img + svg {
+    display: none;
+  }
+}
 @media (min-width: 768px) {
   .lf-title:has(.lf-mode) {
     justify-content: center;
@@ -131,16 +175,9 @@
     inset 0 0 0 1px #e7f2e62e,
     inset 0 1px #fff3;
 }
-.lf-balance-top,
-.lf-balance-top > div,
-.lf-plan-status {
+.lf-balance-top {
   display: flex;
   align-items: center;
-}
-.lf-balance-top {
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 .lf-balance-top h2 {
   font: 500 14px/1.5 var(--lf-text);
@@ -152,17 +189,6 @@
 .lf-balance-top .ui-icon:hover {
   background: #fff1;
   color: #fff;
-}
-.lf-plan-status {
-  gap: 6px;
-  min-height: 29px;
-  padding: 5px 11px;
-  border: 1px solid #ffeece3b;
-  border-radius: 99px;
-  font: 500 13px/1.3 var(--lf-text);
-  background: #122c27a1;
-  color: #ffe6b5;
-  backdrop-filter: blur(10px);
 }
 .lf-amount {
   display: block;

@@ -70,7 +70,9 @@ describe('independent wallet requests', () => {
     expect(host.textContent).toContain('123.45');
     expect(host.textContent).toContain('500.00 积分');
     expect(host.textContent).toContain('百万 Token');
-    expect(host.textContent).toContain('手动排盘免费');
+    expect(host.querySelector('.lf-overview summary')?.textContent).toBe(
+      '解读费用',
+    );
     expect(host.querySelector('.lf-total')?.textContent).toContain('—');
     await act(async () =>
       host.querySelector<HTMLButtonElement>('[role=alert] button')!.click(),
