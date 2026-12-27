@@ -647,11 +647,13 @@ async function activeRequest(
   lock = false,
 ) {
   const { rows } = await db.query<{
+    shared: boolean;
+    memory_action?: string;
     memory_scope: MemoryRequestScope | null;
     session_id: string;
     user_message_id: string | null;
   }>(
-    `SELECT r.memory_scope,r.session_id,r.user_message_id FROM agent_requests r JOIN chat_sessions s ON s.id=r.session_id
+    `SELECT r.engine='shared' AS shared,r.input->>'memoryAction' AS memory_action,r.memory_scope,r.session_id,r.user_message_id FROM agent_requests r JOIN chat_sessions s ON s.id=r.session_id
      WHERE r.request_id=$1 AND r.account_id=$2 AND r.execution_id=$3 AND r.state='running'
        AND (r.engine='legacy' OR r.lease_until>clock_timestamp()) AND r.cancel_requested_at IS NULL AND r.deadline_at>clock_timestamp() AND s.deleted_at IS NULL
        AND r.owner_user_id=s.user_id AND r.account_id=s.account_id AND s.id NOT LIKE 'session-temp-%'
@@ -781,6 +783,12 @@ export async function executeMemoryOperation(
     const root = await lockMemoryRoot(scope.scopeId, db);
     await activeRequest(accountId, request, db, true);
     assertMemoryScopeCurrent(scope, root, 'edit');
+    if (admitted.shared && admitted.memory_action !== operation.mode)
+      throw new MemoryError(
+        '请先在工具中允许本轮的记忆操作。',
+        403,
+        'MEMORY.ACTION_REQUIRED',
+      );
     const hash = memoryHash(JSON.stringify(operation));
     const prior = await db.query<{
       operation_hash: string;
@@ -798,8 +806,28 @@ export async function executeMemoryOperation(
         );
       return prior.rows[0].result;
     }
+    if (
+      admitted.shared &&
+      (
+        await db.query(
+          'SELECT 1 FROM memory_tool_results WHERE request_id=$1 LIMIT 1',
+          [request.requestId],
+        )
+      ).rowCount
+    )
+      throw new MemoryError('本轮记忆操作已完成。', 409, 'MEMORY.ACTION_USED');
     let result: MemoryResult;
     if (operation.mode === 'remember') {
+      if (
+        admitted.shared &&
+        operation.sourceMessageId &&
+        operation.sourceMessageId !== admitted.user_message_id
+      )
+        throw new MemoryError(
+          '只能保存本轮明确提供的原话。',
+          403,
+          'MEMORY.EVIDENCE_REQUIRED',
+        );
       const content = validateMemoryContent(operation.content);
       const subjectId = operation.subjectId ?? scope.subjectId;
       await assertMemorySubject(scope, subjectId, db);

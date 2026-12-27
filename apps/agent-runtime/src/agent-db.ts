@@ -60,6 +60,7 @@ async function authorizeSoulRequest(
   client: pg.PoolClient,
   accountId: string,
   request: SoulRequestContext,
+  writing = false,
 ): Promise<string> {
   if (!request.requestId || !request.executionId)
     throw new Error('Soul request identity is missing');
@@ -82,13 +83,14 @@ async function authorizeSoulRequest(
          AND context.reset_revision=session.memory_context_generation
      WHERE r.request_id=$1 AND r.execution_id=$2 AND r.account_id=$3 AND r.state='running'
        AND (r.engine='legacy' OR r.lease_until>clock_timestamp()) AND r.cancel_requested_at IS NULL AND r.deadline_at>clock_timestamp() AND session.deleted_at IS NULL
+       AND (NOT $4::boolean OR r.engine='legacy' OR r.input->>'memoryAction'='soul')
        AND r.memory_scope->>'ownerAudience'='true' AND r.session_id NOT LIKE 'session-temp-%'
        AND actor.actor_key=r.memory_scope->>'actorKey' AND actor.audience_key=r.memory_scope->>'audienceKey'
        AND actor.binding_revision=COALESCE((r.memory_scope->>'bindingRevision')::int,1)
        AND (actor.actor_key='user:'||r.owner_user_id OR actor.bound_subject_id='self:'||r.owner_user_id AND actor.share_subject_memory)
        AND ($3='web:'||r.owner_user_id OR EXISTS(SELECT 1 FROM accounts a WHERE a.id=$3 AND a.owner_id=r.owner_user_id))
      FOR UPDATE OF r`,
-    [request.requestId, request.executionId, accountId],
+    [request.requestId, request.executionId, accountId, writing],
   );
   if (!current.rows[0]) throw new Error('Soul request is no longer authorized');
   return current.rows[0].owner_user_id;
@@ -236,7 +238,12 @@ export async function updateSoulContentDb(
     let ownerUserId: string | undefined;
     if (request) {
       await client.query("SET LOCAL lock_timeout='5s'");
-      ownerUserId = await authorizeSoulRequest(client, accountId, request);
+      ownerUserId = await authorizeSoulRequest(
+        client,
+        accountId,
+        request,
+        true,
+      );
     }
     const current = await readSoulContent(client, accountId, true);
     if (ownerUserId) {

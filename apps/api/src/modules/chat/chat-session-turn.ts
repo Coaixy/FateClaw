@@ -284,6 +284,8 @@ async function dispatchPreparedChatTurn(
     questionId: input.questionId,
     questionAnswers: input.questionAnswers,
     maxChargeCoins: input.maxChargeCoins,
+    chartMode: input.chartMode,
+    memoryAction: input.memoryAction,
     skipMemory: input.skipMemory,
     inputKind: input.inputKind,
     pastedBoard: input.pastedBoard,

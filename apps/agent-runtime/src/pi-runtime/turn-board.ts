@@ -24,6 +24,7 @@ export interface TurnBoard {
 export function prepareTurnBoard(turn: TurnRequest, host: TurnHost): TurnBoard {
   const charts = turn.capabilities?.charts ?? [];
   const readOnly =
+    turn.chartMode === 'read' ||
     turn.inputKind === 'user_pasted_board' ||
     !!turn.sessionBoardContexts?.some((b) => b.selectedByUser);
   // The catalogue stays available throughout the turn. Only actual creation

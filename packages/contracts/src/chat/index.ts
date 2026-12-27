@@ -365,7 +365,11 @@ export function validTurnLimit(value: unknown): value is number {
     Math.round(value * 100) / 100 === value
   );
 }
+export type MemoryPermission = 'remember' | 'forget' | 'update' | 'soul';
+export type ChartMode = 'read' | 'new';
 export interface NormalChatSessionSendRequestDto {
+  chart_mode?: ChartMode;
+  memory_action?: MemoryPermission;
   skip_memory?: boolean;
   max_charge_coins?: number;
   comparison_board_message_id?: string;

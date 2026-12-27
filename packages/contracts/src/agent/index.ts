@@ -176,6 +176,8 @@ export interface AgentCapabilities {
 }
 
 export interface AgentRequestData {
+  chartMode?: import('../chat/index.js').ChartMode;
+  memoryAction?: import('../chat/index.js').MemoryPermission;
   formChart?: { skill: string; input: Record<string, unknown> };
   skipMemory?: boolean;
   maxChargeCoins?: number;

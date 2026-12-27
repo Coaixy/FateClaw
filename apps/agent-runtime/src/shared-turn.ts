@@ -328,7 +328,9 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       { requestId, executionId },
     );
     const soulEditEnabled =
-      soulToolsAvailable(turn) && (await soulStore.canEdit(accountId));
+      turn.memoryAction === 'soul' &&
+      soulToolsAvailable(turn) &&
+      (await soulStore.canEdit(accountId));
     const ctx = await buildSharedMaterials({
       input: turn,
       runtime: { deps: { soulStore } },
@@ -348,6 +350,16 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       memory: host.memory,
       memoryExcerpts: excerpts,
       recordExecution() {},
+    }).filter((tool) => {
+      if (tool.name === 'create_paipan' && turn.chartMode === 'read')
+        return false;
+      if (
+        ['remember_memory', 'forget_memory', 'update_memory'].includes(
+          tool.name,
+        )
+      )
+        return tool.name === turn.memoryAction + '_memory';
+      return true;
     });
     const { systemPrompt, prompts } = compileSharedPrompt(turn, {
       materials: ctx.materials,

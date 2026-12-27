@@ -35,6 +35,24 @@ describe('normalizeChatSessionMessageBody', () => {
       }),
     ).toMatchObject({ ok: true, data: { maxChargeCoins: 0.29 } });
   });
+  it('rejects conflicting action grants without interpreting free text', () => {
+    for (const a of [
+      { chart_mode: 'new', selected_board_message_id: 'x' },
+      { chart_mode: 'bad' },
+      { memory_action: 'update', skip_memory: true },
+      { memory_action: 'any' },
+    ]) {
+      expect(
+        normalizeChatSessionMessageBody({ content: '请处理', ...a }).ok,
+      ).toBe(false);
+    }
+    expect(
+      normalizeChatSessionMessageBody({
+        content: '告诉我如何保存',
+        chart_mode: 'read',
+      }),
+    ).toMatchObject({ ok: true, data: { chartMode: 'read' } });
+  });
   it('marks answers without changing the user message', () => {
     expect(
       normalizeChatSessionMessageBody({

@@ -61,6 +61,8 @@ export function durableSubmissionInput(
     sessionBoardContexts: input.sessionBoardContexts,
     newChartPair: input.newChartPair,
     maxChargeCoins: input.maxChargeCoins,
+    chartMode: input.chartMode,
+    memoryAction: input.memoryAction,
     skipMemory: input.skipMemory,
     formChart: input.formChart,
     piSessionBase: input.piSessionBase,

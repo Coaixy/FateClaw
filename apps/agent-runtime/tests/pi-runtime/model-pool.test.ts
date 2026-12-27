@@ -1656,10 +1656,6 @@ describe('V2 provider tools and board receipts', () => {
     const all = [
       ...fixedTools,
       'read_soul',
-      'edit_soul',
-      'remember_memory',
-      'update_memory',
-      'forget_memory',
       'search_memory',
       'get_memory_source',
     ].sort();
@@ -1683,6 +1679,20 @@ describe('V2 provider tools and board receipts', () => {
       true,
     );
     expect(host.progress).not.toHaveBeenCalled();
+    for (const action of ['remember', 'update', 'forget', 'soul'] as const) {
+      await runSharedTurn(
+        {
+          ...turn,
+          memoryScope: owner,
+          memoryAction: action,
+          userMessage: '本轮选择了操作',
+        },
+        { ...host, readReference },
+      );
+      expect(toolsOf(bodies.at(-1)!).sort()).toEqual(
+        [...all, action === 'soul' ? 'edit_soul' : action + '_memory'].sort(),
+      );
+    }
     vi.mocked(soul.canEdit).mockResolvedValue(false);
     await runSharedTurn(
       { ...turn, memoryScope: { ...owner, chatEditingEnabled: false } },

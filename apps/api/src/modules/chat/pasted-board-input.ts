@@ -5,6 +5,8 @@ import {
   type QuestionResponse,
 } from '@fateclaw/contracts/chat';
 import type {
+  MemoryPermission,
+  ChartMode,
   ChatInputKindDto,
   ChatSessionSendRequestDto,
   UserPastedBoardInputDto,
@@ -14,6 +16,8 @@ export type ChatInputKind = ChatInputKindDto;
 export type UserPastedBoardInput = UserPastedBoardInputDto;
 
 export interface NormalizedChatSessionMessageInput {
+  chartMode?: ChartMode;
+  memoryAction?: MemoryPermission;
   skipMemory?: boolean;
   maxChargeCoins?: number;
   expectedPool?: 'official' | 'benefit';
@@ -94,6 +98,17 @@ export function normalizeChatSessionMessageBody(
     return { ok: false, statusCode: 400, error: '未知消息输入类型' };
   }
 
+  const mode = 'chart_mode' in typedBody ? typedBody.chart_mode : undefined;
+  const memoryAction =
+    'memory_action' in typedBody ? typedBody.memory_action : undefined;
+  if (
+    memoryAction !== undefined &&
+    (!['remember', 'update', 'forget', 'soul'].includes(memoryAction) ||
+      typedBody.skip_memory ||
+      inputKind !== 'normal' ||
+      ('question_id' in typedBody && typedBody.question_id))
+  )
+    return { ok: false, statusCode: 400, error: '请重新确认本轮记忆操作。' };
   const pair =
     'new_chart_pair' in typedBody ? typedBody.new_chart_pair : undefined;
   const compare =
@@ -101,6 +116,18 @@ export function normalizeChatSessionMessageBody(
       ? typedBody.comparison_board_message_id
       : undefined;
   const first = trimOptionalString(typedBody.selected_board_message_id);
+  if (
+    mode !== undefined &&
+    (!['new', 'read'].includes(mode) ||
+      inputKind !== 'normal' ||
+      (mode === 'new' && first) ||
+      (mode === 'read' && pair))
+  )
+    return {
+      ok: false,
+      statusCode: 400,
+      error: '本轮排盘操作冲突，请重新选择。',
+    };
   if (
     (typedBody.selected_board_message_id !== undefined &&
       typeof typedBody.selected_board_message_id !== 'string') ||
@@ -161,6 +188,8 @@ export function normalizeChatSessionMessageBody(
     ok: true,
     data: {
       content,
+      ...(memoryAction ? { memoryAction } : {}),
+      ...(mode ? { chartMode: mode } : {}),
       ...(compare ? { comparisonBoardMessageId: compare.trim() } : {}),
       ...(pair ? { newChartPair: pair } : {}),
       ...(typedBody.question_answers

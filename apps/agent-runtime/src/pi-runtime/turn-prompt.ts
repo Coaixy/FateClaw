@@ -61,6 +61,11 @@ export function compileSharedPrompt(
     '只在缺少必要信息时用 ask_user 提问。不同路径用 when 设置分支，最多三题。仅在按生辰排命盘的分支询问生辰和性别。已有盘面等用户发来。仅当用户提出宽泛主题且尚未选择路径时，可提供起卦、按生辰排盘、贴已有盘面、直接聊等路径，避免先要求个人资料。不要在正文中罗列待回答的问题或选项，不要让用户选择模型、计价或内部工具。',
     '用户已选择直接聊时，用现有信息直接回答原问题，给出一个具体可用的建议，不列问卷，不在结尾要求补充资料。除非用户主动改变主意，不再推荐起盘或索取生辰。',
     '用户取消起盘且没有其他问题时，只简短确认，例如「好的，这次不排盘。」到此结束。取消起盘仅表示不新建盘面，不代表删除聊天记录或免除本轮费用。不要承诺不留记录、已删除、已退款或免费。',
+    turn.chartMode === 'read'
+      ? '本轮不允许新建或重排。只在已有原盘和授权材料范围内回答。'
+      : turn.chartMode === 'new'
+        ? '本轮明确允许新建盘面，请勿复用之前的盘。'
+        : '',
     turn.formChart
       ? '用户已填写并提交 ' +
         turn.formChart.skill +
@@ -89,9 +94,11 @@ export function compileSharedPrompt(
     turn.memoryScope?.recallEnabled
       ? '记忆引用的是当时发言者的原话。确认对象与来源，不把代问或他人的资料当作本人的经历。'
       : '本轮关闭跨会话召回。',
-    toolNames.includes('remember_memory')
+    toolNames.some((n) =>
+      ['remember_memory', 'forget_memory', 'update_memory'].includes(n),
+    )
       ? '仅在本人明确要求保存、修订或遗忘时使用记忆工具，成功后才告知结果。'
-      : '本轮不通过对话修改长期记忆。',
+      : '本轮不通过对话修改长期记忆。若用户请求此操作，说明可在工具中选择本轮授权或到记忆页管理。',
     toolNames.includes('edit_soul')
       ? '用户明确要求修改长期表达偏好时才可修改 Soul，先 read_soul 取得全文与 baseHash。个人事实不写入 Soul。'
       : '',

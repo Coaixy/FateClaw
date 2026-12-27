@@ -190,6 +190,28 @@ export async function freezeTurn(
       input.userMessage = resolved.values.join('\n');
     }
   }
+  if (
+    input.memoryAction &&
+    (input.questionId ||
+      input.skipMemory ||
+      input.inputKind !== 'normal' ||
+      !scope.ownerAudience ||
+      (input.memoryAction !== 'soul' && !scope.chatEditingEnabled))
+  )
+    throw new SessionBillingConflict(
+      '本轮无法修改长期记忆，请检查记忆设置和操作授权。',
+    );
+  const bound =
+    input.inputKind === 'user_pasted_board' ||
+    input.sessionBoardContexts?.some((b) => b.selectedByUser);
+  if (
+    (bound && input.chartMode === 'new') ||
+    ((input.formChart || input.newChartPair) && input.chartMode === 'read')
+  )
+    throw new SessionBillingConflict('本轮排盘操作冲突。');
+  if (bound) input.chartMode = 'read';
+  if (input.formChart || input.newChartPair) input.chartMode = 'new';
+  if (input.chartMode === 'new') input.sessionBoardContexts = [];
   if (input.newChartPair) {
     if (
       input.inputKind !== 'normal' ||
@@ -308,6 +330,8 @@ export async function freezeTurn(
   return {
     publication,
     maxChargeCoins: input.maxChargeCoins,
+    chartMode: input.chartMode,
+    memoryAction: input.memoryAction,
     answered: Boolean(input.questionId),
     profile: manifest.profile,
     ...(selectedIds?.length === 2 ? { boards: selectedIds } : {}),

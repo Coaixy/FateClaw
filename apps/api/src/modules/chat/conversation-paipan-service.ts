@@ -83,7 +83,7 @@ export async function executeConversationPaipan(
         } = await db.query(
           owner.shared
             ? `SELECT created_at, input->>'inputKind'='user_pasted_board'
-          OR input->'sessionBoardContexts' @> '[{"selectedByUser":true}]'::jsonb AS read_only,
+          OR input->>'chartMode'='read' OR input->'sessionBoardContexts' @> '[{"selectedByUser":true}]'::jsonb AS read_only,
           decision->>'boardOrigin'='created' AS created, decision->>'chart' AS chart, input->'newChartPair' AS pair,input->'formChart' AS form
           FROM agent_requests WHERE request_id=$1 AND execution_id=$2`
             : 'SELECT created_at FROM agent_requests WHERE request_id=$1 AND execution_id=$2',

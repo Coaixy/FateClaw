@@ -810,6 +810,54 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(await listMatters(user)).toEqual([]);
     expect((await getMatter(user, id))?.answer).toBe('先准备作品');
   });
+  it('enforces explicit chart and single-use memory actions inside the locked host', async () => {
+    user = 'action-' + randomUUID();
+    await db.query(
+      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
+      [user],
+    );
+    await open(user);
+    await enable();
+    const text = '我住在宁波，喜欢游泳。';
+    const row = await receive(text, { chartMode: 'read' });
+    const host = createHost(row, new AbortController()).host;
+    const attempt = {
+      mode: 'remember' as const,
+      content: '我住在宁波',
+      toolCallId: 'r',
+    };
+    expect(await host.memory(attempt)).toMatchObject({
+      ok: false,
+      code: 'MEMORY.ACTION_REQUIRED',
+    });
+    expect(
+      await host.paipan({
+        mode: 'create',
+        input: three,
+        skill: 'iching-paipan',
+        toolCallId: 'a',
+      }),
+    ).toMatchObject({ ok: false, code: 'PAIPAN.CALL_CONFLICT' });
+    await finish(row);
+    const allowed = await receive(text, {
+      memoryAction: 'remember',
+      chartMode: 'new',
+    });
+    expect(allowed.input.sessionBoardContexts).toEqual([]);
+    const run = createHost(allowed, new AbortController()).host;
+    expect(await run.memory(attempt)).toMatchObject({ ok: true });
+    expect(await run.memory({ ...attempt, toolCallId: 'same' })).toMatchObject({
+      ok: true,
+    });
+    expect(
+      await run.memory({
+        ...attempt,
+        content: '喜欢游泳',
+        toolCallId: 'extra',
+      }),
+    ).toMatchObject({ ok: false, code: 'MEMORY.ACTION_USED' });
+    await finish(allowed);
+  });
   example('M01', async ([text, , follow]) => {
     await enable(false);
     const memory = await createManualMemory(user, { content: text });
