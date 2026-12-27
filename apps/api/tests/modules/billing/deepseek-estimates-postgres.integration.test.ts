@@ -10,7 +10,7 @@ import {
   startBackgroundAttempt,
   endBackgroundAttempt,
 } from '#modules/billing/model-attempts';
-import { legacyEstimateBasis } from '#infrastructure/migrations/versions/0127-deepseek-estimates';
+import { legacyEstimateBasis } from '#modules/billing/deepseek-estimate-sql';
 
 isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
   const seed = async (

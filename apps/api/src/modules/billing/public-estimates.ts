@@ -4,6 +4,10 @@ import type {
   DeepSeekCostEstimate,
 } from '@fateclaw/contracts/model-settings';
 import type { Pool, Client, PoolClient } from 'pg';
+import {
+  legacyEstimateBasis,
+  publicEstimateProjection,
+} from './deepseek-estimate-sql.js';
 
 type Database = Pool | PoolClient | Client;
 const firstDay = `(date_trunc('day',now() AT TIME ZONE 'Asia/Shanghai') - ($1::int-1)*interval '1 day')`;
@@ -121,8 +125,6 @@ async function estimateBasis(db: Database, days = 30, legacy = false) {
     throw new RangeError('统计天数无效');
   let prefix = '';
   if (legacy) {
-    const { legacyEstimateBasis, publicEstimateProjection } =
-      await import('#infrastructure/migrations/versions/0127-deepseek-estimates');
     // For a pre-upgrade local copy, project in a read-only CTE without
     // migrating the database, inserting purchase rates or reading secrets.
     const {
