@@ -120,6 +120,8 @@ export interface AdminModelSettingsUpdateDto {
 
 /** Request-only connection snapshot. Credentials must be omitted from durable state. */
 export interface RuntimeModelPoolNode {
+  contextWindowTokens?: number;
+  maxOutputTokens?: number;
   modelConfigId: string;
   revision: number;
   weight: number;

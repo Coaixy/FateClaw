@@ -334,6 +334,11 @@ export function installModelPool(
         ...alternatives.filter((node) => !withoutThinking.has(node)),
         ...alternatives.filter((node) => withoutThinking.has(node)),
       ];
+      const estimatedInput =
+        Buffer.byteLength(JSON.stringify(context), 'utf8') +
+        256 +
+        16 * context.messages.length;
+      let overflows = 0;
       for (const node of candidates) {
         if (node.poolKey === 'benefit') continue;
         if (requestOptions?.signal?.aborted) {
@@ -343,6 +348,23 @@ export function installModelPool(
             error: fallbackError(true, accumulated),
           });
           return;
+        }
+        const maxOutput = Math.min(
+          requestOptions?.maxTokens ?? 16384,
+          node.maxOutputTokens ?? runtime.maxOutputTokens ?? 16384,
+        );
+        if (
+          estimatedInput + maxOutput >
+          (node.contextWindowTokens ?? runtime.contextWindowTokens ?? 128000)
+        ) {
+          skippedNodeIds.push(node.modelConfigId);
+          overflows++;
+          options.trace?.({
+            type: 'model_pool_node_skipped',
+            ...nodeContext(node),
+            reason: 'context_limit',
+          });
+          continue;
         }
         currentNode = node;
         phase = 'claim';
@@ -389,15 +411,8 @@ export function installModelPool(
               attemptId,
               node,
               skillIds: [...(options.openedSkills ?? [])],
-              // Use bytes plus framing as a conservative reservation, never as billable usage.
-              estimatedInput:
-                Buffer.byteLength(JSON.stringify(context), 'utf8') +
-                256 +
-                16 * context.messages.length,
-              maxOutput: Math.min(
-                requestOptions?.maxTokens ?? 16384,
-                runtime.maxOutputTokens ?? 16384,
-              ),
+              estimatedInput,
+              maxOutput,
             });
             if (admitted === 'busy') {
               skippedNodeIds.push(node.modelConfigId);
@@ -442,6 +457,7 @@ export function installModelPool(
             context,
             {
               ...requestOptions,
+              maxTokens: maxOutput,
               ...(withoutThinking.has(node) ? { reasoning: undefined } : {}),
               // SDK compaction may carry the representative node's auth. Resolve each attempt's own credential.
               apiKey: node.apiKey,
@@ -630,6 +646,11 @@ export function installModelPool(
           controller.abort();
         }
       }
+      if (
+        overflows > 0 &&
+        overflows === candidates.filter((n) => n.poolKey !== 'benefit').length
+      )
+        options.host?.onContextOverflow?.();
       options.trace?.({
         type: 'model_pool_exhausted',
         level: 'error',

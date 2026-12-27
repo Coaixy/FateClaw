@@ -54,6 +54,9 @@ export function createHost(row: SharedTurn, controller: AbortController) {
   const destinations = new Map<string, { model: string; provider: string }>();
   let answeredBy: { model: string; provider: string } | undefined;
   const host: TurnHost = {
+    onContextOverflow() {
+      rejection = 'context_limit';
+    },
     signal,
     publish(event) {
       if (signal.aborted) return;

@@ -15,6 +15,7 @@ import type {
 
 // In-process only: these functions and credentials never travel through durable messages.
 export interface TurnHost {
+  onContextOverflow?: () => void;
   readReference?: (
     ref: import('./index.js').OfficialSkillRef,
     path: string,

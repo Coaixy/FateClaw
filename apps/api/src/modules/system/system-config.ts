@@ -115,7 +115,7 @@ function publicPoolModel(settings: PlatformModelSettings): OfficialModelDto {
     description: '由平台统一调度可用模型节点，按公开 Token 价格计费。',
     model_name: settings.pool.model_key,
     context_window_tokens: nodes.length
-      ? Math.min(...nodes.map(({ model }) => nodeContextWindow(model)))
+      ? Math.max(...nodes.map(({ model }) => nodeContextWindow(model)))
       : null,
     input_token_price_per_million_coins:
       settings.pool.input_token_price_per_million_coins,
@@ -173,7 +173,7 @@ function resolvePlatformRuntime(
   if (!nodes.length) return null;
   const first = nodes[0];
   const model = first.model;
-  const contextWindowTokens = Math.min(
+  const contextWindowTokens = Math.max(
     ...nodes.map(({ model }) => nodeContextWindow(model)),
   );
   return {
@@ -191,9 +191,9 @@ function resolvePlatformRuntime(
     baseUrl: model.base_url,
     model: model.model_name.trim(),
     contextWindowTokens,
-    maxOutputTokens: Math.min(
+    maxOutputTokens: Math.max(
       ...nodes.map(({ model }) =>
-        getDefaultMaxOutputTokens(model.model_name, contextWindowTokens),
+        getDefaultMaxOutputTokens(model.model_name, nodeContextWindow(model)),
       ),
     ),
     thinkingLevel: normalizeThinkingLevel(settings.pool.thinking_level),
@@ -202,6 +202,11 @@ function resolvePlatformRuntime(
     outputTokenPricePerMillionCoins:
       settings.pool.output_token_price_per_million_coins,
     poolNodes: nodes.map(({ model, weight, revision, secretValue }) => ({
+      contextWindowTokens: nodeContextWindow(model),
+      maxOutputTokens: getDefaultMaxOutputTokens(
+        model.model_name,
+        nodeContextWindow(model),
+      ),
       modelConfigId: model.id,
       revision,
       weight,

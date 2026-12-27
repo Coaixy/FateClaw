@@ -123,7 +123,7 @@ describe('official model pool', () => {
       expect(entitlement).not.toHaveBeenCalled();
     },
   );
-  it('captures different providers together with a common capacity, prices and thinking level', async () => {
+  it('captures different providers together with independent capacities, prices and thinking level', async () => {
     db.getPlatformModelSettings.mockResolvedValue({
       ...settings,
       nodes: [
@@ -149,7 +149,7 @@ describe('official model pool', () => {
       billingMode: 'metered',
       modelConfigId: 'official-pool',
       thinkingLevel: 'high',
-      contextWindowTokens: 32_000,
+      contextWindowTokens: 256_000,
       inputTokenPricePerMillionCoins: 2,
       outputTokenPricePerMillionCoins: 8,
       poolNodes: [
@@ -162,6 +162,7 @@ describe('official model pool', () => {
         },
         {
           modelConfigId: 'node-b',
+          contextWindowTokens: 32_000,
           weight: 1,
           revision: 3,
           piApi: 'anthropic-messages',

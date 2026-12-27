@@ -232,6 +232,38 @@ async function pool(
 }
 
 describe('model pool transport', () => {
+  it('skips a small backup before claiming it and distinguishes all-small pools', async () => {
+    const small = {
+      ...node('small', ''),
+      contextWindowTokens: 8192,
+      maxOutputTokens: 4096,
+    };
+    const large = { ...node('large', ''), contextWindowTokens: 128000 };
+    for (const nodes of [[small, large], [small]]) {
+      const store = health(['large', 'small']),
+        overflow = vi.fn();
+      const { provider } = await pool(nodes, store, {
+        host: {
+          signal: new AbortController().signal,
+          onContextOverflow: overflow,
+        } as unknown as TurnHost,
+      });
+      await provider.modelRuntime.completeSimple(
+        provider.model,
+        {
+          messages: [
+            { role: 'user', content: 'a'.repeat(10000), timestamp: 1 },
+          ],
+        },
+        {},
+      );
+      expect(store.claim).toHaveBeenCalledTimes(nodes.length - 1);
+      if (nodes.length === 2)
+        expect(store.claim).toHaveBeenCalledWith(large, expect.any(String));
+      expect(overflow).toHaveBeenCalledTimes(nodes.length === 1 ? 1 : 0);
+    }
+  });
+
   it('keeps health release separate from receipts, skips full suppliers, and waits for accounting', async () => {
     const bad = await serve((_req, res) => {
       res.writeHead(400, { 'content-type': 'application/json' });

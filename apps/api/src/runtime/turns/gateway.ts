@@ -32,7 +32,17 @@ export async function loadRuntime(
         x.model === node.model &&
         (x.baseUrl ?? '') === (node.baseUrl ?? ''),
     );
-    return found ? [{ ...node, apiKey: found.apiKey }] : [];
+    return found
+      ? [
+          {
+            ...node,
+            apiKey: found.apiKey,
+            contextWindowTokens:
+              found.contextWindowTokens ?? node.contextWindowTokens,
+            maxOutputTokens: found.maxOutputTokens ?? node.maxOutputTokens,
+          },
+        ]
+      : [];
   });
   if (
     !nodes.length ||
@@ -66,13 +76,13 @@ export async function beginAttempt(
         maxOutput * (price.outputTokenPricePerMillionCoins ?? 0)) /
         10000,
     ) / 100;
-  if (
-    !Number.isFinite(cap) ||
-    cap <= 0 ||
-    maxOutput < 1 ||
-    estimatedInput + maxOutput > (price.contextWindowTokens ?? 128000)
-  )
+  if (!Number.isFinite(cap) || cap <= 0 || maxOutput < 1)
     throw new TurnRejected('budget');
+  if (
+    estimatedInput + maxOutput >
+    (node.contextWindowTokens ?? price.contextWindowTokens ?? 128000)
+  )
+    throw new TurnRejected('context_limit');
   return transaction(async (db) => {
     const { wallet, held } = await lockTurnBudget(db, row.owner_user_id);
     const root = await lockMemoryRoot(scope.scopeId, db);

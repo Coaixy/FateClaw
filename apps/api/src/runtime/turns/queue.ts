@@ -129,6 +129,7 @@ export type FailureReason =
   | 'timeout'
   | 'unavailable'
   | 'withdrawn'
+  | 'context_limit'
   | 'budget'
   | 'invalid_chart'
   | 'invalid_output';
@@ -137,6 +138,8 @@ const failureMessages: Record<FailureReason | 'user_stop', string> = {
   timeout: '这次等待时间过长，已结束解读。本次不扣积分。',
   unavailable: '这次未能完成回复，本次不扣积分。你可以稍后继续提问。',
   withdrawn: '这次对话使用的资料或设置已更新，请重新提问。本次不扣积分。',
+  context_limit:
+    '本轮材料超出模型上下文容量，请精简内容或另开对话。本次不扣积分。',
   budget: '本轮预计用量超出可用额度，已停止解读。本次不扣积分。',
   invalid_chart: '这次没有生成新盘，请检查排盘信息后再试。本次不扣积分。',
   invalid_output: INVALID_OUTPUT_MESSAGE,
