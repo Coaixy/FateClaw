@@ -19,7 +19,7 @@ const apps = {
     'modules/chat/chart-thread.js',
     'modules/chat/visualization-parser-worker.js',
   ],
-  'agent-runtime': ['shared-turn.js'],
+  'agent-runtime': ['shared-turn.js', 'model-preflight.js'],
 };
 export function runtimeFiles(name) {
   const project = resolve(root, 'apps', name);

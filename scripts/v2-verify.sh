@@ -119,6 +119,7 @@ function db_statement(){
  psql -h "$tmp" -p 55484 -U letfatetest -d migration -X -v ON_ERROR_STOP=1 -Atc "$1"
 }
 db_statement "SELECT max(id) FROM schema_migrations;"
+node -e "import('./apps/agent-runtime/dist/model-preflight.js').then(m=>{if(typeof m.checkModelWindows!=='function')process.exit(1)})"
 node -e "import('./apps/agent-runtime/dist/shared-turn.js').then(module=>console.log('Engine loaded',typeof module.runSharedTurn))"
 node -e "import('./apps/api/dist/modules/chat/chart-pool.js').then(async module=>{const pool=module.chartPool(2);try{const r=await pool.compute('iching-paipan',{method:'three',numbers:[38,72,19],datetime:'2026-12-23 10:30'});console.log('Chart thread',r.benGua.guaName,r.zhiGua.guaName);if(r.benGua.guaName!=='比'||r.zhiGua.guaName!=='屯')process.exitCode=1;}finally{await pool.close()}})"
 child="$(pgrep -P "$server" -f 'app/executor.js'|head -1)"
