@@ -12,11 +12,6 @@ async function fetchMembershipOverviewSnapshot() {
   return Promise.all([billingApi.status(), billingApi.usage()]);
 }
 
-/**
- * 会员中心数据 Hook。
- *
- * @returns 服务权益状态、汇总用量、加载态和刷新函数。
- */
 export function useMembershipOverview() {
   const [billingInfo, setBillingInfo] = useState<BillingStatus | null>(null);
   const [usage, setUsage] = useState<UsageStats | null>(null);

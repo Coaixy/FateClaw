@@ -239,12 +239,9 @@ export function attachDatabase(readOnly = false): pg.Pool {
 export async function initDatabase(): Promise<void> {
   attachDatabase();
 
-  // 验证连接
   const client = await pool.connect();
   try {
     await client.query('SELECT 1');
-    // 无效手机号用户清理已改为一次性迁移（0071），由 runDatabaseMigrations 幂等执行，
-    // 不再每次启动无条件重跑破坏性硬删除。
     await runDatabaseMigrations(client);
   } finally {
     client.release();
@@ -255,9 +252,6 @@ export async function closeDatabase(): Promise<void> {
   await closeDbPool();
 }
 
-/**
- * 验证 Postgres 连接可用。readiness probe 用，超时由调用方控制。
- */
 export async function pingDatabase(): Promise<void> {
   await pool.query('SELECT 1');
 }
@@ -266,12 +260,9 @@ export async function deleteUser(userId: string): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    // Payment settlement takes the same user-before-order lock order.
     await client.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [userId]);
     await detachBillingAccount(client, userId);
-    // Every memory row cascades from the user row deleted below.
     await beginBulkMemoryRemoval(client);
-    // 删除用户作为订阅者 / 创作者 / 拥有者的全部关系数据
     await client.query(
       `DELETE FROM user_skill_subscriptions
        WHERE subscriber_id = $1
@@ -288,10 +279,8 @@ export async function deleteUser(userId: string): Promise<void> {
       userId,
     ]);
 
-    // 站内 AI Chat 使用 web:{userId}，不再依赖 accounts 行。
     const webAccountId = `web:${userId}`;
 
-    // 删除用户拥有的账号链路
     await client.query(
       `DELETE FROM conversation_logs
        WHERE account_id = $1
@@ -315,8 +304,6 @@ export async function deleteUser(userId: string): Promise<void> {
     await client.query('DELETE FROM daily_usage WHERE user_id = $1', [userId]);
     await client.query('DELETE FROM accounts WHERE owner_id = $1', [userId]);
     await client.query('DELETE FROM users WHERE id = $1', [userId]);
-    // Historic benefit receipts lose their FK when the user cascades. Delete
-    // identifying execution context after that, keeping the independent ledger.
     await client.query(
       `DELETE FROM agent_result_deliveries d USING agent_requests r
        WHERE d.request_id=r.request_id AND r.owner_user_id=$1`,
@@ -334,13 +321,6 @@ export async function deleteUser(userId: string): Promise<void> {
   }
 }
 
-/**
- * 重置用户的所有消息数据。
- *
- * @param userId 需要重置数据的用户 ID。
- * @returns 被重置的账号 ID 列表。
- * @remarks 使用软删除（标记 deleted_at）而非物理删除，以满足审查要求。
- */
 export async function resetUserData(userId: string): Promise<string[]> {
   const now = new Date().toISOString();
   const userAccounts = await getAccountsByUserId(userId);
@@ -375,5 +355,3 @@ export async function resetUserData(userId: string): Promise<string[]> {
 
   return accountIds;
 }
-
-// EOF — Persona 相关代码已删除

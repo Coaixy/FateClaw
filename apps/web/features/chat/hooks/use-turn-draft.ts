@@ -7,7 +7,6 @@ import {
 } from '@fateclaw/contracts/chat';
 import { useChatDraft } from './use-chat-draft';
 
-/** Scope each persisted choice by account and, except for the fee cap, session. */
 export function useTurnDraft(
   userId: string | undefined,
   selectedSession: string,
@@ -19,8 +18,6 @@ export function useTurnDraft(
     userId: userId,
     sessionId: 'clarify:' + selectedSession,
   });
-  // Upgrade an unsent local questionnaire to an editable draft exactly once.
-  // Previously submitted questions have replyId and must never be replayed.
   useEffect(() => {
     if (!pendingText) return;
     try {
@@ -35,9 +32,7 @@ export function useTurnDraft(
             ? draft.question
             : draft.question + '\n' + current,
         );
-    } catch {
-      /* Discard an unreadable obsolete draft. */
-    }
+    } catch {}
     setPendingText('');
   }, [pendingText, setInput, setPendingText]);
   const { input: dismissedQuestion, setInput: dismissQuestion } = useChatDraft({
@@ -51,7 +46,6 @@ export function useTurnDraft(
   const maxChargeCoins = rawLimit ? Number(rawLimit) : undefined;
   const invalidLimit =
     maxChargeCoins !== undefined && !validTurnLimit(maxChargeCoins);
-  // Single-use write permissions never survive a page reload or identity change.
   const [memoryAction, allowMemory] = useState<MemoryPermission>();
   const { input: mode, setInput: saveMode } = useChatDraft({
     userId: userId,

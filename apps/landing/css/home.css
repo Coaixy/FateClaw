@@ -1,24 +1,14 @@
-/* ============================================================
-   小奕想要三合木 · 个人主页「玄夜 · 黑金朱砂」主题
-   只被 index.html 引用。
-   设计基调:墨黑夜色 + 宣纸白文字 + 朱砂/鎏金双彩,辉光点亮画面。
-   动效原则:只动 transform 与 opacity,全部受 prefers-reduced-motion 约束。
-   ============================================================ */
-
 :root {
-  /* 玄夜色阶:带暖调的墨黑,避免纯黑 #000 */
-  --ink-950: #0f0e0c;            /* 页面底色 */
-  --ink-900: #171410;            /* 面板底色 */
-  --ink-850: #1e1a14;            /* 面板悬浮 / 高一级底色 */
-  --line: rgba(237, 230, 216, 0.16);   /* 常规描边 */
+  --ink-950: #0f0e0c;
+  --ink-900: #171410;
+  --ink-850: #1e1a14;
+  --line: rgba(237, 230, 216, 0.16);
   --line-faint: rgba(237, 230, 216, 0.08);
 
-  /* 宣纸白文字色阶 */
-  --paper: #f0e9db;              /* 主文字 */
-  --paper-dim: rgba(240, 233, 219, 0.74);  /* 次级文字 */
-  --paper-faint: rgba(240, 233, 219, 0.46); /* 弱化文字(仅用于大号或装饰) */
+  --paper: #f0e9db;
+  --paper-dim: rgba(240, 233, 219, 0.74);
+  --paper-faint: rgba(240, 233, 219, 0.46);
 
-  /* 朱砂 + 鎏金:双彩 */
   --cinnabar: #e0593f;
   --cinnabar-bright: #ef7a52;
   --cinnabar-glow: rgba(224, 89, 63, 0.22);
@@ -31,14 +21,13 @@
   --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, monospace;
 
-  --radius: 14px;                /* 全页统一圆角制度:面板 14px,按钮胶囊 */
+  --radius: 14px;
   --nav-h: 68px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
-/* 全屏翻页:根滚动容器按屏吸附,滚一下就翻一屏 */
 html {
   scroll-behavior: smooth;
   scroll-snap-type: y mandatory;
@@ -52,7 +41,6 @@ body {
   overflow-x: hidden;
 }
 
-/* 星云氛围层:朱砂与鎏金两团光晕缓慢漂移,负责"点亮"黑夜 */
 body::before {
   content: "";
   position: fixed;
@@ -71,7 +59,6 @@ body::before {
 
 ::selection { background: var(--cinnabar); color: #17110d; }
 
-/* 夜空画布:固定在最底层,由 home.js 绘制星点与流星 */
 #sky {
   position: fixed;
   inset: 0;
@@ -81,9 +68,6 @@ body::before {
 
 a { color: inherit; text-decoration: none; }
 
-/* ============================================================
-   通用版式
-   ============================================================ */
 .wrap {
   max-width: 1160px;
   margin: 0 auto;
@@ -97,7 +81,6 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: 0.04em;
   line-height: 1.35;
 }
-/* 标题下的鎏金短线,给章节一个发光的落款 */
 .sec-title::after {
   content: "";
   display: block;
@@ -116,19 +99,14 @@ a { color: inherit; text-decoration: none; }
   font-size: 1rem;
 }
 
-/* ============================================================
-   开场动画:八卦轮转 → 朱砂印章 → 幕布拉开
-   时间轴由 home.js 驱动:.stamp 进入印章阶段,.open 拉开幕布。
-   ============================================================ */
 #intro {
   position: fixed;
   inset: 0;
   z-index: 100;
   display: grid;
   place-items: center;
-  cursor: pointer;               /* 点击任意处跳过 */
+  cursor: pointer;
 }
-/* 上下两片幕布,高度略过半避免中缝露光 */
 .intro-half {
   position: absolute;
   left: 0; right: 0;
@@ -150,7 +128,6 @@ a { color: inherit; text-decoration: none; }
 }
 #intro.open .intro-center { opacity: 0; }
 
-/* 旋转细环:金环 + 朱砂缺口,罩在图阵外围 */
 .intro-ring {
   position: absolute;
   width: 340px; height: 340px;
@@ -162,7 +139,6 @@ a { color: inherit; text-decoration: none; }
 @keyframes intro-ring-spin {
   to { transform: rotate(360deg); }
 }
-/* 洛书成形时金环爆开 */
 #intro.phase2 .intro-ring {
   animation: intro-ring-burst 0.7s var(--ease-out) forwards;
 }
@@ -170,13 +146,11 @@ a { color: inherit; text-decoration: none; }
   to { transform: scale(1.7); opacity: 0; border-color: var(--cinnabar); }
 }
 
-/* 河图 / 洛书 图阵:两张 SVG 叠在同一格,阶段切换时交接 */
 .intro-chart {
   grid-area: 1 / 1;
   width: min(300px, 62vw);
   height: auto;
 }
-/* 点阵:阳数鎏金实点,阴数朱砂空心点;逐点弹出 */
 .intro-chart .dot {
   opacity: 0;
   transform-box: fill-box;
@@ -202,10 +176,8 @@ a { color: inherit; text-decoration: none; }
 @keyframes link-fade {
   to { opacity: 1; }
 }
-/* 河图阶段:页面一载入点阵就按 JS 写好的 animation-delay 依次亮起 */
 #introHetu .dot { animation: dot-pop 0.4s var(--ease-out) forwards; }
 #introHetu .link { animation: link-fade 0.5s ease forwards; }
-/* 洛书藏在底下,等 .phase2 才登场 */
 .chart-b { opacity: 0; transform: scale(1.12); }
 #intro.phase2 #introHetu {
   opacity: 0;
@@ -217,30 +189,27 @@ a { color: inherit; text-decoration: none; }
   transform: none;
   transition: opacity 0.5s ease 0.08s, transform 0.5s var(--ease-out) 0.08s;
 }
-/* 洛书点阵的弹出动画在 .phase2 时刻才挂上,时间轴从此刻起算 */
 #intro.phase2 #introLuoshu .dot { animation: dot-pop 0.4s var(--ease-out) forwards; }
 
-/* 图名落款:河图 → 洛书(JS 切字) */
 .intro-caption {
   position: absolute;
   top: calc(50% + 178px);
   font-family: var(--serif);
   font-size: 0.9rem;
   letter-spacing: 0.4em;
-  text-indent: 0.4em;            /* 抵消末字后的字距,视觉居中 */
+  text-indent: 0.4em;
   color: var(--gold-dim);
   white-space: nowrap;
   transition: opacity 0.25s ease;
 }
 
-/* 洛书成形时站名浮现 */
 .intro-tag {
   position: absolute;
   top: calc(50% + 212px);
   font-family: var(--serif);
   font-size: 0.95rem;
   letter-spacing: 0.5em;
-  text-indent: 0.5em;            /* 抵消末字后的字距,视觉居中 */
+  text-indent: 0.5em;
   color: var(--paper-dim);
   white-space: nowrap;
   opacity: 0;
@@ -249,7 +218,6 @@ a { color: inherit; text-decoration: none; }
 }
 #intro.phase2 .intro-tag { opacity: 1; transform: none; }
 
-/* 开场期间:锁滚动,导航与页码藏起,首屏内容按住不放 */
 body.intro-hold { overflow: hidden; }
 body.intro-hold .nav { transform: translateY(-110%); }
 body.intro-hold .dots { opacity: 0; }
@@ -258,15 +226,10 @@ body.intro-hold .reveal {
   transform: translateY(46px) scale(0.985) !important;
 }
 
-/* ============================================================
-   分屏与切换动效
-   home.js 观察 .snap-section,进入视口加 .in、离开移除,
-   子元素的 .reveal 因此获得"翻到才登场,翻走就退场"的双向动画。
-   ============================================================ */
 .snap-section {
   min-height: 100dvh;
   scroll-snap-align: start;
-  scroll-snap-stop: always;      /* 大力滚动也一次只翻一屏 */
+  scroll-snap-stop: always;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -281,10 +244,8 @@ body.intro-hold .reveal {
 .reveal-1 { transition-delay: 0.1s; }
 .reveal-2 { transition-delay: 0.2s; }
 .reveal-3 { transition-delay: 0.3s; }
-/* 退场时不留延迟,整屏干脆地让位 */
 .snap-section:not(.in) .reveal { transition-delay: 0s; transition-duration: 0.4s; }
 
-/* 右侧圆点页码 */
 .dots {
   position: fixed;
   right: 26px;
@@ -310,8 +271,6 @@ body.intro-hold .reveal {
   box-shadow: 0 0 12px var(--cinnabar-glow), 0 0 26px var(--cinnabar-glow);
 }
 
-/* scroll-driven 视差:支持 view() 时间线的浏览器上,
-   每屏内容随滚动位置平移缩放,翻页带纵深感;不支持则优雅降级 */
 @supports (animation-timeline: view()) {
   .hero-inner {
     animation: slide-exit linear both;
@@ -332,9 +291,6 @@ body.intro-hold .reveal {
   }
 }
 
-/* ============================================================
-   导航
-   ============================================================ */
 .nav {
   position: fixed;
   top: 0; left: 0; right: 0;
@@ -347,7 +303,6 @@ body.intro-hold .reveal {
   transition: background 0.35s ease, border-color 0.35s ease, transform 0.7s var(--ease-out);
   border-bottom: 1px solid transparent;
 }
-/* 滚过哨兵元素后落下墨色底 */
 .nav.scrolled {
   background: rgba(15, 14, 12, 0.86);
   backdrop-filter: blur(14px);
@@ -364,7 +319,6 @@ body.intro-hold .reveal {
   font-size: 1.06rem;
   letter-spacing: 0.08em;
 }
-/* 朱砂印:一个字的方章,带微光 */
 .brand .seal {
   display: grid;
   place-items: center;
@@ -391,7 +345,6 @@ body.intro-hold .reveal {
   letter-spacing: 0.06em;
   transition: color 0.25s ease;
 }
-/* 鎏金下划线从左划入 */
 .nav-links a:not(.btn)::after {
   content: "";
   position: absolute;
@@ -427,9 +380,6 @@ body.intro-hold .reveal {
 .menu-toggle.open span:nth-child(2) { opacity: 0; }
 .menu-toggle.open span:nth-child(3) { transform: translateY(-6.5px) rotate(-45deg); }
 
-/* ============================================================
-   按钮:主按钮朱砂鎏金渐变实底,次按钮描边;统一胶囊形
-   ============================================================ */
 .btn {
   position: relative;
   overflow: hidden;
@@ -449,14 +399,13 @@ body.intro-hold .reveal {
 
 .btn-primary {
   background: linear-gradient(115deg, var(--cinnabar) 20%, #e8834e 75%, var(--gold) 130%);
-  color: #17110d;                /* 深墨文字,对朱砂底对比度约 5:1 */
+  color: #17110d;
   box-shadow: 0 8px 34px var(--cinnabar-glow), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 .btn-primary:hover {
   transform: translateY(-2px);
   box-shadow: 0 12px 44px rgba(224, 89, 63, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
-/* 悬停时一道高光横扫而过 */
 .btn-primary::after {
   content: "";
   position: absolute;
@@ -480,9 +429,6 @@ body.intro-hold .reveal {
   box-shadow: 0 8px 30px rgba(233, 185, 111, 0.12);
 }
 
-/* ============================================================
-   Hero:左侧文案 + 右侧奇门罗盘
-   ============================================================ */
 .hero {
   min-height: 100dvh;
   display: flex;
@@ -501,7 +447,6 @@ body.intro-hold .reveal {
   gap: 40px;
 }
 
-/* 「三合木」印章:亥卯未三合成木局,是站名的出处 */
 .hero-seal {
   display: inline-flex;
   align-items: center;
@@ -541,7 +486,6 @@ body.intro-hold .reveal {
   letter-spacing: 0.05em;
   text-shadow: 0 0 60px rgba(240, 233, 219, 0.12);
 }
-/* 「三合木」:鎏金→朱砂流光渐变字 */
 .hero h1 .accent {
   background: linear-gradient(100deg, var(--gold-bright), var(--cinnabar) 42%, var(--gold) 72%, var(--cinnabar-bright));
   background-size: 220% 100%;
@@ -561,7 +505,6 @@ body.intro-hold .reveal {
   font-size: 1.05rem;
   color: var(--paper-dim);
 }
-/* 防止术数名词被断行拆开 */
 .nowrap { white-space: nowrap; }
 
 .hero-actions {
@@ -571,13 +514,11 @@ body.intro-hold .reveal {
   flex-wrap: wrap;
 }
 
-/* 右侧奇门罗盘:宣纸白线 + 朱砂点睛,双层辉光,home.js 附加视差倾斜 */
 .hero-compass {
   display: grid;
   place-items: center;
-  perspective: 900px;            /* 给视差倾斜提供景深 */
+  perspective: 900px;
 }
-/* 每次翻回首屏,罗盘都旋转着飞入 */
 .snap-section.in .hero-compass {
   animation: compass-arrive 1.3s var(--ease-out) both;
 }
@@ -592,7 +533,6 @@ body.intro-hold .reveal {
   filter: drop-shadow(0 0 26px rgba(224, 89, 63, 0.20)) drop-shadow(0 0 70px rgba(233, 185, 111, 0.10));
   will-change: transform;
 }
-/* 外层星宿环顺时针,内侧朱砂虚线环逆时针,双环相对旋转 */
 .hero-compass .ring-spin {
   transform-origin: 300px 300px;
   animation: compass-spin 150s linear infinite;
@@ -626,7 +566,6 @@ body.intro-hold .reveal {
   letter-spacing: 2px;
   text-anchor: middle;
 }
-/* 中宫「中」字:朱砂呼吸 */
 .hero-compass .qimen-center {
   fill: var(--cinnabar-bright);
   animation: center-pulse 3.2s ease-in-out infinite;
@@ -643,10 +582,6 @@ body.intro-hold .reveal {
   dominant-baseline: central;
 }
 
-/* ============================================================
-   一半玄学,一半代码:1 高 + 2 叠的三格拼盘
-   ============================================================ */
-/* 第二屏:垂直居中,顶部给导航让位 */
 .about { padding: calc(var(--nav-h) + 20px) 0 40px; }
 .about .wrap { width: 100%; }
 
@@ -666,7 +601,6 @@ body.intro-hold .reveal {
   padding: 34px 32px;
   transition: border-color 0.3s ease, transform 0.3s var(--ease-out), box-shadow 0.3s ease;
 }
-/* 聚光灯:home.js 把指针坐标写进 --mx/--my,鎏金光斑跟随光标 */
 .panel::before {
   content: "";
   position: absolute;
@@ -696,7 +630,6 @@ body.intro-hold .reveal {
   max-width: 30em;
 }
 
-/* 玄学面板:占满左列,带八卦环底纹 */
 .panel-mystic {
   grid-row: span 2;
   display: flex;
@@ -715,7 +648,6 @@ body.intro-hold .reveal {
   pointer-events: none;
 }
 
-/* 代码面板:等宽字体点缀 */
 .panel-code .code-line {
   margin-top: 22px;
   font-family: var(--mono);
@@ -726,13 +658,11 @@ body.intro-hold .reveal {
 .panel-code .code-line .kw { color: var(--cinnabar-bright); }
 .panel-code .code-line .str { color: var(--gold); }
 
-/* 「现在」面板:朱砂淡染 */
 .panel-now {
   background: linear-gradient(135deg, rgba(224, 89, 63, 0.14), rgba(233, 185, 111, 0.04) 62%), var(--ink-900);
   border-color: rgba(224, 89, 63, 0.24);
 }
 
-/* 行内链接:朱砂下划线 */
 .inline-link {
   color: var(--paper);
   border-bottom: 1px solid rgba(224, 89, 63, 0.6);
@@ -740,16 +670,12 @@ body.intro-hold .reveal {
 }
 .inline-link:hover { color: var(--cinnabar-bright); border-bottom-color: var(--cinnabar-bright); }
 
-/* ============================================================
-   卦象跑马灯:第三屏顶部的流动带(全页唯一 marquee)
-   ============================================================ */
 .marquee {
   margin-top: calc(var(--nav-h) + 14px);
   padding: 20px 0;
   border-top: 1px solid var(--line-faint);
   border-bottom: 1px solid var(--line-faint);
   overflow: hidden;
-  /* 两端淡出,像从黑夜里流过 */
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
 }
@@ -776,14 +702,10 @@ body.intro-hold .reveal {
   margin-right: 10px;
 }
 
-/* ============================================================
-   咨询:价格 + 联系方式的横向卡片(鎏金流光描边)
-   ============================================================ */
-/* 第三屏:跑马灯在顶、内容居中、页脚贴底 */
 .consult { justify-content: flex-start; }
 .consult-main {
   width: 100%;
-  margin: auto auto;             /* 上下 auto:在跑马灯与页脚之间垂直居中 */
+  margin: auto auto;
   padding-top: 34px;
   padding-bottom: 34px;
 }
@@ -797,7 +719,6 @@ body.intro-hold .reveal {
   border: 1px solid transparent;
   border-radius: var(--radius);
   padding: 46px 52px;
-  /* 双层背景:内层墨色填充,外层鎏金→朱砂渐变描边,流光缓慢游走 */
   background:
     linear-gradient(var(--ink-900), var(--ink-900)) padding-box,
     linear-gradient(120deg, rgba(233, 185, 111, 0.55), rgba(224, 89, 63, 0.45), rgba(233, 185, 111, 0.2), rgba(224, 89, 63, 0.55)) border-box;
@@ -809,7 +730,6 @@ body.intro-hold .reveal {
   to { background-position: 0 0, -320% 0; }
 }
 
-/* 价格:鎏金→朱砂渐变大字 */
 .consult-price {
   display: flex;
   align-items: baseline;
@@ -833,7 +753,6 @@ body.intro-hold .reveal {
   color: var(--paper-dim);
 }
 
-/* 联系方式:左侧细线分隔 */
 .consult-contact {
   border-left: 1px solid var(--line-faint);
   padding-left: 56px;
@@ -858,9 +777,6 @@ body.intro-hold .reveal {
   font-size: 1rem;
 }
 
-/* ============================================================
-   页脚
-   ============================================================ */
 footer {
   border-top: 1px solid var(--line-faint);
   padding: 26px 0 30px;
@@ -901,9 +817,6 @@ footer {
 .footer-meta a { transition: color 0.25s ease; }
 .footer-meta a:hover { color: var(--gold-bright); }
 
-/* ============================================================
-   Reduced Motion:一切动效退化为静态
-   ============================================================ */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; scroll-snap-type: y proximity; }
   .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
@@ -919,14 +832,10 @@ footer {
   .consult-main,
   .consult-card { animation: none !important; }
   .btn-primary::after { display: none; }
-  #intro { display: none; }      /* 开场动画整体免除,home.js 会同步解除 intro-hold */
+  #intro { display: none; }
 }
 
-/* ============================================================
-   响应式
-   ============================================================ */
 @media (max-width: 960px) {
-  /* 移动端内容可能超过一屏,吸附放宽为 proximity,避免内容被锁住 */
   html { scroll-snap-type: y proximity; }
   .snap-section { min-height: 100dvh; }
   .dots { right: 12px; }

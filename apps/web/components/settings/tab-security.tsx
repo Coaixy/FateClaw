@@ -37,7 +37,6 @@ function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
-/** 修改密码表单态：当前/新/确认密码及错误与提交状态。 */
 interface ChangeFormState {
   currentPassword: string;
   nextPassword: string;
@@ -64,7 +63,6 @@ const initialChangeForm: ChangeFormState = {
   submitting: false,
 };
 
-/** 修改密码表单归约器；resetSecret 在改密成功后清空三处密码输入。 */
 function changeFormReducer(
   state: ChangeFormState,
   action: ChangeFormAction,
@@ -86,13 +84,11 @@ function changeFormReducer(
   }
 }
 
-/** 找回密码表单态：图形验证码、短信验证码与新密码等。 */
 interface RecoverFormState {
   captcha: CaptchaChallenge | null;
   captchaInput: string;
   captchaLoading: boolean;
   smsCode: string;
-  /** 前端短信冷却秒数，仅用于交互反馈，真实冷却以后端为准。 */
   smsCooldown: number;
   smsSending: boolean;
   password: string;
@@ -130,13 +126,6 @@ const initialRecoverForm: RecoverFormState = {
   submitting: false,
 };
 
-/**
- * 找回密码表单归约器。
- *
- * captchaLoading 开始刷新图形验证码时同时清空已输入的验证码（对应原先
- * setCaptchaLoading(true)+setCaptchaInput('')）；cooldownTick 用于每秒递减冷却；
- * resetSecret 在重置成功后清空短信码与新密码。
- */
 function recoverFormReducer(
   state: RecoverFormState,
   action: RecoverFormAction,
@@ -296,7 +285,6 @@ export function TabSecurity() {
 
   useEffect(() => {
     if (smsCooldown <= 0) return;
-    // 前端倒计时只负责交互反馈，真实发送冷却仍以后端 Redis 为准。
     const timer = window.setInterval(() => {
       dispatchRecover({ type: 'cooldownTick' });
     }, 1000);
@@ -344,8 +332,6 @@ export function TabSecurity() {
     try {
       await authApi.changePassword(currentPassword, nextPassword);
       dispatchChange({ type: 'resetSecret' });
-      // A normal password change revokes the session. SMS recovery, below,
-      // returns a replacement token and keeps its separate refresh flow.
       logout();
       toast('success', t('pages.profile.passwordUpdated'));
       router.replace(buildLoginHref());

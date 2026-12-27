@@ -52,7 +52,6 @@ function requestLogUrl(request: FastifyRequest): string {
   if (request.url.startsWith('/api/chat-sessions/shared/'))
     return '/api/chat-sessions/shared/[private]';
   if (request.url.startsWith('/ai-chat/share')) return '/ai-chat/share';
-  // Private search text and one-use credentials must stay out of request logs.
   return /^(?:\/login(?:[/?]|$)|\/api\/auth\/invites(?:[/?]|$)|\/api\/admin\/registration-invites(?:[/?]|$)|\/api\/chat-sessions\/s\/[^/?]+\/stream(?:\?|$)|\/api\/(?:admin\/)?(?:issues|memory)(?:[/?]|$))/.test(
     request.url,
   )
@@ -155,13 +154,10 @@ export async function createApiServer(
   recovery = false,
 ): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: false, // use our own pino logger
-    // 信任反向代理以还原真实客户端 IP；否则 request.ip 取到代理 IP，
-    // 所有按 IP 的限流/验证码绑定/登录爆破锁定会坍缩成全局单桶。
+    logger: false,
     trustProxy: TRUST_PROXY,
   });
 
-  // Allow empty body with application/json content-type
   app.addContentTypeParser(
     'application/json',
     { parseAs: 'string' },
@@ -170,7 +166,6 @@ export async function createApiServer(
         const str = (body as string) || '';
         done(null, str ? JSON.parse(str) : {});
       } catch (err) {
-        // JSON.parse errors may quote credentials from the request body.
         if (err instanceof SyntaxError) {
           done(
             Object.assign(new Error('请求体不是合法的 JSON'), {
@@ -197,7 +192,6 @@ export async function createApiServer(
     },
   );
 
-  // PUBLIC_WEB_BASE_URL 已经是显式配置的用户站点公开来源，默认加入 CORS 白名单。
   const allowedOrigins = Array.from(
     new Set([...ALLOWED_ORIGINS, PUBLIC_WEB_BASE_URL].filter(Boolean)),
   );
@@ -209,7 +203,7 @@ export async function createApiServer(
   }
   const corsOptions: FastifyCorsOptions = {
     origin: (origin, cb) => {
-      if (!origin) return cb(null, true); // 同源 / curl / server-to-server
+      if (!origin) return cb(null, true);
       if (allowedOrigins.includes(origin)) return cb(null, true);
       if (
         !isProd &&
@@ -233,7 +227,6 @@ export async function createApiServer(
   app.addHook('onRequest', async (request, reply) => {
     if (!request.url.startsWith('/api/')) return;
 
-    // 用户态 API 数据不能被 CDN 或浏览器复用，否则会出现删除会话、充值积分等状态回退。
     setNoStoreHeaders(reply);
     reply.header('Vary', 'Origin, Authorization, Cookie');
   });
@@ -243,10 +236,7 @@ export async function createApiServer(
   });
   if (!recovery) await registerAiChatStreamWebSocket(app);
 
-  // Auth decorator — routes call request.requireAuth() to enforce JWT
-  app.decorateRequest('requireAuth', async () => {
-    // placeholder, overridden by onRequest hook
-  });
+  app.decorateRequest('requireAuth', async () => {});
 
   app.addHook('onRequest', async (request) => {
     request.requireAuth = async () => {
@@ -275,7 +265,6 @@ export async function createApiServer(
     };
   });
 
-  // Request logging — only log errors (4xx/5xx)
   app.addHook('onResponse', (request, reply, done) => {
     if (reply.statusCode >= 400) {
       logger.warn(
@@ -291,11 +280,8 @@ export async function createApiServer(
     done();
   });
 
-  // Error handler — log + return JSON
   app.setErrorHandler((error: FastifyError, request, reply) => {
     if (isPrematureStreamCloseError(error)) {
-      // 客户端或代理提前断开时，压缩流会抛出 ERR_STREAM_PREMATURE_CLOSE。
-      // 这类错误不代表业务处理失败，按断连记录，避免污染 500 告警。
       logger.warn(
         {
           code: (error as FastifyError & { code?: unknown }).code,
@@ -333,7 +319,6 @@ export async function createApiServer(
     return app;
   }
 
-  // Register routes
   await app.register(adminRoutes, { prefix: '/api/admin' });
   await app.register(authRoutes, { prefix: '/api/auth' });
   await app.register(accountRoutes, { prefix: '/api/account' });
@@ -347,11 +332,8 @@ export async function createApiServer(
   await app.register(paipanRoutes, { prefix: '/api/paipan' });
   await app.register(billingRoutes, { prefix: '/api/billing' });
 
-  // Liveness：进程是否存活，不依赖外部组件，k8s livenessProbe 用
   app.get('/api/health', async () => ({ status: 'ok' }));
 
-  // Readiness：进程是否能服务流量。任一外部依赖不可用即返回 503，
-  // k8s readinessProbe 用此摘除有故障的副本。
   app.get('/api/ready', async (_req, reply) => {
     const checks: Record<string, 'ok' | string> = {};
     let healthy = true;
@@ -377,13 +359,11 @@ export async function createApiServer(
     return { status: 'ready', checks };
   });
 
-  // Serve static frontend (apps/web/out/) if it exists
   const webOutDir = path.resolve(resolveProjectRoot(), 'apps', 'web', 'out');
   if (fs.existsSync(webOutDir)) {
     app.addHook('onRequest', async (request, reply) => {
       if (!isFontAssetUrl(request.url)) return;
 
-      // 字体文件体积很大，跨站嵌入时先在源站兜底拦截，避免被当成公共 CDN 使用。
       if (!shouldBlockFontAssetRequest(request, allowedOrigins)) return;
 
       return reply
@@ -411,7 +391,6 @@ export async function createApiServer(
           return;
         }
 
-        // 静态导出的 HTML 和 App Router 路由数据必须回源，避免 CDN 长时间发旧页面壳。
         if (ROUTE_DOCUMENT_FILE_PATTERN.test(filePath)) {
           setNoStoreHeaders(reply);
           return;
@@ -421,10 +400,6 @@ export async function createApiServer(
       },
     });
 
-    // 兼容生产静态导出的三类请求：
-    // 1. 直开页面时的 {path}/index.html 或旧版 {path}.html
-    // 2. App Router 客户端跳转时的 {path}.txt 路由数据短路径
-    // 3. 真正缺失的静态资源返回 404，不能错误兜底成首页
     app.setNotFoundHandler(async (request, reply) => {
       const resolution = resolveStaticExportRequest(request.url);
 

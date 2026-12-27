@@ -3,17 +3,6 @@
 import type { InputHTMLAttributes } from 'react';
 import { Search, X } from 'lucide-react';
 
-/**
- * 后台统一搜索框：左侧搜索图标 + 有内容时右侧一键清除 + 回车回调。
- *
- * 受控组件；防抖交给调用方（配合 useDebouncedValue），以便客户端过滤或重新请求自由选择。
- *
- * @param value 当前输入值。
- * @param onValueChange 输入变化回调（传纯文本）。
- * @param onEnter 回车回调，可选。
- * @param onClear 清除回调，可选；不传则默认 onValueChange('')。
- * @param placeholder 占位文案，默认「搜索」。
- */
 export function AdminSearchInput({
   value,
   onValueChange,

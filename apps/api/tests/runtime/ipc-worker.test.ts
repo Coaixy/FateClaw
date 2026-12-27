@@ -416,7 +416,6 @@ describe('Redis IPC listener lifecycle', () => {
   );
 });
 
-// Only use an explicitly supplied disposable Redis, never the application source.
 const testRedisUrl = process.env.FATECLAW_TEST_REDIS_URL;
 it.skipIf(!testRedisUrl)(
   'keeps both real IPC consumers blocking and delivers again after reconnecting',
@@ -442,11 +441,9 @@ it.skipIf(!testRedisUrl)(
     try {
       await commands.connect();
       vi.mocked(getRedis).mockReturnValue(commands);
-      // Exercise readiness with nonzero server latency as well as blocking reads.
       await commands.call('CLIENT', 'PAUSE', 50, 'ALL');
       addAccountListener(accountId);
 
-      // A second processing check proves BLMOVE completed an idle blocking cycle.
       await vi.waitFor(() => {
         expect(inspectProcessing.mock.calls.length).toBeGreaterThanOrEqual(2);
         expect(duplicate).toHaveBeenCalledTimes(3);
@@ -559,8 +556,6 @@ describe('cancelAiChatSessionRequest', () => {
         ),
       ),
     ).toMatchObject({ type: 'cancel', requestId: 'req-1' });
-    // 取消不再就地 settle(0,0)：预留保留为 charge_state='pending'，
-    // 由 billing-sweeper 按 daemon 中断响应落库的真实 usage 兜底补结算，避免取消前 token 免费。
     expect(mockSettleBillingReservation).not.toHaveBeenCalled();
     expect(mockReleaseLocalAgent).toHaveBeenCalledWith('web:user-1');
     expect(pending.resolve).toHaveBeenCalledWith(
@@ -646,7 +641,7 @@ describe('per-user metered concurrency gate', () => {
       purchasedCoins: 1,
       bonusCoins: 0,
       reservedCoins: 0,
-      availableCoins: 1, // < 5 阈值 → 进入 per-user 并发门
+      availableCoins: 1,
       inArrears: false,
     },
   };
@@ -658,7 +653,7 @@ describe('per-user metered concurrency gate', () => {
   });
 
   it('低余额用户名额已满时拒绝并发的 metered 请求', async () => {
-    mockEval.mockResolvedValueOnce(0); // per-user acquire：名额已满
+    mockEval.mockResolvedValueOnce(0);
 
     await expect(
       submitAiChatInboxRequest({
@@ -666,13 +661,12 @@ describe('per-user metered concurrency gate', () => {
         userMessage: 'hi',
         history: [],
         sessionId: 'session-1',
-        llmRuntime: effectiveRuntime, // metered
+        llmRuntime: effectiveRuntime,
         walletSnapshot: lowBalanceWallet,
         waitForResponse: false,
       }),
     ).rejects.toThrow('积分不足以同时进行多个解读');
 
-    // 被拒发生在抢全局槽之前：只有 per-user acquire 这一次 eval，且未入全局等待队列。
     expect(mockEval).toHaveBeenCalledTimes(1);
     expect(mockLpush).not.toHaveBeenCalled();
   });
@@ -687,7 +681,6 @@ describe('runtime lease lifecycle for submitted inbox requests', () => {
     vi.mocked(getUserByAccountId).mockResolvedValue({ id: 'user-1' } as never);
     vi.mocked(getUserById).mockResolvedValue({
       id: 'user-1',
-      // 健康余额：跳过 per-user 低余额并发门，本组用例只验证全局并发/租约生命周期。
       purchased_coins: 100,
       bonus_coins: 0,
       reserved_coins: 0,
@@ -865,16 +858,12 @@ describe('local agent-runtime process exit notifies in-flight AI Chat requests',
     expect(payload.requestId).toBe('req-crash-1');
     expect(payload.status).toBe('error');
     expect(payload.publicReasonCode).toBe('agent_process_exited');
-    // text 是 validateResponsePayload 的必填字段，漏掉会导致真实校验直接判定
-    // payload 无效、这条兜底静默失效（此测试 mock 掉了校验，之前没能抓住这个问题）。
     expect(payload.text).toBeTypeOf('string');
     expect(payload.text).toBe(payload.publicErrorText);
-    // 详细诊断信息（退出码/OOM 提示）应保留在内部 error 字段，不直接暴露给用户文案。
     expect(payload.error).toContain('137');
     expect(payload.error).toContain('OOM');
     expect(payload.publicErrorText).not.toContain('137');
 
-    // 未受影响账号的在途请求不应被处理，也不应从表中删除。
     expect(pending.has('req-other')).toBe(true);
   });
 

@@ -9,7 +9,6 @@ async function checkLegacyHistory() {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryRequestScope } from '@fateclaw/contracts/memory';
 
-// Unit tests must not depend on a workspace credential file.
 vi.mock('#infrastructure/env', () => ({ readEnvFile: () => ({}) }));
 
 const {

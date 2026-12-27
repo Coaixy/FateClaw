@@ -125,8 +125,6 @@ async function estimateBasis(db: Database, days = 30, legacy = false) {
     throw new RangeError('统计天数无效');
   let prefix = '';
   if (legacy) {
-    // For a pre-upgrade local copy, project in a read-only CTE without
-    // migrating the database, inserting purchase rates or reading secrets.
     const {
       rows: [schema],
     } = await db.query(

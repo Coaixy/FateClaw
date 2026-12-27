@@ -100,16 +100,6 @@ function isBoardEntry(entry: SkillContextEntryDto): boolean {
   );
 }
 
-/**
- * 判断消息是否携带可作为会话盘面的 tool_context。
- *
- * 参数：
- * - message：待检查的会话消息。
- *
- * 返回：包含官方排盘或用户自贴盘面时返回 true。
- *
- * 注意：这里只做是否可选的轻量判断，真正注入 Pi 的盘面正文由 buildSessionBoardContexts 统一重建。
- */
 export function messageHasBoardContext(message: BoardMessageLike): boolean {
   return parseStoredSkillContext(message.tool_context).some(isBoardEntry);
 }

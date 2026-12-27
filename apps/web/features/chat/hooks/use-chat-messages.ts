@@ -53,7 +53,6 @@ import { getChatTurnOutcome } from '../utils/run-state';
 import { sanitizeToolPath } from '../utils/tool-path';
 
 const DEFAULT_AI_CHAT_SESSION_TITLE = '未设置标题';
-// 单页消息加载条数;上滑到顶时按此步长向更早翻页。
 const MESSAGE_PAGE_SIZE = CHAT_MESSAGE_PAGE_SIZE;
 export type ChatMessageSendOptions = ChatSessionSendOptions;
 export { getAiChatStreamReconnectDelay } from '../utils/chat-stream';
@@ -74,11 +73,6 @@ type LoadMessagesResult =
       ok: false;
     };
 
-/**
- * 已加载会话的元信息：当前已加载哪个会话、是否被续聊门禁拦截、拦截文案。
- * 三者在 loadMessages 成功时一起写入、切换/清空会话时一起重置，属同一份快照，
- * 用 reducer 一次 dispatch 翻转，避免在同一 effect 内三连 setState 级联重渲染。
- */
 interface LoadedSessionMetaState {
   loadedSessionId: string;
   continuationBlocked: boolean;
@@ -96,7 +90,6 @@ const INITIAL_LOADED_SESSION_META: LoadedSessionMetaState = {
 };
 
 function loadedSessionMetaReducer(
-  // 该 reducer 每个分支都返回全新快照，不依赖旧 state，故参数前缀下划线表明有意未用。
   _state: LoadedSessionMetaState,
   action: LoadedSessionMetaAction,
 ): LoadedSessionMetaState {
@@ -112,14 +105,9 @@ function loadedSessionMetaReducer(
   }
 }
 
-/**
- * 请求在途状态：加载历史（loading）与发送消息（sending）两个互相独立但同属「请求是否在途」的标志。
- * 它们在切换会话时一起重置，用 reducer 翻转使该重置只需一次 dispatch，避免级联重渲染。
- */
 interface RequestStatusState {
   loading: boolean;
   sending: boolean;
-  // Only the tab that submitted this request plays the entrance.
   liveRequestId?: string;
 }
 
@@ -184,13 +172,10 @@ export function useChatMessages({
   const latestMessagesRequestRef = useRef(0);
   const foregroundLoadRequestRef = useRef<number | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
-  // 请求在途状态(loading/sending)合并到 reducer,切换会话时一次 dispatch 重置。
   const [{ loading, sending, liveRequestId }, dispatchRequestStatus] =
     useReducer(requestStatusReducer, { loading: false, sending: false });
   const [processing, setProcessing] = useState(false);
   const [awaitingRefresh, setAwaitingRefresh] = useState(false);
-  // WS 长时间静默(见 REPLY_SILENCE_THRESHOLD_MS)时置 true，驱动"回复较慢"提示 + 同步入口。
-  // 已加载会话元信息(loadedSessionId/continuationBlocked/continuationBlockMessage)合并到 reducer。
   const [
     { loadedSessionId, continuationBlocked, continuationBlockMessage },
     dispatchLoadedSessionMeta,
@@ -208,18 +193,14 @@ export function useChatMessages({
   const activeSessionRef = useRef('');
   const { run, runRef, transitionRun, acceptRunEvent } =
     useChatRun(activeSessionRef);
-  // 流式回调通过 ref 读取最新会话元数据，避免标题/更新时间变化时重建 WebSocket 连接。
   const sessionsRef = useRef(sessions);
   const previousSelectedSessionRef = useRef('');
   const sessionVisitRef = useRef(0);
-  // 持有最新 messages 引用,供 loadOlderMessages 在闭包外读取最早一条做游标。
   const messagesRef = useRef<Message[]>([]);
   const creatingRef = useRef(false);
   const disconnectStreamRef = useRef<(() => void) | null>(null);
   const sendAbortControllerRef = useRef<AbortController | null>(null);
   const interruptedStreamSessionRef = useRef<string | null>(null);
-  // 最近一次收到任意可识别 WS 流事件的时间戳；发送时先设一次初始值，
-  // 覆盖"WS 还没收到任何事件"这种起始静默状态。配合下方静默检测判断要不要提示"回复较慢"。
   const lastStreamEventAtRef = useRef<number | null>(null);
   const isPending = sending || processing || awaitingRefresh || stopping;
 
@@ -286,7 +267,6 @@ export function useChatMessages({
     sessionsRef.current = sessions;
   }, [sessions]);
 
-  // Keep the latest cursor and the send boundary in sync.
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
@@ -369,8 +349,6 @@ export function useChatMessages({
         const stillProcessing =
           data.processing && !isStreamInterrupted(sessionId);
         databaseProcessingRef.current = stillProcessing;
-        // 仅在前台(切换/刷新)时据返回条数判断是否还有更早消息;
-        // 后台轮询不改动该标记,避免大窗口刷新时误判。
         if (!isBackground) {
           setHasMore(data.messages.length >= MESSAGE_PAGE_SIZE);
         }
@@ -531,7 +509,6 @@ export function useChatMessages({
     const previousSelectedSession = previousSelectedSessionRef.current;
     previousSelectedSessionRef.current = selectedSession;
 
-    // 切换会话:重置分页窗口与状态,避免沿用上一会话的窗口大小/游标标记。
     historySessionRef.current = '';
     foregroundLoadRequestRef.current = null;
     setHistoryError(null);
@@ -610,9 +587,6 @@ export function useChatMessages({
         void loadMessages(sessionId, { background: true });
       }
 
-      // connected 只是连接层面的握手确认，不代表业务有进展，不计入静默判断——
-      // 否则断线重连本身就会不断掩盖"AI 其实一直没真正开始处理"这件事。
-      // 走到这里说明是下面这批真正表示业务进展的事件类型之一。
       lastStreamEventAtRef.current = Date.now();
       lastStreamProgressAtRef.current = lastStreamEventAtRef.current;
       if (
@@ -755,7 +729,6 @@ export function useChatMessages({
             },
           );
         }
-        // 最终事件必须把本帧最后快照立即提交，不能等下一帧后再与数据库刷新竞争。
         flushStreamingMessageUpdates();
         updateProcessing(false);
         updateAwaitingRefresh(true);
@@ -898,7 +871,6 @@ export function useChatMessages({
     updateAwaitingRefresh,
   ]);
 
-  /** Local interruption follows a successful cancellation acknowledgement. */
   const resetStreamingStateForInterrupt = useCallback(() => {
     sendAbortControllerRef.current?.abort();
     if (interruptedStreamSessionRef.current) closeStream();
@@ -928,7 +900,6 @@ export function useChatMessages({
     setStopping(true);
     transitionRun(sessionId, 'stopping');
     try {
-      // Admission must finish before cancel can target the accepted request.
       await (operation?.admission ?? admissionRef.current);
       const admittedSessionId = operation?.sessionId || sessionId;
       targetSessionId = admittedSessionId;
@@ -1047,7 +1018,6 @@ export function useChatMessages({
       transitionRun(sendingSessionId, 'queued', null);
       dispatchRequestStatus({ type: 'set-sending', value: true });
       shouldAutoScrollRef.current = true;
-      // 初始化静默计时起点，覆盖 WS 还没收到任何事件的起始状态。
       lastStreamEventAtRef.current = Date.now();
       lastStreamProgressAtRef.current = null;
       setReplySlow(false);
@@ -1185,7 +1155,6 @@ export function useChatMessages({
               );
               transitionRun(sessionId, 'idle', null);
             }
-            // The recovery panel owns this exact envelope, including a pasted board.
             return true;
           }
           if (!isCurrentOperation())
@@ -1233,8 +1202,6 @@ export function useChatMessages({
             return true;
           }
           if (sendOptions?.inputKind === 'user_pasted_board') {
-            // The sheet owns a rejected submission. Remove only its local row,
-            // leaving previous turns and uncertain deliveries untouched.
             setMessages((previous) =>
               previous.filter((row) => row.id !== optimisticUser.id),
             );
@@ -1251,7 +1218,6 @@ export function useChatMessages({
       } catch (error) {
         if (!isCurrentOperation()) return false;
         if (sendOptions?.inputKind === 'user_pasted_board') {
-          // Session creation failed before a message could be sent.
           submissionBoundaryRef.current = null;
           transitionRun(sendingSessionId, 'idle', null);
           if (error instanceof Error) onBoardRejected?.(error.message);
@@ -1305,8 +1271,6 @@ export function useChatMessages({
     [sendMessageWithOptions],
   );
 
-  // Silence is not a failure. Poll history without cancelling the original
-  // request or reissuing a chargeable turn.
   const syncProgress = useCallback(async () => {
     if (!selectedSession || stoppingRef.current) return false;
     await loadMessages(selectedSession, { background: true });

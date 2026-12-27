@@ -41,7 +41,6 @@ const LIUREN_RANDOM_SHICHEN_START_HOURS = [
 ];
 
 function getRandomLiurenShichenHour(randomNumber?: number): number {
-  // 填数字时做稳定映射，方便用户复盘；不填时才真随机抽一个今日时辰。
   const index =
     typeof randomNumber === 'number' && !Number.isNaN(randomNumber)
       ? Math.abs(Math.trunc(randomNumber)) %

@@ -1,8 +1,3 @@
-/**
- * agent-runtime 直连数据库。
- * 替代原先通过 IPC 文件同步的方式，所有数据实时从 DB 查询。
- */
-
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 
@@ -27,7 +22,6 @@ export function getAgentDbPool(): pg.Pool {
       idle_in_transaction_session_timeout: 15_000,
     });
     pool.on('error', () => {
-      // pg removes failed idle clients; subsequent operations acquire a new client.
       log('Database idle connection failed; client removed from pool');
     });
   }
@@ -40,7 +34,6 @@ function getUserIdFromWebChatRuntimeId(value: string): string | null {
   return userId || null;
 }
 
-/** 关闭连接池（进程退出时调用） */
 export async function closeAgentDb(): Promise<void> {
   if (pool) {
     await pool.end();
@@ -48,14 +41,11 @@ export async function closeAgentDb(): Promise<void> {
   }
 }
 
-// ── Soul ──
-
 export interface SoulRequestContext {
   requestId: string;
   executionId: string;
 }
 
-/** The root/request locks make a committed binding revocation precede any later Soul access. */
 async function authorizeSoulRequest(
   client: pg.PoolClient,
   accountId: string,
@@ -96,13 +86,6 @@ async function authorizeSoulRequest(
   return current.rows[0].owner_user_id;
 }
 
-/**
- * 读取账号可见的用户级 Soul。
- *
- * @param accountId 当前 agent-runtime 账号 ID；站内 AI Chat 使用 web:{userId}。
- * @returns 可注入 Pi Runtime 的 Soul 内容；未配置时返回空字符串。
- * @remarks 用户级 Soul 优先于账号级历史 Soul，确保 Dashboard 维护的是唯一长期记忆来源。
- */
 export async function querySoulContent(
   accountId: string,
   request?: SoulRequestContext,
@@ -185,13 +168,6 @@ async function readSoulContent(
     : row.account_soul_content || '';
 }
 
-/**
- * 读取当前账号对应用户是否允许 Pi 对话编辑 Soul。
- *
- * @param accountId 当前 agent-runtime 账号 ID；站内 AI Chat 使用 web:{userId}。
- * @returns true 表示本轮可以注册 edit_soul；历史账号或缺失配置默认开启。
- * @remarks 这是工具暴露层的硬权限开关，关闭时模型完全看不到 edit_soul。
- */
 export async function querySoulEditEnabled(
   accountId: string,
 ): Promise<boolean> {
@@ -220,11 +196,6 @@ export async function querySoulEditEnabled(
   );
 }
 
-/**
- * Compare the effective Soul and replace its canonical source in one transaction.
- * Locks include legacy fallback rows because they contribute to the baseHash.
- * Serialization or deadlock conflicts require a fresh read, never a blind retry.
- */
 export async function updateSoulContentDb(
   accountId: string,
   content: string,

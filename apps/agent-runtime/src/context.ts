@@ -1,16 +1,6 @@
-/**
- * Agent Runtime 运行时上下文。
- *
- * 启动时从 process.env 解析一次，之后所有模块通过 getContext() 访问。
- * 模型运行时不属于进程上下文，必须由每个 IPC 请求携带 llmRuntime。
- */
-
 export interface AgentContext {
-  /** 运行时会话键：微信为 bot ID，站内 AI Chat 为 web:{userId}。 */
   accountId: string;
-  /** 用户 ID（users.id），用于外部 API 鉴权。 */
   userId: string;
-  /** 用户时区。 */
   timezone: string;
 }
 
@@ -24,9 +14,6 @@ function requireEnv(key: string): string {
   return value;
 }
 
-/**
- * 从 process.env 解析运行时上下文。必须在进程启动时调用一次。
- */
 export function initContext(): AgentContext {
   _ctx = {
     accountId: requireEnv('FATECLAW_ACCOUNT_ID'),
@@ -37,9 +24,6 @@ export function initContext(): AgentContext {
   return _ctx;
 }
 
-/**
- * 获取已初始化的运行时上下文。未初始化时抛出错误。
- */
 export function getContext(): AgentContext {
   if (!_ctx) {
     throw new Error('AgentContext 未初始化，请先调用 initContext()');

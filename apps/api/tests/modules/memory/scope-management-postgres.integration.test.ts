@@ -67,7 +67,6 @@ describe.skipIf(!connectionString)(
       const client = await db.connect();
       try {
         await durableAgentRequestsMigration.up(client);
-        // The migration runner applies each version inside a transaction.
         await client.query('BEGIN');
         await crossConversationMemoryMigration.up(client);
         await memoryReliabilityMigration.up(client);

@@ -305,7 +305,6 @@ function withDayStem(items: unknown[], dayStem: string | undefined): unknown[] {
   });
 }
 
-/** 八字 formatter：按命盘、起运、大运和流年重排结构化结果。 */
 export const formatBaziPaipan: PaipanFormatter = (artifactData) => {
   const root = asRecord(artifactData);
   if (!root) return formatGenericPaipan(artifactData);

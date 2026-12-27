@@ -76,8 +76,6 @@ export async function executeConversationPaipan(
         operation.skill === 'iching-paipan' ||
         operation.skill === 'qimen-paipan';
       if (owner.shared || controlled) {
-        // withActiveConversationRequest holds the request row lock through
-        // computation, action and message commit. A retry cannot fork the turn.
         const {
           rows: [grant],
         } = await db.query(
@@ -116,8 +114,6 @@ export async function executeConversationPaipan(
       const inputHash = createHash('sha256')
         .update(JSON.stringify([operation.skill, canonicalInput(proposed)]))
         .digest('hex');
-      // Under the request lock, each requested system has one slot per
-      // occurrence. Identical calls replay the original receipt.
       const sameSystem = pair?.length === 2 && pair[0] === pair[1];
       if (pair) {
         const { rows } = await db.query<{ fingerprint: string }>(
@@ -225,8 +221,6 @@ export async function executeConversationPaipan(
             messageId,
           ],
         );
-        // Record the result in the same transaction as the action. Even
-        // when a retry sees the same six lines this is a distinct board id.
         await db.query(
           `UPDATE agent_requests
            SET decision = decision || jsonb_build_object('board',$2::text,'chart',$3::text,'boardOrigin','created','boards',

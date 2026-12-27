@@ -89,8 +89,6 @@ export async function freezeTurn(
     if (!claimed.rowCount)
       throw new SessionBillingConflict('这条消息已收到，请同步对话');
   }
-  // Free text is never a workflow command. Only a reply linked to an
-  // outstanding question carries server-verified fields into this turn.
   const rawQuestion = input.messageToPersist.content;
   delete input.questionReply;
   delete input.formChart;
@@ -188,8 +186,6 @@ export async function freezeTurn(
         ...(form[n].field ? { field: form[n].field } : {}),
         answer: resolved.values[i],
       }));
-      // Keep assistant-authored headings separate from user-authored values.
-      // History projects only the fields the user actually answered.
       input.userMessage = resolved.values.join('\n');
     }
   }
@@ -223,7 +219,6 @@ export async function freezeTurn(
       input.newChartPair.some((skill) => !capabilities.charts.includes(skill))
     )
       throw new SessionBillingConflict('双盘中的排盘方式不可用，请重新选择。');
-    // A new pair never silently inherits a previous current chart.
     input.sessionBoardContexts = [];
   }
   const selectedIds = input.sessionBoardContexts
@@ -254,9 +249,6 @@ export async function freezeTurn(
     [publication, manifest.profile, manifest],
   );
   let board = input.sessionBoardContexts?.find((x) => x.isCurrent);
-  // Continue the active board by identity, not by sorting the conversation
-  // again. Scope is checked here and the referenced board must still be among
-  // the authorized messages. A newly pasted or manually created chart wins.
   const previous =
     board && input.inputKind === 'normal'
       ? (
@@ -316,8 +308,6 @@ export async function freezeTurn(
       }
     }
   }
-  // A prior read is context, never an instruction or a new grant. The
-  // complete, versioned catalogue is available even without a current board.
   input.capabilities = {
     ...capabilities,
     suggestedSkillIds:
@@ -340,7 +330,6 @@ export async function freezeTurn(
   return {
     publication,
     release,
-    // Decide from the authorized request shape, never by guessing intent from prose.
     workClass:
       board ||
       input.formChart ||

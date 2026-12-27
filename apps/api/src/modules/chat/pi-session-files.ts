@@ -78,7 +78,6 @@ function fileMatchesContext(
 ): boolean {
   const found = fileContext(name, sessionId, '.jsonl');
   if (found !== null) return found.storageId === storageId;
-  // Legacy mappings may use a filename that predates the business-session suffix.
   return (
     storageId === piSessionStorageKey(sessionId) &&
     isSafeArchiveFileName(name) &&
@@ -251,7 +250,6 @@ async function listMatchingSessionFiles(
     .map((name) => path.join(sessionDir, name));
 }
 
-/** Pi session 映射文件和 jsonl 文件的存在状态。 */
 export interface PiSessionFileState {
   sessionDir: string;
   mappingFile: string;
@@ -261,7 +259,6 @@ export interface PiSessionFileState {
   hasSessionFile: boolean;
 }
 
-/** 归档到数据库的单个 Pi session jsonl 文件。 */
 export interface PiSessionArchivedFile {
   name: string;
   content: string;
@@ -269,19 +266,16 @@ export interface PiSessionArchivedFile {
   modified_at: string | null;
 }
 
-/** Pi session 文件归档负载，后续可从数据库回写到本地文件。 */
 export interface PiSessionArchivePayload {
   version: 1;
   mapping_file_name: string;
   mapping_content: string | null;
   files: PiSessionArchivedFile[];
   archived_at: string;
-  /** Missing metadata denotes the legacy generation zero. */
   context_generation?: number;
   contexts?: PiSessionArchiveContext[];
 }
 
-/** A context map contains only the opaque audience hash used in its storage key. */
 export interface PiSessionArchiveContext {
   storage_id: string;
   context_generation: number;
@@ -291,7 +285,6 @@ export interface PiSessionArchiveContext {
   file_names: string[];
 }
 
-/** conversation_logs 中保存的 Pi session 快照最小结构。 */
 export interface PiSessionSnapshotArchiveSource {
   id?: unknown;
   provider?: unknown;
@@ -301,7 +294,6 @@ export interface PiSessionSnapshotArchiveSource {
   contextAudience?: string;
 }
 
-/** 由 Pi session snapshot 回写文件后的结果。 */
 export interface PiSessionSnapshotArchiveWriteResult {
   payload: PiSessionArchivePayload;
   writtenSessionFiles: number;
@@ -309,12 +301,6 @@ export interface PiSessionSnapshotArchiveWriteResult {
   snapshotMessageCount: number;
 }
 
-/**
- * 从 trace_events 中读取最近一次 Pi session 快照。
- *
- * @param traceEvents conversation_log_payloads.trace_events。
- * @returns 可用于重建 jsonl 的 Pi session snapshot；不存在时返回 null。
- */
 export function readPiSessionSnapshotFromTraceEvents(
   traceEvents: unknown,
 ): PiSessionSnapshotArchiveSource | null {
@@ -339,7 +325,6 @@ export function readPiSessionSnapshotFromTraceEvents(
   return null;
 }
 
-/** 读取 Pi session 文件并整理成可落库的归档负载。 */
 export interface PiSessionArchiveReadResult {
   sessionId: string;
   payload: PiSessionArchivePayload;
@@ -347,13 +332,6 @@ export interface PiSessionArchiveReadResult {
   skippedUnsafeSessionFiles: string[];
 }
 
-/**
- * 读取站内 AI Chat 对应的 Pi session 文件状态。
- *
- * @param sessionId - FateClaw chat_sessions.id。
- * @returns 当前映射文件和 jsonl 文件是否存在。
- * @remarks 这里必须和 agent-runtime 的 session-manager 保持同一套命名规则。
- */
 export async function readPiSessionFileState(
   sessionId: string,
   contextGeneration?: number,
@@ -588,13 +566,6 @@ function buildPiSessionArchivePayloadFromSnapshot(
   };
 }
 
-/**
- * 读取某个 chat session 对应的 Pi session 文件内容。
- *
- * @param sessionId - FateClaw chat_sessions.id。
- * @returns 可直接存入 chat_sessions.pi_session_archive_payload 的 JSON 负载。
- * @remarks 只归档 session 目录内的 jsonl，避免被篡改的 .path 指向任意文件。
- */
 export async function readPiSessionArchiveForSession(
   sessionId: string,
   contextGeneration?: number,
@@ -604,7 +575,6 @@ export async function readPiSessionArchiveForSession(
   const audience = normalizeContextAudience(contextAudience);
   const storageId = piSessionStorageKey(sessionId, generation, audience);
   const state = await readPiSessionFileState(sessionId, generation, audience);
-  // Preserve every generation before business-session cleanup removes its files.
   const { candidates, contextMappings } = await collectSessionFiles(
     state,
     sessionId,
@@ -681,7 +651,6 @@ export async function readPiSessionArchiveForSession(
   };
 }
 
-/** Re-archiving a partially restored session must retain the other archived audiences. */
 export function mergePiSessionArchivePayload(
   sessionId: string,
   older: unknown,
@@ -743,14 +712,6 @@ export function mergePiSessionArchivePayload(
   };
 }
 
-/**
- * 将数据库中的 Pi session 归档负载回写成本地 jsonl/path 文件。
- *
- * @param sessionId - FateClaw chat_sessions.id。
- * @param payload - chat_sessions.pi_session_archive_payload 中保存的负载。
- * @returns 实际写入的 jsonl/path 数量。
- * @remarks 该函数只接受安全 basename，避免归档数据写出 session 目录。
- */
 export async function writePiSessionArchiveToFiles(
   sessionId: string,
   payload: PiSessionArchivePayload,
@@ -765,7 +726,6 @@ export async function writePiSessionArchiveToFiles(
   const missing = { writtenSessionFiles: 0, writtenMappingFile: false };
   let selected: PiSessionArchiveContext;
   if (payload.contexts === undefined) {
-    // Archives predating context maps can prove only owner generation-zero history.
     if (
       audience ||
       generation !== 0 ||
@@ -811,7 +771,6 @@ export async function writePiSessionArchiveToFiles(
 
   let writtenSessionFiles = 0;
   const writtenFileNames = new Set<string>();
-  // Retained history from another audience or generation must never re-enter this context.
   for (const file of payload.files) {
     const knownOwner = extractSessionIdFromJsonlFileName(file.name);
     const target = path.join(sessionDir, file.name);
@@ -855,14 +814,6 @@ export async function writePiSessionArchiveToFiles(
   return { writtenSessionFiles, writtenMappingFile: true };
 }
 
-/**
- * 将 conversation_logs 中的 Pi session snapshot 回写为本地 jsonl/path 文件。
- *
- * @param sessionId - FateClaw chat_sessions.id。
- * @param snapshot - conversation_log_payloads.trace_events 中的 pi_session_snapshot.session。
- * @returns 回写结果和可持久化到 chat_sessions.pi_session_archive_payload 的归档负载。
- * @remarks 这是历史数据兜底：snapshot 不是原始 jsonl，但 messages 可重建 Pi 能继续读取的线性会话。
- */
 export async function writePiSessionSnapshotArchiveToFiles(
   sessionId: string,
   snapshot: PiSessionSnapshotArchiveSource,
@@ -919,7 +870,6 @@ function snapshotMessageCount(
     : 0;
 }
 
-/** 删除单个 Pi session 文件集合后的统计结果。 */
 export interface PiSessionDeleteResult {
   sessionId: string;
   deletedMappingFile: boolean;
@@ -930,7 +880,6 @@ export interface PiSessionDeleteResult {
 
 export type PiSessionOrphanFileKind = 'dangling_path' | 'unmapped_jsonl';
 
-/** Pi session 孤儿文件候选。 */
 export interface PiSessionOrphanFileEntry {
   kind: PiSessionOrphanFileKind;
   name: string;
@@ -940,7 +889,6 @@ export interface PiSessionOrphanFileEntry {
   modified_at: string | null;
 }
 
-/** Pi session 文件系统孤儿扫描结果。 */
 export interface PiSessionOrphanFileScanResult {
   session_dir: string;
   total_files: number;
@@ -954,7 +902,6 @@ export interface PiSessionOrphanFileScanResult {
   unsafe_path_files: string[];
 }
 
-/** Pi session 孤儿文件物理删除结果。 */
 export interface PiSessionOrphanFileDeleteResult {
   deleted_path_files: number;
   deleted_jsonl_files: number;
@@ -989,13 +936,6 @@ function extractSessionIdFromJsonlFileName(name: string): string | null {
   );
 }
 
-/**
- * 删除某个 chat session 对应的 Pi session 文件。
- *
- * @param sessionId - FateClaw chat_sessions.id。
- * @returns 删除数量与异常跳过信息。
- * @remarks 只删除 session 目录内的文件，避免被篡改的 .path 指向任意路径。
- */
 export async function deletePiSessionFilesForSession(
   sessionId: string,
   contextGeneration?: number,
@@ -1056,13 +996,6 @@ export async function deletePiSessionFilesForSession(
   };
 }
 
-/**
- * 扫描 Pi session 目录中的孤儿文件候选。
- *
- * @param input - 单轮最多扫描的目录项数量。
- * @returns 文件系统分类结果；该函数只读文件，不做物理删除。
- * @remarks 只有保守识别为 FateClaw chat session 的文件才带 session_id。
- */
 export async function scanPiSessionOrphanFiles(input?: {
   limit?: number;
 }): Promise<PiSessionOrphanFileScanResult> {
@@ -1198,13 +1131,6 @@ export async function scanPiSessionOrphanFiles(input?: {
   };
 }
 
-/**
- * 删除经过 admin 服务判定为安全的 Pi session 孤儿文件。
- *
- * @param entries - 待删除的孤儿文件候选。
- * @returns 实际删除数量和二次路径校验跳过列表。
- * @remarks 调用方负责判定 DB 归档状态；这里负责最后的路径安全边界。
- */
 export async function deletePiSessionOrphanFiles(
   entries: PiSessionOrphanFileEntry[],
 ): Promise<PiSessionOrphanFileDeleteResult> {

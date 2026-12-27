@@ -6,12 +6,9 @@ import type {
 } from './types.js';
 
 export interface RequestScope {
-  /** Shared turns publish only bounded, public progress through the host. */
   shared?: boolean;
-  /** Completed provider-turn usage remains available if the outer watchdog fires. */
   partialUsage?: TokenUsage;
   requestId?: string;
-  /** 最近一次收到 Pi 流式事件、回合事件或工具事件的时间，用于判定请求是否真正停滞。 */
   lastActivityAtMs: number;
   traceEvents: TraceEventEntry[];
   traceEventsTotalBytes: number;
@@ -41,7 +38,6 @@ function backtrackUnsafeUtf16Boundary(value: string, cut: number): number {
   if (cut <= 0 || cut >= value.length) return cut;
   const previous = value.charCodeAt(cut - 1);
   const next = value.charCodeAt(cut);
-  // JS string 以 UTF-16 code unit 存储；截断点不能落在代理对中间。
   if (previous >= 0xd800 && previous <= 0xdbff) return cut - 1;
   if (next >= 0xdc00 && next <= 0xdfff) return cut - 1;
   return cut;
@@ -130,8 +126,6 @@ export function appendScopedTraceEvent(
 }
 
 export function listScopedTraceEvents(scope: RequestScope): TraceEventEntry[] {
-  // Only metrics consumed by the API and completion stamps for query-process
-  // cross the process boundary. Local diagnostics end with the request.
   return scope.traceEvents.flatMap((entry): TraceEventEntry[] => {
     if (entry.type === 'pi_turn_end')
       return [{ type: entry.type, timestamp: entry.timestamp }];

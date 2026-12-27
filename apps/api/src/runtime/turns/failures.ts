@@ -31,7 +31,6 @@ export const failureMessages = {
 } as const;
 export type FailureReason = Exclude<keyof typeof failureMessages, 'user_stop'>;
 
-// Never copy provider messages, endpoint names or upstream billing details to users.
 const publicReasons: Record<ModelFailureKind, FailureReason> = {
   authentication: 'model_config',
   permission: 'model_config',

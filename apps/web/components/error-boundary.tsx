@@ -12,10 +12,6 @@ interface Props {
   children: React.ReactNode;
 }
 
-/**
- * 顶级错误边界：拦截子树渲染异常，避免单一组件抛错导致整页白屏。
- * 提供"重试"按钮重新挂载子树；用户也可以选择刷新页面或返回首页。
- */
 export class ErrorBoundary extends React.Component<Props, State> {
   constructor(props: Props) {
     super(props);

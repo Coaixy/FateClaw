@@ -5,8 +5,6 @@ import {
   contextBudget,
 } from '@fateclaw/contracts/model-settings';
 
-/** Keep the live command, board and tools intact. Admit only complete
- * question/answer pairs, then use leftover space for earlier excerpts. */
 export function fitTurnHistory({
   runtime,
   system,

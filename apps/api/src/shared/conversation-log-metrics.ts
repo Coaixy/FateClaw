@@ -1,10 +1,3 @@
-/**
- * conversation_logs 写入失败的轻量计数器。
- *
- * storeConversationLog 是 fire-and-forget 写入：失败时调用方已 resolve pending，
- * 无法重试。这里维护一个滚动失败计数器，达到阈值时升级日志级别让 SRE 关注。
- */
-
 import { logger } from '#infrastructure/logger';
 
 const ESCALATE_THRESHOLD = 10;
@@ -25,7 +18,6 @@ export function recordConversationLogFailure(
   consecutiveFailures += 1;
   totalFailures += 1;
 
-  // 单次失败 warn；连续失败超阈值后升级 error 触发告警
   const payload = {
     ...context,
     err,

@@ -88,7 +88,6 @@ describe('conversation paipan tool', () => {
       total: 1,
       board: { promptText: '本卦：乾为天', isCurrent: true },
     });
-    // The API already owns the saved card; attaching it to the final reply would duplicate it.
     expect(
       recordExecution.mock.calls.some(([record]) => record.skillContextEntry),
     ).toBe(false);

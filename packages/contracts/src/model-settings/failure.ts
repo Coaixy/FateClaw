@@ -122,7 +122,6 @@ const FAILURE_INFO = {
 
 export type ModelFailureKind = keyof typeof FAILURE_INFO;
 
-/** Only allowlisted categories cross the provider boundary, never raw details. */
 export interface ModelFailure {
   kinds: ModelFailureKind[];
 }
@@ -199,7 +198,6 @@ const TYPED_FAILURES: Record<string, ModelFailureKind> = {
   unprocessable: 'invalid_request',
 };
 
-/** Specific provider details take precedence over lossy HTTP statuses such as 403/429. */
 export function classifyModelFailure(
   message: string,
   httpStatus?: number,
@@ -235,7 +233,6 @@ export function classifyModelFailure(
       : Number(error.code) ||
         Number(message.match(/^(?:HTTP\s+)?([45]\d{2})\b/i)?.[1]);
 
-  // Some providers return spend/quota exhaustion as a generic rate-limit error.
   if (
     typed === 'quota' ||
     /insufficient[ _-]quota|quota.*(?:exhaust|deplet)|insufficient.*(?:balance|credit)|(?:balance|credit).*(?:insufficient|exhaust|too low)|(?:spend|spending|billing|budget).*limit.*(?:exceed|reach)|(?:daily|per[ _-]?day).*(?:limit|quota).*(?:exceed|reach)|(?:limit|quota).*(?:exceed|reach).*(?:daily|per[ _-]?day)|额度不足|余额不足|配额.*(?:耗尽|用尽)/i.test(

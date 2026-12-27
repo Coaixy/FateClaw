@@ -163,7 +163,6 @@ function sync(part) {
     if (part !== 'all' && part !== app) continue;
     const dest = join(runtime, 'apps', app, 'out/');
     mkdirSync(dest, { recursive: true });
-    // Open tabs can still request chunks from the previous build.
     run('rsync', ['-a', join(project, 'apps', app, 'out/'), dest]);
   }
 }
@@ -278,8 +277,6 @@ async function up() {
   try {
     await startServices();
   } catch (error) {
-    // Leave a previously running stack alone. If provider configuration was
-    // unavailable on a cold start, don't strand extra services in the background.
     if (!owned('api')) {
       if (!hadRedis) await stop('redis');
       if (!hadPostgres && postgresRunning()) stopPostgres();

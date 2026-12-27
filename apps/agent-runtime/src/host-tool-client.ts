@@ -66,7 +66,6 @@ export function createHostToolCaller(
     if (signal?.aborted)
       return { ok: false, code: `${prefix}.CANCELLED`, error: `${noun}已取消` };
     const redis = getRedis();
-    // Blocking replies use a dedicated connection so tools cannot delay heartbeats.
     const consumer = redis.duplicate({
       commandTimeout: undefined,
       enableOfflineQueue: false,

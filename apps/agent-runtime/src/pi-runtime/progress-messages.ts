@@ -55,13 +55,11 @@ type ToolResultPreview = NonNullable<
   AiChatProgressOutboxMessage['metadata']
 >['tool_result'];
 
-// 归一化限长参数：避免工具结果把 JSONB 撑大、拖慢消息加载。
 const MAX_RESULT_ITEMS = 8;
 const MAX_TITLE_LEN = 200;
 const MAX_TEXT_LEN = 2000;
 const MAX_THINKING_LEN = 64_000;
 
-/** 把超长文本截断并标记。 */
 function truncateText(
   value: string,
   max: number,
@@ -70,7 +68,6 @@ function truncateText(
   return { text: `${value.slice(0, max)}…`, truncated: true };
 }
 
-/** 从工具入参里提取查询/搜索词，用作富卡片标题。 */
 function readToolQuery(args: unknown): string | undefined {
   if (!args || typeof args !== 'object' || Array.isArray(args)) {
     return undefined;
@@ -93,7 +90,6 @@ function readToolQuery(args: unknown): string | undefined {
   return undefined;
 }
 
-/** 从链接推导展示域名（去掉 www. 前缀）。 */
 function deriveDomain(url?: string): string | undefined {
   if (!url) return undefined;
   try {
@@ -104,7 +100,6 @@ function deriveDomain(url?: string): string | undefined {
   }
 }
 
-/** 解包 pi-runtime 工具结果的 { content:[{type:'text',text}], details } 包装。 */
 function unwrapToolOutput(result: unknown): {
   details?: Record<string, unknown>;
   text?: string;
@@ -134,7 +129,6 @@ function unwrapToolOutput(result: unknown): {
   return { details, text };
 }
 
-/** 在 details 里找第一个非空的结果数组（检索命中 / 反推候选 / 盘面列表等）。 */
 function findFirstResultArray(
   details: Record<string, unknown>,
 ): unknown[] | null {
@@ -153,7 +147,6 @@ function findFirstResultArray(
   return null;
 }
 
-/** 把结果数组归一化为时间线富卡片的 items（标题 + 右侧来源标签）。 */
 function mapResultItems(
   entries: unknown[],
 ): Array<{ title: string; url?: string; domain?: string }> {
@@ -202,13 +195,6 @@ function mapResultItems(
   return items;
 }
 
-/**
- * 把工具结果归一化为受限大小的预览。
- *
- * pi-runtime 的 result 是 { content:[{type:'text',text}], details } 包装：先解包，
- * 用 details 里的结果数组/total 产出结构化 items，否则仅在输出是人类可读文本（非 JSON）
- * 时降级为截断文本——绝不把原始 JSON 包装塞进卡片。
- */
 function normalizeToolResult(
   result: unknown,
   args: unknown,
@@ -239,7 +225,6 @@ function normalizeToolResult(
     };
   }
 
-  // 没有结果列表：仅当输出是人类可读文本（非 JSON 包装）时作为预览。
   const looksLikeJson = output.startsWith('{') || output.startsWith('[');
   if (output && !looksLikeJson) {
     const { text, truncated } = truncateText(output, MAX_TEXT_LEN);
@@ -268,7 +253,6 @@ export function buildToolProgressMessage(args: {
       : args.status === 'failed'
         ? '失败'
         : '完成';
-  // running 阶段还没有结果，只带上查询词；completed/failed 时归一化结果做富卡片。
   const preview =
     args.status === 'running'
       ? ((): ToolResultPreview => {
@@ -298,11 +282,6 @@ export function buildToolProgressMessage(args: {
   };
 }
 
-/**
- * 构造一条「思考」outbox 消息用于落库。
- *
- * @param timestamp 用回合开始时间，保证思考排在本回合工具调用之前（穿插顺序正确）。
- */
 export function buildThinkingProgressMessage(args: {
   accountId: string;
   requestId?: string;

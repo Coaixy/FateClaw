@@ -21,7 +21,6 @@ import {
   getServiceTokenUsage,
 } from '#infrastructure/repositories/service-status-repository';
 
-// This must be an explicitly supplied disposable server, never the application's DATABASE_URL.
 const connectionString = process.env.FATECLAW_TEST_SERVICE_STATUS_DATABASE_URL;
 describe.skipIf(!connectionString)(
   'shared service status PostgreSQL integration',

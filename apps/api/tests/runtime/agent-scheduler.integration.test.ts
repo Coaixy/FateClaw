@@ -52,7 +52,6 @@ describe.skipIf(!url)('execution scheduling with real Redis', () => {
     holder.redis = redis;
   });
   beforeEach(async () => {
-    // This opt-in URL must identify a disposable Redis database.
     await redis.flushdb();
     ready.mockReset().mockResolvedValue(undefined);
     retain.mockClear();

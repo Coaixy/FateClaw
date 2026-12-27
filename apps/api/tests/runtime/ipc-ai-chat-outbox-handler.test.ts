@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeRuntimeIpc } from '#runtime/ipc-security';
 
-// Unit tests must not depend on a workspace credential file.
 vi.mock('#infrastructure/env', () => ({ readEnvFile: () => ({}) }));
 
 const {
@@ -53,7 +52,6 @@ vi.mock('#infrastructure/repositories/agent-requests-repository', () => ({
 vi.mock('#infrastructure/db', () => ({
   getAllAccounts: vi.fn(),
   getUserById: vi.fn(),
-  // 「先落库后结算」的扣费金额回填路径。
   mergeMessageMetadata: vi.fn(async () => undefined),
   storeConversationLog: mockStoreConversationLog,
   storeMessage: mockStoreMessage,

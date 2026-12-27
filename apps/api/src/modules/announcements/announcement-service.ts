@@ -87,7 +87,6 @@ export async function saveAnnouncement(
   const poll = existing
     ? ((await getAnnouncementPolls([id])).get(id) ?? null)
     : null;
-  // A timed-out PUT may have committed. Replaying the same write must not republish it.
   if (
     existing &&
     existing.revision === input.expected_revision + 1 &&

@@ -7,8 +7,6 @@ import {
 } from './request-scope.js';
 import type { TraceEventEntry } from './types.js';
 
-// Activity drives the watchdog independently of logging. Only warnings and
-// errors need the host logger. Never serialize routine prompts or tool args.
 export function traceEvent(
   event: Record<string, unknown>,
   scope?: RequestScope,
@@ -42,7 +40,6 @@ export function traceEvent(
   } else if (type === 'pi_session_started') {
     fields = { builtinToolsDisabled: event.builtinToolsDisabled };
   } else if (type === 'pi_compaction_end') {
-    // Local lifecycle signals never include the conversation summary.
     const data = event.event as
       { aborted?: boolean; result?: { tokensBefore?: number } } | undefined;
     fields = {

@@ -43,7 +43,6 @@ export function AnnouncementDialog({ enabled }: { enabled: boolean }) {
       ).some((dialog) => !dialog.querySelector('[data-site-announcement]'));
       setAvailable(!otherDialog);
     };
-    // Defer operational notices until onboarding or another active dialog finishes.
     const observer = new MutationObserver(sync);
     observer.observe(document.body, {
       childList: true,

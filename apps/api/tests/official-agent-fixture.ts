@@ -2,7 +2,6 @@ import { memoryFeedbackMigration } from '#infrastructure/migrations/versions/011
 import type pg from 'pg';
 import { officialAgentMigration } from '#infrastructure/migrations/versions/0112-official-agent';
 
-// Older module fixtures bootstrap only the handful of tables they exercise.
 export async function installOfficialAgentFixture(client: pg.PoolClient) {
   await client.query(`
  CREATE TABLE IF NOT EXISTS platform_skill_trash(skill_id text);

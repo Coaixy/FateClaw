@@ -1,4 +1,3 @@
-/* Four data groups use the same positions for label, amount and context. */
 .desk-figures,
 .desk-revenue dl {
   display: grid;

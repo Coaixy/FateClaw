@@ -9,15 +9,8 @@ import { reverseGanzhiForPaipan } from '#modules/chat/ganzhi-reverse-service';
 import { getUserById } from '#infrastructure/db';
 import { fixedWindowRateLimit } from './rate-limit.js';
 
-/** 免登录排盘端点（preview / ganzhi-reverse）的每分钟按 IP 限流额度。 */
 const PAIPAN_PUBLIC_RATE_LIMIT_PER_MIN = 60;
 
-/**
- * 免登录排盘端点的按 IP 固定窗口限流 preHandler。
- *
- * preview 每次写一个 30 分钟 TTL 的 Redis 预览记录、ganzhi-reverse 触发真实计算，
- * 游客可达且原本无限流，需防高频刷量堆爆 Redis / 占用算力。
- */
 async function paipanPublicRateLimit(
   request: FastifyRequest,
   reply: FastifyReply,
@@ -56,7 +49,6 @@ async function resolveOptionalUserId(
   }
 
   try {
-    // 预览仍允许游客使用；只有请求携带有效 token 时，才把预览绑定到用户。
     await request.jwtVerify();
     if (typeof request.user.authTokenVersion !== 'number') {
       return undefined;
@@ -77,10 +69,6 @@ async function resolveOptionalUserId(
   }
 }
 
-/**
- * 注册排盘 HTTP 路由。
- * catalog 和 preview 保持公共访问；commit 必须登录后才能写入会话。
- */
 export async function paipanRoutes(app: FastifyInstance): Promise<void> {
   app.get('/catalog', async (_request, reply) => {
     const result = await listDirectPaipanCatalogForOwnedUser();

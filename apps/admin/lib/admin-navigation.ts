@@ -14,9 +14,6 @@ export function normalizeAdminPathname(pathname: string): string {
     : pathname || '/';
 }
 
-/**
- * 将管理后台 href 转成静态导出可直接访问的文档链接。
- */
 export function toAdminDocumentHref(href: string): string {
   const { pathname, search } = splitHref(href);
   const localPathname = normalizeAdminPathname(pathname);
@@ -29,16 +26,10 @@ export function toAdminDocumentHref(href: string): string {
   return `${normalizedPathname}${search}`;
 }
 
-/**
- * 使用静态文档路径执行整页替换跳转。
- */
 export function replaceAdminDocument(href: string) {
   window.location.replace(toAdminDocumentHref(href));
 }
 
-/**
- * 判断一个管理员 scope 集合是否满足目标能力。
- */
 export function hasAdminScope(
   scopes: readonly AdminScope[],
   required: AdminScope,
@@ -46,9 +37,6 @@ export function hasAdminScope(
   return scopes.includes('admin:*') || scopes.includes(required);
 }
 
-/**
- * 返回本地管理路径所需的最小 scope。
- */
 export function getRequiredAdminScopeForPath(
   pathname: string,
 ): AdminScope | null {
@@ -69,9 +57,6 @@ export function getRequiredAdminScopeForPath(
   return 'admin:*';
 }
 
-/**
- * 判断当前管理端 session 是否能访问指定本地路径。
- */
 export function canAdminSessionAccessPath(
   session: Pick<AdminSession, 'scopes'>,
   pathname: string,

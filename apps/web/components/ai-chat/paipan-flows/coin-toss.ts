@@ -1,5 +1,3 @@
-// The three faces are kept only in this sheet. Submit their sums to the
-// existing six-line API, in casting order from the bottom to the top.
 type Face = 2 | 3;
 export type Toss = readonly [Face, Face, Face];
 

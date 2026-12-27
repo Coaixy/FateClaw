@@ -42,7 +42,6 @@ import { normalizeChatSessionMessageBody } from '#modules/chat/pasted-board-inpu
 export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
   await journalRoutes(app);
   await bookmarkRoutes(app);
-  // GET /api/chat-sessions — 列出当前用户的站内 AI Chat 会话；可选 ?client_id= 只看某客户
   app.get<{
     Querystring: { client_id?: string };
   }>('/', async (request, reply) => {
@@ -80,7 +79,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // GET /api/chat-sessions/by-client/:clientId — 某客户名下全部会话（活跃 + 已归档）
   app.get<{
     Params: { clientId: string };
   }>('/by-client/:clientId', async (request, reply) => {
@@ -95,7 +93,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // GET /api/chat-sessions/shared/:token — 通过私密分享令牌查看只读会话
   app.get<{
     Params: { token: string };
   }>('/shared/:token', async (request, reply) => {
@@ -107,7 +104,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // A lost creation response is recovered by an owner-scoped read only.
   app.get<{ Params: { id: string }; Querystring: { temporary?: string } }>(
     '/created/:id',
     async (request, reply) => {
@@ -125,7 +121,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // POST /api/chat-sessions — 创建当前用户的站内 AI Chat 会话
   app.post<{
     Body: { title?: string; temporary?: boolean; submission_id?: string };
   }>('/', async (request, reply) => {
@@ -169,7 +164,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // PATCH /api/chat-sessions/s/:sessionId — 更新会话标题
   app.patch<{
     Params: { sessionId: string };
     Body: { title: string };
@@ -190,7 +184,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // DELETE /api/chat-sessions/s/:sessionId — 归档会话（保留旧 DELETE 路径）
   app.delete<{
     Params: { sessionId: string };
   }>('/s/:sessionId', async (request, reply) => {
@@ -205,7 +198,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // POST /api/chat-sessions/s/:sessionId/restore — 恢复已归档会话
   app.post<{
     Params: { sessionId: string };
   }>('/s/:sessionId/restore', async (request, reply) => {
@@ -271,7 +263,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // GET /api/chat-sessions/s/:sessionId/messages — 获取会话消息
   app.get<{
     Params: { sessionId: string };
     Querystring: { limit?: string; before?: string; before_id?: string };
@@ -309,7 +300,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // GET /api/chat-sessions/s/:sessionId/boards — List selectable board summaries.
   app.get<{
     Params: { sessionId: string };
   }>('/s/:sessionId/boards', async (request, reply) => {
@@ -324,7 +314,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // GET /api/chat-sessions/s/:sessionId/messages/:messageId/query-process — 用户态查询过程（脱敏）
   app.get<{
     Params: { sessionId: string; messageId: string };
   }>(
@@ -343,7 +332,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // POST /api/chat-sessions/s/:sessionId/messages — 发送消息
   app.post<{
     Params: { sessionId: string };
     Body: ChatSessionSendRequestDto;
@@ -351,7 +339,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     '/s/:sessionId/messages',
     {
       config: {
-        // 这个接口会等待 AI 完整回复；断连时压缩流容易产生 Premature close 噪声。
         compress: false,
       },
     },
@@ -437,7 +424,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // POST /api/chat-sessions/s/:sessionId/messages/cancel — 中断当前 AI Chat 输出
   app.post<{
     Params: { sessionId: string };
     Body: { request_id?: string };

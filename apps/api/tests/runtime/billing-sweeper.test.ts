@@ -186,7 +186,6 @@ describe('billing sweeper', () => {
         request_id: 'req-lost',
         user_id: 'user-1',
         charge_state: 'pending',
-        // 3 小时前，远超 2 小时丢失阈值，且无对话日志。
         created_at: isoMinutesAgo(180),
       },
     ]);
@@ -206,7 +205,6 @@ describe('billing sweeper', () => {
         request_id: 'req-maybe-inflight',
         user_id: 'user-1',
         charge_state: 'pending',
-        // 30 分钟前：超过最小处理年龄但远未到丢失阈值，且暂无日志。
         created_at: isoMinutesAgo(30),
       },
     ]);

@@ -1,4 +1,3 @@
-/* Mode state stays in the navigation bar, separate from message content. */
 .lf-title:has(.lf-mode) {
   display: flex;
   overflow: visible;
@@ -65,7 +64,6 @@
   }
 }
 
-/* Account overview and tasks. */
 .lf-page:has(.ui-page > header.ui-page-head) {
   background:
     radial-gradient(
@@ -344,7 +342,6 @@
     transition: none;
   }
 }
-/* Group account controls according to what they change. */
 .lf-page .ui-settings-page {
   gap: 20px;
 }
@@ -594,7 +591,6 @@
   }
 }
 
-/* A writing surface with the title and body on separate baselines. */
 .lf-feedback-paper {
   isolation: isolate;
   position: relative;

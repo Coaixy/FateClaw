@@ -51,11 +51,6 @@ export async function createUser(user: User): Promise<void> {
   await createUserUsing(getDbPool(), user);
 }
 
-/**
- * 在指定 queryable 上创建用户。
- *
- * 用于注册时把用户创建和邀请关系绑定放进同一个数据库事务。
- */
 export async function createUserUsing(
   queryable: DbQueryable,
   user: User,
@@ -85,14 +80,6 @@ export interface AdminUsersPageRow {
   total: number;
 }
 
-/**
- * 管理后台分页查询用户，并支持按手机号或用户 ID 搜索。
- *
- * @param opts.limit 每页数量，调用方负责限制上限。
- * @param opts.offset 起始偏移。
- * @param opts.query 搜索关键词；匹配手机号或用户 ID。
- * @returns 当前页用户和匹配总数。
- */
 export async function listUsersPageForAdmin(opts: {
   limit: number;
   offset: number;
@@ -103,8 +90,6 @@ export async function listUsersPageForAdmin(opts: {
   let index = 1;
   const trimmedQuery = opts.query?.trim();
   if (trimmedQuery) {
-    // 手机号 / ID 一律按子串匹配且不区分大小写：支持搜手机号中间几位（如「23」命中「1234」），
-    // 而非仅前缀。（原先纯数字/字母的查询走前缀 LIKE 'q%'，导致输入手机号中段搜不到。）
     where.push(`(u.phone ILIKE $${index} OR u.id ILIKE $${index})`);
     values.push(`%${trimmedQuery}%`);
     index += 1;
@@ -166,11 +151,6 @@ export async function updateUserPasswordHash(
   return user;
 }
 
-/**
- * 读取用户级 Soul 自定义人格。
- *
- * 用户级 Soul 独立于微信账号，主要服务站内 AI Chat 的 web runtime。
- */
 export async function getUserSoulContent(userId: string): Promise<string> {
   const row = await queryOne<{ soul_content: string | null }>(
     getDbPool(),
@@ -180,11 +160,6 @@ export async function getUserSoulContent(userId: string): Promise<string> {
   return row?.soul_content ?? '';
 }
 
-/**
- * 读取用户级 Soul 是否允许对话编辑。
- *
- * 新老库默认都视为开启，避免迁移前后的用户行为突然变化。
- */
 export async function getUserSoulEditEnabled(userId: string): Promise<boolean> {
   const row = await queryOne<{ soul_edit_enabled: boolean | null }>(
     getDbPool(),
@@ -194,11 +169,6 @@ export async function getUserSoulEditEnabled(userId: string): Promise<boolean> {
   return row?.soul_edit_enabled ?? true;
 }
 
-/**
- * 更新用户级 Soul 自定义人格。
- *
- * 调用方必须已完成用户身份校验，避免跨用户写入运行时人格。
- */
 export async function updateUserSoulContent(
   userId: string,
   content: string,
@@ -231,16 +201,10 @@ export async function updateUserSoulContent(
   }
 }
 
-/** Hash of the exact stored bytes; the web editor sends it back as `base_hash`. */
 export function soulHash(content: string): string {
   return createHash('sha256').update(content, 'utf8').digest('hex');
 }
 
-/**
- * 更新用户级 Soul 的对话编辑权限。
- *
- * 关闭后 Pi Runtime 不再注册 edit_soul，模型无法在对话中写入 Soul。
- */
 export async function updateUserSoulEditEnabled(
   userId: string,
   enabled: boolean,

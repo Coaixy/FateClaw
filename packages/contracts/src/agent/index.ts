@@ -1,4 +1,3 @@
-/** Both processes use the same V2 execution deadlines, including replayed requests. */
 export const AGENT_STALL_MS = 8 * 60_000;
 export const AGENT_MAX_DURATION_MS = 25 * 60_000;
 
@@ -15,7 +14,6 @@ export interface HistoryMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp?: string;
-  /** 结构化工具/skill 结果，供模型上下文复用。 */
   toolContext?: Array<{
     skill: string;
     output: string;
@@ -33,7 +31,6 @@ export interface UserPastedBoardInput {
   question: string;
 }
 
-/** Pi runtime 可选的思考等级，缺省时由 runtime 按 medium 处理。 */
 export const PI_THINKING_LEVELS = [
   'off',
   'minimal',
@@ -153,7 +150,6 @@ export const DEFAULT_AGENT_PROFILE: AgentProfile = {
   tools: '普通聊天无需起盘。解读时先查最相关的技能，已有盘面优先复用。',
 };
 export interface OfficialSkillRef {
-  /** Empty means use the title and scope to infer relevance. */
   chart?: string;
   aliases?: string[];
   isDefault?: boolean;
@@ -169,9 +165,7 @@ export interface OfficialSkillRef {
 }
 export interface AgentCapabilities {
   profile: AgentProfile;
-  /** All published entries available to the turn, without file bodies. */
   skills: OfficialSkillRef[];
-  /** Optional recommendations, not grants. An empty match does not hide the catalogue. */
   suggestedSkillIds?: string[];
   charts: string[];
 }
@@ -183,7 +177,6 @@ export interface AgentRequestData {
   skipMemory?: boolean;
   maxChargeCoins?: number;
   newChartPair?: [string, string];
-  /** Verified fields from the one form answered in this turn. */
   questionReply?: Array<{
     title: string;
     answer: string;

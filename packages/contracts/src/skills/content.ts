@@ -1,4 +1,3 @@
-// Server-only content protocol shared by the API and agent-runtime.
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 

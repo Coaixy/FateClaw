@@ -6,7 +6,6 @@ import {
 
 export interface PublicErrorInfo {
   publicMessage: string;
-  /** 机器可读的失败原因码，取值集合由 contracts 统一约束。 */
   publicReasonCode: PublicReasonCode;
   debugReason?: string;
 }

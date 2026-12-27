@@ -306,8 +306,6 @@ export async function resolveSkills(
   return entries;
 }
 
-// The authoritative connection stays in the current pool. A historical pin
-// can restore a model name but cannot restore an old credential or endpoint.
 export function resolvePool(
   current: Current,
   plan: SitePlan,

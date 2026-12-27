@@ -47,12 +47,10 @@ export interface RechargeOrderRow {
   updated_at: string;
 }
 
-/** 管理后台充值订单列表行，附带用户手机号便于人工核对。 */
 export interface AdminRechargeOrderRow extends RechargeOrderRow {
   user_phone: string | null;
 }
 
-/** 管理后台充值订单列表响应。 */
 export interface AdminRechargeOrderListResult {
   orders: AdminRechargeOrderRow[];
   total: number;
@@ -242,12 +240,6 @@ export async function listRechargeOrdersByUserId(
   return (rows as RechargeOrderRow[]).map(normalizeRechargeOrderRow);
 }
 
-/**
- * 查询管理后台使用的全局充值订单列表。
- *
- * @param opts - 可按用户、订单状态和支付方式筛选，并支持分页。
- * @returns 订单列表与匹配总数；每行附带用户手机号。
- */
 export async function listRechargeOrdersForAdmin(
   opts: {
     userId?: string;
@@ -329,8 +321,6 @@ export async function settleRechargeOrderPaid(input: {
   const client = await getDbPool().connect();
   try {
     await client.query('BEGIN');
-    // Lock the user before its order, matching deletion and recharge triggers.
-    // Re-read the order after waiting: deletion may have detached it meanwhile.
     const owner = await client.query<{ user_id: string | null }>(
       'SELECT user_id FROM recharge_orders WHERE trade_id=$1',
       [input.tradeId],
@@ -353,7 +343,6 @@ export async function settleRechargeOrderPaid(input: {
       throw new Error('补充积分订单不存在');
     }
 
-    // 支付平台通知可能重复到达，已入账订单直接返回，保证幂等。
     if (order.status === 'paid') {
       await client.query('COMMIT');
       return normalizeRechargeOrderRow(order);

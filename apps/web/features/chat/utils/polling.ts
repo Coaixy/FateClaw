@@ -2,7 +2,6 @@ const RECOVERY_POLL_INTERVAL_MS = 1_200;
 const STREAM_RECONCILE_INTERVAL_MS = 15_000;
 const STREAM_PROGRESS_GRACE_MS = 5_000;
 
-/** A connected socket alone cannot prove that business events are arriving. */
 export function shouldPollChatMessages(options: {
   now: number;
   lastPollAt: number | null;

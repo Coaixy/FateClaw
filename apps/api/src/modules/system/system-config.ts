@@ -271,8 +271,6 @@ function normalizeOfficialBaseUrl(value: string | null): string | null {
 export async function saveOfficialModelSettings(
   input: AdminModelSettingsUpdateDto & { actor?: string },
 ): Promise<AdminModelSettingsOverviewDto> {
-  // Check URL syntax first, then run all four request shapes on the server
-  // even when a client bypasses the interactive preview.
   for (const node of input.nodes) normalizeOfficialBaseUrl(node.base_url);
   const check = await preflightModels(input.nodes);
   if (!check.ok)

@@ -3,9 +3,6 @@
 import { useEffect } from 'react';
 import { replaceAdminDocument } from '@/lib/admin-navigation';
 
-/**
- * 兼容旧系统配置入口，避免已有书签访问到空页面。
- */
 export default function AdminSystemConfigRedirectPage() {
   useEffect(() => {
     replaceAdminDocument('/system/models');

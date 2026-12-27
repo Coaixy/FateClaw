@@ -88,16 +88,6 @@ interface PiSessionBoardDetails {
   error?: string;
 }
 
-/**
- * 创建会话盘面读取工具所需的依赖。
- *
- * 参数：
- * - requestScope：当前请求作用域。
- * - recordExecution：工具执行记录回调。
- * - sessionBoards：本轮 Pi 请求可见的盘面集合。
- *
- * 注意：本工具只读取当前请求已授权注入的盘面，不访问数据库或任意文件。
- */
 export interface CreatePiSessionBoardToolOptions extends PiToolRuntimeOptions {
   sessionBoards: SessionBoardContext[];
 }
@@ -172,8 +162,6 @@ function buildSummary(board: SessionBoardContext, index: number): BoardSummary {
   };
 }
 
-// The app keeps the full artifact. Creation sends the formatted board once.
-// A detail read also supplies the underlying fields within its size limit.
 export function buildSessionBoardDetail(
   board: SessionBoardContext,
   index: number,
@@ -263,13 +251,6 @@ function findBoard(
   return { error: '当前会话没有可读取的盘面。' };
 }
 
-/**
- * 创建 Pi 的当前会话盘面只读工具。
- *
- * 参数：CreatePiSessionBoardToolOptions。
- * 返回：可注册到 Pi customTools 的 get_session_board 工具定义。
- * 注意：mode=list 用于发现盘面；mode=detail 用于读取单个盘面的完整事实材料。
- */
 export function createPiSessionBoardTool(
   options: CreatePiSessionBoardToolOptions,
 ): PiToolDefinition {

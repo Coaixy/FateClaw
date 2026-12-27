@@ -35,7 +35,6 @@ async function serve(
 
 function runtime(baseUrl: string, apiKey: string): LlmRuntimeSnapshot {
   return {
-    // Synthetic host-managed provider; BYOK private-address rejection stays enabled.
     source: 'official',
     billingMode: 'none',
     modelConfigId: 'synthetic',

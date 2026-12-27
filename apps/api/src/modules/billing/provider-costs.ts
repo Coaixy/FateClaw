@@ -1,8 +1,6 @@
 import { publicEstimates } from './public-estimates.js';
 import { getDbPool } from '#infrastructure/db-pool';
 
-// Each supplier call counts once, including retries and calls with no charge to
-// the user. Aggregate separately to avoid multiplying a turn's revenue by its calls.
 export async function costReport() {
   const db = getDbPool();
   const {

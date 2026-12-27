@@ -9,8 +9,6 @@ type SendUserPastedBoardMessage = (
   request: Pick<UserPastedBoardRequest, 'inputKind' | 'pastedBoard'>,
 ) => Promise<boolean>;
 
-// A false result is safe to edit. A true result includes admission still
-// being reconciled by the chat hook, which must never trigger a second POST.
 export async function startUserPastedBoardSubmission({
   pastedBoard,
   sendMessage,

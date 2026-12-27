@@ -58,8 +58,6 @@ export function castMethodName(value: unknown) {
     : undefined;
 }
 
-/** With four or five changes the engine's reading uses the stationary
- * positions in the changed hexagram. Positions in the engine are 1-based. */
 export function jingzhanLines(moving: readonly number[]) {
   const changed = moving.length === 4 || moving.length === 5;
   return {
@@ -80,8 +78,6 @@ export function movingLineNames(code: string) {
   );
 }
 
-/** Only an official board can attest to a cast. A pasted document, a previous
- * answer or a six-digit string in chat is never a source for this receipt. */
 export function readHexagram(board?: SessionBoardContext) {
   if (
     board?.source !== 'official_paipan' ||
@@ -171,8 +167,6 @@ export function describeHexagram(cast: Hexagram) {
       ? '原始报数为 ' + cast.castNumbers.join('、') + '。'
       : '',
     '爻码自下而上为 ' + code + '。本卦为' + name + '。',
-    // Spell out each verified position. The formatter displays its rows
-    // top-down, whereas the compact cast code starts at the bottom.
     positions
       .map(
         (position, i) =>

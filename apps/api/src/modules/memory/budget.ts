@@ -177,8 +177,6 @@ async function settleStoredMemoryBudget(
   return true;
 }
 
-// Only release a reservation rejected *before* dispatch. Never turn a lost
-// provider receipt into free usage or reclaim a reservation twice.
 export async function releaseUnsentMemoryBudget(
   reservation: MemoryBudgetReservation,
 ) {

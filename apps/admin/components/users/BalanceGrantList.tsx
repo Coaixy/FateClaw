@@ -23,9 +23,6 @@ function formatDate(iso: string | null) {
   });
 }
 
-/**
- * 展示用户赠送余额批次，帮助管理员确认来源、剩余、状态和过期时间。
- */
 export function BalanceGrantList({
   grants,
   loading,

@@ -53,9 +53,9 @@ import { BottomSheet, Button, ChoiceGroup, SheetActions } from '@fateclaw/chat-u
 
 ## 维护与检查
 
-- 设置、记忆、反馈、历史和会员使用 `ui-page`、`ui-page-head`、`ui-block`。输入区与提交操作使用 `ui-form`、`ui-submit`。标题、辅助字和空列表分别由页面标题、`ui-muted`、`ui-blank` 统一控制。
+- 设置、记忆、反馈、历史和钱包使用 `ui-page`、`ui-page-head`、`ui-block`。输入区与提交操作使用 `ui-form`、`ui-submit`。标题、辅助字和空列表分别由页面标题、`ui-muted`、`ui-blank` 统一控制。
 - [个人导航测试](../../../../../apps/web/tests/components/issues/personal-navigation.test.tsx)覆盖菜单范围、旧档案入口、语言切换、反馈草稿和失败重试。
 - [排盘入口](../../../../../apps/web/components/ai-chat/chart-catalog.tsx) 只列出服务端允许的术数。[排盘面板](../../../../../apps/web/components/ai-chat/paipan-sheet.tsx) 管理预览与提交，[草稿状态](../../../../../apps/web/components/ai-chat/paipan-sheet-state.ts) 按术数隔离。新增排盘方式复用表单字段和现有提交流程。
 - 颜色、圆角、控件高度、边距、焦点与动效在组件库维护。修改主题需检查浅色、深色、减少动态效果，以及手机和桌面的日夜山水裁切。中文标题与回答的字体由[用户站样式](../../../../../apps/web/app/typography.css)加载，管理站嵌入的会话沿用宿主样式。
 - [组件与状态测试](../../../../../apps/web/tests/components/ai-chat/chart-dialog.test.tsx) 覆盖菜单、单选组、禁用及草稿。运行中检查小屏、软键盘、长标签、嵌套弹层、焦点恢复和完整预览。
-- [实际页面与验证记录](../../../../../docs/letfate/implementation.md) 记录了当前使用范围。开发者中心、运营后台和专用盘面绘图保留各自业务布局。
+- 按[六爻预览示例](../../../../../docs/letfate/README.md#试算一卦)检查工具面板、参数输入和结果卡。修改共享组件后，在管理站的消息详情中核对相同盘面的显示效果。

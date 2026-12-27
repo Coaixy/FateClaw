@@ -100,8 +100,6 @@ export function ModelEditor({
       original.base_url !== (node.base_url?.trim() || null) ||
       (original.pi_api === 'anthropic-messages' &&
         original.auth_mode !== (node.auth_mode ?? 'anthropic_api_key')));
-  // The saved key is for display only. A settings edit should never
-  // copy a provider reference into local storage or change another node.
   const keyValue = node.api_key ?? (changedConnection ? '' : (savedKey ?? ''));
   const needsKey = node.enabled || !!original?.has_secret;
   const loadingKey = savedKey === null;

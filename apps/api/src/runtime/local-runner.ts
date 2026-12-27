@@ -1,10 +1,4 @@
 import { capacityChanged } from './capacity-signal.js';
-/**
- * 本地模式 agent-runtime 管理。
- *
- * 用 spawn 直接运行 agent-runtime daemon 进程，跳过 Docker。
- * 环境变量通过 agent-env.ts 统一构建，只传递契约内的字段。
- */
 import { type ChildProcess, spawn } from 'child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'fs';
@@ -24,25 +18,9 @@ const LOCAL_AGENT_FORCE_KILL_DELAY_MS = 10_000;
 const LOCAL_AGENT_HEARTBEAT_STARTUP_GRACE_MS = 30_000;
 const LOCAL_AGENT_HEARTBEAT_CHECK_MS = 10_000;
 const LOCAL_AGENT_HEARTBEAT_MISS_LIMIT = 2;
-/**
- * 宿主整体停机（shutdown）场景的强杀延迟：必须大于 daemon 的优雅 drain 上限
- * （apps/agent-runtime/src/daemon.ts 的 SHUTDOWN_DRAIN_MS = 30s），否则子进程
- * 正在排空的 in-flight 请求会被提前 SIGKILL、响应丢失。
- */
 const LOCAL_AGENT_SHUTDOWN_FORCE_KILL_DELAY_MS = 35_000;
-/** stopAllLocalAgents 等待全部子进程退出的上限（略大于 shutdown 强杀延迟）。 */
 const LOCAL_AGENT_SHUTDOWN_WAIT_MS = 36_000;
-/**
- * 子进程 stdout 就绪信号：daemon.ts 连上 Redis、具备处理请求能力后会打印这行。
- * spawn() 不报错只代表进程被创建成功，不代表它已经能干活——等这个信号才算数。
- */
 const LOCAL_AGENT_READY_SENTINEL = '__FATECLAW_AGENT_READY__';
-/**
- * 等待就绪信号的超时上限；超时视为启动失败，主动杀掉半死不活的子进程。
- * 按入口模式区分：dist（预编译）只需 node 加载 + 连 Redis，20 秒足够；dev（tsx
- * 源码）首次冷启动要现场编译整张 import 图，叠加 Redis 慢/重连时 20 秒可能不够、
- * 会误杀马上就绪的进程并反复重启，故放宽到 60 秒。
- */
 const LOCAL_AGENT_READY_TIMEOUT_DIST_MS = 20_000;
 const LOCAL_AGENT_READY_TIMEOUT_DEV_MS = 60_000;
 
@@ -63,7 +41,6 @@ const initializingAgents = new Map<string, LocalAgentRecord>();
 const retiringAgents = new Set<LocalAgentRecord>();
 const localAgentLeases = new Map<string, LocalAgentRecord>();
 let shuttingDown = false;
-/** 本地 agent-runtime 子进程异常退出时的详情，供上层生成失败响应文案/日志。 */
 export interface LocalAgentProcessExitInfo {
   reason: 'exit' | 'error';
   code: number | null;
@@ -78,16 +55,6 @@ type LocalAgentProcessExitHandler = (
 
 let onProcessExitHandler: LocalAgentProcessExitHandler | undefined;
 
-/**
- * 注册"本地 agent-runtime 子进程异常退出"的通知回调。
- *
- * local-runner.ts 只负责管理子进程生命周期，不认识"某账号有哪些请求正在等待响应"
- * 这件事（那是 ipc-worker.ts 的职责）。ipc-worker.ts 已经反过来 import 了本模块，
- * 若本模块再直接 import ipc-worker.ts 会形成循环依赖；因此改为由 ipc-worker.ts
- * 在启动时注册这个回调，子进程退出/出错时在这里回调通知，而不是直接互相引用。
- *
- * @param handler 子进程 exit/error 时调用的回调；重复注册会覆盖前一个。
- */
 export function onLocalAgentProcessExit(
   handler: LocalAgentProcessExitHandler,
 ): void {
@@ -124,9 +91,6 @@ function resolveLocalAgentEntry(args: { agentRunnerBase: string }): {
     return { daemonEntry: srcEntry, mode: 'dev' };
   }
 
-  // auto:
-  // - 本地开发默认优先源码，避免 dist 陈旧导致“改了源码却没生效”
-  // - 生产环境优先 dist，兼容只部署编译产物的场景
   if (!isProduction && hasSrc) {
     return { daemonEntry: srcEntry, mode: 'dev' };
   }
@@ -140,7 +104,6 @@ function resolveLocalAgentEntry(args: { agentRunnerBase: string }): {
   throw new Error(`agent-runtime 入口不存在: ${distEntry} 或 ${srcEntry}`);
 }
 
-// 同 accountId 的并发启动 promise 共享，防止多个调用各自 spawn 出孤儿进程
 const startingAgents = new Map<string, Promise<void>>();
 
 function isChildAlive(child: ChildProcess): boolean {
@@ -185,7 +148,6 @@ function stopLocalAgentRecord(
 ): void {
   const current = localAgentProcesses.get(record.accountId);
   if (current === record) {
-    // Remove from reuse while retaining its capacity until the child exits.
     localAgentProcesses.delete(record.accountId);
   }
   clearIdleTimer(record);
@@ -210,7 +172,6 @@ function stopLocalAgentRecord(
     record.child.kill('SIGTERM');
   }
   clearForceKillTimer(record);
-  // Only host shutdown needs the full drain window; an unresponsive daemon cannot drain.
   const forceKillDelayMs =
     reason === 'shutdown'
       ? LOCAL_AGENT_SHUTDOWN_FORCE_KILL_DELAY_MS
@@ -284,7 +245,6 @@ function scheduleHeartbeatCheck(
       const heartbeat = await getRedis().get(
         `agent:heartbeat:${record.accountId}`,
       );
-      // The child can exit or be replaced while Redis is responding.
       if (
         localAgentProcesses.get(record.accountId) !== record ||
         record.stopping
@@ -303,7 +263,6 @@ function scheduleHeartbeatCheck(
         return;
       }
     } catch (err) {
-      // Redis failure is unknown liveness, not evidence that the child is blocked.
       record.heartbeatMisses = 0;
       logger.warn(
         { accountId: record.accountId, err },
@@ -369,8 +328,6 @@ export async function ensureLocalAgentRunning(
     checkAdmission(options, capacityDeadline);
     const policy = getLocalAgentRuntimePolicy();
     checkAdmission(options, capacityDeadline);
-    // No awaits between the capacity check and registering the new startup.
-    // Waiters consume no reservation, so simultaneous arrivals cannot deadlock.
     const existing = localAgentProcesses.get(accountId);
     if (existing && isChildAlive(existing.child) && !existing.stopping) {
       existing.lastUsedAt = Date.now();
@@ -386,7 +343,6 @@ export async function ensureLocalAgentRunning(
       ...localAgentProcesses.keys(),
       ...startingAgents.keys(),
     ]);
-    // A replacement must not consume the inbox until its predecessor has exited.
     const retiringSameAccount = [...retiringAgents].some(
       (record) => record.accountId === accountId,
     );
@@ -410,17 +366,11 @@ export async function ensureLocalAgentRunning(
   }
 }
 
-/**
- * 解析 tsx CLI 入口，返回 { command, args } 以绕过 Windows 上 spawn npx 找不到
- * npx.cmd 导致 ENOENT 的问题。
- *
- * 优先用 createRequire 解析 tsx 模块路径（pnpm 兼容），直接用 node 执行 tsx CLI；
- * 解析失败时回退到平台感知的 npx（Windows: npx.cmd）。
- */
 function resolveDevAgentCommand(projectRoot: string): {
   command: string;
   args: string[];
 } {
+  let entry: string | undefined;
   try {
     const projectRequire = createRequire(
       path.join(projectRoot, 'package.json'),
@@ -428,16 +378,12 @@ function resolveDevAgentCommand(projectRoot: string): {
     const tsxPkgPath = projectRequire.resolve('tsx/package.json');
     const tsxPkg = JSON.parse(fs.readFileSync(tsxPkgPath, 'utf-8'));
     const bin = typeof tsxPkg.bin === 'string' ? tsxPkg.bin : tsxPkg.bin?.tsx;
-    if (bin) {
-      return {
-        command: process.execPath,
-        args: [path.join(path.dirname(tsxPkgPath), bin)],
-      };
-    }
+    if (bin) entry = path.join(path.dirname(tsxPkgPath), bin);
   } catch {
-    // tsx 未在 node_modules 中，回退到 npx
+    entry = undefined;
   }
 
+  if (entry) return { command: process.execPath, args: [entry] };
   return process.platform === 'win32'
     ? { command: 'npx.cmd', args: ['tsx'] }
     : { command: 'npx', args: ['tsx'] };
@@ -455,7 +401,6 @@ function resolveLocalAgentNodeMemoryArgs(): string[] {
 }
 
 async function doSpawnLocalAgent(accountId: string): Promise<void> {
-  // 本地开发默认优先源码，生产/显式指定时再使用 dist，避免源码与运行物漂移
   const projectRoot = resolveProjectRoot();
   const agentRunnerBase = path.join(projectRoot, 'apps', 'agent-runtime');
   const { daemonEntry, mode } = resolveLocalAgentEntry({ agentRunnerBase });
@@ -482,7 +427,6 @@ async function doSpawnLocalAgent(accountId: string): Promise<void> {
     if (mode === 'dist') {
       return ['node', [...nodeMemoryArgs, daemonEntry]] as [string, string[]];
     }
-    // Source daemons must use src imports even when compiled files are present.
     if (devAgent.command === process.execPath) {
       return [
         devAgent.command,
@@ -507,9 +451,6 @@ async function doSpawnLocalAgent(accountId: string): Promise<void> {
     cwd: projectRoot,
   });
 
-  // 就绪等待：spawn() 不报错只说明进程被创建成功，不代表它已经连上 Redis、能开始
-  // 处理请求。四个来源之一敲定即生效（只生效一次，靠 settleReady 置空防重复）：
-  // stdout 收到就绪信号 → 成功；就绪前 exit/error → 失败；超时都没等到 → 失败。
   let settleReady: ((error?: Error) => void) | null = null;
   const readyPromise = new Promise<void>((resolve, reject) => {
     settleReady = (error) => {
@@ -517,7 +458,6 @@ async function doSpawnLocalAgent(accountId: string): Promise<void> {
       else resolve();
     };
   });
-  // dev（tsx 冷启动）比 dist 需要更长就绪时间，按 mode 取对应超时上限，避免误杀。
   const readyTimeoutMs =
     mode === 'dev'
       ? LOCAL_AGENT_READY_TIMEOUT_DEV_MS
@@ -544,7 +484,7 @@ async function doSpawnLocalAgent(accountId: string): Promise<void> {
         clearTimeout(readyTimeoutTimer);
         settleReady?.();
         settleReady = null;
-        return; // 控制信号，不计入日志缓冲
+        return;
       }
       stdoutBuf.push(line);
       if (stdoutTimer) clearTimeout(stdoutTimer);
@@ -554,8 +494,6 @@ async function doSpawnLocalAgent(accountId: string): Promise<void> {
   }
 
   if (child.stderr) {
-    // Keep diagnostic failures structured and visible at the default log level.
-    // Routine traces and unstructured stderr retain their existing buffers.
     let stderrBuf: string[] = [];
     let traceBuf: string[] = [];
     let stderrTimer: ReturnType<typeof setTimeout> | null = null;
@@ -643,7 +581,6 @@ async function doSpawnLocalAgent(accountId: string): Promise<void> {
       localAgentProcesses.delete(accountId);
     }
     logger.warn({ accountId, code, signal }, '本地 agent 进程已退出');
-    // 非主动停止且非 0 退出码：大概率是崩溃/OOM，升级为运维告警（按 kind 节流）。
     if (!record.stopping && code !== 0) {
       void sendOpsAlert({
         kind: 'agent_process_exited',
@@ -652,8 +589,6 @@ async function doSpawnLocalAgent(accountId: string): Promise<void> {
         context: { accountId, code, signal },
       });
     }
-    // 通知上层：该账号名下若有仍在等待响应的在途请求，进程已经没有机会再回复了，
-    // 应立即标记失败，而不是让请求方干等到粗粒度超时。
     onProcessExitHandler?.(accountId, { reason: 'exit', code, signal });
   });
 
@@ -697,10 +632,6 @@ async function doSpawnLocalAgent(accountId: string): Promise<void> {
   logger.info({ accountId, pid: child.pid }, '本地 agent 进程已就绪');
 }
 
-/**
- * Retain a lease owned by this exact child process. The opaque token prevents
- * late or duplicate cleanup from decrementing a replacement process's busy count.
- */
 export function retainLocalAgent(accountId: string): string | undefined {
   const record = localAgentProcesses.get(accountId);
   if (!record || record.stopping || !isChildAlive(record.child)) {
@@ -714,9 +645,6 @@ export function retainLocalAgent(accountId: string): string | undefined {
   return leaseId;
 }
 
-/**
- * Release a retained lease once, then schedule idle reclamation for its owner.
- */
 export async function releaseLocalAgent(leaseId?: string): Promise<void> {
   if (!leaseId) return;
   const record = localAgentLeases.get(leaseId);
@@ -739,16 +667,6 @@ export function stopLocalAgent(accountId: string): void {
   }
 }
 
-/**
- * 停止所有本地 agent-runtime 子进程，并等待它们真正退出。
- *
- * 历史缺陷：此前只发 SIGTERM 就同步返回，宿主 shutdown 随即断开 Redis/DB 并
- * `process.exit(0)`——子进程 30s 的优雅 drain 窗口完全用不满，in-flight 请求
- * 的响应被丢弃。现在返回 Promise：等所有子进程 exit（或到达上限
- * `LOCAL_AGENT_SHUTDOWN_WAIT_MS`）后才 resolve，宿主 shutdown 应 await 它。
- *
- * @returns 所有子进程退出或等待超时后 resolve；超时的进程已由强杀定时器接管。
- */
 export async function stopAllLocalAgents(): Promise<void> {
   shuttingDown = true;
   const records = [
@@ -759,7 +677,6 @@ export async function stopAllLocalAgents(): Promise<void> {
     ]),
   ];
   const exitPromises = records
-    // A successful kill() only sends a signal; retiring children can still be running.
     .filter(
       (record) =>
         record.child.exitCode === null && record.child.signalCode === null,
@@ -850,12 +767,6 @@ function terminateStaleLocalAgentPid(pid: number): void {
   unrefTimer(forceKillTimer);
 }
 
-/**
- * API 启动时清理上一任宿主异常退出后留下的本地 agent-runtime。
- *
- * 只在 Linux 上扫描 /proc，且必须同时匹配 FateClaw 标记和当前 projectRoot；
- * 这样不会误杀用户手动启动或同机其他部署的 node 进程。
- */
 export function cleanupStaleLocalAgentsOnStartup(): void {
   if (process.platform !== 'linux') return;
 
@@ -894,25 +805,15 @@ export function cleanupStaleLocalAgentsOnStartup(): void {
   }
 }
 
-/** 单个本地 agent-runtime 子进程的状态快照（供运维状态面板展示）。 */
 export interface LocalAgentStatusItem {
   accountId: string;
-  /** 在途请求租约数。 */
   busyCount: number;
-  /** 最近一次被使用的毫秒时间戳。 */
   lastUsedAt: number;
   pid?: number;
-  /** 是否正在停止（已发 SIGTERM 等待退出）。 */
   stopping: boolean;
-  /** 子进程当前是否存活。 */
   alive: boolean;
 }
 
-/**
- * 读取当前所有本地 agent-runtime 子进程的状态快照。
- *
- * @returns 每个账号一条记录；无副作用，仅用于运维观测。
- */
 export function getLocalAgentRuntimeStatus(): LocalAgentStatusItem[] {
   return [...localAgentProcesses.values()].map((record) => ({
     accountId: record.accountId,
@@ -924,9 +825,6 @@ export function getLocalAgentRuntimeStatus(): LocalAgentStatusItem[] {
   }));
 }
 
-/**
- * 测试用：读取本模块内部 runtime 状态快照。
- */
 export function __getLocalAgentStateForTests(): Array<{
   accountId: string;
   busyCount: number;
@@ -945,9 +843,6 @@ export function __getLocalAgentStateForTests(): Array<{
   }));
 }
 
-/**
- * 测试用：重置本模块缓存、timer 和进程账本。
- */
 export function __resetLocalRunnerForTests(): void {
   for (const record of localAgentProcesses.values()) {
     clearRecordTimers(record);
@@ -962,13 +857,6 @@ export function __resetLocalRunnerForTests(): void {
   localAgentLeases.clear();
 }
 
-/**
- * 测试用：判断一组 /proc environ 是否会被孤儿清理逻辑匹配。
- *
- * @param env 进程环境变量快照。
- * @param projectRoot 当前部署根目录。
- * @param aliveParentPids 被视为仍存活的父进程 PID 集合。
- */
 export function __shouldCleanupLocalAgentProcessForTests(
   env: Record<string, string>,
   projectRoot: string,

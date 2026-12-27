@@ -61,7 +61,6 @@ export function ResponsiveArtifactFrame({
               Math.min(shell.clientWidth, availableHeight * layoutAspectRatio),
             )
           : Math.max(shell.clientWidth, minContentWidth);
-      // Width belongs to the live container, never to a previous measurement or transform.
       board.style.width = `${layoutWidth}px`;
       const width = Math.max(board.offsetWidth, board.scrollWidth);
       const height = board.scrollHeight;
@@ -91,7 +90,6 @@ export function ResponsiveArtifactFrame({
     let animationFrame = 0;
     const scheduleUpdate = () => {
       if (animationFrame) return;
-      // Resizing a fitted wrapper during ResizeObserver delivery can start another delivery loop.
       animationFrame = window.requestAnimationFrame(() => {
         animationFrame = 0;
         updateSize();

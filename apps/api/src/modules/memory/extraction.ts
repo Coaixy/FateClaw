@@ -33,7 +33,6 @@ export interface MemorySourceInput {
   subjectKind?: 'self' | 'client' | 'sender' | 'unresolved';
 }
 
-/** Canonical keys for single-valued intake facts; core recall shows them first. */
 export const MEMORY_PINNED_FACT_KEYS = [
   'birth_date',
   'birth_time',
@@ -48,7 +47,6 @@ export interface MemoryCandidate {
   content: string;
   kind: MemoryKind;
   factKey?: string;
-  /** Retrieval metadata only; content and quote remain the authoritative statement. */
   searchTerms?: string[];
   assertionType: 'stated' | 'experience' | 'plan';
   validFrom?: string;
@@ -90,7 +88,6 @@ const candidateSchema = z.strictObject({
   validTo: timestamp.optional(),
   supersedesId: cleanText(200).optional(),
 });
-// Candidates are checked one by one, so one malformed entry does not discard the others.
 const extractionSchema = z.strictObject({
   candidates: z.array(z.unknown()).max(128),
 });
@@ -116,7 +113,6 @@ export function estimateMemoryExtractionInput(
   );
 }
 
-/** A refused candidate; the rest of the model output still applies. */
 class CandidateRejected extends Error {
   constructor(readonly code: string) {
     super(code);
@@ -197,9 +193,6 @@ function checkAssertion(
     text.trim().replace(/[。！？!?.]+$/, '');
   if (statementText(context) !== statementText(candidate.quote))
     reject('INCOMPLETE');
-  // Hedges ("可能") stay in the verbatim quote, so only hypotheses, hearsay and other people's
-  // words are refused. "如果/要是" refuse only as an opening condition: "要是吃了会起疹子" in the
-  // middle of an allergy statement is still the user's own fact.
   const hypothesis =
     /(?:假设|假如|倘若|假定)|^\s*(?:如果|要是)|\b(?:hypothetical|hypothetically|suppose|assuming)\b/i;
   const hearsay =
@@ -247,7 +240,6 @@ function checkCandidate(
     reject('SOURCE');
   if (!source.content.includes(candidate.quote)) reject('QUOTE');
   if (candidate.content !== candidate.quote) reject('QUOTE');
-  // Agreeing with the assistant would turn the assistant's claim into a user fact.
   if (
     /^(?:对|对的|是|是的|嗯|嗯嗯|好|好的|没错|可以|行|yes|yeah|right|ok|okay)$/i.test(
       candidate.quote.replace(/[\p{P}\p{S}\s]/gu, ''),
@@ -340,7 +332,6 @@ export async function extractMemoryCandidates(
 ): Promise<
   MemoryModelResult & {
     candidates: MemoryCandidate[];
-    /** Refused candidates by reason code, for diagnostics without memory bodies. */
     rejected?: Record<string, number>;
   }
 > {

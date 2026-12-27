@@ -57,8 +57,6 @@ export function mergeAssistantUsage(
   if (!message.usage) return;
   const cacheReadTokens = message.usage.cacheRead ?? 0;
   const cacheWriteTokens = message.usage.cacheWrite ?? 0;
-  // 底层 provider 会把 prompt cache 单独拆成 cacheRead/cacheWrite。
-  // FateClaw 当前只有输入/输出两档价格，缓存 token 按输入 token 口径计入，避免低估实际消耗。
   const promptTokens =
     (message.usage.input ?? 0) + cacheReadTokens + cacheWriteTokens;
   const completionTokens = message.usage.output ?? 0;
@@ -72,16 +70,6 @@ export function mergeAssistantUsage(
     message.usage.totalTokens ?? promptTokens + completionTokens;
 }
 
-/**
- * 读取 Pi 会话最后一条 assistant 消息的正文与失败信息。
- *
- * Pi SDK 的 Provider 请求失败不会保证 `session.prompt()` 抛异常，而是可能返回一条
- * `stopReason: "error"`、正文为空、错误写在 `errorMessage` 的 assistant 消息。
- * 这里只读取最后一条 assistant，避免当前轮失败时误拿历史回复当成本轮结果。
- *
- * @param messages Pi session 当前保存的完整消息列表。
- * @returns 最后一条 assistant 的正文和错误；没有 assistant 时返回 null。
- */
 export function extractLatestAssistantResult(messages: unknown[]): {
   text: string | null;
   error: string | null;
@@ -109,9 +97,6 @@ export function extractLatestAssistantResult(messages: unknown[]): {
   return null;
 }
 
-/** A provider can start the public answer, render its figure, and then
- * resume at the figure reference. Preserve only the text introducing that
- * successful figure. Ordinary tool chatter and non-text blocks stay private. */
 export function withFigureIntroduction(
   messages: unknown[],
   text: string,

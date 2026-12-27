@@ -1,8 +1,8 @@
 # Code of conduct
 
-FateClaw welcomes constructive contributions to software engineering, agent architecture, chart-calculation tools, and knowledge retrieval.
+FateClaw welcomes constructive contributions to the user and admin sites, the conversation engine, chart calculations, interpretation tools and documentation.
 
-When participating in discussions:
+Please follow these guidelines in discussions.
 
 - Focus on facts, code, and reproducible issues.
 - Respect contributors from different backgrounds.

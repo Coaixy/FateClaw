@@ -25,7 +25,6 @@ import {
   resolveMessageVisualizations,
 } from '#modules/chat/conversation-visualization-service';
 
-// This suite creates and drops its schema; only an explicitly disposable database is allowed.
 const databaseUrl = process.env.FATECLAW_TEST_VISUALIZATION_DATABASE_URL;
 const accountId = 'web:synthetic-visualization';
 const requestId = 'synthetic-request';

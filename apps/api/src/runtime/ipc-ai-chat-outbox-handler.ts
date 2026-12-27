@@ -257,7 +257,6 @@ async function resolvePendingAiChatResponse(args: {
     publicErrorText: args.payload.publicErrorText,
     publicReasonCode: args.payload.publicReasonCode,
     metadata: args.finalMetadata,
-    // 回传真实 token 用量（args.payload 即 payloadForUsage，usage 已归一化）；供对外 API 回填 OpenAI usage。
     usage: normalizeRuntimeTokenUsage(args.payload.usage),
     skillContext: args.payload.skillContext,
   });
@@ -298,7 +297,6 @@ function buildProgressMessageId(payload: ProgressIpcPayload): string {
     ].join('-');
   }
 
-  // 思考块：每回合一条，用 requestId + 回合序号做稳定 id，避免重试重复落库。
   if (metadata.kind === 'thinking' && payload.requestId) {
     const turnIndex =
       typeof metadata.turn_index === 'number' ? metadata.turn_index : 0;
@@ -320,10 +318,6 @@ function buildProgressMessageId(payload: ProgressIpcPayload): string {
     : `aichat-progress-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/**
- * AI Chat 专属 outbox handler 主入口。
- * 消息永远不发微信，直接落库到 session。
- */
 export async function processAiChatOutboxPayload(
   payload: unknown,
   fallbackAccountId: string | undefined,
@@ -356,13 +350,6 @@ export async function processAiChatOutboxPayload(
   throw new InvalidAiChatPayloadError('Invalid AI Chat outbox envelope');
 }
 
-/**
- * 处理 AI Chat 最终响应。
- * - 不发微信
- * - 落库到 session
- * - 记录 token 用量
- * - resolve pending
- */
 async function processAiChatResponse(
   payload: ResponseIpcPayload,
   fallbackAccountId: string | undefined,
@@ -419,8 +406,6 @@ async function processAiChatResponse(
     });
     const deliveryStartedAt = Date.now();
     const runtimeTraceEvents = payloadForUsage.traceEvents;
-    // The delivery receipt, actual usage, and messages commit together. Retries
-    // skip these effects; billing remains recoverable from the durable usage log.
     const synthetic =
       (payloadForUsage.metadata as Record<string, unknown> | undefined)
         ?.synthetic_terminal === true;
@@ -461,8 +446,6 @@ async function processAiChatResponse(
         actual_charge_coins: billing.actualChargeCoins,
         raw_charge_coins: billing.rawChargeCoins,
       };
-      // 流事件与 resolve 结果直接携带扣费金额；已落库的最终消息则回填 metadata，
-      // 保证 web 端历史里的扣费展示不受「先落库后结算」的顺序调整影响。
       Object.assign(finalMetadata, billingMetadata);
       if (finalMessageId) {
         await mergeMessageMetadata(
@@ -508,8 +491,6 @@ async function processAiChatResponse(
       finalMetadata,
     });
   } catch (error) {
-    // The reliable outbox retains this result for retry. Keep the request and
-    // session ownership until the durable delivery transaction commits.
     logger.error(
       { requestId: payload.requestId, err: error },
       'AI Chat result delivery failed; retaining pending request for retry',
@@ -518,11 +499,6 @@ async function processAiChatResponse(
   }
 }
 
-/**
- * 处理 AI Chat 中间消息。
- * - 不发微信
- * - 直接落库到 session
- */
 async function processAiChatMessage(
   payload: SendMessageIpcPayload,
   fallbackAccountId: string | undefined,
@@ -602,10 +578,6 @@ async function processAiChatMessage(
   );
 }
 
-/**
- * 处理 AI Chat 进度消息。
- * 落库到 session，前端轮询后按 metadata.stage 更新进度标签。
- */
 async function processAiChatProgress(
   payload: ProgressIpcPayload,
   fallbackAccountId: string | undefined,

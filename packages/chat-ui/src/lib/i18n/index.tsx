@@ -105,12 +105,6 @@ function localeToHtmlLang(locale: Locale): string {
   );
 }
 
-/**
- * 提供前端展示语言状态和格式化能力。
- *
- * @param props.children 需要读取多语言状态的前端组件树。
- * @returns 多语言上下文 Provider。
- */
 export function I18nProvider({
   children,
   locale: fixedLocale,
@@ -128,8 +122,6 @@ export function I18nProvider({
   const htmlLang = localeToHtmlLang(locale);
 
   useEffect(() => {
-    // Don't overwrite the pre-paint language (and load the wrong fonts) with
-    // the server default while restoring a preference. Readers leave the host alone.
     if (fixedLocale !== undefined || selectedLocale === undefined) return;
     document.documentElement.lang = htmlLang;
     document.documentElement.dataset.locale = locale;
@@ -153,9 +145,6 @@ export function I18nProvider({
 
   const formatDate = useCallback(
     (value: string | number | Date, options?: Intl.DateTimeFormatOptions) => {
-      // 非法日期（空串 / 后端脏数据串 / NaN / '0000-00-00' 等）传给 Intl.format 会抛
-      // RangeError: Invalid time value，在渲染期冒泡到 ErrorBoundary 直接整页「页面渲染出错」。
-      // 这里统一在格式化根因处兜底为空串，调用方拿到空文案即可，避免单条坏数据拖垮整页。
       const date = value instanceof Date ? value : new Date(value);
       if (Number.isNaN(date.getTime())) return '';
       return new Intl.DateTimeFormat(htmlLang, options).format(date);
@@ -184,11 +173,6 @@ export function I18nProvider({
   return <I18nContext value={contextValue}>{children}</I18nContext>;
 }
 
-/**
- * 读取当前前端展示语言和翻译函数。
- *
- * @returns 当前语言、语言切换函数、翻译函数与本地化格式化函数。
- */
 export function useI18n(): I18nContextValue {
   const context = useContext(I18nContext);
   if (!context) {

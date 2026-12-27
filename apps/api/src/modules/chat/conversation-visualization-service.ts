@@ -80,7 +80,6 @@ export async function executeConversationVisualization(
       const compiled = compile(input.spec as unknown as TopLevelSpec, {
         logger: logger(None),
       }).spec;
-      // Parsing validates expressions without executing a dataflow or generating functions.
       parse(compiled, undefined, { ast: true });
     } catch (error) {
       if (!(error instanceof Error) || error.name !== 'Error') throw error;
@@ -176,7 +175,6 @@ export async function executeConversationVisualization(
   );
 }
 
-/** Persist referenced artifacts with the answer so pagination never separates a figure from its text. */
 export async function resolveMessageVisualizations(
   accountId: string,
   sessionId: string,

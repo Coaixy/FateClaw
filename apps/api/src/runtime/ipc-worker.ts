@@ -21,10 +21,6 @@ import {
   acknowledgeAiChatResult,
   quarantineAiChatResult,
 } from './reliable-ai-chat-outbox.js';
-/**
- * IPC 工作线程：Redis BRPOP 监听 + 收件箱请求管理。
- * 具体的 outbox 消息处理逻辑拆分到各自的 handler 模块。
- */
 
 import { Redis } from 'ioredis';
 
@@ -62,7 +58,6 @@ const accountListeners = new Map<
 >();
 const desiredAccountListeners = new Set<string>();
 const listenerSupervisors = new Map<string, { running: boolean }>();
-// Reclaim idle listeners. The outbox sweeper picks up late replies.
 const ACCOUNT_LISTENER_IDLE_TTL_MS = 10 * 60 * 1000;
 
 function delay(ms: number): Promise<void> {
@@ -99,14 +94,6 @@ function buildAiChatCancelPayload(input: {
   return JSON.stringify(payload);
 }
 
-/**
- * 取消指定 AI Chat 会话当前正在执行的请求。
- *
- * @param sessionId 站内 AI Chat 会话 ID。
- * @param accountId 会话所属运行时账号 ID；当当前 API 进程没有 pending 内存态时用于定位 cancel 队列。
- * @param reason 取消原因，写入 cancel payload 便于运行时日志追踪。
- * @returns 找到并取消了 active pending request 时返回 true，否则返回 false。
- */
 export async function cancelAiChatSessionRequest(
   sessionId: string,
   accountId?: string,
@@ -142,9 +129,6 @@ export async function cancelAiChatSessionRequest(
     requestId,
     reason: 'cancel',
   });
-  // 取消不再就地 settle(0,0)：那会把已消耗的 Token 标记 charged@0、永久关账，
-  // 导致取消前真实消耗的 token 全部免费。改为保留预留 charge_state='pending'，
-  // 由 billing-sweeper 按 daemon 中断响应落库的真实 usage 兜底补结算。
   await getRedis().lpush(
     `ipc:${runtimeAccountId}:cancel`,
     encodeRuntimeIpc(
@@ -185,19 +169,12 @@ function hasPendingRequestsForAccount(accountId: string): boolean {
   return false;
 }
 
-/**
- * 为单个 account 启动 BRPOP 监听协程。
- */
 async function listenForAccount(accountId: string): Promise<void> {
-  // The 1s reads fit within the inherited 5s deadline; ioredis treats 0 as immediate.
   const redis = getRedis().duplicate();
   const aiRedis = getRedis().duplicate();
-  // Memory RPCs sit on the first model step, so they must not wait behind chart calculations, and
-  // their database waits must not delay outbox delivery.
   const memoryRedis = getRedis().duplicate();
   for (const client of [redis, aiRedis, memoryRedis]) {
     client.on('error', (err) => {
-      // Redis errors can carry command arguments, including authentication values.
       logger.warn(
         {
           accountId,
@@ -214,7 +191,6 @@ async function listenForAccount(accountId: string): Promise<void> {
   logger.info({ accountId }, '启动 Redis IPC 监听');
 
   try {
-    // The lazy duplicate inherits disabled offline queuing, so BRPOP must wait for readiness.
     await Promise.all([
       redis.connect(),
       aiRedis.connect(),
@@ -281,7 +257,6 @@ async function listenForAccount(accountId: string): Promise<void> {
             error instanceof InvalidAiChatPayloadError
           )
             await quarantineAiChatResult(queue, raw);
-          // Storage failures retain the processing copy and pending waiter for retry.
           await delay(1000);
         }
       }
@@ -310,7 +285,6 @@ async function listenForAccount(accountId: string): Promise<void> {
     listener.running = false;
     memoryRedis.disconnect();
     aiRedis.disconnect();
-    // QUIT on a broken read-only connection can mask the original listener failure.
     redis.disconnect();
     if (accountListeners.get(accountId) === listener)
       accountListeners.delete(accountId);
@@ -362,12 +336,6 @@ function startAccountListenerSupervisor(accountId: string): void {
   })();
 }
 
-/**
- * 把本地 agent-runtime 子进程的退出详情，格式化成便于排障的详细描述。
- *
- * @param info local-runner.ts 上报的子进程退出/出错详情。
- * @returns 写入日志和 error 字段用的详细文案（不面向终端用户）。
- */
 function describeLocalAgentExitInfo(info: LocalAgentProcessExitInfo): string {
   if (info.reason === 'error') {
     return `子进程触发 error 事件：${info.error?.message ?? String(info.error)}`;
@@ -379,19 +347,6 @@ function describeLocalAgentExitInfo(info: LocalAgentProcessExitInfo): string {
     : base;
 }
 
-/**
- * 本地 agent-runtime 子进程异常退出/崩溃时，把该账号名下所有仍在等待响应的
- * AI Chat 请求统一标记为失败。
- *
- * 背景：正常情况下请求失败会由 agent-runtime 自己推一条 error 响应到 outbox；
- * 但如果子进程本身崩溃或被系统杀死，它根本没机会推任何东西——若不在这里主动兜底，
- * 用户只能干等到 AI_CHAT_REQUEST_TIMEOUT（默认 30 分钟）粗粒度超时才会收到提示。
- * 复用 processAiChatOutboxPayload 走和真实 error 响应完全一致的落库/推送/清理流程。
- *
- * @param accountId 崩溃/退出的本地 agent-runtime 进程所属账号 ID。
- * @param info 子进程退出详情（退出码/信号/异常），写入 error 字段供排障使用；
- *             面向用户的文案是更友好的固定提示，不直接暴露这些内部细节。
- */
 async function failInFlightAiChatRequestsForAccount(
   accountId: string,
   info: LocalAgentProcessExitInfo,
@@ -475,19 +430,11 @@ export function removeAccountListener(accountId: string): void {
   }
 }
 
-/** IPC 监听与 pending 请求的状态快照（供运维状态面板展示）。 */
 export interface IpcWorkerStatus {
-  /** 活跃监听器账号列表。 */
   listenerAccounts: string[];
-  /** AI Chat pending 请求数。 */
   pendingAiChatCount: number;
 }
 
-/**
- * 读取 IPC worker 的运行状态快照。
- *
- * @returns 监听器与 pending 计数；无副作用，仅用于运维观测。
- */
 export function getIpcWorkerStatus(): IpcWorkerStatus {
   return {
     listenerAccounts: [...accountListeners.keys()],
@@ -516,11 +463,6 @@ export function _resetIpcWorkerForTests(): void {
   ipcWorkerRunning = false;
 }
 
-/**
- * 暴露 AI Chat pending 请求表给单元测试断言。
- *
- * @returns 当前进程内的 AI Chat pending request Map。
- */
 export function getPendingAiChatRequests(): Map<string, PendingInboxRequest> {
   return pendingAiChatRequests;
 }

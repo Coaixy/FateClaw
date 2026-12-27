@@ -58,7 +58,7 @@ describe('roundCoinsToCents (统一取整口径)', () => {
   it('四舍五入到分', () => {
     expect(roundCoinsToCents(1.234)).toBe(1.23);
     expect(roundCoinsToCents(1.235)).toBe(1.24);
-    expect(roundCoinsToCents(0.1 + 0.2)).toBe(0.3); // 浮点误差被收敛
+    expect(roundCoinsToCents(0.1 + 0.2)).toBe(0.3);
   });
 
   it('非有限数（NaN/Infinity）归 0', () => {
@@ -72,7 +72,6 @@ describe('roundCoinsToCents (统一取整口径)', () => {
   });
 
   it('极小负数舍入到零（数值意义上为 0）', () => {
-    // 注：结果可能是 -0，但 -0 === 0 且 PG numeric 存为 0，无副作用。
     expect(roundCoinsToCents(-0.001) === 0).toBe(true);
   });
 

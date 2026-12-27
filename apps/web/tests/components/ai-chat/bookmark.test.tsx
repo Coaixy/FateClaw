@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { it, vi, expect } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';

@@ -110,7 +110,6 @@ export function createChatDraftStore(
 
   const refresh = (scope: ChatDraftScope) => {
     const key = getDraftKey(scope);
-    // A failed storage write must not erase text that is still editable in memory.
     if (drafts.get(key)?.dirty) return;
     const value = readStorage(key);
     if (value === undefined) return;

@@ -1,18 +1,20 @@
-<!-- contributing-guide: v2 -->
-## Type of Change
+## Type of change
 
-- [ ] **Feature** - adds or changes product behavior
-- [ ] **System paipan runtime** - adds or changes API paipan registry/runners
-- [ ] **User knowledge / Skill runtime** - changes knowledge retrieval, Skill loading, or Skill execution
-- [ ] **OpenClaw/iLink integration** - changes WeChat account, polling, or message delivery behavior
-- [ ] **Fix** - bug fix or security fix to source code
-- [ ] **Simplification** - reduces or simplifies source code
-- [ ] **Documentation** - docs, README, or CONTRIBUTING changes only
+- [ ] **Feature** — user or operator behavior
+- [ ] **Charts and interpretation** — calculations, chart tools or published skills
+- [ ] **Integration** — model provider, SMS or payment service
+- [ ] **Fix** — product or runtime defect
+- [ ] **Simplification** — implementation or maintenance
+- [ ] **Documentation** — guides or references
 
-## Description
+## What changed and why
 
-## Verification
+## FateClaw V2 verification
 
-- [ ] I ran the relevant typecheck, lint, test, or build command
-- [ ] I updated docs when behavior, env vars, API contracts, or deployment steps changed
-- [ ] I did not commit secrets, user data, model API keys, OpenClaw/iLink credentials, or database dumps
+- Commands and results
+- User or operator steps exercised on a running system
+- Unverified behavior and reasons
+- Changes to data, configuration, deployment or rollback
+
+- [ ] Updated affected documentation
+- [ ] Removed secrets and private data from the patch, logs and screenshots

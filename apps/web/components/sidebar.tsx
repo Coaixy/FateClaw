@@ -94,7 +94,6 @@ function Logo({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className="flex items-center gap-2.5">
-      {/* 品牌方印:「守义」白文印,宣纸朱砂主题的点睛元素。 */}
       <BrandSeal className="h-9 w-9 shadow-sm" />
       {!compact && (
         <div className="flex flex-col">
@@ -110,7 +109,6 @@ function Logo({ compact = false }: { compact?: boolean }) {
   );
 }
 
-// Reset transient list state together when authentication changes.
 type SessionListState = {
   search: string;
   dateFilter: SessionDateFilter;
@@ -130,9 +128,9 @@ const INITIAL_SESSION_LIST_STATE: SessionListState = {
 };
 
 type SessionListAction =
-  | { type: 'reset' } // 登录态变化后整体复位
-  | { type: 'closePanel' } // 收起展开的会话面板
-  | { type: 'clearEditing' } // 退出行内改名
+  | { type: 'reset' }
+  | { type: 'closePanel' }
+  | { type: 'clearEditing' }
   | { type: 'startEditing'; sessionId: string; title: string }
   | { type: 'setEditingTitle'; title: string }
   | { type: 'setRenaming'; sessionId: string };
@@ -249,7 +247,6 @@ export function Sidebar({
   }, [sessionsPanelOpen]);
 
   useEffect(() => {
-    // 登录态变化后复位筛选和编辑态，避免用户误以为列表丢失。
     dispatchSessionList({ type: 'reset' });
   }, [chatAvailable]);
 
@@ -273,7 +270,6 @@ export function Sidebar({
     dispatchSessionList({ type: 'closePanel' });
   };
 
-  // 搜索和日期筛选都只作用于展示层，不改动原始会话数组，避免影响当前选中和排序状态。
   const today = useSessionDay();
   const dateFilteredSessions = sessions.filter((session) =>
     matchSessionDateFilter(session.updated_at, dateFilter, today),
@@ -306,7 +302,6 @@ export function Sidebar({
     sessions.length === 0 && (authLoading || sessionsLoading);
 
   const openChatSession = (sessionId: string) => {
-    // 弹层里选会话后要同步收起，避免跳转到 AI Chat 后仍遮住主内容。
     dispatchSessionList({ type: 'closePanel' });
     closeSidebar();
     setSelectedSession(sessionId);
@@ -356,7 +351,6 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile top bar：把菜单入口做成文字按钮，避免新用户误以为左上角只是装饰图标。 */}
       <header className="fixed top-0 left-0 right-0 h-14 z-40 lg:hidden">
         <div className="absolute inset-0 bg-canvas/85 backdrop-blur-xl" />
         <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-hairline/60 to-transparent" />
@@ -396,7 +390,6 @@ export function Sidebar({
         </div>
       </header>
 
-      {/* Mobile drawer backdrop */}
       {open && (
         <div
           onClick={closeSidebar}
@@ -405,14 +398,10 @@ export function Sidebar({
         />
       )}
 
-      {/* Sidebar */}
-      {/* 侧栏专用深底色(sidebar token,比画布深约 6%):与主画布形成肉眼可见的双色分层,
-          这是整页结构层次的地基。 */}
       <aside
         id="app-sidebar"
         className={`fixed top-0 left-0 h-full w-[260px] bg-sidebar border-r border-hairline flex flex-col z-50 transition-[width,transform] duration-300 ease-out motion-reduce:transition-none lg:translate-x-0 ${collapsed ? 'lg:w-16' : ''} ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        {/* Logo 区域：点击后统一回到新建对话首屏。 */}
         <div
           className={`relative flex h-16 shrink-0 items-center justify-between px-5 ${collapsed ? 'lg:justify-center lg:px-3' : ''}`}
         >
@@ -451,13 +440,11 @@ export function Sidebar({
           </button>
         </div>
 
-        {/* 主操作：新建对话独占一行。技能开发/客户档案已移至新建对话选择页与 /history 页脚注。 */}
         <div className="relative px-3 shrink-0">
           <button
             type="button"
             onClick={() => {
               closeSidebar();
-              // 清空选中会话 → ChatSessionsProvider 自动跳转 /ai-chat 开新对话
               setSelectedSession('');
             }}
             className={`flex h-10 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-[13px] font-semibold text-primary transition-colors duration-200 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 ${collapsed ? 'lg:w-10 lg:justify-center lg:px-0' : ''}`}
@@ -511,7 +498,6 @@ export function Sidebar({
           </div>
         )}
 
-        {/* 对话历史列表:节标签让列表区有明确的分组起点(对齐 Claude 侧栏的 Recents)。 */}
         <div
           className={`relative flex-1 min-h-0 flex flex-col mt-5 ${collapsed ? 'lg:hidden' : ''}`}
         >
@@ -575,7 +561,6 @@ export function Sidebar({
                   };
 
                   if (isEditing) {
-                    // 编辑态切成静态容器，避免 input / 按钮冒泡后误触发会话切换。
                     return (
                       <div
                         key={session.id}
@@ -754,7 +739,6 @@ export function Sidebar({
           </div>
         </div>
 
-        {/* 底部：用户区（余额+头像，Claude 式左下角用户入口）+ 紧凑工具行。 */}
         <div className="relative px-3 py-3 shrink-0">
           <div className="absolute top-0 left-4 right-4 h-px bg-gradient-to-r from-transparent via-hairline/40 to-transparent" />
 
@@ -762,7 +746,6 @@ export function Sidebar({
             <LanguageSwitcher compact collapseOnDesktop={collapsed} />
           </div>
 
-          {/* 无框 ghost 工具行:底部工具是最低层级,不用边框和常亮高亮抢会话列表的注意力。 */}
           <div
             className={`grid grid-cols-5 gap-1 ${collapsed ? 'lg:grid-cols-1' : ''}`}
             role="group"

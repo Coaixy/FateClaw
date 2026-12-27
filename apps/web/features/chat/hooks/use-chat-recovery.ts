@@ -8,8 +8,6 @@ import {
 } from 'react';
 import { shouldPollChatMessages } from '../utils/polling';
 const CHAT_POLL_INTERVAL_MS = 1200;
-// WS 连续静默超过这个时长(自最近一次收到任意流事件算起)，判定"回复较慢"，
-// 提示用户并给出同步进度；间隔决定检测粒度，不需要很密。
 const REPLY_SILENCE_THRESHOLD_MS = 60_000;
 const REPLY_SILENCE_CHECK_INTERVAL_MS = 5_000;
 
@@ -96,7 +94,6 @@ export function useChatRecovery({
 
     void pollMessages();
 
-    // Keep the recovery tick short; healthy streams only query on reconciliation.
     const intervalId = window.setInterval(() => {
       void pollMessages();
     }, CHAT_POLL_INTERVAL_MS);
@@ -106,8 +103,6 @@ export function useChatRecovery({
     };
   }, [awaitingRefresh, selectedSession, pollMessages, processing]);
 
-  // WS 静默检测：仅在有请求在途时跑，每隔 REPLY_SILENCE_CHECK_INTERVAL_MS 检查一次
-  // 距最近一次收到流事件过去了多久，超过阈值就提示"回复较慢"；请求结束后自动清掉。
   useEffect(() => {
     if (!isPending) {
       setReplySlow(false);

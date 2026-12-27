@@ -25,7 +25,6 @@ export function publicServiceStatus(
       fresh && latest.status === 'operational' ? latest.latency_ms : null,
     check_interval_seconds: SERVICE_CHECK_INTERVAL_SECONDS,
     stale_after_seconds: SERVICE_STATUS_STALE_SECONDS,
-    // Whitelist public fields even if internal storage later grows private diagnostics.
     history: history.map((sample) => ({
       checked_at: sample.checked_at,
       status: sample.status,

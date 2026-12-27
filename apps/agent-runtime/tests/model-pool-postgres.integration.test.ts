@@ -29,7 +29,6 @@ import {
   savePlatformModelConfig,
 } from '../../api/src/infrastructure/repositories/config-repository.js';
 
-// Only the explicitly supplied disposable server is used, never the application's DATABASE_URL.
 const connectionString = process.env.FATECLAW_TEST_MODEL_POOL_DATABASE_URL;
 const node: RuntimeModelPoolNode = {
   modelConfigId: 'legacy-active',

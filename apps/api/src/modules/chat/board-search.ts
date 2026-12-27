@@ -70,8 +70,6 @@ export async function searchOwnedBoards(
   if (!valid(input)) return fail(400, '请检查术数、关键词或日期范围');
   const { query, skill, before, from, to } = input;
   const terms = query?.toLowerCase().trim().split(/\s+/) ?? [];
-  // Bound decoding of old, unindexed tool_context text and preserve PostgreSQL
-  // microseconds for keyset pagination. Keywords stay out of URLs and logs.
   const { rows } = await getDbPool().query<Candidate>(
     `
  SELECT m.id,m.session_id,s.title,m.tool_context,b.tags,b.note,b.revision,to_char(m.timestamp AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at,

@@ -26,6 +26,5 @@ if (!scope) {
 
 const targetDir = resolveTarget(scope);
 
-// 构建前清理旧产物，避免已排除的测试文件继续残留在 dist 中。
 fs.rmSync(targetDir, { recursive: true, force: true });
 console.log(`[clean-build-dist] ${scope}: ${targetDir}`);

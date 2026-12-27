@@ -98,15 +98,6 @@ interface PiGanzhiByDatetimeDetails {
   error?: string;
 }
 
-/**
- * 创建指定公历时间干支工具所需的依赖。
- *
- * 参数：
- * - requestScope：当前请求作用域。
- * - recordExecution：工具执行记录回调。
- *
- * 注意：本工具按明确日期字段计算，不负责把自然语言日期解析成时间字段。
- */
 export interface CreatePiGanzhiByDatetimeToolOptions extends PiToolRuntimeOptions {}
 
 function normalizeInputCalendar(value: unknown): 'gregorian' | 'lunar' {
@@ -140,8 +131,6 @@ function normalizeParams(args: unknown): GanzhiByDatetimeParams {
 function buildInput(
   params: GanzhiByDatetimeParams,
 ): PiGanzhiByDatetimeDetails['input'] {
-  // params 已由 normalizeParams 规范化：数值字段为整数或 NaN、布尔/字符串已归一，
-  // 因此这里直接信任，不再二次 readInteger/readBoolean/readString。
   const inputCalendar = normalizeInputCalendar(params.inputCalendar);
   const month = Number.isFinite(params.month) ? params.month : undefined;
   const isNegativeLunarMonth =
@@ -193,13 +182,6 @@ function buildSolarTime(input: PiGanzhiByDatetimeDetails['input']): SolarTime {
   );
 }
 
-/**
- * 创建 Pi 的指定公历时间干支工具。
- *
- * 参数：CreatePiGanzhiByDatetimeToolOptions。
- * 返回：可注册到 Pi customTools 的 get_ganzhi_by_datetime 工具定义。
- * 注意：输入必须是明确的公历或农历字段，避免模型把模糊时间直接交给确定性算法。
- */
 export function createPiGanzhiByDatetimeTool(
   options: CreatePiGanzhiByDatetimeToolOptions,
 ): PiToolDefinition {

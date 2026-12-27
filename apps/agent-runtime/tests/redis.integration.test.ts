@@ -7,7 +7,6 @@ import {
   getBlockingRedis,
 } from '#agent/redis';
 
-// Explicit disposable Redis only; never use the application's configured source.
 const testUrl = process.env.FATECLAW_TEST_REDIS_URL;
 describe.skipIf(!testUrl)('Redis connection isolation integration', () => {
   beforeAll(async () => {
@@ -32,7 +31,6 @@ describe.skipIf(!testUrl)('Redis connection isolation integration', () => {
         completed = true;
         return result;
       });
-      // Confirm BRPOP is active server-side before checking the independent client.
       await vi.waitFor(async () => {
         const clients = String(await commands.call('CLIENT', 'LIST'));
         const line = clients

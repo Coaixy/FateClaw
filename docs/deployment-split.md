@@ -1,284 +1,133 @@
-# Three-site deployment: www / admin / api
+# 部署用户站、管理站和 API
 
-For production, deploy FateClaw as three independent sites:
+[文档首页](README.md) · [环境配置](runtime-configuration.md) · [迁移与回退](database-migrations.md) · [站长手册](operations.md)
 
-```text
-https://www.example.com      -> www user-facing static site (apps/web)
-https://admin.example.com    -> admin static site (apps/admin)
-https://api.example.com      -> Fastify API (apps/api)
-```
+本文使用三个独立域名。两个前端都是静态站。API 启动时监督共享执行进程，并连接 PostgreSQL 和 Redis。
 
-Both www and admin use `NEXT_PUBLIC_API_BASE=https://api.example.com` to call the API.
-In production, the API must include both frontend origins in `ALLOWED_ORIGINS`:
+| 地址示例 | 部署内容 |
+| --- | --- |
+| `https://www.example.com` | 用户站静态文件 |
+| `https://admin.example.com` | 管理站静态文件，另在入口限制访问范围 |
+| `https://api.example.com` | HTTP 与 WebSocket 反向代理，转发到本机 `127.0.0.1:3000` |
 
-```dotenv
-ALLOWED_ORIGINS=https://www.example.com,https://admin.example.com
-PUBLIC_API_BASE_URL=https://api.example.com
-PUBLIC_WEB_BASE_URL=https://www.example.com
-```
+## 构建与拆包
 
-The admin site is static and cannot replace server-side authentication. In production,
-protect `admin.example.com` with an IP allowlist, VPN, or additional authentication at the reverse proxy.
-
-Payment callbacks also follow this split: the Epay asynchronous notification `notify_url` points to
-`https://api.example.com/api/billing/recharge/notify`, while the post-payment
-`return_url` points to `https://www.example.com/wallet`.
-
-## User skill storage
-
-PostgreSQL stores immutable revisions. `user_custom_skills.current_revision_id` points to the draft. `platform_skill_releases` selects the revision for future conversations. API and Agent use the request's pinned revision. The runtime reads individual Markdown files through PostgreSQL and needs no writable skill cache.
-
-API startup leaves historical file bundles untouched. Retain original files and check pending public entries on the target database after schema migration.
-
-```sql
-SELECT id, install_status FROM user_custom_skills s
-WHERE s.deleted_at IS NULL AND s.current_revision_id IS NULL AND s.visibility='shared'
-AND NOT EXISTS (SELECT 1 FROM platform_skill_trash t WHERE t.skill_id=s.id);
-```
-
-To repair selected public entries, use the compiled offline command on the host with the original files. Set `SKILL_BACKFILL_DATABASE_URL` explicitly to the target database and supply the reviewed IDs. Use `FATECLAW_TEXT_SKILLS_DIR` for a relocated legacy directory. The command ignores the usual `DATABASE_URL`, skips private or unlisted entries, and never publishes a revision.
+从同一份 V2 源码构建。Node.js 使用 `>=24.15 <25`，pnpm 使用 11.5.0。把示例中的地址替换为浏览器能访问的 API 源，末尾省略 `/api`。
 
 ```bash
-node apps/api/dist/app/backfill-public-skills.js "$PUBLIC_SKILL_ID"
+pnpm install --frozen-lockfile
+NEXT_PUBLIC_API_BASE=https://api.example.com pnpm run pack
 ```
 
-Check `skill_content_imports` for missing, mismatched or invalid content. Restore the original files and repeat for those IDs. Completed entries are skipped. Keep a backup of all original private bundles. The separate `pnpm v2 import-skills` command copies published source material into the local test database.
+[打包脚本](../scripts/pack.sh)默认同时构建三个目标。内存紧张时加 `--jobs 1`。单独生成运行包用 `pnpm run pack backend-runtime`，前端分别用 `www`、`admin`。`backend` 和 `source` 生成的是后端源码包。
 
-Deployments using the same PostgreSQL database share revisions. Separate regional databases require operator-configured replication, with update visibility subject to replication consistency and lag.
-
-## Packaging
+以下命令在存放同一版本三个压缩包的目录执行。请为每次发布新建空目录，避免混用旧的依赖和静态入口。LetFate V2 指产品版本，压缩包名中的 `version` 取自构建时的根 `package.json`。
 
 ```bash
-pnpm run pack
+version=1.2.21
+mkdir -p release/api release/www release/admin
+tar -xzf "fateclaw-backend-v$version-runtime.tar.gz" --strip-components=1 -C release/api
+tar -xzf "fateclaw-www-v$version-static.tar.gz" -C release/www
+tar -xzf "fateclaw-admin-v$version-static.tar.gz" -C release/admin
 ```
 
-By default, this produces three archives:
+后端包最外层是构建目录名，静态包根部直接包含 `index.html`。保留每个包里的 `LICENSE`、`NOTICE` 和 `THIRD_PARTY_NOTICES.txt`，同时保留对应源码版本和构建脚本。运行包不包含 `.env`、`node_modules` 或本机联调数据。
 
-```text
-fateclaw-backend-v<version>-runtime.tar.gz
-fateclaw-www-v<version>-static.tar.gz
-fateclaw-admin-v<version>-static.tar.gz
-```
+## 安装并启动后端
 
-Packaging builds shared contracts once, then builds and archives the backend,
-www, and admin in parallel with up to three workers. Use `pnpm run pack --jobs 2`
-to limit concurrency or `pnpm run pack --jobs 1` for sequential packaging.
-Successful builds print archive paths, sizes, and elapsed time; failed builds
-print their captured logs and stop the remaining workers.
-
-You can also package each target separately:
+进入 `release/api`，选择一种方式安装生产依赖。运行包把共享契约从 `workspace:*` 转成 `file:../../packages/contracts`。源码仓库的冻结锁文件命令不能直接用于这个目录。首装成功后保存最终依赖清单和安装产物，先在预发布环境验证。
 
 ```bash
-bash scripts/pack.sh backend-runtime
-bash scripts/pack.sh backend-source
-bash scripts/pack.sh backend
-bash scripts/pack.sh www
-bash scripts/pack.sh admin
+cd release/api
+npm install --omit=dev --prefer-online
+node scripts/apply-openai-sse-patch.mjs
 ```
 
-The legacy arguments `api-runtime`, `api-source`, and `api` remain aliases for backend packages;
-the legacy `web` argument remains an alias for the `www` static package.
-
-### License materials
-
-Backend runtime and frontend static archives include `LICENSE`, `NOTICE`, and
-`THIRD_PARTY_NOTICES.txt`. The frontend Webpack build collects packages whose
-modules contribute to emitted browser chunks and preserves their upstream
-license and copyright text, including nested notices for embedded components.
-Packaging copies the generated notices to the static site's root. The backend
-archive contains compiled project source; its npm dependencies are installed
-separately and retain the notices accompanying those upstream packages.
-
-Install the locked dependencies before packaging. Missing license text for a
-bundled package fails the frontend build; missing generated notices fail static
-packaging. Backend source archives retain the project license and notice from
-the source tree; third-party dependencies are installed separately.
-
-Retain these files when deploying or redistributing the output. Publish a link
-to the matching complete repository revision, including its build and install
-scripts, alongside each release. The project's GPL declaration does not replace
-third-party licenses.
-
-## API deployment
-
-`TRUST_PROXY` defaults to `loopback`; no additional configuration is required
-when the reverse proxy connects over a loopback address. Legacy positive numeric
-values also use this default because Fastify no longer supports hop-count-only
-trust. `false` and `0` disable proxy trust. Deployments whose proxy connects from
-a different address must use the actual trusted proxy IP/CIDR allowlist.
-
-Use the backend runtime package in production. It includes `apps/api/dist` and
-`apps/agent-runtime/dist`, so the server does not need to build TypeScript.
-The packaged `.npmrc` sets `package-lock=false` to prevent a leftover
-`package-lock.json` in an existing 1Panel project directory from affecting installation.
-Packaging also copies the workspace security overrides into the runtime root
-`package.json`, so npm applies the same version constraints during installation.
+也可在全新的解包目录里使用下面的 pnpm 命令。平铺安装使运行包根目录的兼容脚本能加载 OpenAI SDK。
 
 ```bash
-mkdir -p fateclaw-api
-tar xzf fateclaw-backend-v<version>-runtime.tar.gz --strip-components=1 -C fateclaw-api
-cd fateclaw-api
-npm install --omit=dev -f
-npm run start
+pnpm install --prod --no-frozen-lockfile --config.node-linker=hoisted
+node scripts/apply-openai-sse-patch.mjs
 ```
 
-The runtime package applies an SSE compatibility fix to OpenAI SDK 7.59.0 during
-installation and checks it again at startup. It supports empty control frames
-and multiple JSON chunks carried on separate `data:` lines in one SSE event.
-The check stops with an explicit error if the SDK version or decoder source
-changes, so review the fix when upgrading the SDK.
+[流式解析兼容脚本](../scripts/apply-openai-sse-patch.mjs)也会在运行包 `postinstall` 和 `npm start` 时执行。出现版本不匹配时先检查实际安装的 SDK 与补丁版本。检查安装器报告的依赖构建脚本限制，按站点需要验证短信等可选集成。
 
-In a 1Panel Node.js runtime environment, use this startup command:
+### 生产配置
+
+在应用目录之外创建仅供服务账户读取的配置文件，如 `/etc/fateclaw/api.env`。按[配置表](runtime-configuration.md)填写以下项目。
+
+- 设置 `NODE_ENV=production`、`API_HOST=127.0.0.1`、`API_PORT=3000`。反向代理在其他主机时，按实际网络配置监听地址和 `TRUST_PROXY`。
+- 填写 `DATABASE_URL`、`REDIS_URL`，分别保管 `JWT_SECRET` 和 `MANAGER_KEY`。升级前请确认目标库和[备份](database-migrations.md#从旧站升级)。
+- 设置 `PUBLIC_API_BASE_URL=https://api.example.com`、`PUBLIC_WEB_BASE_URL=https://www.example.com`、`ALLOWED_ORIGINS=https://www.example.com,https://admin.example.com`。
+- 自助注册需要阿里云号码认证配置。模型、售价、技能和支付网关在管理站设置。
+
+在解包后的后端根目录启动服务。若进程管理器已经注入全部变量，可直接运行 `npm start`。只启动一个入口，API 会拉起 `apps/api/dist/app/executor.js`。
 
 ```bash
-rm -rf node_modules/@fateclaw/contracts && npm install --omit=dev -f && npm run start
+node --env-file=/etc/fateclaw/api.env apps/api/dist/app/index.js
 ```
 
-The existing command without `--omit=dev` is also supported; it additionally
-installs development dependencies. Removing the old contracts link allows npm
-to recreate it against the `packages/contracts/dist` shipped in the new archive.
-These commands target the backend runtime archive, not an unbuilt source checkout.
-
-For a server with 2 GB of RAM, also configure these limits in 1Panel / Docker:
-
-- FateClaw API container memory limit: `768MiB`.
-- FateClaw API container `pids_limit`: `128`.
-- Give PostgreSQL and Redis separate resource limits so they do not compete with agent-runtime under the same limit.
-- Size PostgreSQL for up to 10 connections per API process and 2 per resident runtime, plus other database clients.
-- Before first deploying a version with runtime reclamation, manually clean up orphaned `agent-runtime` processes from the previous version.
-
-A production `.env` should include:
+另开终端核对进程、依赖和排盘目录。
 
 ```bash
-NODE_ENV=production
-LOCAL_AGENT_ENTRY_MODE=dist
-LOG_PRETTY=0
-LOCAL_AGENT_NODE_MAX_OLD_SPACE_MB=128
-FATECLAW_PI_SESSION_DIR=/var/lib/fateclaw/pi-sessions
-ALLOWED_ORIGINS=https://www.example.com,https://admin.example.com
-PUBLIC_API_BASE_URL=https://api.example.com
-PUBLIC_WEB_BASE_URL=https://www.example.com
-# Optional operations alert webhook (POSTs JSON for inbox/outbox backlogs, child-process crashes, or billing closed at zero)
-ALERT_WEBHOOK_URL=https://your-webhook-endpoint.example.com/alert
+curl -fsS http://127.0.0.1:3000/api/health
+curl -fsS http://127.0.0.1:3000/api/ready
+curl -fsS http://127.0.0.1:3000/api/paipan/catalog
 ```
 
-Mount the configured Pi session directory on persistent writable storage. It contains the local spool for results awaiting delivery. During upgrades, preserve unresolved results and run API migrations before starting new daemons. Before downgrading, drain or recover pending work with the current version. Older APIs cannot reconstruct the newer session frame references.
+按站点的进程管理方式设置工作目录、日志和退出等待时间。收到终止信号后，API 会通知执行器收尾，再关闭后台任务和数据连接。升级前先等排队、执行、交付和未结算记录处理完毕。
 
-### Running under PM2 (optional)
+## 反向代理与静态站
 
-The repository root includes `ecosystem.config.cjs`, which reads `.env`. With PM2, run:
-
-```bash
-pm2 start ecosystem.config.cjs
-```
-
-The configuration sets `kill_timeout: 45000`: graceful API shutdown waits for all agent-runtime child processes
-to drain in-flight requests (daemon drain allows up to 30 seconds; forced termination occurs at 35 seconds).
-PM2's default 1.6-second kill window interrupts this flow, so keep this setting. You can also run
-`npm run start` under 1Panel/systemd, provided the process manager waits at least 40 seconds after SIGTERM before sending SIGKILL.
-
-### Health checks and runtime observability
-
-- Liveness: `GET /api/health`; readiness (checks PostgreSQL and Redis): `GET /api/ready`.
-  Integrate these with Nginx/load balancers and the process manager.
-- The admin Runtime Status page shows an infrastructure snapshot (agent-runtime child processes,
-  IPC queue depths, runtime heartbeats, and concurrency gates) from `GET /api/admin/runtime-status`.
-- V2 uses [backend defaults](runtime-configuration.md) for execution capacity, process lifetime, request deadlines and maintenance. Inspect local processes separately from global capacity at `/status/`. Replace the API, daemon, contracts and admin together after draining old requests.
-
-To rebuild from source on the server, run `bash scripts/pack.sh api` to generate
-`fateclaw-backend-v<version>-source.tar.gz`, then deploy with
-`pnpm install && pnpm run build && pnpm run start`.
-
-## www deployment
-
-```bash
-mkdir -p /var/www/fateclaw-www
-rm -rf /var/www/fateclaw-www/*
-tar xzf fateclaw-www-v<version>-static.tar.gz -C /var/www/fateclaw-www
-```
-
-The www package contains the contents of the user-facing static site's root directory, including `index.html`,
-`_next/static/*`, and page directories. Clear the destination before extracting so deleted or renamed pages
-and old route data do not remain online.
-
-## admin deployment
-
-```bash
-mkdir -p /var/www/fateclaw-admin
-rm -rf /var/www/fateclaw-admin/*
-tar xzf fateclaw-admin-v<version>-static.tar.gz -C /var/www/fateclaw-admin
-```
-
-The admin package contains the independent admin site. Its login page is at `/`, with management pages at
-`/overview`, `/users`, `/system/models`, and other routes.
-
-## Nginx example
+以下片段用于已有 HTTPS 配置的 Nginx。`map` 和 `log_format` 放在 `http` 中，`location /api/` 放在 API 域名的 `server` 中。保持原始 `/api/` 前缀，转发 WebSocket 升级头。示例访问日志仅记录方法、响应码、字节数和耗时，避免写入票据或分享链接。
 
 ```nginx
-server {
-  listen 80;
-  server_name api.example.com;
-  # The proxy must allow Skill Bundle writes through to the API's body limit.
-  client_max_body_size 64m;
+map $http_upgrade $fateclaw_connection {
+    default upgrade;
+    ''      close;
+}
+log_format fateclaw '$time_iso8601 $request_method $status $body_bytes_sent $request_time';
+```
 
-  location / {
+```nginx
+location /api/ {
     proxy_pass http://127.0.0.1:3000;
     proxy_http_version 1.1;
     proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
-  }
-}
-
-server {
-  listen 80;
-  server_name www.example.com;
-  root /var/www/fateclaw-www;
-
-  location ^~ /_next/static/ {
-    add_header Cache-Control "public, max-age=31536000, immutable" always;
-    try_files $uri =404;
-  }
-
-  location ~ ^/(.+)\.txt$ {
-    add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0" always;
-    try_files $uri /$1/index.txt =404;
-  }
-
-  location / {
-    add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0" always;
-    try_files $uri $uri/ /index.html;
-  }
-}
-
-server {
-  listen 80;
-  server_name admin.example.com;
-  root /var/www/fateclaw-admin;
-
-  # In production, add allow/deny rules, Basic Auth, or VPN access controls here.
-  location ^~ /_next/static/ {
-    add_header Cache-Control "public, max-age=31536000, immutable" always;
-    try_files $uri =404;
-  }
-
-  location ~ ^/(.+)\.txt$ {
-    add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0" always;
-    try_files $uri /$1/index.txt =404;
-  }
-
-  location / {
-    add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0" always;
-    try_files $uri $uri/ /index.html;
-  }
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $fateclaw_connection;
+    proxy_read_timeout 600s;
+    proxy_buffering off;
+    access_log /var/log/nginx/fateclaw-api.log fateclaw;
 }
 ```
 
-For production, configure TLS on all three sites and redirect HTTP to HTTPS. Serve the user site with a restrictive Content Security Policy that allows its configured API origin and required site resources. The browser stores user session tokens in local storage.
+把每个静态站的 `root` 指向相应解包目录。在这两个 `server` 中分别使用下方规则。`.txt` 是 Next.js 导航所需的路由数据，和 HTML 一起更新。只给带版本的静态资源设置长缓存。
 
-Caching policy:
+```nginx
+index index.html;
+location ^~ /_next/static/ {
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+}
+location ~ ^/(.+)\.txt$ {
+    try_files $uri /$1/index.txt =404;
+    add_header Cache-Control "no-cache";
+}
+location / {
+    try_files $uri $uri/ $uri/index.html =404;
+    add_header Cache-Control "no-cache";
+}
+```
 
-- `/_next/static/*` filenames include build hashes, so their URLs change when content changes. They can be cached for one year with `immutable`.
-- Do not apply long-lived caching to page entry points, `*.html`, or the `*.txt` route data generated by Next App Router static exports. Otherwise, browsers or CDNs may keep serving old page shells and route data.
-- If you use a CDN, disable caching for page entry points and HTML/TXT files there as well, or explicitly purge them after deployment.
+配置同源代理时，构建前把 `NEXT_PUBLIC_API_BASE` 和根 `.env` 中打包脚本会读取的公开 API 地址都留空，在两个静态站各自添加 API 代理规则。若使用预压缩的 `.br`、`.gz` 文件，按客户端支持的编码选择响应，保留原始文件。
+
+## 上线验收
+
+1. 先完成[迁移演练](database-migrations.md#在临时库演练)。上线时先启动新后端，检查 `/api/ready`。打开管理站 `/status/`，确认执行服务在线。
+2. 打开用户站并直接刷新 `/ai-chat/` 和 `/history/`，检查静态资源、字体和路由数据。用未登录窗口执行[三数起卦](letfate/README.md#试算一卦)。
+3. 验证管理站角色、模型预检和已发布资料。用测试用户发送一轮，核对 WebSocket 握手、刷新后的最终消息、请求编号与钱包流水。用撤销后的分享链接确认公开内容已不可见。
+4. 启用短信和支付前，使用站点批准的测试环境核对验证码、网关通知与浏览器返回地址。API 就绪检查不覆盖这些外部服务。
+5. 分别留存应用包、数据库、配置与需要恢复的运行数据。切换后若已有新写入，按[只读维护流程](database-migrations.md#只读维护)保留最新记录。

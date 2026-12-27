@@ -1,8 +1,6 @@
 import { parentPort } from 'node:worker_threads';
 import { getPaipanRegistryEntry } from './paipan-registry.js';
 
-// Math only. The caller has already authorized and validated the input.
-// The pool assigns at most one chart at a time to this JS isolate.
 parentPort?.on(
   'message',
   async ({

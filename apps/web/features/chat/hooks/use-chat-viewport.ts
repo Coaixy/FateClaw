@@ -14,7 +14,6 @@ import { isNearBottom } from '../utils/display';
 
 const OLDER_LOAD_THRESHOLD_PX = 120;
 const SCROLL_IDLE_DELAY_MS = 1500;
-// Leave the assistant byline and its process disclosure above the first line.
 const REPLY_HEADER_PX = 52;
 
 export function useChatViewport({
@@ -33,9 +32,6 @@ export function useChatViewport({
   const [followingLatest, setFollowingLatest] = useState(true);
   const [scrolling, setScrolling] = useState(false);
   const shouldAutoScrollRef = useRef(true);
-  // A layout shift can fire a scroll event without a user gesture. Track
-  // user intent separately so late fonts, charts and the keyboard don't
-  // silently detach a reader who was following the latest message.
   const followResize = useRef(true);
   const autoScrollFrameRef = useRef<number | null>(null);
   const followMode = useRef<'latest' | 'new-reply' | 'reading'>('latest');
@@ -51,8 +47,6 @@ export function useChatViewport({
       sourceHasReturn = false;
     };
     const followReference = (event: Event) => {
-      // A jump to the source is an explicit reading position. A queued
-      // follow-tail frame or the bottom shortcut resizing must not undo it.
       pause();
       sourceHasReturn =
         event instanceof CustomEvent && !!event.detail?.hasReturn;
@@ -67,8 +61,6 @@ export function useChatViewport({
       if (['PageUp', 'Home', 'ArrowUp'].includes(event.key)) pause();
     };
     const handleScroll = (event?: Event) => {
-      // When a long answer first fills the screen, don't resume following
-      // just because its next few lines are inside the usual bottom margin.
       const nearBottom =
         followMode.current === 'reading'
           ? element.scrollHeight - element.clientHeight - element.scrollTop <= 2
@@ -96,7 +88,6 @@ export function useChatViewport({
           }, SCROLL_IDLE_DELAY_MS);
         }
       }
-      // 接近顶部且仍有更早消息时,自动加载上一页历史。
       if (element.scrollTop <= OLDER_LOAD_THRESHOLD_PX) {
         void loadOlderMessages();
       }
@@ -121,14 +112,11 @@ export function useChatViewport({
     };
   }, [loadOlderMessages, scrollRef]);
 
-  // 上滑加载更早消息后顶部增高,这里把滚动位置补偿回原视口,避免「加载即跳动」。
-  // 与下方自动贴底互斥:上滑时用户不在底部,shouldAutoScrollRef 为 false。
   useLayoutEffect(() => {
     const anchor = prependAnchorRef.current;
     if (!anchor || !scrollRef.current) return;
     prependAnchorRef.current = null;
     const element = scrollRef.current;
-    // 维持「距底部距离」不变:新 scrollTop = 旧 scrollTop + 本次高度增量。
     element.scrollTop = anchor.top + (element.scrollHeight - anchor.height);
   }, [messages, prependAnchorRef, scrollRef]);
 
@@ -144,8 +132,6 @@ export function useChatViewport({
         followMode.current === 'reading'
       )
         return;
-      // A restored questionnaire can be taller than a small viewport. Keep
-      // its heading in view, including when loading directly from history.
       const question = element.querySelector<HTMLElement>('.lf-question');
       if (question) {
         const top =

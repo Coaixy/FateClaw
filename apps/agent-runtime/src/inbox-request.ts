@@ -32,7 +32,6 @@ export interface InboxRequestState {
   activeRequests: Map<string, { request: InboxRequest; scope: RequestScope }>;
 }
 
-// Streaming deltas and tool activity reset the stall watchdog only.
 const WATCHDOG_CHECK_INTERVAL_MS = 1_000;
 
 type RequestWatchdogResult = 'stall_timeout' | 'max_duration';
@@ -42,13 +41,6 @@ class AgentRequestTimeoutError extends Error {
   readonly publicReasonCode = 'agent_timeout' as const;
 }
 
-/**
- * 创建请求 watchdog：区分「连续无进展」和「活跃但总时长失控」。
- *
- * @param scope 请求级活动时间与 trace 缓冲。
- * @param startedAtMs 请求开始时间。
- * @returns 可参与 Promise.race 的结果，以及结束后必须调用的 stop 清理函数。
- */
 function createRequestWatchdog(
   scope: RequestScope,
   startedAtMs = Date.now(),
@@ -158,18 +150,6 @@ function parseInboxRequest(raw: string): InboxRequest {
   return parsed as InboxRequest;
 }
 
-/**
- * 为一条"进程即将因未捕获异常/rejection 崩溃"的请求，构造推给 outbox 的错误响应。
- *
- * 抽成纯函数是为了能脱离真实 Redis/process.exit 单独测试内容是否正确
- * （error 字段是否带上了详细诊断信息，publicErrorText 是否是用户可读文案）。
- *
- * @param kind 触发崩溃的事件类型。
- * @param detail 异常的详细信息（优先用 stack，没有 stack 则用 message/字符串化结果）。
- * @param request 该请求解析出的原始 inbox 请求，用于取 accountId/sessionId 等字段。
- * @param scope 当前请求已记录的用量。
- * @returns 可直接 JSON 序列化后 lpush 到 outbox 队列的错误响应。
- */
 export function buildFatalOutboxResponse(
   kind: 'uncaughtException' | 'unhandledRejection',
   detail: string,
@@ -240,9 +220,6 @@ export async function processInboxMessage(
       else pendingCancelRequests.set(requestId, Date.now());
     });
 
-    // 供 uncaughtException/unhandledRejection 兜底使用：进程崩溃前需要靠这份
-    // 上下文（accountId/sessionId/outboxQueue 等）拼出一条错误响应推给宿主，
-    // 仅存 activeSessions 的 abort 句柄不够——那里没有这些字段。
     activeRequests.set(requestId, { request, scope: requestScope });
 
     setRequestId(requestScope, requestId);
@@ -301,8 +278,6 @@ export async function processInboxMessage(
 
     if (raced === 'stall_timeout' || raced === 'max_duration') {
       executionEnded = true;
-      // 放弃等待并尝试 abort 当前 session；若卡死原因是同步阻塞（如灾难性正则回溯），
-      // abort 无法真正打断执行，但至少能让本次请求以明确错误结束，不再无限静默。
       void activeSessions
         .get(request.requestId)
         ?.abort()
@@ -345,7 +320,6 @@ export async function processInboxMessage(
       },
     };
 
-    // 写入指定的 outbox 队列（或默认队列）
     const outboxQueue =
       request.outboxQueue ?? agentResultQueue(request.accountId);
     generatedResult = true;
@@ -358,14 +332,12 @@ export async function processInboxMessage(
     const errorMessage = error instanceof Error ? error.message : String(error);
     log(`处理收件箱消息失败: ${errorMessage}`);
 
-    // 若已解析出 requestId，推送错误响应，避免宿主机无限等待
     if (
       !generatedResult &&
       request?.requestId &&
       (!request.executionId || ownsExecution)
     ) {
       try {
-        // 请求边界之外的异常（例如 watchdog 超时）仍可读取本轮 trace。
         const traceEvents = listScopedTraceEvents(requestScope);
         const timeoutError =
           error instanceof AgentRequestTimeoutError ? error : undefined;
@@ -396,7 +368,6 @@ export async function processInboxMessage(
             turn_complete: true,
           },
         };
-        // 写入指定的 outbox 队列（或默认队列）
         await deliverDurableResult(request, errorResponse, pushEncryptedOutbox);
       } catch (pushError) {
         log(

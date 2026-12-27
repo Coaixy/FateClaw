@@ -1,5 +1,3 @@
-/* Only the greeting and composer hint need a display face at first paint.
-   Limit the other faces to Chinese text so Latin and numbers stay native. */
 @font-face {
   font-family: 'LetFate Opening';
   src: url('/fonts/opening.woff2') format('woff2');
@@ -19,7 +17,6 @@
   font-display: swap;
   unicode-range: U+2000-206F, U+3000-303F, U+3400-9FFF, U+FF00-FFEF;
 }
-/* Only fetch the extra range needed when a character is missing from the common set. */
 @font-face {
   font-family: 'LetFate Kai Extended';
   src: url('/fonts/wenkai-1.woff2') format('woff2');
@@ -95,7 +92,6 @@
   font-weight: 600;
   letter-spacing: 0.04em;
 }
-/* Keep prose distinct from the user's question, citations and billing. */
 :root:lang(zh) [data-lf-role='assistant'] .lf-message-body:not([role='alert']) {
   font: 400 17px/1.76 var(--lf-reading);
   letter-spacing: 0.012em;
@@ -127,8 +123,6 @@
   }
 }
 
-/* Subset of the bundled Song face (fonts/OFL.txt) used by the chart menu.
-   Dynamic labels outside the subset use the platform serif. */
 @font-face {
   font-family: 'LetFate Charts';
   src: url('/fonts/charts.woff2') format('woff2');

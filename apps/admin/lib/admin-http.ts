@@ -83,9 +83,6 @@ export function isAdminForbiddenError(error: unknown): error is AdminApiError {
   return error instanceof AdminApiError && error.status === 403;
 }
 
-/**
- * 将管理端 API 错误转换成页面可直接展示的中文提示。
- */
 export function formatAdminErrorMessage(
   error: unknown,
   fallback: string,
@@ -122,7 +119,6 @@ export async function adminRequest<T>(
     throw new AdminApiError(0, DEFAULT_NETWORK_ERROR_MESSAGE);
   }
 
-  // 检测非 JSON 响应（后端未运行或返回了 HTML 页面）
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
     throw new AdminApiError(

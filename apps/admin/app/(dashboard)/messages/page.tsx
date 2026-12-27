@@ -90,14 +90,12 @@ function AdminMessagesContent() {
   );
   const [selectedAccountId, setSelectedAccountId] = useState(initialAccountId);
   const [selectedSessionId, setSelectedSessionId] = useState(initialSessionId);
-  // 「查看完整详情」弹层目标会话 id；非空时挂载详情弹层（像用户一样看完整对话）。
   const [detailSessionId, setDetailSessionId] = useState('');
   const [accounts, setAccounts] = useState<
     { id: string; name: string; enabled: boolean }[]
   >([]);
   const [page, setPage] = useState(0);
   const [searchText, setSearchText] = useState('');
-  // 会话/消息内搜索为纯客户端过滤，输入即时回显、用 200ms 防抖驱动过滤与消息高亮，避免抖动。
   const debouncedSearchText = useDebouncedValue(searchText, 200);
   const [reading, setReading] = useState(!!initialSessionId);
   const [messageQuery, setMessageQuery] = useState('');
@@ -148,7 +146,6 @@ function AdminMessagesContent() {
       setMessages([]);
       setFullMessages([]);
       try {
-        // Keep the audit page and its deletion flags; only owners can enrich it with artifacts.
         const [result, detail] = await Promise.all([
           admin.messages({
             user_id: selectedUserId || undefined,

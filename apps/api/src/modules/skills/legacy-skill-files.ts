@@ -73,7 +73,6 @@ export function readLegacySkillFiles(bundleUri: string): SkillContentFile[] {
             .relative(directory, target)
             .split(path.sep)
             .join('/');
-          // Only files accepted by the legacy text format were part of its stored checksum.
           let safe: string;
           try {
             safe = normalizeSkillContentPath(relative);

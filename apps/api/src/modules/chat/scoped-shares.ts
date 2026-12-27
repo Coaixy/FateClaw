@@ -73,8 +73,6 @@ function redact(text: string, policy: Policy) {
   return value;
 }
 
-// Use the same projection in the preview, the saved snapshot and any
-// explicitly enabled updates. Never copy the owner's title, identity or usage.
 function project(
   session: ChatSession,
   rows: NewMessage[],

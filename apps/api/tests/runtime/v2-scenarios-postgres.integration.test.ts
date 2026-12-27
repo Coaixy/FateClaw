@@ -193,8 +193,6 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     { title: '你想用哪种方式起卦？', options: ['报数', '大衍', '略筮'] },
   ];
   const lastNumber = [{ title: '你已报了 38、72，第三个数是多少？' }];
-  // The transport is recorded: supply explicit structured actions, never
-  // decide what to do by inspecting the text being tested.
   async function ask(
     row: SharedTurn,
     questions: Parameters<
@@ -322,7 +320,6 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
             ).rowCount,
           ).toBe(0);
         } finally {
-          // Isolate unexpected failures, including a partially claimed turn.
           await db.query(
             "UPDATE agent_requests SET state='completed' WHERE owner_user_id=$1 AND state<>'completed'",
             [user],

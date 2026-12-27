@@ -90,8 +90,6 @@ async function readPlatformModelSettings(
   return settings;
 }
 
-// Only the local V2 launcher supplies these references. Keep the normal
-// database writer, node health and optimistic revision checks in both modes.
 interface BoundCredential {
   url: string | null;
   protocol: ModelProviderType;
@@ -132,8 +130,6 @@ export function getPlatformModelRuntimeSettings(
   return readPlatformModelSettings(getDbPool(), true, poolKey);
 }
 
-// Keep the list and ordinary saves metadata-only. The owner editor loads
-// just its selected node, scoped to the current official pool.
 export async function getAdminModelKey(id: string) {
   const { pool, nodes } = await readPlatformModelSettings(
     getDbPool(),
@@ -198,7 +194,6 @@ export function readModelConfig(
   );
 }
 
-/** The caller owns the transaction, including any profile and skill changes. */
 export async function writeModelConfig(
   client: PoolClient,
   input: PlatformModelConfigInput,
@@ -207,7 +202,6 @@ export async function writeModelConfig(
     throw new ModelConfigurationError('仅可编辑官方服务');
   const credentials = localCredentials.get(getDbPool());
   const poolId = 'default';
-  // All pool membership, connection and price changes have one writer boundary.
   await client.query(
     'SELECT id FROM official_model_pool_settings WHERE id = $1 FOR UPDATE',
     [poolId],
@@ -307,8 +301,6 @@ export async function writeModelConfig(
         JSON.stringify(extraJson),
       ],
     );
-    // Unit costs belong to a particular provider and model. Usage already
-    // recorded has its own rate snapshot and is never repriced.
     if (
       previous &&
       (connectionChanged || previous.model.model_name !== node.modelName)
@@ -341,7 +333,6 @@ export async function writeModelConfig(
     'UPDATE official_model_pool_settings SET primary_node_id=$2 WHERE id=$1',
     [poolId, primaryNodeId],
   );
-  // Historical model rows and their credential references remain available to billing records.
   await client.query(
     'DELETE FROM official_model_pool_nodes WHERE pool_id=$2 AND NOT (model_config_id = ANY($1::text[]))',
     [retainedIds, poolId],

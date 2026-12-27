@@ -40,7 +40,6 @@ export const adminConversationsApi = {
       `/api/admin/chat-sessions${qs ? `?${qs}` : ''}`,
     );
   },
-  /** 查看任意会话的完整内容（消息 + 卦象 + 关联客户档案）。 */
   chatSessionDetail: (sessionId: string) =>
     adminRequest<AdminChatSessionDetailResponse>(
       `/api/admin/chat-sessions/${encodeURIComponent(sessionId)}`,

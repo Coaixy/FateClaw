@@ -40,7 +40,6 @@ export function AnnouncementPoll({
 
   useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    // Refreshing the same saved selection must preserve unsaved choices.
     if (!hasSameSelection(savedSelection.current, poll.selected_option_ids)) {
       savedSelection.current = poll.selected_option_ids;
       setSelected(poll.selected_option_ids);

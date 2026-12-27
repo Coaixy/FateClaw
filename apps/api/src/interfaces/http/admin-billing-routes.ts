@@ -81,13 +81,11 @@ const RechargePaymentConfigSchema = z
   });
 
 export async function adminBillingRoutes(app: FastifyInstance): Promise<void> {
-  // GET /api/admin/recharge-config — 读取数据库中的充值配置
   app.get('/recharge-config', async (request, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     return getAdminRechargePaymentConfig(resolvePaymentCallbackUrls(request));
   });
 
-  // PUT /api/admin/recharge-config — 更新易支付充值配置
   app.put('/recharge-config', async (request, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     const parsed = RechargePaymentConfigSchema.safeParse(request.body);
@@ -102,7 +100,6 @@ export async function adminBillingRoutes(app: FastifyInstance): Promise<void> {
     );
   });
 
-  // GET /api/admin/billing/recharge-orders — 查询全局充值订单
   app.get('/billing/recharge-orders', async (request, reply) => {
     const parsed = AdminRechargeOrdersQuerySchema.safeParse(request.query);
     if (!parsed.success) {
@@ -119,7 +116,6 @@ export async function adminBillingRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  // GET /api/admin/billing/wallet-transactions — 查询全局余额流水
   app.get('/billing/wallet-transactions', async (request, reply) => {
     const parsed = AdminWalletTransactionsQuerySchema.safeParse(request.query);
     if (!parsed.success) {
@@ -135,7 +131,6 @@ export async function adminBillingRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  // GET /api/admin/billing/reservations — 查询请求级预留记录
   app.get('/billing/reservations', async (request, reply) => {
     const parsed = AdminBillingReservationsQuerySchema.safeParse(request.query);
     if (!parsed.success) {
@@ -156,7 +151,6 @@ export async function adminBillingRoutes(app: FastifyInstance): Promise<void> {
     return listBillingRequestReservations(opts);
   });
 
-  // POST /api/admin/billing/reconcile — 手动触发陈旧预留修复
   app.post('/billing/reconcile', async (request) => {
     const body = (request.body as { stale_ms?: number; limit?: number }) || {};
     const staleMs = Math.max(

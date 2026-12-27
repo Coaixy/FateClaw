@@ -7,7 +7,6 @@ import type {
 
 export const PI_SESSION_CHECKPOINT_INTERVAL = 16;
 
-/** Audience and generation are part of the provider history identity, not the business session ID. */
 export function piSessionStorageKey(
   sessionId: string,
   contextGeneration = 0,
@@ -32,7 +31,6 @@ function canonical(value: unknown): unknown {
   return value;
 }
 
-// JSONB changes object key order; hashes must survive a database round trip.
 export function hashPiMessages(messages: unknown[]): string {
   const hash = createHash('sha256');
   for (const message of messages)

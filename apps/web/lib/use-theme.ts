@@ -26,11 +26,6 @@ function readStoredTheme(): ThemeMode {
     : 'system';
 }
 
-/**
- * 管理全局主题偏好，并在客户端挂载后同步本地存储与系统主题。
- *
- * @returns 当前主题模式、设置主题的方法、循环切换方法，以及实际解析出的明暗主题。
- */
 export function useTheme() {
   const [mode, setModeState] = useState<ThemeMode>('system');
   const [hydrated, setHydrated] = useState(false);
@@ -41,7 +36,6 @@ export function useTheme() {
     applyTheme(m);
   }, []);
 
-  // 首次客户端挂载后再读取 localStorage，避免服务端和客户端首屏选中态不一致。
   useEffect(() => {
     const storedMode = readStoredTheme();
     setModeState(storedMode);
@@ -49,7 +43,6 @@ export function useTheme() {
     setHydrated(true);
   }, []);
 
-  // 已完成挂载后，继续响应用户选择和系统主题变化。
   useEffect(() => {
     if (!hydrated) return;
 

@@ -27,7 +27,6 @@ export async function executeContainerInput(
   requestScope: RequestScope = createRequestScope(),
   depsOverride?: AgentRuntimeDeps,
   options?: {
-    /** Pi session 就绪后向宿主暴露中断当前 turn 的控制面。 */
     onSessionReady?: (sessionControls: { abort: () => Promise<void> }) => void;
   },
 ): Promise<ContainerOutput> {
@@ -77,13 +76,8 @@ export async function executeContainerInput(
 
     log(`Agent 出错: ${errorMessage}`);
 
-    // 错误分支也带上 transcript / trace / model / provider，便于 admin 排障。
-    // transcript 和 trace 可能已有部分内容（在出错前的工具调用/loop iteration），
-    // 丢弃它们等于对排障场景丢失最有价值的信息。
     const transcript = listTranscriptEvents(requestScope);
     const traceEvents = listScopedTraceEvents(requestScope);
-    // 回传截至出错时的真实 partial usage(由 runPiSession 挂在 error 上),
-    // 宿主保留真实用量，并根据请求结果决定积分结算。
     const partialUsage = readPartialUsage(error);
     return {
       status: 'error',

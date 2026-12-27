@@ -1,10 +1,3 @@
-/**
- * 账号 HTTP 场景服务层。
- *
- * 负责账号归属校验与固定资料，
- * 让 route 只保留请求解析和响应映射。
- */
-
 import type { AccountDto, AccountSoulDto } from '@fateclaw/contracts/account';
 import {
   deleteAccount,
@@ -55,11 +48,6 @@ export async function getOwnedSoulContent(
   return getOwnedUserSoulContent(userId);
 }
 
-/**
- * 读取当前用户的用户级 Soul 自定义人格。
- *
- * 这份配置不依赖微信账号，站内 AI Chat 会优先注入它。
- */
 export async function getOwnedUserSoulContent(
   userId: string,
 ): Promise<ServiceResult<AccountSoulDto>> {
@@ -86,11 +74,6 @@ export async function updateOwnedSoulContent(
   return ok({ success: true });
 }
 
-/**
- * 更新当前用户的用户级 Soul 自定义人格。
- *
- * 保存后新的站内 AI Chat 请求会在获得本人授权后读取这份内容。
- */
 export async function updateOwnedUserSoulContent(
   userId: string,
   content: string,
@@ -110,11 +93,6 @@ export async function updateOwnedUserSoulContent(
   return ok({ success: true, sha256 });
 }
 
-/**
- * 更新当前用户是否允许 Pi 在对话中编辑 Soul。
- *
- * 关闭后运行时不会注册 edit_soul，避免模型在对话中写入长期记忆。
- */
 export async function updateOwnedUserSoulEditEnabled(
   userId: string,
   editEnabled: boolean,

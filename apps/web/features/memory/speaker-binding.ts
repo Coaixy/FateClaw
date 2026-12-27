@@ -36,7 +36,6 @@ export function speakerBindingReducer(
     case 'name':
       return { ...draft, displayName: action.value };
     case 'subject':
-      // Sharing consent belongs to the selected identity and cannot follow a rebinding.
       return action.value === draft.subjectId
         ? draft
         : { ...draft, subjectId: action.value, shareMemory: false };

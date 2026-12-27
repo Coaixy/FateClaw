@@ -1,7 +1,6 @@
 import pg from 'pg';
 import { importLegacySkillContent } from '#modules/skills/legacy-skill-import';
 
-// Offline upgrade only. Never load the application's default DATABASE_URL.
 const connectionString = process.env.SKILL_BACKFILL_DATABASE_URL;
 const ids = [
   ...new Set(

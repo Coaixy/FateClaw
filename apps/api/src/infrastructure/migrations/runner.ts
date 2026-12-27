@@ -45,7 +45,6 @@ async function assertEmptySchema(client: pg.PoolClient): Promise<void> {
     ) AS has_schema_objects
   `);
 
-  // An empty ledger alone does not establish that existing objects can be replaced.
   if (rows[0]?.has_schema_objects !== false) {
     throw new Error(
       'Database schema is not empty but has no migration history',
@@ -102,7 +101,6 @@ export async function runDatabaseMigrations(
       );
       const covered = MIGRATIONS.slice(0, boundary + 1);
 
-      // Schema and covered IDs must commit together so retries never misclassify a partial bootstrap.
       await inMigrationTransaction(client, async () => {
         await baseline.up(client);
         for (const migration of covered)

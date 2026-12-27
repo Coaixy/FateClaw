@@ -23,8 +23,6 @@ export async function lookupSkill(
   term?: string,
 ) {
   if (access.readReference) return access.readReference(ref, path, term);
-  // Switching revisions keeps generation. Withdraw + re-enable invalidates older grants.
-  // Execute authorization, reading and audit in one statement. No local file paths.
   const { rows } = await getAgentDbPool().query<{ path: string; body: string }>(
     `
  WITH allowed AS (

@@ -6,13 +6,8 @@ import {
 } from '@fateclaw/contracts/visualization';
 import { splitFinalTurnMarker } from './markers';
 
-// Tool results are committed before answer fragments. The final record owns
-// the controls and settlement. Preserve the actual records for history/sync.
 export type ComposedReply = Message & { beforeCard?: string };
 
-// During streaming the board is committed between two actions. In history
-// the action receipts arrive with the final reply. Keep one disclosure in
-// the same place in both cases. Never move a board across text or a user.
 export function placeBoardSteps(messages: Message[]): Message[] {
   const ordered: Message[] = [];
   let chart: Message | undefined;
@@ -67,8 +62,6 @@ export function composeReplies(
       const sections = [...intro];
       if (intro.length) sections.push(...missing, body);
       else {
-        // With no explicit placement, use the first paragraph break. Do not
-        // cut a fenced example, list or table to force a chart into the middle.
         const first = body.match(/^([^\n]+)\n\s*\n/);
         if (
           missing.length &&
@@ -110,7 +103,6 @@ export function composeReplies(
   return messages.filter((m) => !omit.has(m)).map((m) => replace.get(m) ?? m);
 }
 
-/** Compact action receipts stay on the final message, never in the paging cursor. */
 export function expandTurnSteps(messages: Message[]): Message[] {
   const visible = new Set<string>();
   return messages.flatMap((m) => {

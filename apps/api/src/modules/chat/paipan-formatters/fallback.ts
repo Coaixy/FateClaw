@@ -46,6 +46,5 @@ function formatNode(value: unknown, depth: number): string[] {
   return lines;
 }
 
-/** 通用兜底 formatter，用于未知术数或结构不符合专用 formatter 预期的结果。 */
 export const formatGenericPaipan: PaipanFormatter = (artifactData) =>
   formatNode(artifactData, 0).join('\n').trim();

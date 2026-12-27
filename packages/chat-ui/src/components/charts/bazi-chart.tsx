@@ -3,7 +3,6 @@
 import React, { useEffect, useState } from 'react';
 import { CHART, WUXING_TEXT } from './chart-theme';
 
-// ============ 浅色纸盘五行配色 ============
 const STEM_WUXING: Record<string, string> = {
   甲: '木',
   乙: '木',
@@ -95,7 +94,6 @@ function FortuneGrid({
   selected: (index: number) => boolean;
   onSelect: (index: number) => void;
 }) {
-  // Balance the two rows on compact screens, preserving chronological order.
   const columns = (max: number) =>
     Math.max(
       1,
@@ -147,7 +145,6 @@ function FortuneGrid({
   );
 }
 
-// 大运和流年只给天干十神时，地支十神按地支本气与日干关系补齐。
 function resolveTenStar(dayStem?: string, targetStem?: string): string {
   if (!dayStem || !targetStem) return '';
   const dayElement = STEM_WUXING[dayStem];
@@ -178,7 +175,6 @@ function classNames(...parts: Array<string | false | null | undefined>) {
   return parts.filter(Boolean).join(' ');
 }
 
-// ============ 数据接口 ============
 interface HideHeavenStem {
   name: string;
   type?: string;
@@ -307,8 +303,6 @@ function getAnnualsForDecade(
   return matchedAnnuals.length > 0 ? matchedAnnuals : annuals;
 }
 
-// ============ 主组件 ============
-
 export default function BaziChart({ data }: { data: BaziArtifactData }) {
   const bazi = data?.bazi;
   const pillars = bazi?.pillars ?? {};
@@ -412,7 +406,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
     }
   }
 
-  // 1. 流年
   if (currentAnnual) {
     columnsData.push({
       label: '流年',
@@ -432,7 +425,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
     });
   }
 
-  // 2. 大运
   if (currentDecade) {
     columnsData.push({
       label: '大运',
@@ -452,7 +444,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
     });
   }
 
-  // 3. 四柱
   const PILLAR_KEYS = ['year', 'month', 'day', 'hour'] as const;
   const PILLAR_NAMES = ['年柱', '月柱', '日柱', '时柱'];
 
@@ -494,7 +485,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
 
   return (
     <div className="bazi-board w-full space-y-2 @[480px]/artifact:space-y-3 font-sans [container-type:inline-size]">
-      {/* 顶部基础信息区 */}
       {(bazi?.birthTime || bazi?.baziString) && (
         <div className="flex flex-wrap items-center gap-x-2 @[480px]/artifact:gap-x-3 gap-y-1 px-3 py-1.5 rounded-lg bg-surface-soft border border-hairline text-[11px] @[480px]/artifact:text-xs">
           {bazi?.birthTime && (
@@ -509,7 +499,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
         </div>
       )}
 
-      {/* 主排盘区: 去掉 min-w 和 overflow-x-auto，强制自适应手机屏幕 */}
       <div className="bg-surface-card border border-hairline rounded-xl shadow-sm overflow-hidden">
         <table className="w-full table-fixed text-center border-collapse">
           <thead>
@@ -531,7 +520,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
             </tr>
           </thead>
           <tbody className="text-[11px] @[480px]/artifact:text-xs">
-            {/* 主星 */}
             <tr className="border-b border-hairline-soft">
               <td className="py-1 text-muted-soft text-[10px] @[480px]/artifact:text-[11px] bg-canvas border-r border-hairline-soft">
                 主星
@@ -555,7 +543,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
                 </td>
               ))}
             </tr>
-            {/* 天干 */}
             <tr className="border-b border-hairline-soft">
               <td className="py-1.5 text-muted-soft text-[10px] @[480px]/artifact:text-[11px] bg-canvas border-r border-hairline-soft">
                 天干
@@ -572,7 +559,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
                 </td>
               ))}
             </tr>
-            {/* 地支 */}
             <tr className="border-b border-hairline-soft">
               <td className="py-1.5 text-muted-soft text-[10px] @[480px]/artifact:text-[11px] bg-canvas border-r border-hairline-soft">
                 地支
@@ -605,7 +591,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
                 </td>
               ))}
             </tr>
-            {/* 藏干 */}
             <tr className="border-b border-hairline-soft">
               <td className="py-1 text-muted-soft text-[10px] @[480px]/artifact:text-[11px] bg-canvas border-r border-hairline-soft align-top">
                 藏干
@@ -642,7 +627,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
                 </td>
               ))}
             </tr>
-            {/* 星运 */}
             <tr className="border-b border-hairline-soft">
               <td className="py-1 text-muted-soft text-[10px] @[480px]/artifact:text-[11px] bg-canvas border-r border-hairline-soft">
                 星运
@@ -659,7 +643,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
                 </td>
               ))}
             </tr>
-            {/* 自坐 */}
             <tr className="border-b border-hairline-soft">
               <td className="py-1 text-muted-soft text-[10px] @[480px]/artifact:text-[11px] bg-canvas border-r border-hairline-soft">
                 自坐
@@ -678,7 +661,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
                 </td>
               ))}
             </tr>
-            {/* 纳音 */}
             <tr className="border-b border-hairline-soft">
               <td className="py-1 text-muted-soft text-[10px] @[480px]/artifact:text-[11px] bg-canvas border-r border-hairline-soft">
                 纳音
@@ -699,7 +681,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
         </table>
       </div>
 
-      {/* 补充信息：空亡、命宫等 */}
       {(kongWang.length > 0 ||
         specialSigns?.ownSign ||
         specialSigns?.bodySign) && (
@@ -731,7 +712,6 @@ export default function BaziChart({ data }: { data: BaziArtifactData }) {
         </div>
       )}
 
-      {/* 大运流年统一时间轴 */}
       {(decades.length > 0 || annuals.length > 0) && (
         <div className="bazi-fortune">
           {visibleAnnualStartYear && visibleAnnualEndYear && (

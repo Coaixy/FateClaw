@@ -9,9 +9,6 @@ import { SkillRevisionConflictError } from '#modules/skills/skill-errors';
 import { insertSkillContentRevision } from './skill-content-repository.js';
 import { getDbPool } from '#infrastructure/db-pool';
 
-// Serialize publish, delete, restore and edits on the same parent row.
-// Read the trash marker *after* acquiring the lock so a waiting operation
-// sees the previous transaction's result under READ COMMITTED.
 async function withLockedSkill<T>(
   id: string,
   action: (db: import('pg').PoolClient, revision: string | null) => Promise<T>,
@@ -38,8 +35,6 @@ async function withLockedSkill<T>(
   }
 }
 
-// Publish a cancellation in the same transaction as withdrawal. An ordinary
-// edit/rollback keeps its generation and does not interrupt an active reading.
 export async function withdrawRelease(db: import('pg').PoolClient, id: string) {
   const {
     rows: [release],
@@ -121,8 +116,6 @@ export async function setPlatformSkillRelease(
   }
 }
 
-// New content is a draft until explicitly released. A stale browser cannot
-// overwrite another revision or edit a historical user's original files.
 export async function saveSiteSkillDraft(args: {
   name: string;
   files: SkillContentFile[];
@@ -182,7 +175,6 @@ export async function saveSiteSkillDraft(args: {
   }
 }
 
-// Re-publish the historical revision without rewriting the draft or losing later edits.
 export async function rollBackRelease(
   id: string,
   revision: string,

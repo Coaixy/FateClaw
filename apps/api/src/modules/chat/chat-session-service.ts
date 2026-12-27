@@ -54,13 +54,6 @@ export async function listArchivedChatSessionsForOwnedUser(
   return ok(sessions.map(toChatSessionDto));
 }
 
-/**
- * 列出某客户名下的全部会话（活跃 + 已归档），用于客户档案历史视图。
- *
- * @param userId 会话归属用户 ID（owner 隔离）。
- * @param clientId 客户档案 ID。
- * @returns 按更新时间倒序的会话 DTO 列表；归档会话 deleted_at 非空。
- */
 export async function listChatSessionsByClientForOwnedUser(
   userId: string,
   clientId: string,
@@ -134,13 +127,6 @@ export async function renameOwnedChatSession(
   return ok({ success: true });
 }
 
-/**
- * 归档当前用户拥有的 AI Chat 会话，并清理本地 Pi session 文件。
- *
- * @param userId 会话归属用户 ID。
- * @param sessionId chat_sessions.id。
- * @returns 成功响应；无权限、会话不存在或仍在回复时返回错误。
- */
 export async function archiveOwnedChatSession(
   userId: string,
   sessionId: string,
@@ -155,13 +141,6 @@ export async function archiveOwnedChatSession(
   return ok({ success: true });
 }
 
-/**
- * 恢复当前用户拥有的已归档 AI Chat 会话。
- *
- * @param userId 会话归属用户 ID。
- * @param sessionId chat_sessions.id。
- * @returns 恢复后的会话；不存在或不属于当前用户时返回错误。
- */
 export async function restoreOwnedArchivedChatSession(
   userId: string,
   sessionId: string,

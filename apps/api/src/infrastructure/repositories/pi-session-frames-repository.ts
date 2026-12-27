@@ -65,7 +65,6 @@ export async function storePiSessionFrame(
     current.memory_scope.contextGeneration !== (frame.contextGeneration ?? 0)
   )
     throw new Error('Pi session frame generation mismatch');
-  // Revoking an old context must not roll back an otherwise valid reply or its usage.
   if (current.context_generation !== null) {
     if (
       (frame.contextGeneration ?? 0) !== current.context_generation ||

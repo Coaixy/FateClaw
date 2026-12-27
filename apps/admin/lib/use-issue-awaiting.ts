@@ -3,7 +3,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { adminIssues } from './admin-issues-api';
 
-// The sidebar lives in the persistent layout, so moderation actions refresh this shared count directly.
 let count = 0;
 let generation = 0;
 const listeners = new Set<() => void>();

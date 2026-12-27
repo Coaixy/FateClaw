@@ -3,6 +3,7 @@
 import { ShareScope, type ShareDialogProps } from './share-scope';
 import { useEffect, useReducer, useState } from 'react';
 import { Copy, Download, Loader2, RotateCcw, Share2 } from 'lucide-react';
+import Image from 'next/image';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import {
@@ -189,9 +190,9 @@ function SharePoster({
         </div>
         {state.poster ? (
           <>
-            {/* The preview and download use the same PNG; mobile browsers can save it by long press. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Image
+              unoptimized
+              loading="eager"
               src={state.poster.src}
               width={1080}
               height={1440}

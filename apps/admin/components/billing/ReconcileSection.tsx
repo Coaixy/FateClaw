@@ -2,9 +2,6 @@
 
 import { Loader2, ShieldAlert, Wrench } from 'lucide-react';
 
-/**
- * 管理后台账单页的陈旧计费预留修复操作区。
- */
 export function ReconcileSection({
   staleMinutes,
   limit,

@@ -32,8 +32,6 @@ const {
   }> = [];
   let nextPid = 10_000;
 
-  // 不在这里自动发就绪信号：由 mockSpawn 的默认实现统一处理，方便个别测试
-  // 用 mockImplementationOnce 覆盖出"不就绪"的子进程。
   function createChild() {
     const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
     const child = {
@@ -55,7 +53,6 @@ const {
         return child;
       },
       once: (event: string, listener: (...args: unknown[]) => void) => {
-        // 测试里 exit 只触发一次，直接委托给 on 即可。
         listeners.set(event, [...(listeners.get(event) ?? []), listener]);
         return child;
       },
@@ -74,9 +71,6 @@ const {
     (command: string, args: string[], options: unknown) => {
       const child = createChild();
       spawned.push({ child, command, args, options });
-      // 默认：子进程"立刻"上报就绪，模拟绝大多数正常启动场景，
-      // 现有测试用例不需要为此额外改动。个别测试需要"未就绪"路径时，
-      // 用 mockSpawn.mockImplementationOnce(...) 单独覆盖这一次，不写入信号。
       child.stdout.write(`${READY_SENTINEL}\n`);
       return child;
     },
@@ -542,8 +536,6 @@ describe('local-runner', () => {
 
   describe('readiness handshake', () => {
     it('does not register the runtime until stdout reports the ready sentinel', async () => {
-      // 默认实现是"立刻"写入就绪信号，这里手动接管这一次 spawn，验证在收到
-      // 信号之前 ensureLocalAgentRunning 确实还在等待、不会提前记录runtime。
       mockSpawn.mockImplementationOnce(
         (command: string, args: string[], options: unknown) => {
           const child = createChild();
@@ -553,7 +545,6 @@ describe('local-runner', () => {
       );
 
       const pending = ensureLocalAgentRunning('account-slow-ready');
-      // 让 ensureLocalAgentCapacityForNewStart 等前置 await 都走完，真正跑到 spawn()。
       await vi.advanceTimersByTimeAsync(0);
       expect(__getLocalAgentStateForTests()).toEqual([]);
 
@@ -570,7 +561,7 @@ describe('local-runner', () => {
         (command: string, args: string[], options: unknown) => {
           const child = createChild();
           spawnedChildren.push({ child, command, args, options });
-          return child; // 不写入就绪信号
+          return child;
         },
       );
 
@@ -587,12 +578,11 @@ describe('local-runner', () => {
         (command: string, args: string[], options: unknown) => {
           const child = createChild();
           spawnedChildren.push({ child, command, args, options });
-          return child; // 不写入就绪信号
+          return child;
         },
       );
 
       const pending = ensureLocalAgentRunning('account-timeout');
-      // 断言拒绝的同时推进计时器，避免 unhandledRejection 先于断言触发。
       const assertion = expect(pending).rejects.toThrow(
         '本地 agent 进程 20000ms 内未上报就绪',
       );
@@ -689,7 +679,6 @@ describe('stopAllLocalAgents（停机时序）', () => {
 
     expect(spawnedChildren[0].child.kill).toHaveBeenCalledWith('SIGTERM');
     expect(spawnedChildren[1].child.kill).toHaveBeenCalledWith('SIGTERM');
-    // 子进程尚未退出：不应提前 resolve（历史缺陷是同步返回导致 drain 被掐断）。
     await Promise.resolve();
     await Promise.resolve();
     expect(resolved).toBe(false);
@@ -711,12 +700,10 @@ describe('stopAllLocalAgents（停机时序）', () => {
       resolved = true;
     });
 
-    // 30 秒内（daemon drain 窗口）绝不能 SIGKILL。
     await vi.advanceTimersByTimeAsync(30_000);
     expect(resolved).toBe(false);
     expect(spawnedChildren[0].child.kill).not.toHaveBeenCalledWith('SIGKILL');
 
-    // 到 36 秒：强杀定时器（35s）触发 + 等待上限（36s）到期。
     await vi.advanceTimersByTimeAsync(6_000);
     expect(spawnedChildren[0].child.kill).toHaveBeenCalledWith('SIGKILL');
     await stopPromise;

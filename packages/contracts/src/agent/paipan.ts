@@ -3,8 +3,6 @@ import type { SessionBoardContext } from './index.js';
 
 export const PAIPAN_RPC_TIMEOUT_MS = 15_000;
 
-// This adapter is only for the explicit manual tool field. Never interpret
-// free text, or change a reported-number cast into a manual one.
 export function manualYaoCode(value: unknown): string | undefined {
   const valid = (v: unknown) => v === 6 || v === 7 || v === 8 || v === 9;
   if (Array.isArray(value)) {

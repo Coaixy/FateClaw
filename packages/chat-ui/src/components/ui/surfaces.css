@@ -1,4 +1,3 @@
-/* Primary content groups, compact facts and navigation shared by personal pages. */
 :root {
   --ui-surface-radius: 23px;
   --ui-surface-padding: clamp(16px, 4.8vw, 24px);

@@ -39,7 +39,6 @@ export type {
   AdminSessionDto as AdminSession,
 } from '@fateclaw/contracts/auth';
 
-/** 管理后台完整运行状态统计。 */
 export type AdminStatusStats = AdminStatusStatsDto;
 
 export interface AdminUser {
@@ -79,7 +78,6 @@ export interface WalletTransaction {
   created_at: string;
 }
 
-/** 管理后台赠送余额批次行。 */
 export interface AdminBalanceGrant {
   id: string;
   user_id: string;
@@ -181,7 +179,6 @@ export interface GlobalStats {
 export type AdminRechargeOrderStatus = 'pending' | 'paid' | 'failed';
 export type AdminRechargePayType = 'alipay' | 'wechat';
 
-/** 管理后台充值订单行。 */
 export interface AdminRechargeOrder {
   id: string;
   user_id: string | null;
@@ -201,7 +198,6 @@ export interface AdminRechargeOrder {
   updated_at: string;
 }
 
-/** 管理后台充值订单列表响应。 */
 export interface AdminRechargeOrdersResponse {
   orders: AdminRechargeOrder[];
   total: number;
@@ -210,7 +206,6 @@ export interface AdminRechargeOrdersResponse {
 export type AdminBillingHoldState = 'none' | 'held' | 'released';
 export type AdminBillingChargeState = 'pending' | 'charged';
 
-/** 管理后台请求级计费预约记录。 */
 export interface AdminBillingRequestReservation {
   request_id: string;
   user_id: string;
@@ -230,24 +225,20 @@ export interface AdminBillingRequestReservation {
   updated_at: string;
 }
 
-/** 管理后台请求级计费预约分页响应。 */
 export interface AdminBillingReservationsResponse {
   reservations: AdminBillingRequestReservation[];
   total: number;
 }
 
-/** 手动修复陈旧计费预留后的摘要。 */
 export interface AdminBillingReconcileResult {
   released: number;
   requestIds: string[];
 }
 
-/** 管理后台全局余额流水行。 */
 export interface AdminWalletTransaction extends WalletTransaction {
   user_phone: string | null;
 }
 
-/** 管理后台全局余额流水列表响应。 */
 export interface AdminWalletTransactionsResponse {
   transactions: AdminWalletTransaction[];
   total: number;
@@ -295,7 +286,6 @@ export interface AdminChatSessionsResponse {
   total: number;
 }
 
-/** 管理后台查看单条会话完整内容的响应（含消息列表与可选客户档案，复用用户侧 DTO）。 */
 export interface AdminChatSessionDetailResponse {
   session: ChatSessionDto;
   messages: MessageDto[];
@@ -327,9 +317,6 @@ export interface AdminRechargePaymentConfig {
   updated_at: string;
 }
 
-/**
- * 管理后台提交的充值配置；支付回调地址由后端生成。
- */
 export type AdminRechargePaymentConfigUpdate = Omit<
   AdminRechargePaymentConfig,
   'notify_url' | 'return_url' | 'updated_at'
@@ -338,7 +325,6 @@ export type AdminRechargePaymentConfigUpdate = Omit<
 export type AdminSystemConfigOverview = AdminModelSettingsOverviewDto;
 export type AdminModelSettingsUpdate = AdminModelSettingsUpdateDto;
 
-/** 运行时基础设施状态快照（对应 GET /api/admin/runtime-status）。 */
 export interface AdminRuntimeStatus {
   generatedAt: string;
   uptime: number | null;

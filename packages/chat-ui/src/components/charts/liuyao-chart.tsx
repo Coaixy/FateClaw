@@ -55,7 +55,6 @@ const METHOD_LABEL: Record<string, string> = {
 
 function formatMethod(method?: string): string {
   if (!method) return '';
-  // 后端保留英文 method code，盘面展示时转成中文，避免 lueshifa 这类内部值破坏视觉一致性。
   return METHOD_LABEL[method] ?? method;
 }
 
@@ -124,7 +123,6 @@ function LineCell({
 
 const LINE_NAMES = { 6: '老阴', 7: '少阳', 8: '少阴', 9: '老阳' } as const;
 
-// These are observable branch relationships, not a strength or outcome judgment.
 function calendarNotes(yao: IchingYao, data: LiuyaoData) {
   const branches = '子丑寅卯辰巳午未申酉戌亥';
   const zhi = yao.naJia?.at(-1);
@@ -167,8 +165,6 @@ function castTime(time: LiuyaoData['queryTime']) {
 
 function readingRows(data: LiuyaoData) {
   const { benGua, zhiGua } = data;
-  // The engine supplies all six lines of the palace's pure hexagram. Only
-  // relatives absent from the original hexagram are displayed as 伏神.
   const present = new Set(benGua.yaoList.map((line) => line.liuQin));
   const missing =
     benGua.fuShen?.filter((fu) => fu.fuLiuQin && !present.has(fu.fuLiuQin)) ??
@@ -179,8 +175,6 @@ function readingRows(data: LiuyaoData) {
   return benGua.yaoList
     .map((line) => {
       const moving = line.yaoValue === 6 || line.yaoValue === 9;
-      // Compare by position. The moving line may change the whole trigram's
-      // Na Jia, but a static row never acquires a transformed relative.
       const changed = moving ? transformed.get(line.position) : undefined;
       return {
         line,

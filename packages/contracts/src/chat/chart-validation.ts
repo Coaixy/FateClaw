@@ -9,7 +9,6 @@ export function validChartDate(value: unknown): value is string {
 export function positiveCastNumber(n: unknown): n is number {
   return typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
 }
-/** Validate only active fields, after UI-only fields have been removed. */
 export function chartInputIssue(
   skill: string,
   input: Record<string, unknown>,

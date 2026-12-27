@@ -36,8 +36,6 @@ const {
 }));
 
 vi.mock('#infrastructure/redis', () => ({
-  // 锁逻辑已移入共享 helper acquireRedisWorkerLock，这里 mock 它以控制「拿到锁 /
-  // 被其他实例占用」；getRedis 仅用于队列读写（scan/lrange）与 pop 脚本（eval）。
   getRedis: vi.fn(() => ({
     lindex: mockLindex,
     rpoplpush: mockRpoplpush,
@@ -45,7 +43,7 @@ vi.mock('#infrastructure/redis', () => ({
     scan: mockScan,
     lrange: mockLrange,
     eval: mockEval,
-    get: mockGet, // runtime 心跳读取
+    get: mockGet,
   })),
   acquireRedisWorkerLock: mockAcquireRedisWorkerLock,
 }));
@@ -95,8 +93,6 @@ function buildPayload(overrides: Record<string, unknown> = {}): string {
   );
 }
 
-// pop 脚本含 'rpop'，锁释放脚本含 'del'——用脚本内容区分调用目的，
-// 不依赖两类 eval 调用之间的先后顺序，测试更不容易因为实现细节调整而碎。
 function mockEvalByScriptContent(popResult: number) {
   mockEval.mockImplementation(async (script: unknown) => {
     if (typeof script === 'string' && script.includes('rpop')) {
@@ -106,9 +102,6 @@ function mockEvalByScriptContent(popResult: number) {
   });
 }
 
-// 用有状态队列模拟 Redis List：lrange -1 -1 读队尾，pop 脚本（含 rpop）弹出队尾。
-// sweepQueue 现在对同一队列循环清理，固定返回值的 mock 无法收敛（队尾永远有值会
-// 一直循环到上限）；清理类测试改用它，让队列被弹空后自然停止。
 function useStatefulQueue(rawItems: string[]): void {
   const queue = [...rawItems];
   mockLrange.mockImplementation(async () =>
@@ -119,7 +112,7 @@ function useStatefulQueue(rawItems: string[]): void {
       queue.pop();
       return 1;
     }
-    return 1; // 锁释放脚本
+    return 1;
   });
 }
 
@@ -129,7 +122,6 @@ describe('runInboxStallSweepOnce', () => {
     mockLockRelease.mockResolvedValue(undefined);
     mockAcquireRedisWorkerLock.mockResolvedValue({ release: mockLockRelease });
     mockEvalByScriptContent(1);
-    // scan 按 MATCH 模式区分：inbox 巡检返回队列 key，outbox 巡检默认无 key。
     mockScan.mockImplementation(
       async (_cursor: string, _m: string, match: string) => [
         '0',
@@ -158,7 +150,6 @@ describe('runInboxStallSweepOnce', () => {
   });
 
   it('同一队列内多条超龄消息会在一轮内被连续清理', async () => {
-    // 消费者掉线时单队列可能堆积多条；循环清理应一轮清空，而非每轮只处理一条。
     useStatefulQueue([buildPayload(), buildPayload(), buildPayload()]);
 
     await runInboxStallSweepOnce();
@@ -236,7 +227,6 @@ describe('runInboxStallSweepOnce', () => {
       '0',
       ['ipc:web:broken:inbox', 'ipc:web:acct-1:inbox:member'],
     ]);
-    // 正常队列用有状态模拟：清理一条后弹空，避免 sweepQueue 循环对固定队尾无限清理。
     const goodQueue = [buildPayload()];
     mockLrange.mockImplementation(async (key: string) => {
       if (key === 'ipc:web:broken:inbox') {
@@ -263,7 +253,7 @@ describe('runInboxStallSweepOnce', () => {
         timestamp: new Date(Date.now() - 6 * 60_000).toISOString(),
       }),
     ]);
-    mockGet.mockResolvedValue(null); // 无心跳
+    mockGet.mockResolvedValue(null);
 
     await runInboxStallSweepOnce();
 
@@ -279,7 +269,7 @@ describe('runInboxStallSweepOnce', () => {
         timestamp: new Date(Date.now() - 6 * 60_000).toISOString(),
       }),
     ]);
-    mockGet.mockResolvedValue(String(Date.now())); // 心跳存活
+    mockGet.mockResolvedValue(String(Date.now()));
 
     await runInboxStallSweepOnce();
 
@@ -303,7 +293,6 @@ describe('runInboxStallSweepOnce · ai-chat outbox 无主消息代消费', () =>
         sessionId: 'session-9',
         status: 'success',
         text: '这是生成好的回复',
-        // 超过无主阈值（3 分钟）
         timestamp: new Date(Date.now() - 5 * 60_000).toISOString(),
         ...overrides,
       }),
@@ -315,7 +304,6 @@ describe('runInboxStallSweepOnce · ai-chat outbox 无主消息代消费', () =>
     mockLockRelease.mockResolvedValue(undefined);
     mockAcquireRedisWorkerLock.mockResolvedValue({ release: mockLockRelease });
     mockGet.mockResolvedValue(null);
-    // inbox 巡检无 key，outbox 巡检返回目标队列。
     mockScan.mockImplementation(
       async (_cursor: string, _m: string, match: string) => [
         '0',
@@ -377,7 +365,6 @@ describe('runInboxStallSweepOnce · ai-chat outbox 无主消息代消费', () =>
       .calls[0] as [Record<string, unknown>, string];
     expect(payload.type).toBe('response');
     expect(payload.requestId).toBe('aichat-9-zzz');
-    // accountId 从队列 key 剥离而来（accountId 自身含冒号也要正确）。
     expect(fallbackAccountId).toBe('web:acct-1');
     expect(mockReleaseGlobalAgentSlot).toHaveBeenCalledWith('aichat-9-zzz');
     expect(mockReleasePerUserMeteredSlotByRequestId).toHaveBeenCalledWith(

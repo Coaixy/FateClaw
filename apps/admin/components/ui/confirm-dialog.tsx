@@ -32,7 +32,6 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
     if (!dialog) return;
     const modal = modalRef.current;
     modal?.showModal();
-    // Focus the cancel button on open (safer default)
     cancelRef.current?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -40,7 +39,6 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
         e.preventDefault();
         handleClose(false);
       }
-      // Trap focus between cancel and confirm
       if (e.key === 'Tab') {
         const els = [cancelRef.current, confirmRef.current].filter(
           Boolean,
@@ -80,13 +78,11 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           aria-labelledby="confirm-title"
           aria-describedby="confirm-message"
         >
-          {/* Overlay */}
           <div
             className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-dialog-overlay"
             onClick={() => handleClose(false)}
           />
 
-          {/* Content */}
           <div className="relative w-full max-w-[360px] bg-surface-card border border-hairline rounded-2xl p-6 shadow-2xl animate-dialog-content">
             {isDanger && (
               <div className="w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center mb-4">

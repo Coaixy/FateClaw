@@ -19,7 +19,6 @@ function getZodMessage(error: ZodError): string {
 }
 
 export function normalizeHttpError(error: HttpErrorLike): NormalizedHttpError {
-  // Zod 校验异常默认没有 statusCode，需要主动归一化为 400。
   if (error instanceof ZodError) {
     return {
       statusCode: 400,
@@ -34,7 +33,6 @@ export function normalizeHttpError(error: HttpErrorLike): NormalizedHttpError {
     };
   }
 
-  // JSON 解析失败属于请求体错误，不应向前端暴露底层 SyntaxError 细节。
   if (
     error.code === 'FST_ERR_CTP_INVALID_JSON_BODY' ||
     (error instanceof SyntaxError &&

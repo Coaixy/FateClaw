@@ -140,7 +140,6 @@ async function setup(
   return { dir, deps, input, requests, run };
 }
 
-// Pi 0.86 wrote version-3 entry trees without the newer context-edit or timing fields.
 async function seedV3(
   dir: string,
   turns: number,
@@ -590,7 +589,6 @@ describe('Pi SDK session lifecycle', () => {
     expect(requests).toHaveLength(4);
     for (const request of requests)
       expect(JSON.stringify(request)).toContain('EPHEMERAL_RETRY_FACT');
-    // One prepare per request: the retry and the failover reused the cached projection.
     expect(memory).toHaveBeenCalledTimes(2);
   }, 15_000);
 
@@ -793,7 +791,6 @@ describe('Pi SDK session lifecycle', () => {
       artifact: { ...figure, id, version: 1 },
       createdAt: '2026-10-23T00:00:00Z',
     }));
-    // vi.spyOn types only the last overload (memory); this test stubs the visualization caller.
     vi.spyOn(hostToolClient, 'createHostToolCaller').mockReturnValue(
       caller as unknown as MemoryCaller,
     );

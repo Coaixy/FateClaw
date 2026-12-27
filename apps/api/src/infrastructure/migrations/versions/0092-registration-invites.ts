@@ -68,7 +68,6 @@ export const registrationInvitesMigration: DatabaseMigration = {
         policy public.registration_invite_policy%ROWTYPE;
         net_cents bigint;
       BEGIN
-        -- Retain foreign-key KEY SHARE compatibility while serializing account mutations.
         PERFORM id FROM public.users WHERE id = p_user_id FOR NO KEY UPDATE;
         IF NOT FOUND THEN RETURN; END IF;
         INSERT INTO public.registration_invite_accounts(user_id) VALUES(p_user_id)

@@ -114,7 +114,6 @@ export async function announcementRoutes(app: FastifyInstance): Promise<void> {
   });
 }
 
-// Register only inside adminRoutes so its authentication and scope hooks are inherited.
 export async function adminAnnouncementRoutes(
   app: FastifyInstance,
 ): Promise<void> {

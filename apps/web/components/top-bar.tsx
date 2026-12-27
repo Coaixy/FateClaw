@@ -71,13 +71,6 @@ function TopBarSkeleton({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/**
- * 渲染全局右上角用户入口（余额胶囊 + 头像菜单）。
- *
- * @param compact 是否使用移动端紧凑尺寸。
- * @param onLogout 用户点击退出登录时的回调。
- * @returns 登录入口、用户菜单或加载骨架；加载骨架用于避免刷新时右上角空白闪烁。
- */
 export function TopBar({
   compact = false,
   personal = false,
@@ -186,7 +179,6 @@ export function TopBar({
   );
   return (
     <div ref={containerRef} className="flex min-w-0 items-center gap-2">
-      {/* 用量和余额 */}
       {!personal && (
         <div className="ui-balance relative min-w-0">
           {billingLoading ? (
@@ -235,7 +227,6 @@ export function TopBar({
         </div>
       )}
 
-      {/* 头像 + 菜单 */}
       <div className="relative">
         <IconButton
           label={t('topBar.personalMenu')}

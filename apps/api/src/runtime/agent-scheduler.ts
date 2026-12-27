@@ -13,14 +13,11 @@ import {
 import { capacityChanged, CAPACITY_CHANNEL } from './capacity-signal.js';
 
 export const GLOBAL_AGENT_CONCURRENCY_KEY = 'agent:concurrency:active';
-// Keep the existing V2 Redis key so requests stay in the same queue across upgrades.
 export const GLOBAL_AGENT_WAIT_QUEUE = 'agent:concurrency:waitq:normal';
 const GLOBAL_AGENT_WAIT_HEARTBEAT_KEY = 'agent:concurrency:wait:heartbeat';
 const CAPACITY_RECONCILE_MS = 5_000;
 const GLOBAL_AGENT_WAITER_HEARTBEAT_STALE_MS = 15_000;
 
-// Enqueue, refresh liveness and try to acquire in one atomic round trip.
-// NX preserves the original ordering across wakes and missed notifications.
 async function tryAcquireGlobalAgentSlot(requestId: string): Promise<boolean> {
   const now = Date.now();
   const result = await getRedis().eval(
@@ -205,8 +202,6 @@ export async function acquireAgentExecution(input: {
     try {
       await startRuntime();
     } catch (error) {
-      // No inbox write or model call has happened. The runner waits for the
-      // timed-out child to exit before starting its replacement.
       if (!(error instanceof AgentReadyTimeoutError)) throw error;
       assertActive();
       if (input.deadlineAtMs - Date.now() < error.timeoutMs) throw error;
@@ -220,7 +215,6 @@ export async function acquireAgentExecution(input: {
     const leaseId = retainLocalAgent(input.accountId);
     if (!leaseId)
       throw new Error('本地 agent-runtime 未启动或已退出，请稍后重试');
-    // An accepted lease is released by the pending request's lifecycle owner.
     if (!input.onRuntimeReady(leaseId, capacityToken)) {
       await releaseLocalAgent(leaseId);
       throw new Error('请求已取消或超时');

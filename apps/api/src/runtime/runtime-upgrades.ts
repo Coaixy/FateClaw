@@ -1,7 +1,6 @@
 import { getDbPool } from '#infrastructure/db-pool';
 import { getRedis } from '#infrastructure/redis';
 
-/** Cross-store upgrade work is retryable until its database receipt commits. */
 export async function runRuntimeUpgrades(): Promise<void> {
   const client = await getDbPool().connect();
   try {

@@ -18,9 +18,6 @@ const encoders = [
   ['gz', promisify(gzip), { level: 9 }],
 ];
 
-// Sidecars only for hashed assets. An unversioned page must never pick up
-// an old .br following a deployment. Static hosting with no negotiation
-// still sees the original export.
 export async function compressWebAssets(root) {
   const files = (await readdir(root, { recursive: true })).filter((f) =>
     /\.(?:css|js)$/.test(f),

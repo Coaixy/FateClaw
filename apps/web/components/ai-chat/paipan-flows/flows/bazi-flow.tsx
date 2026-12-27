@@ -25,11 +25,6 @@ interface BaziGanzhiReverseForm {
 
 const GANZHI_REVERSE_LIMIT = 20;
 
-/**
- * 干支反查子流程的状态：四柱表单、请求中标记、错误提示与候选结果。
- *
- * 这些字段同属一次反查交互，编辑/查询任一动作都会联动清理错误，故用 reducer 收敛。
- */
 interface ReverseSearchState {
   form: BaziGanzhiReverseForm;
   loading: boolean;
@@ -54,7 +49,6 @@ function reverseSearchReducer(
 ): ReverseSearchState {
   switch (action.type) {
     case 'updateField':
-      // 编辑任一字段时顺手清空上一次的错误提示，与原逐字段更新行为一致。
       return {
         ...state,
         form: { ...state.form, [action.field]: action.value },
@@ -65,7 +59,6 @@ function reverseSearchReducer(
     case 'searchStart':
       return { ...state, loading: true, error: '', result: null };
     case 'searchSuccess':
-      // 命中为空时回填「无匹配」提示，命中非空则保持无错误。
       return {
         ...state,
         loading: false,
@@ -73,7 +66,6 @@ function reverseSearchReducer(
         error: action.result.matches.length === 0 ? action.emptyMessage : '',
       };
     case 'setError':
-      // 仅用于提交前的本地校验失败，不触碰已有结果。
       return { ...state, error: action.message };
     case 'searchError':
       return { ...state, loading: false, result: null, error: action.message };
@@ -171,7 +163,6 @@ function BaziModeSwitch({
   );
 }
 
-/** Shared birth form for Bazi and Ziwei, with optional Ganzhi lookup. */
 interface BaziFlowProps extends PaipanFlowProps {
   enableGanzhiReverse?: boolean;
 }

@@ -14,7 +14,6 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 };
 
-// 阻塞式主题脚本需要先于 React hydration 执行，避免管理后台首屏闪烁。
 const themeScript = `(function(){try{var t=localStorage.getItem('admin-theme');if(t==='light')document.documentElement.classList.add('light');else if(t==='dark')document.documentElement.classList.add('dark')}catch(e){}})()`;
 
 export default function RootLayout({

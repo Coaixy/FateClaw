@@ -1,4 +1,3 @@
-/** V2 chart clocks are civil times at UTC+08. Do not inherit the host's time zone. */
 export function chartClock(acceptedAt: Date) {
   const stamp = new Date(acceptedAt.getTime() + 8 * 3600_000).toISOString();
   return {

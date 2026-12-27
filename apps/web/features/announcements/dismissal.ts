@@ -21,7 +21,6 @@ export function isAnnouncementDismissed(
 export function dismissAnnouncement(
   item: Pick<AnnouncementDto, 'id' | 'revision'>,
 ) {
-  // Keep dismissal for this page session even when browser storage is unavailable.
   dismissed.set(item.id, item.revision);
   try {
     window.localStorage.setItem(`${prefix}${item.id}`, String(item.revision));

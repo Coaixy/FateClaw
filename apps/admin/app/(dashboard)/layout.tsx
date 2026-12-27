@@ -45,8 +45,6 @@ export default function AdminDashboardLayout({
   const pathname = usePathname();
   const [session, setSession] = useState<AdminSession | null>(null);
 
-  // 鉴权只在首次挂载校验一次：避免每次切页都把 session 置空闪一下 spinner、
-  // 并重复打一次 verify 网络。SPA（<Link>）切页时本布局不重挂，session 持续有效。
   useEffect(() => {
     const key = getAdminKey();
     if (!key) {
@@ -64,7 +62,6 @@ export default function AdminDashboardLayout({
       });
   }, []);
 
-  // 访问权限随当前路径同步判定（拿到 session 后是纯计算，切页不触发网络、不闪屏）。
   const accessDenied = session
     ? !canAdminSessionAccessPath(session, pathname)
     : false;

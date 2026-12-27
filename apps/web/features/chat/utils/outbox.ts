@@ -35,9 +35,7 @@ function parse(raw: string): Unconfirmed | undefined {
       Date.now() - data.created < 86400000
     )
       return data;
-  } catch {
-    /* Not a recoverable local record. */
-  }
+  } catch {}
 }
 export function pendingSend(user: string | undefined, session: string) {
   if (user && session) return parse(read(keyFor(user, session)));
@@ -48,9 +46,7 @@ export function storeSend(user: string, session: string, record: Unconfirmed) {
   records.set(k, raw);
   try {
     sessionStorage.setItem(k, raw);
-  } catch {
-    /* Tab memory remains usable. */
-  }
+  } catch {}
   listeners.forEach((l) => l());
 }
 export function clearSend(user: string, session: string, id: string) {

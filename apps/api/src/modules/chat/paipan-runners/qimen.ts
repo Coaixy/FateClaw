@@ -105,7 +105,6 @@ interface ChineseJixingItem {
   落宫?: string;
 }
 
-/** 奇门排盘对外结果，保持中文字段契约以兼容前端图表和 formatter。 */
 export interface QimenPaipanResult {
   起局时间?: string;
   盘式: HourQimenPan['type'];
@@ -292,7 +291,6 @@ function normalizeQimenPan(
     击刑: normalizeJixing(pan.jixing),
   };
 
-  // Mingfa retains all nine gods; the reference eight-god layout applies only to rotating charts.
   if (pan.type === '转盘' && Array.isArray(zhifuStarGong)) {
     const referenceGods = referenceShenPan(pan.ju?.[0], zhifuStarGong);
     normalized.神 = referenceGods;
@@ -301,7 +299,6 @@ function normalizeQimenPan(
   return normalized;
 }
 
-/** Build a rotating or Mingfa chart with the shared Chinese artifact contract. */
 export async function runQimenPaipan(
   input: Record<string, unknown>,
 ): Promise<QimenPaipanResult> {

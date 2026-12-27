@@ -15,14 +15,12 @@ import {
   reconcileRemovedMemorySources,
 } from '#modules/memory/repository';
 
-/** Redis 中每个账号保留的最大历史消息条数。 */
 const HISTORY_REDIS_MAX = 500;
 
 export async function storeMessage(
   msg: NewMessage,
   db: DbQueryable = getDbPool(),
 ): Promise<void> {
-  // Archived sessions retain ownership so in-flight results can commit and settle.
   const result = await db.query(
     `INSERT INTO messages (id, account_id, user_id, sender, sender_name, content, timestamp, is_from_me, is_bot_message, tool_context, session_id, metadata)
      SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
@@ -58,10 +56,8 @@ export async function storeMessage(
   if (result.rowCount === 0)
     throw new InvalidAiChatPayloadError('Message session ownership mismatch');
 
-  // AI 对话消息不同步到 Redis（Redis 仅用于微信 recall_history 工具）。
   if (msg.session_id) return;
 
-  // Redis 写入失败不影响核心消息流程。
   try {
     const redis = getRedis();
     const key = `history:${msg.account_id}`;
@@ -79,17 +75,6 @@ export async function storeMessage(
   }
 }
 
-/**
- * 向已存在消息的 metadata 合并补丁字段（jsonb 浅合并，已有键被补丁覆盖）。
- *
- * 用途：AI Chat 最终响应改为「先落库、再结算」后，结算产生的扣费金额
- * （actual_charge_coins / raw_charge_coins）需要在结算完成后回填到最终消息的
- * metadata，供 web 端历史展示。消息不存在时静默跳过（幂等）。
- *
- * @param id 消息 ID。
- * @param accountId 消息所属账号 ID（联合主键的一部分）。
- * @param patch 需要合并进 metadata 的键值。
- */
 export async function mergeMessageMetadata(
   id: string,
   accountId: string,
@@ -167,13 +152,6 @@ export async function getSessionMessages(
   return rows as NewMessage[];
 }
 
-/**
- * 管理员按 sessionId 读取一条会话的全部消息（不带 account 归属过滤）。
- *
- * @param sessionId chat_sessions.id。
- * @returns 该会话全部未删除消息，按时间升序（含 tool_context / metadata，与用户侧一致）。
- * @remarks 仅供后台 admin 查看会话详情用；一条会话消息量可能很大，调用方需注意性能。
- */
 export async function getSessionMessagesForAdmin(
   sessionId: string,
 ): Promise<NewMessage[]> {
@@ -229,7 +207,6 @@ export async function createChatSession(
     accountId: string;
     userId: string;
     title: string;
-    /** 关联的客户档案 id；不传则会话不绑定客户。 */
     clientId?: string;
   },
   db: DbQueryable = getDbPool(),
@@ -257,8 +234,6 @@ export async function getChatSessionsByUserId(
   limit = 500,
   clientId?: string,
 ): Promise<ChatSession[]> {
-  // 排除对外开放 API 自建的兜底会话（id 形如 openapi:<uuid>，仅为兜住 messages 表外键）：
-  // 这类会话不属于站内聊天，不应出现在 Web 历史列表里。
   const conditions = [
     'user_id = $1',
     'deleted_at IS NULL',
@@ -266,7 +241,6 @@ export async function getChatSessionsByUserId(
   ];
   const params: unknown[] = [userId, Math.min(Math.max(limit, 1), 500)];
 
-  // 传入 clientId 时只返回该客户名下的会话（客户档案详情页用）。
   if (clientId) {
     params.push(clientId);
     conditions.push(`client_id = $${params.length}`);
@@ -298,14 +272,6 @@ export async function getArchivedChatSessionsByUserId(
   return rows as ChatSession[];
 }
 
-/**
- * 读取某客户名下的全部会话（含活跃与已归档），用于客户档案历史视图。
- *
- * @param userId 会话归属用户 ID（owner 隔离）。
- * @param clientId 客户档案 ID。
- * @param limit 返回数量上限。
- * @returns 按更新时间倒序的会话列表；已归档会话的 deleted_at 非空。
- */
 export async function getChatSessionsByClientId(
   userId: string,
   clientId: string,
@@ -331,13 +297,6 @@ export async function getChatSession(
   return rows[0] as ChatSession | undefined;
 }
 
-/**
- * 管理员按 id 读取任意会话（不过滤 deleted_at，可见已归档）。
- *
- * @param id chat_sessions.id。
- * @returns 会话行；不存在时返回 undefined。
- * @remarks 仅供后台 admin 查看会话详情用，无 user 归属过滤、不过滤归档态。
- */
 export async function getChatSessionByIdForAdmin(
   id: string,
 ): Promise<ChatSession | undefined> {
@@ -377,7 +336,6 @@ export async function initializeChatSessionTitleFromQuestion(
   const title = buildChatSessionTitleFromQuestion(message.content);
   if (!title) return;
 
-  // Check defaults and prior questions in the write so a concurrent custom rename wins.
   await db.query(
     `UPDATE chat_sessions AS session SET title=$4, updated_at=NOW()
      WHERE session.id=$1 AND session.account_id=$2 AND session.user_id=$3
@@ -418,15 +376,6 @@ export async function touchChatSession(
   ]);
 }
 
-/**
- * 归档单个 AI Chat 会话。
- *
- * @param id chat_sessions.id。
- * @returns 无返回值。
- *
- * 注意：这里保留 deleted_at 作为数据库字段名，是为了复用现有软删除 schema；
- * 产品语义上它代表用户主动归档。
- */
 export async function archiveChatSession(id: string): Promise<boolean> {
   const client = await getDbPool().connect();
   try {
@@ -449,14 +398,6 @@ export async function archiveChatSession(id: string): Promise<boolean> {
   }
 }
 
-/**
- * 恢复当前用户拥有的已归档 AI Chat 会话。
- *
- * @param input.userId 会话归属用户 ID。
- * @param input.sessionId chat_sessions.id。
- * @returns The owned session, or undefined if missing or owned by another user.
- * @remarks Repeated restores preserve the active session's update time.
- */
 export async function restoreArchivedChatSession(input: {
   userId: string;
   sessionId: string;
@@ -473,12 +414,6 @@ export async function restoreArchivedChatSession(input: {
   return rows[0] as ChatSession | undefined;
 }
 
-/**
- * 通过分享令牌读取公开只读会话。
- *
- * @param token - 分享令牌。
- * @returns 未删除的分享会话；令牌无效时返回 undefined。
- */
 export async function getSharedChatSessionByToken(
   token: string,
 ): Promise<ChatSession | undefined> {

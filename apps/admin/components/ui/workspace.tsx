@@ -43,7 +43,6 @@ export function PageHeading({
   );
 }
 
-// Contour lines echo the landscape in the navigation rail.
 function Contours({ index }: { index: number }) {
   const strokes = [
     'M-10 90 C28 90 33 28 63 37 S88 84 135 35',

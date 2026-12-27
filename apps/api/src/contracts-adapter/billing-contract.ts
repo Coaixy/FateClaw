@@ -11,18 +11,11 @@ import type { RechargeOrderRow, RechargeStatsRow } from '#infrastructure/db';
 import type { MonthlyMeteredBillingSummary } from '#modules/billing/plans';
 import type { WalletBalanceSummary } from '#modules/billing/wallet';
 
-/** 统一的钱包余额 contract 字段，所有余额变动响应都应保持这四项。 */
 export type WalletBalanceDto = Pick<
   BillingStatusDto,
   'purchased_coins' | 'bonus_coins' | 'reserved_coins' | 'available_coins'
 >;
 
-/**
- * 将内部钱包余额摘要转换为统一 contract 字段。
- *
- * @param wallet 内部 camelCase 钱包摘要。
- * @returns 充值、赠送、冻结、可消费余额四字段。
- */
 export function toWalletBalanceDto(
   wallet: Pick<
     WalletBalanceSummary,
@@ -37,12 +30,6 @@ export function toWalletBalanceDto(
   };
 }
 
-/**
- * 将计费概览内部结构转换为 contract DTO。
- *
- * @param data 内部计费和钱包摘要。
- * @returns Metered usage and wallet balance.
- */
 export function toBillingStatusDto(data: {
   billing: MonthlyMeteredBillingSummary;
   wallet: WalletBalanceSummary;
@@ -54,46 +41,22 @@ export function toBillingStatusDto(data: {
   };
 }
 
-/**
- * 保留用量统计 DTO 的 contract 边界入口。
- *
- * @param data repository 已返回 snake_case contract 字段。
- * @returns 原样返回的用量统计 DTO。
- */
 export function toUsageStatsDto(data: UsageStatsDto): UsageStatsDto {
   return data;
 }
 
-/**
- * 保留每日用量列表 DTO 的 contract 边界入口。
- *
- * @param rows repository 已返回 snake_case contract 字段。
- * @returns 原样返回的每日用量 DTO 列表。
- */
 export function toDailyUsageRowsDto(
   rows: DailyUsageRowDto[],
 ): DailyUsageRowDto[] {
   return rows;
 }
 
-/**
- * 保留钱包流水列表 DTO 的 contract 边界入口。
- *
- * @param rows repository 已返回 snake_case contract 字段。
- * @returns 原样返回的钱包流水 DTO 列表。
- */
 export function toWalletTransactionsDto(
   rows: WalletTransactionDto[],
 ): WalletTransactionDto[] {
   return rows;
 }
 
-/**
- * 将充值订单行转换为 contract DTO。
- *
- * @param row repository 返回的充值订单行。
- * @returns 对外充值订单 DTO。
- */
 export function toRechargeOrderDto(row: RechargeOrderRow): RechargeOrderDto {
   return {
     id: row.id,
@@ -113,24 +76,12 @@ export function toRechargeOrderDto(row: RechargeOrderRow): RechargeOrderDto {
   };
 }
 
-/**
- * 将充值订单列表转换为 contract DTO 列表。
- *
- * @param rows repository 返回的充值订单行列表。
- * @returns 对外充值订单 DTO 列表。
- */
 export function toRechargeOrdersDto(
   rows: RechargeOrderRow[],
 ): RechargeOrderDto[] {
   return rows.map(toRechargeOrderDto);
 }
 
-/**
- * 将充值统计行转换为 contract DTO。
- *
- * @param row repository 返回的充值统计行。
- * @returns 对外充值统计 DTO。
- */
 export function toRechargeStatsDto(row: RechargeStatsRow): RechargeStatsDto {
   return {
     total_paid_orders: row.total_paid_orders,

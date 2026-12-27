@@ -15,9 +15,6 @@ type NodeRef = Pick<RuntimeModelPoolNode, 'modelConfigId'> & {
   revision?: number;
 };
 
-// Registration is serialized only for the short check + insert transaction.
-// Count shared endpoints and credential references, never the credential value.
-// Two background jobs may use spare slots. The foreground may use all eight.
 export async function checkCapacity(
   db: PoolClient,
   node: NodeRef,
@@ -26,8 +23,6 @@ export async function checkCapacity(
   await db.query(
     "SELECT pg_advisory_xact_lock(hashtext('letfate:provider-capacity'))",
   );
-  // Make foreground claims and background registration see each other even
-  // if both workers wake together. Neither lock is held during provider I/O.
   if (purpose !== 'chat')
     await db.query("SELECT pg_advisory_xact_lock(hashtext('letfate:claim'))");
   const {
@@ -64,8 +59,6 @@ export async function checkCapacity(
   return { revision: Number(current.revision) };
 }
 
-// Non-customer work has no wallet entry. Register each attempt before I/O
-// so an interrupted attempt is distinguishable from a zero-token response.
 export async function startBackgroundAttempt(
   id: string,
   node: NodeRef,

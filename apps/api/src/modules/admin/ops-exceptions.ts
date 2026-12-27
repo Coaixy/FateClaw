@@ -31,8 +31,6 @@ export const exceptionPatch = z
     message: '请填写跟进人和处理说明',
   });
 
-// Only operational references and public categories. No message text,
-// request bodies, credentials, payment callbacks or provider error payloads.
 const sources = `
  SELECT 'billing' kind,b.request_id id,'结算或占用超时' title,b.created_at AS time,b.request_id,
    b.charge_state||' / '||b.hold_state AS reason

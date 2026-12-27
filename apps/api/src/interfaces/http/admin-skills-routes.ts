@@ -18,7 +18,6 @@ import {
   setSkillGlobalEnabled,
 } from '#modules/admin/admin-service';
 export async function adminSkillsRoutes(app: FastifyInstance): Promise<void> {
-  // GET /api/admin/skills/custom — 查看所有用户自定义知识技能
   app.get('/skills/custom', async (request) => {
     const query = request.query as {
       user_id?: string;
@@ -28,7 +27,6 @@ export async function adminSkillsRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  // GET /api/admin/skills/custom/:id — 查看单个用户自定义知识技能详情
   app.get<{ Params: { id: string } }>(
     '/skills/custom/:id',
     async (request, reply) => {
@@ -117,7 +115,6 @@ export async function adminSkillsRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // Owner explicitly chooses the exact reviewed revision, or withdraws it.
   app.put<{ Params: { id: string }; Body: { revision_id?: unknown } }>(
     '/skills/custom/:id/release',
     async (request, reply) => {
@@ -146,8 +143,6 @@ export async function adminSkillsRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // GET /api/admin/skills/global — 查看所有系统排盘的全局开关状态
-  // 以文件系统为主，数据库配置为辅
   app.get('/skills/global', async () => {
     return listAdminGlobalSkills();
   });

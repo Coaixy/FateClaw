@@ -26,18 +26,11 @@ const styles: Record<ToastType, string> = {
   info: 'text-ink',
 };
 
-/**
- * 提供全局轻量提示。
- *
- * @param children 页面内容。
- * @returns 带 toast 容器的上下文 Provider。
- */
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const idRef = useRef(0);
   const path = usePathname();
   useEffect(() => {
-    // Page-local actions expire on navigation. Ordinary notices may span redirects.
     setToasts((items) =>
       items.some((item) => item.action)
         ? items.filter((item) => !item.action)
@@ -78,7 +71,6 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext value={{ toast }}>
       {children}
       <div
-        // toast 是临时反馈，需要覆盖 BottomSheet(z=100) 和 ConfirmDialog(z=200)，否则弹层内触发的提示会被遮住。
         className="ui-notices fixed bottom-5 left-1/2 z-[300] flex w-[calc(100vw-2rem)] max-w-[360px] -translate-x-1/2 flex-col-reverse items-center gap-2 pointer-events-none"
         role="status"
         aria-live="polite"

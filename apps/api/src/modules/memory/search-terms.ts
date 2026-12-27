@@ -4,7 +4,6 @@ export const MEMORY_MAX_SEARCH_TERM_LENGTH = 32;
 const MAX_INPUT_TERMS = MEMORY_MAX_SEARCH_TERMS * 4;
 const MAX_TOPIC_TEXT_LENGTH = 4000;
 
-/** Search metadata is bounded independently of source text and never supplies evidence. */
 export function normalizeMemorySearchTerms(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
@@ -39,9 +38,6 @@ interface MemorySearchTopic {
   queries: readonly RegExp[];
 }
 
-// These rules recognize a small set of personal-information topics, not arbitrary
-// meanings or facts. Model-supplied labels cover other topics without expanding
-// this classifier, and neither path can decide a subject, assertion or fact value.
 const SEARCH_TOPICS: readonly MemorySearchTopic[] = [
   {
     factKeys: ['occupation'],
@@ -136,7 +132,6 @@ function topicText(text: string): string {
   return text.slice(0, MAX_TOPIC_TEXT_LENGTH).normalize('NFKC');
 }
 
-/** Derive retrieval labels only; callers must retain content and attribution verbatim. */
 export function deriveMemorySearchTerms(
   content: string,
   factKey?: string | null,
@@ -155,7 +150,6 @@ export function deriveMemorySearchTerms(
   ]);
 }
 
-/** Add these labels to lexical query terms; they never select an identity or fact value. */
 export function expandMemoryQueryTerms(query: string): string[] {
   const text = topicText(query);
   return normalizeMemorySearchTerms(
@@ -205,7 +199,6 @@ const FIELD_STATEMENTS: Readonly<
     /^(?:I live|I'm living|I am living|I reside)\s+in\s+\S+|^my\s+(?:residence|home address)\s+is\b/iu,
   ],
   occupation: [
-    // Employer and duty statements can coexist with a profession, so they stay unkeyed.
     /^(?:我的?|本人(?:的)?)?职业(?:是|为|[:：])\s*\S+/u,
     /^(?:我|本人)(?:现在|目前|一直)?(?:是|当|做|担任|任)(?:一名|一位|一个|名)?[\p{L}]{0,12}(?:医生|医师|护士|教师|老师|教授|讲师|工程师|程序员|开发者|设计师|律师|会计师?|审计师|研究员|科研人员|公务员|警察|军人|厨师|司机|销售员|经理|保安|工人|农民|记者|编辑|翻译|咨询师|治疗师|药师|兽医|交易员|企业主|创业者|个体户|自由职业者)$/u,
     /^(?:我|本人)从事[\p{L}]{1,24}(?:这一|这个)?职业$/u,
@@ -213,7 +206,6 @@ const FIELD_STATEMENTS: Readonly<
   ],
 };
 
-/** Classify one explicit self statement; ambiguity must not create a conflict key. */
 export function inferMemoryFactKey(content: string): string | undefined {
   if (content.length > 1600) return undefined;
   const text = topicText(content)
@@ -231,7 +223,6 @@ export function inferMemoryFactKey(content: string): string | undefined {
   const topics = SEARCH_TOPICS.filter((topic) =>
     topic.statements.some((pattern) => pattern.test(text)),
   );
-  // A field label can identify a terse value, while unlabelled fragments cannot.
   const keys = (
     Object.keys(FIELD_STATEMENTS) as InferredMemoryFactKey[]
   ).filter(

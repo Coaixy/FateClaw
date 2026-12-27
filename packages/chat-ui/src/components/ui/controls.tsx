@@ -114,8 +114,6 @@ interface ChoiceProps<T extends string> {
   hideTitle?: boolean;
 }
 
-// A real radio group supports tab, arrow keys and screen readers without a
-// second, platform-specific menu. Long labels wrap inside their own cell.
 export function ChoiceGroup<T extends string>({
   title,
   required,
@@ -163,8 +161,6 @@ export function ChoiceGroup<T extends string>({
   );
 }
 
-// Longer sets expand in the scrollable form. They cannot float above the
-// dialog header or below a mobile keyboard.
 export function OptionPicker({
   title,
   required,

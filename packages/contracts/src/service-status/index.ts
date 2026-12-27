@@ -23,7 +23,6 @@ export interface ServiceStatusServiceDto extends ServiceStatusDetailsDto {
 }
 
 export interface ServiceStatusOverviewDto extends ServiceStatusDetailsDto {
-  /** Older deployments omit this field and return inference observations. */
   probe_kind?: 'http_head';
   services?: ServiceStatusServiceDto[];
   token_usage?: ServiceTokenUsageDto;
@@ -33,6 +32,5 @@ export interface ServiceTokenUsageDto {
   total_tokens: number;
   today_tokens: number;
   updated_at: string;
-  /** Seven daily recorded totals in ascending UTC order, including zero days. */
   daily: { date: string; tokens: number }[];
 }

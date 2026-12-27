@@ -23,8 +23,6 @@ vi.mock('#infrastructure/repositories/users-repository', () => ({
 vi.mock('#infrastructure/logger', () => ({
   logger: {
     warn: mockLoggerWarn,
-    // billing-repository 现引入 config.js → env.js，后者在无 .env 时会调 logger.debug
-    // （CI 环境无 .env）。补全常用方法，避免 mock 缺失导致整个 suite 加载即崩。
     debug: vi.fn(),
     info: vi.fn(),
     error: vi.fn(),
@@ -551,10 +549,6 @@ describe('billing repository', () => {
       purchased_coins: 9.37,
     };
     mockGetUserByIdUsing.mockResolvedValue(user);
-    // 单层化后结算 pending 路径不再读 membership_config / allowance，client 查询序列为：
-    // BEGIN, SELECT reservation, advisory_lock, INSERT monthly_billing_state,
-    // SELECT balance_grants, UPDATE users, UPDATE monthly_billing_state,
-    // UPDATE reservation, INSERT wallet_transactions(overage_charge), COMMIT。
     const { clientCalls, client } = createMockPool(
       [],
       [[], [reservation], [], [monthlyState], [], [updated], [], [], [], []],
@@ -592,8 +586,6 @@ describe('billing repository', () => {
   });
 
   it('caps overdraft at MAX_OVERDRAFT_COINS and lets the platform absorb the excess', async () => {
-    // 余额为 0 的用户发起真实成本 500 的超大请求：可消费 0 + 欠费上限 50 = 最多实扣 50，
-    // 剩余 450 平台兜底吸收，防止透支任意金额后弃号薅羊毛。
     const user = {
       id: 'user-1',
       purchased_coins: 0,
@@ -620,7 +612,7 @@ describe('billing repository', () => {
     };
     const updated = {
       ...user,
-      purchased_coins: -50, // 实扣 50 后充值积分恰好降到欠费下限
+      purchased_coins: -50,
     };
     mockGetUserByIdUsing.mockResolvedValue(user);
     const { clientCalls, client } = createMockPool(
@@ -639,7 +631,6 @@ describe('billing repository', () => {
       user: updated,
     });
 
-    // 月度累计与钱包流水只记被封顶的实扣 50，reservation 仍登记真实成本 500（供审计兜底差额）。
     const monthlyUpdate = clientCalls.find((call) =>
       call.sql.includes('UPDATE monthly_billing_state'),
     );
@@ -682,8 +673,6 @@ describe('billing repository', () => {
       total_overage_cost_coins: 0.63,
     };
     mockGetUserByIdUsing.mockResolvedValue(user);
-    // 单层化后幂等重结算只从 overage_charge 流水回看 rawRequestCostCoins，
-    // 不再有 membership_covered/consumed 字段。
     const { clientCalls } = createMockPool(
       [],
       [

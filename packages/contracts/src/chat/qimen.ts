@@ -13,7 +13,6 @@ const GOD_NAMES: Readonly<Record<string, string>> = {
   玄: '玄武',
 };
 
-/** Resolve upstream and stored abbreviations to the public Qimen god names. */
 export function fullQimenGodName(name: string): string {
   return Object.hasOwn(GOD_NAMES, name) ? GOD_NAMES[name]! : name;
 }

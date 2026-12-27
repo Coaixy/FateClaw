@@ -1,7 +1,6 @@
 import type { PoolClient } from 'pg';
 import { getDbPool } from '#infrastructure/db-pool';
 
-// Short database operations only. No external calls or waiting for a worker.
 export async function transaction<T>(
   fn: (db: PoolClient) => Promise<T>,
 ): Promise<T> {

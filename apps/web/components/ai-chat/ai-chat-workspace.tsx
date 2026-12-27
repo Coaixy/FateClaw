@@ -221,7 +221,6 @@ export function AiChatWorkspace() {
   const selectedSessionInfo = sessions.find(
     (entry) => entry.id === selectedSession,
   );
-  // Deep links may target an older session outside the sidebar's 500 rows.
   useEffect(() => {
     if (
       !user?.id ||
@@ -242,9 +241,7 @@ export function AiChatWorkspace() {
         )
           touchSession(session.id, session);
       })
-      .catch(() => {
-        /* The history request handles unavailable sessions. */
-      });
+      .catch(() => {});
     return () => controller.abort();
   }, [
     selectedSession,
@@ -261,8 +258,6 @@ export function AiChatWorkspace() {
     sending: chatMessages.sending,
     onSessionChange: touchSession,
   });
-  // Older servers may still bind an existing session to an allowance. Never
-  // silently switch that session to metered billing.
   const canSwitchToMetered =
     service.poolKey === 'benefit' && Boolean(service.overview?.model);
   const showServiceNotice =
@@ -317,8 +312,6 @@ export function AiChatWorkspace() {
       previousScope.current.userId === user?.id
     )
       return;
-    // A first message creates a session before the message POST. Keep only
-    // that originating form mounted until the submission has an outcome.
     if (
       previousScope.current.userId !== user?.id ||
       createdForPaste.current !== selectedSession
@@ -441,8 +434,6 @@ export function AiChatWorkspace() {
   useEffect(() => {
     if (!newBoardId || !displayMessages.some((m) => m.id === newBoardId))
       return;
-    // A directly committed board has no agent request ID. Its entrance is
-    // local to this commit, not to subsequent visits to the session.
     const frame = requestAnimationFrame(() => setNewBoardId(undefined));
     return () => cancelAnimationFrame(frame);
   }, [newBoardId, displayMessages]);
@@ -495,8 +486,6 @@ export function AiChatWorkspace() {
           toast('error', service.error || t('letfate.unavailable'));
         return;
       }
-      // The draft store is synchronous. Capture the submitted answer so a
-      // failed POST can restore it, including across first-session creation.
       if (responding) setInput(text);
       const submission = takeDraft();
       activeSubmissionRef.current = submission;

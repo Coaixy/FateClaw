@@ -3,7 +3,6 @@ export interface ModelPoolCooldown {
   reason: 'rate_limit' | 'quota';
 }
 
-/** Provider feedback owns supply limits; local counters do not predict remaining quota. */
 export function modelPoolCooldown(
   status: number | undefined,
   message: string,

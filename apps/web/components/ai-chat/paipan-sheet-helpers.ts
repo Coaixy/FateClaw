@@ -530,7 +530,6 @@ export function revisionDraft(
     | { yaoString?: string; input?: { hour?: number; minute?: number } }
     | undefined;
   if (entry.skill === 'liuren-paipan' && prior.method !== 'yuejiang') {
-    // Freeze the time actually drawn, including a random hour that had no seed.
     delete draft.randomNumber;
     draft.$liurenTimeMode = 'custom';
     draft.timeMode = 'custom';
@@ -556,7 +555,6 @@ function buildSubmitInputForSkill(
   skillDir: string,
   input: Record<string, unknown>,
 ): Record<string, unknown> {
-  // 这里先剥离纯前端辅助字段，再按术数规则裁掉当前模式下无效的参数。
   const normalized = pruneEmptyObjects(stripPrivateFields(input));
 
   if (skillDir === 'qimen-paipan' || skillDir === 'liuren-paipan') {
@@ -956,11 +954,6 @@ function hasVisibleSchemaFields(
   });
 }
 
-/**
- * 引导式排盘 flow 复用的纯数据辅助函数。
- *
- * 这些函数保持和旧弹层一致，避免不同 flow 产生提交格式差异。
- */
 export const PAIPAN_FLOW_HELPERS: PaipanFlowHelpers = {
   getValueAtPath,
   normalizeGenderValue,
@@ -970,11 +963,6 @@ export const PAIPAN_FLOW_HELPERS: PaipanFlowHelpers = {
   parseDelimitedArrayInput,
 };
 
-/**
- * `PaipanSheet` UI 内部复用的纯函数集合。
- *
- * 通过对象导出让 helper 文件内部函数保持私有，减少拆分后的公共 API 面。
- */
 export const PAIPAN_SHEET_HELPERS = {
   buildDateTimePickerValue,
   buildInitialDraftForSkill,

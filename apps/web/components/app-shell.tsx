@@ -17,15 +17,6 @@ import { ErrorBoundary } from './error-boundary';
 
 const SIDEBAR_COLLAPSED_STORAGE_KEY = 'fateclaw:sidebar-collapsed';
 
-/**
- * 应用外壳，负责统一处理登录态、侧边栏、顶部栏、内容区和合规备案页脚。
- *
- * @param props.children 页面主体内容。
- * @param props.wide 是否使用宽版内容容器。
- * @param props.noPadding 是否移除主内容底部内边距，常用于占满视口的聊天界面。
- * @param props.requireAuth 是否要求登录后访问；公开页面可关闭。
- * @returns 带全局导航、错误边界与合规备案页脚的页面框架。
- */
 export function AppShell({
   children,
   wide,
@@ -50,9 +41,7 @@ export function AppShell({
       setSidebarCollapsed(
         window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY) === 'true',
       );
-    } catch {
-      // Unavailable browser storage must not prevent navigation.
-    }
+    } catch {}
   }, []);
 
   useEffect(() => {
@@ -110,18 +99,13 @@ export function AppShell({
         SIDEBAR_COLLAPSED_STORAGE_KEY,
         String(nextCollapsed),
       );
-    } catch {
-      // Keep the current page usable when preferences cannot be persisted.
-    }
+    } catch {}
   };
 
-  // 桌面端没有顶栏（Claude 式结构：用户区在侧栏底部，主画布完整留给内容），
-  // 移动端保留 pt-14 顶栏；noPadding（聊天页）时内容区纵向 flex、主体内部滚动。
   const shellClassName = noPadding ? 'h-dvh overflow-hidden' : 'min-h-dvh';
   const contentFrameClassName = `pt-14 lg:pt-0 transition-[margin-left] duration-300 ease-out motion-reduce:transition-none ${
     sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-[260px]'
   } ${noPadding ? 'flex h-full flex-col overflow-hidden' : ''}`;
-  // noPadding(聊天页) lg:pt-16 为右上角悬浮胶囊预留空间,避免消息被压住。
   const mainClassName = wide
     ? noPadding
       ? 'mx-auto flex w-full flex-1 min-h-0 max-w-[1400px] flex-col overflow-hidden px-4 pb-0 lg:px-8 lg:pt-16 animate-page-enter'
@@ -133,7 +117,6 @@ export function AppShell({
   return (
     <ChatSessionsProvider>
       <div className={shellClassName}>
-        {/* Skip to main content — visible on focus */}
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[999] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-ink focus:text-canvas focus:text-sm focus:font-medium"
@@ -146,11 +129,9 @@ export function AppShell({
           onToggleCollapsed={toggleSidebar}
           onLogout={handleLogout}
         />
-        {/* 桌面用户入口:悬浮右上角胶囊(不占整条顶栏,避免空白带)。 */}
         <div className="hidden lg:flex fixed top-4 right-6 z-30 items-center">
           <TopBar onLogout={handleLogout} />
         </div>
-        {/* pt-14 for mobile top bar, lg: sidebar offset */}
         <div className={contentFrameClassName}>
           <main id="main-content" className={mainClassName}>
             <ErrorBoundary>{children}</ErrorBoundary>
@@ -176,7 +157,6 @@ function ComplianceFooterSlot({
   noPadding?: boolean;
 }) {
   const { selectedSession } = useChatSessions();
-  // 具体会话页已经进入盘面/解读上下文，隐藏备案页脚以免占用移动端输入区下方空间。
   const showComplianceFooter =
     !noPadding &&
     (pathname === '/' || (isAiChatPath(pathname) && !selectedSession));

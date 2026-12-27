@@ -46,7 +46,6 @@ function matchesActor(value: unknown, scope: MemoryRequestScope): boolean {
   );
 }
 
-/** Filter persisted resources by immutable attribution; never infer identity from text or names. */
 export async function filterSessionContextMessages<
   T extends SessionMessageIdentity,
 >(args: {
@@ -55,11 +54,9 @@ export async function filterSessionContextMessages<
   sessionId: string;
   messages: readonly T[];
   selectedBoardMessageId?: string;
-  /** History display and model input have different authorization requirements. */
   forInference?: boolean;
   db?: PoolClient;
 }): Promise<T[]> {
-  // Board visibility follows actor attribution, not memory settings or the discussed subject.
   const filter = async (db: PoolClient): Promise<T[]> => {
     await assertMemoryBindingCurrent(args.scope, db);
     const candidates = args.messages.filter(
@@ -108,7 +105,6 @@ export async function filterSessionContextMessages<
               snapshots.length === 0
             )
               return true;
-            // A conflicting or partial frozen identity must not fall back to a weaker proof.
             return (
               snapshots.length > 0 &&
               snapshots.every((snapshot) => matchesActor(snapshot, args.scope))

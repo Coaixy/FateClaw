@@ -87,7 +87,6 @@ function issueErrors(app: FastifyInstance) {
         .code(400)
         .send({ error: '请求参数无效，请检查内容长度和选项' });
     const status = (error as { statusCode?: number }).statusCode ?? 500;
-    // User content and database error details must not enter public responses or logs.
     if (status >= 500) request.log.error('Issue request failed');
     return reply.code(status).send({
       error:
@@ -155,7 +154,6 @@ export async function issuesRoutes(app: FastifyInstance) {
       : undefined;
     const detail = await getPublicIssue(id, before, viewer);
     const newest = detail.entries.at(-1)?.id;
-    // The read marker is a notification convenience; failing to store it must not hide the discussion.
     if (viewer && before === 0 && newest)
       await markIssueRead(id, viewer, newest).catch(() =>
         request.log.warn('Issue read marker update failed'),

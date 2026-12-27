@@ -68,13 +68,6 @@ function isLocalhostUrl(url: URL): boolean {
   );
 }
 
-/**
- * 校验易支付网关地址是否适合传输商户密钥。
- *
- * @param urlPrefix 管理后台配置的易支付网关前缀。
- * @returns 生产可用的 HTTPS 地址，或开发/测试环境的本机 HTTP 地址时返回 true。
- * @remarks 查询接口会把 key 放进 query string，非 HTTPS 只能用于本机联调。
- */
 export function isSafeEpayUrlPrefix(urlPrefix: string): boolean {
   const trimmed = urlPrefix.trim();
   if (!URL.canParse(trimmed)) return false;
@@ -155,7 +148,7 @@ function verifyWithPublicKey(
         return true;
       }
     } catch {
-      // 继续尝试另一种 PEM 头，兼容平台配置给出的裸 key。
+      continue;
     }
   }
   return false;

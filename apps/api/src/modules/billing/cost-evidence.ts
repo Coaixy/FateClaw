@@ -95,7 +95,6 @@ export async function submitCostEvidence(raw: unknown) {
   const { confirm, ...data } = evidenceInput.parse(raw);
   const one = 'attempt' in data;
   return transaction(async (db) => {
-    // A stale preview cannot authorize a different set of receipts.
     await db.query(
       "SELECT pg_advisory_xact_lock(hashtext('letfate:cost-evidence'))",
     );

@@ -71,7 +71,6 @@ function isFreshPendingOrder(order: RechargeOrder): boolean {
     : false;
 }
 
-/** 分步补充积分表单的草稿：金额、支付方式、当前步骤。 */
 type FormState = {
   amount: string;
   payType: RechargePayType;
@@ -83,7 +82,6 @@ type FormAction =
   | { type: 'setPayType'; payType: RechargePayType }
   | { type: 'setStep'; step: RechargeStep };
 
-/** 表单 reducer：金额 / 支付方式 / 步骤三个字段各自独立更新。 */
 function formReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
     case 'setAmount':
@@ -103,7 +101,6 @@ const FORM_INITIAL: FormState = {
   step: 'amount',
 };
 
-/** 订单操作状态：下单中、正在同步的订单号、当前活跃订单。 */
 type OrderState = {
   creating: boolean;
   syncingTradeId: string | null;
@@ -117,7 +114,6 @@ type OrderAction =
   | { type: 'syncDone' }
   | { type: 'setActiveOrder'; order: RechargeOrder };
 
-/** 订单 reducer：下单与同步各自的进行中标志，以及共享的活跃订单。 */
 function orderReducer(state: OrderState, action: OrderAction): OrderState {
   switch (action.type) {
     case 'createStart':
@@ -141,15 +137,6 @@ const ORDER_INITIAL: OrderState = {
   activeOrder: null,
 };
 
-/**
- * 渲染补充积分面板。
- *
- * @param props.orders 最近补充积分订单。
- * @param props.stats 补充积分统计数据。
- * @param props.refreshing 是否正在刷新补充积分状态。
- * @param props.onChanged 补充积分订单变化后的刷新回调。
- * @returns 分步补充积分表单、待支付订单和可折叠历史订单。
- */
 export function WalletRechargePanel({
   orders,
   stats,
@@ -162,15 +149,12 @@ export function WalletRechargePanel({
   onChanged: () => Promise<void> | void;
 }) {
   const { formatNumber, locale, t } = useI18n();
-  // 分步表单字段合并为一个 reducer；保留 amountCoins/payType/rechargeStep 读名。
   const [{ amount: amountCoins, payType, step: rechargeStep }, formDispatch] =
     useReducer(formReducer, FORM_INITIAL);
-  // 订单操作状态合并为一个 reducer；保留 creating/syncingTradeId/activeOrder 读名。
   const [{ creating, syncingTradeId, activeOrder }, orderDispatch] = useReducer(
     orderReducer,
     ORDER_INITIAL,
   );
-  // 历史订单展开（纯 UI 开关）与错误文案（表单校验与订单操作共享）各自保持轻量 useState。
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [error, setError] = useState('');
 

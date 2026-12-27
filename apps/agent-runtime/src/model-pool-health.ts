@@ -16,8 +16,6 @@ export interface RoutingSample {
   consecutive: number;
 }
 
-// Damp short and sparse series. Keep a minimum fraction for recovered nodes.
-// Hard gates (revision, cooldown, exclusive probe, capacity) are checked separately.
 export function routingFactor(sample?: RoutingSample) {
   if (!sample) return 1;
   const { samples, failures, throttled, firstMs, pending, consecutive } =
@@ -47,8 +45,6 @@ export interface ModelPoolHealthStore {
 
 export const databaseModelPoolHealth: ModelPoolHealthStore = {
   async recent(nodes) {
-    // Use the time index to bound work independently of the size of the ledger.
-    // Avoid inheriting observations from a replaced model or a previous revision.
     const { rows } = await getAgentDbPool().query<RoutingSample>(
       `
       WITH recent AS MATERIALIZED (

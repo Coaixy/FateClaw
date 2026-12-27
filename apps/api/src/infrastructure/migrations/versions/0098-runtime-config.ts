@@ -24,7 +24,7 @@ export const runtimeConfigMigration: DatabaseMigration = {
         VALIDATE CONSTRAINT runtime_config_global_concurrency_range;
       INSERT INTO runtime_config(id) VALUES ('default') ON CONFLICT (id) DO NOTHING;
     `);
-    // These LIST queues have no current writer; migration ownership avoids a startup write forever.
+
     await client.query(`
       CREATE TABLE runtime_upgrade_tasks (
         task_key text PRIMARY KEY,

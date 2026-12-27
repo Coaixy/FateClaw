@@ -96,7 +96,6 @@ interface QimenData {
   }>;
 }
 
-// 后天宫 → 先天宫（和 lyts-front 一致）
 const HOU_TO_XIAN: Record<string, string> = {
   坎: '乾',
   坤: '离',
@@ -109,7 +108,6 @@ const HOU_TO_XIAN: Record<string, string> = {
   离: '坤',
 };
 
-// 长生运节点：{天干, 长生:{支:状态,...}} → 把状态值按地支顺序拼成短文案
 function extractChangSheng(node?: {
   天干?: string;
   长生?: Record<string, string>;
@@ -214,7 +212,6 @@ function StemColumn({
 
 function resolveSkyJiGan(gua: string, data: QimenData): string {
   if (data.盘式 === '鸣法') return '';
-  // 天盘中宫随天禽寄到芮禽所在宫；若后端显式给天盘寄干，则优先使用。
   const centerGan = data.天盘?.中 ?? '';
   const star = data.星?.[gua] ?? '';
   return (
@@ -226,7 +223,6 @@ function resolveSkyJiGan(gua: string, data: QimenData): string {
 
 function resolveEarthJiGan(gua: string, data: QimenData): string {
   if (data.盘式 === '鸣法') return '';
-  // 地盘中宫固定寄坤；若后端显式给地盘寄干，则优先使用。
   return (
     data.地盘寄干?.[gua] ??
     data.寄宫干?.[gua] ??
@@ -357,7 +353,6 @@ function PalaceCell({
       data-lf-door={hasZhishiMark || undefined}
       className="relative grid aspect-square [container-type:inline-size] grid-rows-[auto_minmax(0,1fr)_auto] gap-y-[clamp(0.125rem,1cqw,0.375rem)] overflow-hidden rounded-md border border-hairline bg-surface-card [padding:clamp(0.25rem,2cqw,0.625rem)] shadow-sm"
     >
-      {/* 顶部：轻量标记 + 宫号 */}
       <div className="flex justify-between items-start gap-0.5">
         <div className="flex gap-0.5 flex-wrap">
           {isMaxing && (
@@ -388,7 +383,6 @@ function PalaceCell({
         </div>
       </div>
 
-      {/* 主体：参考传统盘式，左侧放神、暗干/星、门，右侧竖列放天盘干与寄干/地盘干。 */}
       <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_auto] items-stretch gap-x-[clamp(0.25rem,2.2cqw,0.875rem)]">
         <div className="grid min-w-0 content-around gap-y-[clamp(0.125rem,1cqw,0.375rem)]">
           {shen && (
@@ -533,7 +527,6 @@ export default function QimenChart({ data }: { data: QimenData }) {
 
   const kongwangBranches = useMemo(() => {
     const shi = data?.旬空?.时空 ?? '';
-    // 奇门九宫空亡按时旬空落宫；旧数据缺时空时再退回日空。
     return Array.from(shi || data?.旬空?.日空 || '');
   }, [data?.旬空]);
 
@@ -552,14 +545,12 @@ export default function QimenChart({ data }: { data: QimenData }) {
 
   return (
     <div className="qimen-board">
-      {/* 顶部信息 */}
       <div className="qimen-header">
         {data.盘式 && (
           <div className="qimen-method">
             {data.盘式} · {data.排盘方式 || '拆补'}
           </div>
         )}
-        {/* 四柱 */}
         <div className="qimen-pillars">
           {(['年柱', '月柱', '日柱', '时柱'] as const).map((label, idx) => (
             <div key={idx}>
@@ -568,7 +559,6 @@ export default function QimenChart({ data }: { data: QimenData }) {
             </div>
           ))}
         </div>
-        {/* 局数/旬首/值符/值使 */}
         <div className="qimen-notes">
           <div>
             <span className={cn('font-medium shrink-0', CHART.muted)}>
@@ -605,7 +595,6 @@ export default function QimenChart({ data }: { data: QimenData }) {
         </div>
       </div>
 
-      {/* 3x3 九宫格 */}
       <div className="qimen-grid">
         <div className="grid grid-cols-3 gap-1 @[480px]/artifact:gap-2">
           {LUOSHU_ORDER.map((gua) => (
@@ -626,7 +615,6 @@ export default function QimenChart({ data }: { data: QimenData }) {
         </div>
       </div>
 
-      {/* 图例 */}
       <div className="qimen-key">
         <span>
           <span className="underline decoration-error decoration-2 underline-offset-2">

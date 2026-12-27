@@ -61,7 +61,6 @@ export function readMetadata(
     value && typeof value === 'object'
       ? (value as Record<string, unknown>)
       : {};
-  // Payloads without the reference format are never trusted as read text.
   return {
     format: MEMORY_RESULT_FORMAT,
     status: ['ready', 'partial', 'disabled', 'unavailable'].includes(
@@ -104,13 +103,6 @@ function latestUserIndex(messages: ContextMessages): number {
   return -1;
 }
 
-/**
- * Projects host memory into provider-bound context only.
- *
- * `prepare` runs on the first model step and again after an in-request mutation invalidates the
- * excerpts. Other steps, retries and pool failovers reuse the request cache. Persisted messages
- * and tool results keep references only.
- */
 export function installManagedMemoryProjection(options: {
   agent: { transformContext?: ContextTransform };
   memory?: MemoryCaller;
@@ -135,13 +127,11 @@ export function installManagedMemoryProjection(options: {
       )
         continue;
       for (const reference of readMetadata(message)?.references ?? []) {
-        // Re-insert so the most recent mention decides the oldest-first order.
         const key = memoryReferenceKey(reference);
         references.delete(key);
         references.set(key, reference);
       }
     }
-    // The contract caps supplied references; the host drops the oldest of the rest.
     const supplied = [...references.values()].slice(
       -MAX_MEMORY_HYDRATE_REFERENCES,
     );
@@ -175,9 +165,7 @@ export function installManagedMemoryProjection(options: {
             added += 1;
           }
       }
-    } catch {
-      // Memory is best effort; the turn continues without it.
-    }
+    } catch {}
     if (!options.requestScope.shared)
       traceEvent(
         {
@@ -210,7 +198,6 @@ export function installManagedMemoryProjection(options: {
         ? readMetadata(message)
         : undefined,
     );
-    // Each excerpt is shown once: in the latest read result that names it, otherwise as context.
     const destination = new Map<string, number>();
     projected.forEach((message, index) => {
       if (

@@ -24,8 +24,6 @@ export function useChatService(args: {
   const currentT = useRef(t);
   currentT.current = t;
   const mutationUser = useRef<string | undefined>(undefined);
-  // Check availability on entry or explicit retry. The API resolves the current
-  // metered service and prices again when it admits each turn.
   const refresh = useCallback(async () => {
     if (args.userId && mutationUser.current === args.userId) return;
     const current = ++version.current;
@@ -88,7 +86,6 @@ export function useChatService(args: {
       if (current === version.current) setBusy(false);
     }
   };
-  // Require explicit consent before changing a historical session's billing.
   const unavailable = poolKey === 'benefit';
   return {
     overview,

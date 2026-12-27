@@ -38,11 +38,6 @@ export async function getAllAccounts(): Promise<Account[]> {
   return rows as Account[];
 }
 
-/**
- * 当系统内只有一个账号时返回该账号 ID。
- *
- * @returns 唯一账号 ID；账号数量为 0 或超过 1 时返回 null。
- */
 export async function getSingleAccountIdIfOnlyOne(): Promise<string | null> {
   const { rows } = await getDbPool().query(
     'SELECT id FROM accounts ORDER BY created_at LIMIT 2',
@@ -65,12 +60,6 @@ export async function getAccountsByUserId(userId: string): Promise<Account[]> {
   return rows as Account[];
 }
 
-/**
- * 批量统计用户绑定账号数，供管理后台分页列表复用。
- *
- * @param userIds 当前页用户 ID 列表。
- * @returns owner_id 到账号数量的映射；无账号的用户返回 0。
- */
 export async function getAccountCountsByOwnerIds(
   userIds: string[],
 ): Promise<Map<string, number>> {
@@ -177,7 +166,6 @@ export async function deleteAccount(id: string): Promise<void> {
     await client.query('DELETE FROM messages WHERE account_id = $1', [id]);
     const ownerId = owner.rows[0]?.owner_id;
     if (ownerId) await reconcileRemovedMemorySources(client, [ownerId]);
-    // chat_sessions.account_id 是 NOT NULL FK，必须先删除会话。
     await client.query('DELETE FROM chat_sessions WHERE account_id = $1', [id]);
     await client.query('DELETE FROM accounts WHERE id = $1', [id]);
     await client.query('COMMIT');

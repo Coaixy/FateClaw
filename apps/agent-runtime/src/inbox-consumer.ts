@@ -49,7 +49,6 @@ export function createInboxConsumer(options: InboxConsumerOptions) {
           .finally(() => {
             activeTasks.delete(task);
           });
-        // A redelivery can present the same requestId while the original still owns execution.
         activeTasks.add(task);
       } catch (error) {
         log(
@@ -72,7 +71,6 @@ export function createInboxConsumer(options: InboxConsumerOptions) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         await Promise.race([
-          // Wait for an outstanding BRPOP to return its envelope before the daemon closes Redis.
           Promise.allSettled([receiveLoop, ...activeTasks]),
           new Promise<void>((resolve) => {
             timer = setTimeout(resolve, timeoutMs);

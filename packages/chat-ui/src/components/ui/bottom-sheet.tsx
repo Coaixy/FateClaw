@@ -14,11 +14,6 @@ import { usePanelDismiss, useSheetStep } from './panel-motion';
 import { IconButton } from './controls';
 import { ArrowLeft, X } from 'lucide-react';
 
-/**
- * 全局 body scroll lock 引用计数。
- * 多个 BottomSheet 同时打开时（例如 BundleForm 上再弹 confirm），
- * 只有所有 sheet 都关闭才还原 body overflow。
- */
 let bodyLockCount = 0;
 let savedBodyOverflow: string | null = null;
 
@@ -109,14 +104,12 @@ export function BottomSheet({
   useSheetStep(panelRef, content, open && mounted, stepKey, stepDepth);
   useEffect(() => setMounted(true), []);
 
-  // body scroll lock
   useEffect(() => {
     if (!open) return;
     lockBody();
     return () => unlockBody();
   }, [open]);
 
-  // ESC 关闭 + focus trap
   useEffect(() => {
     if (!open) return;
 
@@ -227,13 +220,8 @@ export function BottomSheet({
     </div>
   );
 
-  // 内部再打开 BottomSheet 时需要脱离父级 transform / overflow，避免移动端被主面板裁切。
   return createPortal(sheet, document.body);
 }
-
-// ─────────────────────────────────────────────────────────────
-// Focus trap 辅助
-// ─────────────────────────────────────────────────────────────
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -248,12 +236,9 @@ const FOCUSABLE_SELECTOR = [
 function getFocusableElements(root: HTMLElement): HTMLElement[] {
   return Array.from(
     root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-  ).filter(
-    (el) => !el.hasAttribute('aria-hidden') && el.offsetParent !== null, // 过滤掉被 display:none 隐藏的
-  );
+  ).filter((el) => !el.hasAttribute('aria-hidden') && el.offsetParent !== null);
 }
 
-/** Only the topmost dialog owns keyboard focus when sheets are nested. */
 function trapTab(e: KeyboardEvent) {
   const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
   const topPanel = dialogs[dialogs.length - 1];

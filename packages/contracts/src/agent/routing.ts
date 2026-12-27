@@ -10,8 +10,6 @@ export const CHART_TITLES = {
   'jingzhan-paipan': '经占',
 } as const;
 
-/** Expose the owner's metadata, never guessed matches or full skill bodies.
- * The K number must match the indices used by read and grep. */
 export function skillCatalogue(
   skills: OfficialSkillRef[],
   suggestions: string[] = [],

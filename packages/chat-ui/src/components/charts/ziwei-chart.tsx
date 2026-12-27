@@ -180,7 +180,6 @@ function PalaceCell({
       onClick={onClick}
     >
       <div className="flex h-full min-h-0 flex-col justify-between p-[clamp(3px,1cqw,7px)]">
-        {/* 星曜区 */}
         <div className="flex min-h-0 flex-1 flex-row items-start justify-start flex-wrap content-start gap-x-[clamp(2px,0.8cqw,5px)] gap-y-0.5">
           {majorStars.map((star, i) => (
             <StarCell key={`M-${i}`} star={star} isMajor />
@@ -195,9 +194,7 @@ function PalaceCell({
           />
         </div>
 
-        {/* 底部：宫名、干支、大限 */}
         <div className="mt-1 flex shrink-0 items-end justify-between gap-0.5 border-t border-hairline-soft pt-1">
-          {/* 左下：大限 */}
           <div className="flex flex-col items-start self-end">
             {palace.decadal?.range && palace.decadal.range.length === 2 && (
               <div className="text-[clamp(7px,2.4cqw,11px)] font-medium text-ink whitespace-nowrap">
@@ -206,7 +203,6 @@ function PalaceCell({
             )}
           </div>
 
-          {/* 右下：干支 + 宫名 */}
           <div className="flex items-end gap-0.5 text-right">
             <div className="flex flex-col items-center text-muted text-[clamp(8px,2.6cqw,12px)] leading-tight">
               <span>{palace.heavenlyStem}</span>
@@ -361,7 +357,6 @@ export default function ZiWeiChart({ data }: { data: ZiWeiData }) {
   return (
     <div className="@container/ziwei mx-auto w-full max-w-full">
       <div className="relative grid aspect-[2/3] grid-cols-4 grid-rows-[repeat(4,minmax(0,1fr))] border border-hairline bg-canvas">
-        {/* 顶行：巳 午 未 申 */}
         {[0, 1, 2, 3].map((col) => {
           const branch = ORDER[col];
           return (
@@ -375,7 +370,6 @@ export default function ZiWeiChart({ data }: { data: ZiWeiData }) {
           );
         })}
 
-        {/* 第 2 行：辰 _ _ 酉 */}
         <PalaceCell
           palace={palaceMap['辰']}
           className={cn('row-start-2 col-start-1', cellHeight)}
@@ -389,7 +383,6 @@ export default function ZiWeiChart({ data }: { data: ZiWeiData }) {
           onClick={() => click('酉')}
         />
 
-        {/* 第 3 行：卯 _ _ 戌 */}
         <PalaceCell
           palace={palaceMap['卯']}
           className={cn('row-start-3 col-start-1', cellHeight)}
@@ -403,7 +396,6 @@ export default function ZiWeiChart({ data }: { data: ZiWeiData }) {
           onClick={() => click('戌')}
         />
 
-        {/* 底行：寅 丑 子 亥 */}
         {['寅', '丑', '子', '亥'].map((branch, col) => (
           <PalaceCell
             key={branch}
@@ -414,7 +406,6 @@ export default function ZiWeiChart({ data }: { data: ZiWeiData }) {
           />
         ))}
 
-        {/* 中宫 */}
         <div className="row-start-2 row-end-4 col-start-2 col-end-4 m-px flex min-h-0 min-w-0 flex-col bg-surface-card p-1">
           <div
             className={cn(

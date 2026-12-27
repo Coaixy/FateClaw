@@ -1,7 +1,4 @@
 import { CHART_TITLES } from '../packages/contracts/dist/agent/index.js';
-// Read-only audit of a V2 database. The caller enforces the private socket,
-// expected data directory and read-only transaction. Nothing here opens a
-// network connection, sends messages or writes a user transcript.
 import { readFileSync } from 'node:fs';
 import {
   restorePiSessionFrame,
@@ -81,8 +78,6 @@ const added = [
   'skill_reference_index',
 ];
 
-// The model chooses material at run time. Offline audits can check the
-// actual published catalogue and defaults, not predict model choices.
 function auditRouting(skills) {
   const defaults = new Set();
   const ids = new Set();

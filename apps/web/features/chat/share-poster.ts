@@ -21,7 +21,6 @@ export interface SharePosterCopy {
 }
 
 export function getShareQuestion(session: SharedChatSession): string {
-  // Direct chart requests contain birth details rather than the user's question.
   const question = session.messages
     .filter(
       (message) =>
@@ -64,7 +63,6 @@ export function wrapPosterText(
       return { lines, truncated: true };
     }
     if (end < graphemes.length) {
-      // Prefer a clause break for a two-line question, without adding a third line.
       if (start === 0 && graphemes.length <= end * 2) {
         const pause = graphemes
           .slice(0, end)
@@ -90,7 +88,6 @@ export function wrapPosterText(
   return { lines, truncated: false };
 }
 
-// Artwork is decorative. A missing image should not prevent sharing the question and QR code.
 async function loadArtwork(path: string) {
   const image = new Image();
   image.src = path;
@@ -115,7 +112,6 @@ export async function renderSharePoster({
     import('qrcode'),
     loadArtwork('/art/mark.webp'),
     loadArtwork('/art/river.webp'),
-    // Canvas measures the actual font once, before baking the lines into the PNG.
     document.fonts
       .load(
         `600 46px ${DISPLAY_FONT}`,
@@ -146,7 +142,6 @@ export async function renderSharePoster({
   context.fillStyle = PAPER;
   context.fillRect(0, 0, POSTER_WIDTH, POSTER_HEIGHT);
   if (scene) {
-    // Match the home composition, with extra clear space behind long questions.
     context.drawImage(scene, 0, 400, POSTER_WIDTH, 720);
     const textBottom = 346 + layout.lines.length * fontSize * 1.45;
     const fade = context.createLinearGradient(

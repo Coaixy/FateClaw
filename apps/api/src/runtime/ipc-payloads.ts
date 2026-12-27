@@ -1,8 +1,3 @@
-/**
- * IPC 消息类型定义与验证。
- * 所有 IPC payload 接口和 type guard 集中在此模块。
- */
-
 import type { PublicReasonCode } from '@fateclaw/contracts';
 
 import { getSingleAccountIdIfOnlyOne } from '#infrastructure/db';
@@ -10,8 +5,6 @@ import type { BillingReservation } from '#modules/billing/plans';
 import type { NormalizedRuntimeTokenUsage } from './token-usage.js';
 import { InvalidAiChatPayloadError } from '#shared/ipc-errors';
 export { InvalidAiChatPayloadError } from '#shared/ipc-errors';
-
-// ─── 公共类型 ──────────────────────────────────────────
 
 export interface InboxRequestResult {
   requestId: string;
@@ -22,7 +15,6 @@ export interface InboxRequestResult {
   publicErrorText?: string;
   publicReasonCode?: string;
   metadata?: unknown;
-  /** 本次请求的真实 token 用量（归一化口径，与计费一致）；provider 未上报时为全 0。 */
   usage?: NormalizedRuntimeTokenUsage;
   skillContext?: Array<{
     skill: string;
@@ -38,22 +30,15 @@ import type { LlmRuntimeSnapshot } from '@fateclaw/contracts/agent';
 
 export interface PendingInboxRequest {
   accountId: string;
-  /** 请求归属的平台用户。站内 AI Chat 用运行时键，不再从 accounts 反查。 */
   ownerUserId?: string;
-  /** 站内对话的中间消息和最终回复写入同一会话。 */
   sessionId?: string;
-  /** 本轮用户消息 ID；最终 assistant 消息用它派生稳定 ID，避免重复落库。 */
   userMessageId?: string;
-  /** session:processing 锁内保存的 owner 值，必须与当前请求 ID 一致后才可释放。 */
   sessionProcessingRequestId?: string;
   llmRuntime?: LlmRuntimeSnapshot;
   billingReservation?: BillingReservation | null;
-  /** 全局并发槽位 ID；请求进入 agent 后持有，最终响应、取消或超时时释放。 */
   concurrencySlotId?: string;
-  /** Opaque lease for the exact local child; released on completion, cancellation or timeout. */
   localAgentLeaseId?: string;
   capacityToken?: string;
-  /** 请求提交到本机运行时的毫秒时间戳，用于计算最终回复耗时。 */
   startedAtMs?: number;
   resolve: (result: InboxRequestResult) => void;
   reject: (error: Error) => void;
@@ -71,8 +56,6 @@ export type {
   ResponseIpcPayload,
   SendMessageIpcPayload,
 } from '@fateclaw/contracts/agent';
-
-// ─── 验证函数 ─────────────────────────────────────────
 
 function validIdentityFields(record: Record<string, unknown>): boolean {
   return [
@@ -136,23 +119,6 @@ export function validateResponsePayload(
   );
 }
 
-// ─── 工具函数 ─────────────────────────────────────────
-
-/**
- * 构造一条 AI Chat「错误响应」outbox payload。
- *
- * 三处失败兜底——本地 agent 进程崩溃、请求提交失败、inbox 堆积超时——此前各自
- * 手工拼装同型 payload，极易漏掉 {@link validateResponsePayload} 要求的必填
- * `text` 字段；一漏，整条 payload 会被判为无效格式抛出、兜底静默失效，用户
- * 收不到任何错误提示（正是「发送后卡在正在回复、无内容」事故的一环）。统一从
- * 这里出口，把 `text` 兜底为面向用户的 `publicErrorText`，保证必填字段只在
- * 一处保证，杜绝漏传。
- *
- * @param params.publicErrorText 面向用户的错误文案；同时兜底为必填的 `text`。
- * @param params.error 内部诊断信息（退出码/异常等），仅入库供排障，不直接暴露。
- * @param params.reasonCode 机器可读的失败原因码（如 `agent_process_exited`）。
- * @returns 一条通过 {@link validateResponsePayload} 校验的 error 响应 payload。
- */
 export function buildAiChatErrorResponsePayload(params: {
   accountId: string;
   requestId: string;
@@ -161,7 +127,6 @@ export function buildAiChatErrorResponsePayload(params: {
   ownerUserId?: string;
   publicErrorText: string;
   error: string;
-  /** 机器可读的失败原因码，编译期收窄到 contracts 约定的取值集合。 */
   reasonCode: PublicReasonCode;
   usage?: ResponseIpcPayload['usage'];
   syntheticTerminal?: boolean;
@@ -174,8 +139,6 @@ export function buildAiChatErrorResponsePayload(params: {
     userMessageId: params.userMessageId,
     ownerUserId: params.ownerUserId,
     status: 'error',
-    // text 是 validateResponsePayload 的必填字段，统一兜底为用户可见文案，
-    // 避免任何调用方漏传导致 payload 被判无效、错误提示静默丢失。
     text: params.publicErrorText,
     error: params.error,
     publicErrorText: params.publicErrorText,

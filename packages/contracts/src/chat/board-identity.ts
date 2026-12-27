@@ -39,7 +39,6 @@ export const boardLabel = (x: BoardIdentity) =>
     x.generation ? '第 ' + x.generation + ' 版' : '',
   );
 
-/** The title is derived from stored facts only. No model text, question or pasted body is copied into a picker. */
 export function boardIdentity(
   skill: string,
   raw: unknown,

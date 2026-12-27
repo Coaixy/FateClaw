@@ -1,5 +1,3 @@
-// Seeded scenery is decorative. Its randomness never generates chart facts.
-// Every painter uses CSS pixels; the canvas owner handles DPR and visibility.
 const tau = Math.PI * 2;
 const { sin, cos, abs, floor, min, max, pow } = Math;
 const clamp = (t: number) => max(0, min(1, t));

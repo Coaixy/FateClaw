@@ -144,7 +144,6 @@ function formatDoorPalace(value: unknown): string | undefined {
   return `${door}门${palace ? `（${palace}宫）` : ''}`;
 }
 
-/** Export every Qimen chart fact for both clipboard text and model input. */
 export const formatQimenPaipan: PaipanFormatter = (artifactData) => {
   const root = asRecord(artifactData);
   if (!root || !recordField(root, '值符值使'))

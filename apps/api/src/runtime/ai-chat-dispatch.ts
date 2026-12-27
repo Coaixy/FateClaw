@@ -101,7 +101,6 @@ export function submitAiChatRequest(
             });
             const pending = pendingAiChatRequests.get(requestId);
             pendingAiChatRequests.delete(requestId);
-            // 清除当前请求持有的会话忙碌标记，避免误删后续请求的锁。
             void releaseSessionProcessingLock(input.sessionId, requestId).catch(
               () => {},
             );
@@ -196,11 +195,10 @@ export function submitAiChatRequest(
           outboxQueue: aiChatOutboxQueue,
         };
 
-        // chat-session-service 已用同一个 requestId 预抢占锁；这里仅续期自有锁，避免旧请求覆盖新 owner。
         const processingClaimed = await claimOrRefreshSessionProcessingLock(
           input.sessionId,
           requestId,
-          SESSION_PROCESSING_LOCK_TTL_SECONDS, // 从超时链派生（API 超时 + 5 分钟缓冲）
+          SESSION_PROCESSING_LOCK_TTL_SECONDS,
         );
         if (!processingClaimed) {
           throw new Error('会话正在处理其他请求');
@@ -256,7 +254,6 @@ export function submitAiChatRequest(
             ),
           );
         }
-        // 占用的 per-user metered 名额在任何失败分支都要释放,否则低余额用户会被永久卡住。
         await releasePerUserMeteredSlotByRequestId(requestId).catch(() => {});
         if (acceptedEarly && !payloadQueued) {
           if (!submissionFailure) {

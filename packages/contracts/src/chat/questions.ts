@@ -4,18 +4,14 @@ import {
   type QuestionField,
 } from './form-fields.js';
 import { validCondition, type QuestionCondition } from './branches.js';
-/** The original Markdown remains readable on older clients and in shared conversations. */
 export interface ChatQuestion {
   title: string;
-  /** Empty for a direct question that requires a written answer. */
   options: { label: string; detail?: string }[];
   multiple?: boolean;
-  /** Explicit control requested by ask_user, independent of the title. */
   field?: QuestionField;
   when?: QuestionCondition;
 }
 
-/** Single wire format for native question cards and old text-only readers. */
 export function formatChatQuestions(questions: ChatQuestion[]): string {
   return questions
     .map((q) =>
@@ -32,8 +28,6 @@ export function formatChatQuestions(questions: ChatQuestion[]): string {
     .join('\n\n');
 }
 
-// Native cards have a schema. Do not reinterpret their text as a legacy list:
-// a legitimate free-text field can begin with "出生地点" or "目前从事的行业".
 export function nativeChatQuestions(
   value: unknown,
 ): ChatQuestion[] | undefined {

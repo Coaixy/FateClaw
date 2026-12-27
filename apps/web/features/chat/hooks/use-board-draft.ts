@@ -37,9 +37,7 @@ export function parseBoardChoice(raw: string): DraftBoard | null | undefined {
       typeof value.title === 'string'
     )
       return value;
-  } catch {
-    // A damaged selection must never fall through to the newest board.
-  }
+  } catch {}
   return null;
 }
 

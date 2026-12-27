@@ -54,27 +54,12 @@ interface PiSoulEditDetails {
   error?: string;
 }
 
-/**
- * 创建 Soul 工具所需的依赖。
- *
- * 参数：
- * - requestScope：当前请求作用域。
- * - recordExecution：工具执行记录回调。
- * - accountId：当前 agent-runtime 账号 ID，用于定位 Dashboard 维护的唯一 Soul。
- * - soulStore：Soul 读写存储，实际读写 users.soul_content 或历史账号级 fallback。
- *
- * 注意：Soul 是用户唯一长期记忆/人格配置，不要把它拆成额外 memory 或 persona。
- */
 export interface CreatePiSoulToolOptions extends PiToolRuntimeOptions {
   accountId: string;
   soulStore: SoulStore;
   soulEditEnabled?: boolean;
 }
 
-/**
- * Soul tools read and rewrite the owner's persona, so an admitted request offers them only when
- * the host bound the actual speaker to the owner. Requests without a scope keep the old contract.
- */
 export function soulToolsAvailable(input: {
   memoryScope?: MemoryRequestScope;
 }): boolean {
@@ -113,13 +98,6 @@ function normalizeEditParams(args: unknown): EditSoulParams {
   };
 }
 
-/**
- * 创建 Pi 的 Soul 读取工具。
- *
- * 参数：CreatePiSoulToolOptions。
- * 返回：可注册到 Pi customTools 的 read_soul 工具定义。
- * 注意：本工具读取 Dashboard 维护的同一份 Soul，并返回 hash 供 edit_soul 做并发保护。
- */
 export function createPiSoulReadTool(
   options: CreatePiSoulToolOptions,
 ): PiToolDefinition {
@@ -186,13 +164,6 @@ export function createPiSoulReadTool(
   });
 }
 
-/**
- * 创建 Pi 的 Soul 编辑工具。
- *
- * 参数：CreatePiSoulToolOptions。
- * 返回：可注册到 Pi customTools 的 edit_soul 工具定义。
- * 注意：本工具只接受完整新 Soul，并用 baseHash 拒绝过期覆盖。
- */
 export function createPiSoulEditTool(
   options: CreatePiSoulToolOptions,
 ): PiToolDefinition {

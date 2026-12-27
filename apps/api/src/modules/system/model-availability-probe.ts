@@ -31,7 +31,6 @@ export async function probeModelNetwork(
   ]);
   const started = performance.now();
   try {
-    // Any HTTP response confirms reachability, including gateway and auth errors.
     await fetch(origin, { method: 'HEAD', redirect: 'manual', signal });
     return signal.aborted ? null : Math.round(performance.now() - started);
   } catch {

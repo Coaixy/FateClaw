@@ -178,11 +178,6 @@ function DetailRow({
   );
 }
 
-/**
- * 渲染补充积分支付返回后的结果通知页。
- *
- * @returns 自动同步订单状态的补充积分结果视图。
- */
 export function RechargeResultWorkspace() {
   const searchParams = useSearchParams();
   const tradeId = useMemo(

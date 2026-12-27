@@ -25,9 +25,7 @@ export function acknowledgeSubmission(
   pending.delete(key);
   try {
     sessionStorage.removeItem(key);
-  } catch {
-    /* tab memory works even if storage is unavailable */
-  }
+  } catch {}
 }
 export async function beginSubmission(
   user: string | undefined,
@@ -56,8 +54,6 @@ export async function beginSubmission(
   pending.set(key, value);
   try {
     sessionStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* memory fallback */
-  }
+  } catch {}
   return value.id;
 }

@@ -113,12 +113,6 @@ function solarTimeToMatch(time: SolarTime): PaipanGanzhiReverseMatchDto {
   };
 }
 
-/**
- * 根据三柱或四柱干支反推公历候选。
- *
- * @param rawInput HTTP 请求体中的反推参数。
- * @returns 标准 service result；参数错误返回 400，计算异常返回 500。
- */
 export function reverseGanzhiForPaipan(
   rawInput: unknown,
 ): ServiceResult<PaipanGanzhiReverseResponseDto> {

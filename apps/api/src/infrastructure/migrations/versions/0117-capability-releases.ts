@@ -16,8 +16,6 @@ export const capabilityReleasesMigration: DatabaseMigration = {
     );
     ALTER TABLE turn_questions ADD COLUMN items jsonb NOT NULL DEFAULT '[]',
       ADD COLUMN rule jsonb, ADD COLUMN expires_at timestamptz;
-    -- Settlement and recovery use the same reservation transition. Its receipt
-    -- releases exposure and projects the fee even when the worker died after delivery.
     CREATE FUNCTION finish_turn_charge() RETURNS trigger LANGUAGE plpgsql AS $body$
     BEGIN
       DELETE FROM turn_commitments WHERE request_id=NEW.request_id;

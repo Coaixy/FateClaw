@@ -107,6 +107,7 @@ export async function readTurn(
     });
   }
   if (sealed) {
+    let snapshot: ChatSessionStreamEvent | undefined;
     try {
       const part = JSON.parse(decodeRuntimeIpc(row.account_id, key, sealed));
       if (
@@ -120,10 +121,11 @@ export async function readTurn(
         part.sessionId === sessionId &&
         part.accountId === row.account_id
       )
-        events.push(part);
+        snapshot = part;
     } catch {
-      /* Ephemeral text can expire; the database remains authoritative. */
+      snapshot = undefined;
     }
+    if (snapshot) events.push(snapshot);
   }
   events.sort((a, b) => a.sequence! - b.sequence!);
   return result;

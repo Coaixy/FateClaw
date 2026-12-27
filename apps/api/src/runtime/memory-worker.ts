@@ -42,7 +42,6 @@ export function runMemoryWorkerOnce(
   const operation = async () => {
     const policy = await (options.getPolicy ?? getMemoryRuntimePolicy)();
     if (signal.aborted) return;
-    // Finish accounting for prior calls even when new memory processing is disabled.
     await (options.reconcile ?? reconcileMemoryBudgetReservations)(policy, {
       signal,
     });

@@ -30,7 +30,6 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!dialog) return;
-    // Focus the cancel button on open (safer default)
     cancelRef.current?.focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -38,7 +37,6 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
         e.preventDefault();
         handleClose(false);
       }
-      // Trap focus between cancel and confirm
       if (e.key === 'Tab') {
         const els = [cancelRef.current, confirmRef.current].filter(
           Boolean,
@@ -73,10 +71,8 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           aria-labelledby="confirm-title"
           aria-describedby="confirm-message"
         >
-          {/* Overlay */}
           <div className="ui-scrim" onClick={() => handleClose(false)} />
 
-          {/* Content */}
           <div className="relative w-full max-w-[360px] bg-surface-raised border border-hairline rounded-2xl p-6 shadow-2xl animate-dialog-content">
             {isDanger && (
               <div className="w-10 h-10 rounded-full bg-error/10 flex items-center justify-center mb-4">

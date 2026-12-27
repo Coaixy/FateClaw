@@ -12,8 +12,6 @@ import { ChevronLeft } from 'lucide-react';
 import { IconButton } from '@fateclaw/chat-ui/ui';
 import { useI18n } from '@/lib/i18n';
 
-// A direct link has no in-app screen to return to. Only go back if the
-// navigation originated in this document. No session IDs are stored here.
 const HasPreviousPage = createContext(false);
 
 export function MobileLayout({ children }: { children: ReactNode }) {
@@ -30,8 +28,6 @@ export function MobileLayout({ children }: { children: ReactNode }) {
       root.style.removeProperty('--ui-viewport-top');
     };
     const update = () => {
-      // iOS pans the visual viewport over the layout viewport. With a
-      // resizing keyboard (Android), dvh is already the correct dimension.
       if (viewport.scale !== 1 || root.clientHeight - viewport.height < 90) {
         clear();
         return;

@@ -36,7 +36,6 @@ function refreshChartText(context: string | null | undefined): string | null {
     ) {
       return entry;
     }
-    // AI board reads rebuild text from stored facts; clipboard exports must use the same formatter.
     const output = formatOfficialPaipan(entry.skill, entry.artifactData);
     if (!output || output === entry.output) return entry;
     changed = true;
@@ -45,7 +44,6 @@ function refreshChartText(context: string | null | undefined): string | null {
   return changed ? JSON.stringify(refreshed) : context;
 }
 
-// Use the same user-visible names in old records and process receipts.
 const publicActions: Record<string, string> = {
   consider_answer: '整理答复',
   read: '查阅解读资料',
@@ -71,7 +69,6 @@ export function actionTitle(name: string) {
   return Object.hasOwn(publicActions, name) ? publicActions[name] : '处理问题';
 }
 
-// Archive compatibility. Preserve the original row and any actual charge.
 function publishedMessage(message: NewMessage): NewMessage {
   if (!message.is_bot_message || !hasToolMarkup(message.content))
     return message;
@@ -108,8 +105,6 @@ export function toMessageDto(raw: NewMessage): MessageDto {
       ? (message.metadata as MessageDto['metadata'])
       : null;
 
-  // Project historical diagnostics into the same public progress vocabulary
-  // as new turns. Keep the original rows in the offline source for migration.
   const legacy =
     message.is_bot_message &&
     (metadata?.kind === 'thinking' || metadata?.kind === 'tool_trace');

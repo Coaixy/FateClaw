@@ -276,7 +276,6 @@ beforeEach(() => {
     ownerDocument: doc,
     textContent: '',
   });
-  // The real React renderer needs only the root boundary because Harness emits no host nodes.
   root = createRoot(container as unknown as Element);
   scroll = new SyntheticScroll();
   vi.mocked(chatSessionsApi.create).mockResolvedValue(sessions[2]);

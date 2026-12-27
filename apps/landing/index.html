@@ -8,11 +8,9 @@
 <meta name="theme-color" content="#0f0e0c">
 
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
-<!-- 思源宋体:@fontsource 按 unicode-range 分片,只下载标题实际用到的字形 -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.2.5/600.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.2.5/700.css">
 <link rel="stylesheet" href="css/home.css">
-<!-- 无 JS 兜底:跳过开场动画并显示全部内容 -->
 <noscript>
   <style>
     #intro { display: none; }
@@ -25,11 +23,6 @@
 </head>
 <body class="intro-hold">
 
-<!-- ============================================================
-     开场动画:河图点阵亮起 → 化作洛书九宫 → 幕布拉开
-     点阵由 home.js 按传统方位数据生成;点击可跳过;
-     reduced-motion 下直接移除
-     ============================================================ -->
 <div id="intro">
   <div class="intro-half intro-top"></div>
   <div class="intro-half intro-bottom"></div>
@@ -42,15 +35,10 @@
   </div>
 </div>
 
-<!-- 夜空星点画布,home.js 绘制 -->
 <canvas id="sky" aria-hidden="true"></canvas>
 
-<!-- 导航滚动哨兵:滚过这个元素后导航落下墨色底 -->
 <span id="nav-sentinel" aria-hidden="true"></span>
 
-<!-- ============================================================
-     导航
-     ============================================================ -->
 <nav class="nav" id="nav" role="navigation" aria-label="主导航">
   <a class="brand" href="index.html">
     <span class="seal" aria-hidden="true">奕</span>
@@ -67,20 +55,15 @@
   </button>
 </nav>
 
-<!-- 右侧圆点页码:当前屏由 home.js 标记 active -->
 <nav class="dots" aria-label="分屏导航">
   <a href="#top" aria-label="首页"></a>
   <a href="#about" aria-label="关于"></a>
   <a href="#consult" aria-label="咨询"></a>
 </nav>
 
-<!-- ============================================================
-     第一屏 Hero:左侧文案 + 右侧奇门罗盘
-     ============================================================ -->
 <header id="top" class="hero snap-section">
   <div class="hero-inner">
     <div class="hero-copy">
-      <!-- 站名出处:地支亥卯未三合成木局 -->
       <div class="hero-seal reveal">
         <span class="stamp" aria-hidden="true"><span>亥</span><span>卯</span><span>未</span></span>
         <span class="note">SAN HE MU</span>
@@ -96,14 +79,12 @@
       </div>
     </div>
 
-    <!-- 奇门九宫罗盘:宣纸白线 + 朱砂点睛,外层二十八星宿环缓慢旋转 -->
     <div class="hero-compass reveal reveal-2" aria-hidden="true">
       <svg viewBox="0 0 600 600" fill="none" xmlns="http://www.w3.org/2000/svg">
         <g>
           <circle cx="300" cy="300" r="286" stroke="rgba(237,230,216,0.28)" stroke-width="0.8"/>
           <circle cx="300" cy="300" r="270" stroke="rgba(237,230,216,0.12)" stroke-width="0.5" stroke-dasharray="4 8"/>
         </g>
-        <!-- 内侧朱砂虚线环:与星宿环反向旋转,形成双环相对运动 -->
         <g class="ring-rev">
           <circle cx="300" cy="300" r="236" stroke="rgba(224,89,63,0.30)" stroke-width="0.6" stroke-dasharray="2 9"/>
         </g>
@@ -120,7 +101,6 @@
         <g class="ring-spin">
           <circle cx="300" cy="300" r="258" stroke="rgba(237,230,216,0.2)" stroke-width="0.8"/>
           <circle cx="300" cy="300" r="228" stroke="rgba(224,89,63,0.18)" stroke-width="0.6" stroke-dasharray="2 10"/>
-          <!-- 二十八星宿从角宿开始顺时针排布,作为九宫外层天象环 -->
           <g class="xiu-mark" transform="rotate(0 300 300)"><line x1="300" y1="42" x2="300" y2="56"/><text class="xiu-label" x="300" y="72">角</text></g>
           <g class="xiu-mark" transform="rotate(12.857 300 300)"><line x1="300" y1="42" x2="300" y2="56"/><text class="xiu-label" x="300" y="72">亢</text></g>
           <g class="xiu-mark" transform="rotate(25.714 300 300)"><line x1="300" y1="42" x2="300" y2="56"/><text class="xiu-label" x="300" y="72">氐</text></g>
@@ -150,7 +130,6 @@
           <g class="xiu-mark" transform="rotate(334.286 300 300)"><line x1="300" y1="42" x2="300" y2="56"/><text class="xiu-label" x="300" y="72">翼</text></g>
           <g class="xiu-mark" transform="rotate(347.143 300 300)"><line x1="300" y1="42" x2="300" y2="56"/><text class="xiu-label" x="300" y="72">轸</text></g>
         </g>
-        <!-- 洛书九宫:上南下北,左东右西 -->
         <g>
           <rect x="135" y="135" width="330" height="330" stroke="rgba(237,230,216,0.32)" stroke-width="1" fill="rgba(22,19,15,0.55)"/>
           <rect x="245" y="245" width="110" height="110" fill="rgba(224,89,63,0.08)" stroke="rgba(224,89,63,0.4)" stroke-width="0.8"/>
@@ -180,7 +159,6 @@
           <text class="qimen-main" x="410" y="398">乾</text>
           <text class="qimen-sub" x="410" y="432">六 · 西北</text>
         </g>
-        <!-- 方位字收进星宿环内侧,避免与旋转的宿名重叠 -->
         <g>
           <text class="qimen-direction" x="300" y="110">南</text>
           <text class="qimen-direction" x="300" y="490">北</text>
@@ -192,16 +170,12 @@
   </div>
 </header>
 
-<!-- ============================================================
-     第二屏:一半玄学,一半代码
-     ============================================================ -->
 <section id="about" class="about snap-section">
   <div class="wrap">
     <h2 class="sec-title reveal">一半玄学,一半代码</h2>
     <p class="sec-sub reveal reveal-1">两套看起来不相干的系统,一套解释世界,一套改写世界。我两边都想要。</p>
 
     <div class="about-grid">
-      <!-- 玄学面板 -->
       <article class="panel panel-mystic reveal">
         <svg class="bagua-bg" viewBox="0 0 360 360" aria-hidden="true">
           <circle cx="180" cy="180" r="150" fill="none" stroke="currentColor" stroke-width="1"/>
@@ -219,7 +193,6 @@
         <p>从奇门的时空格局到八字的长期节律,我把术数当成一套观察世界的坐标系。盘面先算清楚,结论才谈得上边界。</p>
       </article>
 
-      <!-- 代码面板 -->
       <article class="panel panel-code reveal reveal-1">
         <h3>计算机科学</h3>
         <p>写后端,搭 Agent,折腾基础设施。最理想的状态是把玄学的规则塞进确定性的代码里。</p>
@@ -228,7 +201,6 @@
         </div>
       </article>
 
-      <!-- 现在面板:FateClaw 只作为低调入口存在 -->
       <article class="panel panel-now reveal reveal-2">
         <h3>现在</h3>
         <p>业余在折腾 <a class="inline-link" href="https://ai.letfate.com">FateClaw</a>,一个东方玄学智能体,把排盘和 AI 解读连在一起。</p>
@@ -237,11 +209,7 @@
   </div>
 </section>
 
-<!-- ============================================================
-     第三屏:咨询(顶部卦象跑马灯,底部页脚)
-     ============================================================ -->
 <section id="consult" class="consult snap-section">
-  <!-- 卦象跑马灯:装饰性流动带(内容重复两遍以实现无缝循环) -->
   <div class="marquee" aria-hidden="true">
     <div class="marquee-track">
       <span><b>☰</b>乾</span><span><b>☱</b>兑</span><span><b>☲</b>离</span><span><b>☳</b>震</span>
@@ -275,7 +243,6 @@
     </div>
   </div>
 
-  <!-- 页脚:并入第三屏底部 -->
   <footer>
     <div class="wrap footer-inner">
       <div class="footer-brand">

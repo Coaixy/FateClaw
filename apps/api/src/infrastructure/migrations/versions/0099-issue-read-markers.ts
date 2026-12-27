@@ -5,7 +5,6 @@ export const issueReadMarkersMigration: DatabaseMigration = {
   description:
     'Track the newest issue timeline entry each participant has seen',
   async up(client) {
-    // Existing history counts as seen so the release does not flag every past official action.
     await client.query(`
       ALTER TABLE issue_participants
         ADD COLUMN read_entry_id integer NOT NULL DEFAULT 0 CHECK (read_entry_id>=0);

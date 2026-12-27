@@ -1,5 +1,3 @@
-// Only the isolated development launcher opts in to the configured official
-// providers. Never load the source .env into the API or agent environment.
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { readV2Source } from './v2-read-source.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -82,8 +80,6 @@ async function readOfficialSettings() {
   });
 }
 
-// Seed editable metadata once. The old launcher kept local overrides
-// separately. Upgrade those rows without overwriting subsequent owner edits.
 async function prepareLocalRouting(db, { pool, nodes }) {
   const client = await db.connect();
   try {
@@ -168,8 +164,6 @@ async function prepareLocalRouting(db, { pool, nodes }) {
   }
 }
 
-// Only run on a newly created local cluster. Never replace passwords or
-// replenish balances when restarting or refreshing a running site.
 async function initialize() {
   if (!existsSync(resolve(runtime, '../initialize')))
     throw new Error('Local initialization was not requested');

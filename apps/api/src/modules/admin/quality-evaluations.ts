@@ -24,8 +24,6 @@ type Fixture = {
 };
 const recent = new Map<string, { key: string; result: Promise<boolean> }>();
 
-// Only the seven built-in samples are evaluated. A fresh engine must
-// reproduce the saved artifact and reject a known contradictory reading.
 export async function checkQualitySample(
   dir: string,
   fixture: Fixture | null,

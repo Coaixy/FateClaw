@@ -158,8 +158,6 @@ function checkSentence(
     }
 }
 
-// Compare only direct assertions about explicitly resolved boards. Do not try to
-// judge interpretations, quoted user text, hypotheticals, or an unlabelled pair.
 export function checkChartClaims(
   text: string,
   source: ReadingSource | undefined,

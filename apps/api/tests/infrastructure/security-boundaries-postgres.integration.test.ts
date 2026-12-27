@@ -424,7 +424,6 @@ describe.skipIf(!connectionString)(
         INSERT INTO user_memberships(user_id,plan_key,status,current_period_start,current_period_end)
           VALUES('review-archived','membership','active',now()-interval '1 day',now()+interval '1 day');
       `);
-      // Seed a pre-upgrade accepted allowance turn without re-opening V1 admission.
       await state.pool!.query(
         `INSERT INTO agent_requests(request_id,execution_id,account_id,session_id,user_message_id,owner_user_id,state,input,runtime,deadline_at)
        VALUES ($1,$1,$2,$3,$4,$5,'running','{}','{"poolKey":"benefit","billingMode":"none"}',now()+interval '1 minute')`,

@@ -8,8 +8,6 @@ import {
   type ReactNode,
 } from 'react';
 
-// Menus can sit inside a transformed composer or a scrolling sheet. A native
-// popover is painted above both, while its trigger stays in the tab order.
 export function Popover({
   label,
   compact = false,

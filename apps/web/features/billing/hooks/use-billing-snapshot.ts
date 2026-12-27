@@ -21,12 +21,6 @@ interface SnapshotState {
   refreshing: boolean;
 }
 
-/**
- * 读取当前登录用户的账单快照。
- *
- * @returns 积分余额、初始加载态、刷新态和手动刷新函数。
- * @remarks 接口失败时会结束初始加载态并保留已有快照，避免界面一直显示骨架。
- */
 export function useBillingSnapshot() {
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -61,9 +55,7 @@ export function useBillingSnapshot() {
       let nextStatus: BillingStatus | undefined;
       try {
         nextStatus = await billingApi.status({ refresh });
-      } catch {
-        // 保留同一用户的上一次余额，在请求失败时结束骨架。
-      }
+      } catch {}
       if (
         request !== latestRequest.current ||
         !isAuthTokenSnapshotCurrent(token)

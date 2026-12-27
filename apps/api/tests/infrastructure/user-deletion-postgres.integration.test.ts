@@ -28,7 +28,6 @@ vi.mock('#modules/skills/legacy-skill-import', () => ({
 import { closeDatabase, deleteUser, initDatabase } from '#infrastructure/db';
 import { createManualMemory } from '#modules/memory/service';
 
-// Only the explicit disposable test server is used; workspace configuration is never read.
 const connectionString = process.env.FATECLAW_TEST_BENEFIT_DATABASE_URL;
 describe.skipIf(!connectionString)('user deletion with benefit records', () => {
   let admin: pg.Pool;

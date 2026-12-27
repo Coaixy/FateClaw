@@ -61,13 +61,10 @@ describe('shouldClearChatSelection', () => {
 });
 
 describe('isAiChatPath', () => {
-  // 开发环境 usePathname 返回不带尾斜杠。
   it('matches the dev pathname without trailing slash', () => {
     expect(isAiChatPath('/ai-chat')).toBe(true);
   });
 
-  // 生产 trailingSlash:true 下 usePathname 返回带尾斜杠，必须同样命中，
-  // 否则聊天页内的会话切换/新建会误走 router.push 导致「新建却进上一个对话」。
   it('matches the production pathname with trailing slash', () => {
     expect(isAiChatPath('/ai-chat/')).toBe(true);
   });

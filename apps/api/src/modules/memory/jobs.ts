@@ -110,7 +110,6 @@ export async function claimMemoryJobs(
        JOIN owners ON owners.owner_user_id=eligible.owner_user_id
      ), candidates AS (
        SELECT j.id FROM memory_jobs j JOIN ranked r ON r.id=j.id
-       -- Repeated on the locked row: a concurrent worker may have claimed it since the snapshot.
        WHERE j.attempts<$1 AND (j.state='pending' OR j.state='running' AND j.lease_until<=clock_timestamp())
        ORDER BY r.turn,r.last_job_claimed_at NULLS FIRST,r.priority,r.created_at,j.id
        FOR UPDATE OF j SKIP LOCKED LIMIT $2
@@ -220,7 +219,6 @@ function explicitBackfill(job: MemoryJobRow): boolean {
   );
 }
 
-/** Reads the current per-conversation switch; turning it off also cancels queued work. */
 export async function assertAutomaticMemorySourceCurrent(
   job: MemoryJobRow,
   source: CurrentSource,
@@ -234,7 +232,6 @@ export async function assertAutomaticMemorySourceCurrent(
   );
   const session = rows[0];
   if (!session) throw new StaleMemoryJob('MEMORY.SESSION_MISSING');
-  // The host records this authorization when it accepts the explicit history import.
   if (explicitBackfill(job)) return;
   const identity = source.identity_snapshot;
   if (
@@ -523,7 +520,6 @@ function existingFact(item: MemoryItemRow): MemoryExistingFact {
   };
 }
 
-/** Only complete paragraphs or sentences are eligible extraction batches. */
 export function splitMemoryExtractionSource(
   source: MemorySourceInput,
   existing: MemoryExistingFact[],
@@ -609,7 +605,6 @@ async function processExtract(
     });
     return;
   }
-  // Fails before the existing-fact queries; the reservation below stays the authoritative check.
   await assertMemoryBudgetOpen(policy);
   const supported = await activeFacts(
     scope,
@@ -643,7 +638,6 @@ async function processExtract(
     });
     return;
   }
-  // Existing facts are optional context; canonical source statements are never cropped.
   while (
     existing.length &&
     estimateMemoryExtractionInput([{ ...input, content: '' }], existing) >
@@ -1089,8 +1083,6 @@ async function processBackfill(
          (SELECT scoped.id FROM memory_scopes scoped WHERE scoped.owner_user_id=$1 AND scoped.actor_key=concat('wechat:',m.metadata->>'wechat_account_id',':',m.metadata->>'sender_hash') LIMIT 1)
          ELSE $13::text END) AS id) historical_scope ON true
      WHERE s.user_id=$1 AND s.deleted_at IS NULL AND m.deleted_at IS NULL AND m.content<>''
-       -- Open API callers are not the owner, and a WeChat sender without its own scope must not
-       -- fall back to the owner space that shared senders read.
        AND COALESCE(m.metadata->>'skip_memory','false')<>'true'
        AND s.id NOT LIKE 'openapi:%' AND s.id NOT LIKE 'session-temp-%' AND historical_scope.id IS NOT NULL
        AND ($2::text[] IS NULL OR s.id=ANY($2::text[])) AND ($3::text IS NULL OR s.client_id=$3)
@@ -1418,24 +1410,17 @@ export async function retryMemoryJob(jobId: string): Promise<MemoryJobDto> {
 
 const RETENTION_BATCH = 1000;
 
-/**
- * Bounded deletes for diagnostic and rebuildable rows. Sources, facts, evidence and exclusions are
- * authoritative and are never pruned here.
- */
 const RETENTION = [
   `DELETE FROM memory_jobs WHERE id IN(SELECT id FROM memory_jobs WHERE state IN ('succeeded','skipped','cancelled')
      AND updated_at<clock_timestamp()-interval '7 days' LIMIT $1)`,
   `DELETE FROM memory_jobs WHERE id IN(SELECT id FROM memory_jobs WHERE state='failed'
      AND updated_at<clock_timestamp()-interval '30 days' LIMIT $1)`,
-  // Daily totals stay in memory_daily_budgets; admin reads only today's calls.
   `DELETE FROM memory_usage WHERE id IN(SELECT id FROM memory_usage
      WHERE created_at<clock_timestamp()-interval '90 days' LIMIT $1)`,
   `DELETE FROM memory_budget_reservations WHERE id IN(SELECT id FROM memory_budget_reservations
      WHERE state='settled' AND settled_at<clock_timestamp()-interval '7 days' LIMIT $1)`,
-  // Receipts only make tool retries idempotent, and retries end with the request deadline.
   `DELETE FROM memory_tool_results WHERE (request_id,tool_call_id) IN(SELECT request_id,tool_call_id FROM memory_tool_results
      WHERE created_at<clock_timestamp()-interval '7 days' LIMIT $1)`,
-  // Raw text of an extracted source stays findable for 90 days; its facts stay indexed.
   `DELETE FROM memory_index_entries WHERE id IN(SELECT x.id FROM memory_index_entries x
      JOIN memory_sources s ON s.id=x.object_id
      WHERE x.object_kind='source' AND x.observed_at<clock_timestamp()-interval '90 days'

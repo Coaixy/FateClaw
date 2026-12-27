@@ -36,7 +36,6 @@ export function ArtifactViewer({
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();
     const handleKeyDown = (event: KeyboardEvent) => {
-      // Portal chart events follow their React owner, so sheet isolation belongs to the native dialog.
       if (event.key === 'Escape' || event.key === 'Tab')
         event.stopPropagation();
     };

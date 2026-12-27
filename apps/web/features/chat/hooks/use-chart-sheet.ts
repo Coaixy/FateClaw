@@ -30,8 +30,6 @@ function scheduleIdleTask(task: () => void) {
   return () => browserWindow.clearTimeout(timeoutId);
 }
 
-// ===== 术数目录状态 =====
-// 目录列表与加载态由 AI Chat 统一拉取、成组变化。
 type PaipanCatalogState = {
   items: PaipanCatalogItem[];
   loading: boolean;
@@ -63,8 +61,6 @@ function paipanCatalogReducer(
   }
 }
 
-// ===== 排盘弹层开合配置 =====
-// 弹层模式、预选术数、是否锁定术数、版本来源 总是被同一个打开/关闭动作整体改写。
 type PaipanSheetConfigState = {
   revision?: OriginalBoardDto;
   recovered?: GuestPreview;
@@ -116,7 +112,6 @@ export function useChartSheet(userId?: string) {
     paipanSheetConfigReducer,
     INITIAL_PAIPAN_SHEET_CONFIG_STATE,
   );
-  // 术数目录列表与加载态。
   const [paipanCatalogState, dispatchPaipanCatalog] = useReducer(
     paipanCatalogReducer,
     INITIAL_PAIPAN_CATALOG_STATE,
@@ -128,12 +123,10 @@ export function useChartSheet(userId?: string) {
     const cancelIdleTask = scheduleIdleTask(() => {
       if (cancelled) return;
 
-      // 术数目录由 AI Chat 统一加载，避免空态入口和排盘弹层各自重复请求。
       void paipanApi
         .catalog()
         .then((items) => {
           if (cancelled) return;
-          // success/error 各自把 loading 落定为 false（原 finally 的职责合并进来）。
           dispatchPaipanCatalog({ type: 'success', items });
         })
         .catch((error) => {

@@ -3,7 +3,6 @@ import { FastifyInstance } from 'fastify';
 import { listMessagesForOwnedAccount } from '#modules/chat/web-chat-service';
 
 export async function messagesRoutes(app: FastifyInstance): Promise<void> {
-  // GET /api/messages/:accountId?limit=50
   app.get<{
     Params: { accountId: string };
     Querystring: { limit?: string; before?: string };

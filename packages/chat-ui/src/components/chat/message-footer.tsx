@@ -34,14 +34,6 @@ function MetricChip({
   );
 }
 
-/**
- * 渲染聊天消息下方的耗时与费用统计。
- *
- * @param props.isBot 当前消息是否为 AI 回复，用于决定左右对齐。
- * @param props.durationLabel 本轮回复耗时标签。
- * @param props.costLabels 本轮计费标签列表。
- * @returns 适配移动端换行的消息 footer；没有内容时返回 null。
- */
 export function MessageFooter({
   isBot,
   durationLabel,

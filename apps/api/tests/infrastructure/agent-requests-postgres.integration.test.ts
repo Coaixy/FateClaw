@@ -31,7 +31,6 @@ import type { AiChatSubmission } from '#runtime/ipc-worker';
 import type { LlmRuntimeSnapshot } from '#runtime/ipc-payloads';
 import { InvalidAiChatPayloadError } from '#shared/ipc-errors';
 
-// Run only against an explicitly supplied disposable database, never DATABASE_URL.
 const connectionString = process.env.FATECLAW_TEST_DURABLE_DATABASE_URL;
 const schema = `durable_test_${randomUUID().replace(/-/g, '')}`;
 const sessionIds = [
@@ -91,7 +90,6 @@ describe.skipIf(!connectionString)(
       const target = new URL(connectionString!);
       target.searchParams.set('options', `-c search_path=${schema},public`);
       const pool = initDbPool(target.toString());
-      // Admission now freezes a memory scope, so the fixture needs the tables 0102 extends.
       await pool.query(`
       CREATE TABLE users (id text PRIMARY KEY, soul_content text NOT NULL DEFAULT '', soul_edit_enabled boolean NOT NULL DEFAULT true);
       CREATE TABLE accounts (id text PRIMARY KEY, owner_id text REFERENCES users(id), soul_content text DEFAULT '', enabled boolean DEFAULT true, created_at timestamptz DEFAULT clock_timestamp());
@@ -604,7 +602,6 @@ describe.skipIf(!connectionString)(
           [id],
         );
       }
-      // Model result committed separately; a failed message delivery creates no receipt/log.
       await expect(
         withAgentResultDelivery('actual', 'web:user-1', async (client) => {
           await client.query("INSERT INTO conversation_logs VALUES ('actual')");

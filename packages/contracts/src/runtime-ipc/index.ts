@@ -12,7 +12,6 @@ export class InvalidRuntimeIpcError extends Error {
   }
 }
 
-/** The host retains the root secret; each child receives only its own derived key. */
 export function deriveRuntimeIpcKey(root: string, accountId: string): string {
   return Buffer.from(
     hkdfSync('sha256', root, 'fateclaw/runtime-ipc/v1', accountId, 32),
@@ -83,7 +82,6 @@ export function openRuntimeIpc(
       Buffer.from(JSON.stringify([1, channel, envelope.expiresAt])),
     );
     decipher.setAuthTag(tag);
-    // Do not expose plaintext until authentication succeeds at final().
     return Buffer.concat([
       decipher.update(Buffer.from(envelope.data, 'base64url')),
       decipher.final(),

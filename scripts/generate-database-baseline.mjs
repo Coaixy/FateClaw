@@ -112,7 +112,6 @@ try {
     }
   }
 
-  // Replay only source-controlled migrations; a live database is never a snapshot input.
   const dump = docker([
     'exec',
     container,

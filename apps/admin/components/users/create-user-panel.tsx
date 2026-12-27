@@ -51,7 +51,6 @@ export function CreateUserPanel({
       setRole('consumer');
       setPhoneVerified(true);
       setMessage('用户已创建');
-      // 操作反馈统一：创建成功后弹 toast，避免管理员错过内联提示
       toast('success', '用户已创建');
       await onCreated();
     } catch (err) {

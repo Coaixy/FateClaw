@@ -45,7 +45,6 @@ export async function processVisualizationToolPayload(
     }
   }
   if (result.ok) {
-    // The committed message remains authoritative if the live notification is lost.
     await publishAiChatStreamEvent({
       sessionId: result.sessionId,
       event: {

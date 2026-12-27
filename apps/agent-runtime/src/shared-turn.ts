@@ -115,7 +115,6 @@ export function historyToMessages(
   });
 }
 
-// Only public action boundaries and visible answer text leave the engine.
 export function turnEvents(
   turn: TurnRequest,
   host: TurnHost,
@@ -139,7 +138,6 @@ export function turnEvents(
       for (const id of reads) candidates.add(id);
     if (!candidates.size && current?.source === 'official_paipan')
       candidates.add(current.sourceMessageId);
-    // Only a single source may drive automatic line/palace highlighting.
     return {
       format: 'ink-v1',
       ...(candidates.size > 1 ? { boardMessageIds: [...candidates] } : {}),
@@ -177,8 +175,6 @@ export function turnEvents(
       }),
     );
   };
-  // Assertions may cross arbitrary token boundaries. An official chart
-  // response is released only after the complete assertion can be checked.
   const sources = () => [
     ...boards,
     ...(board?.drawn ?? (board?.created ? [board.created] : [])),
@@ -270,8 +266,6 @@ export function turnEvents(
         break;
       }
       case 'tool_execution_start':
-        // Looking up a method is read-only. Show it separately from an
-        // actual chart, without publishing tool arguments or remote output.
         if (
           event.toolName === 'create_paipan' &&
           event.args?.mode === 'catalog'
@@ -299,9 +293,6 @@ export function turnEvents(
           )?.details?.board?.sourceMessageId;
           if (id && boards.some((b) => b.sourceMessageId === id)) reads.add(id);
         }
-        // Include provider schema failures that never reached the tool.
-        // After a rejected creation, suppress apparent success in the live
-        // stream until a corrected operation has a verified receipt.
         if (
           board &&
           tool === 'create_paipan' &&
@@ -332,7 +323,6 @@ export function turnEvents(
 }
 
 export const runSharedTurn: RunSharedTurn = async (turn, host) => {
-  // A direct selection scopes both the prompt and the board reader.
   const selected = turn.sessionBoardContexts?.filter((b) => b.selectedByUser);
   if (selected?.length) turn = { ...turn, sessionBoardContexts: selected };
   const {
@@ -423,7 +413,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       closing = false;
     const reads = turnReads();
     const coreTools = tools.map((t) => {
-      // The registered tools take only arguments, signal and update. None require an editor context.
       const tool = t as unknown as AgentTool;
       return {
         ...tool,
@@ -473,8 +462,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
         messages.filter((m): m is Message =>
           ['system', 'user', 'assistant', 'toolResult'].includes(m.role),
         ),
-      // Only the final budget-limited answer is text-only. In particular,
-      // executing a tool does not change the declarations of later calls.
       prepareNextTurn: ({ context }) => {
         host.signal.throwIfAborted();
         if (atLimit()) {
@@ -496,8 +483,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
         host.signal.throwIfAborted();
         steps++;
       },
-      // Never ask for a text-only 'success' after an uncorrected creation:
-      // the only valid outcomes here are a saved chart, a form, or failure.
       finishTurn: () =>
         question ||
         closing ||
@@ -592,8 +577,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
         usage,
         metadata: { fact_field: conflict.field, reading: reading() },
       };
-    // A failed create is not a delivered chart. A genuine question card
-    // may still ask for a missing field, otherwise waive this turn.
     if ((board.failed || missingChart()) && !question)
       return {
         ...base,

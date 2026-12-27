@@ -27,10 +27,6 @@ function findProjectRootFrom(startDir: string): string | null {
   }
 }
 
-/**
- * 解析仓库根目录。
- * Windows 服务的工作目录可能不是仓库根，因此运行时资源不要只依赖 process.cwd()。
- */
 export function resolveProjectRoot(options?: {
   cwd?: string;
   moduleDir?: string;

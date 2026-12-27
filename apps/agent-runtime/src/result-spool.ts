@@ -32,7 +32,6 @@ export async function spoolResult(
 ): Promise<string> {
   const dir = directory(request.accountId);
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  // A replay acknowledgement must not unlink a newer response for the same execution.
   const serialized = JSON.stringify({
     request: {
       requestId: request.requestId,

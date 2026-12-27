@@ -4,8 +4,6 @@ export class AccountClosureConflict extends Error {
   readonly statusCode = 409;
 }
 
-// The user's row is locked by the caller. Keep the same amounts, dates, grant IDs,
-// order links and request receipts. Remove identifying notes and unstructured fields.
 export async function detachBillingAccount(db: pg.PoolClient, userId: string) {
   const unsettled = await db.query(
     `SELECT 1 WHERE EXISTS (
@@ -21,8 +19,6 @@ export async function detachBillingAccount(db: pg.PoolClient, userId: string) {
       '该用户仍有正在处理的对话或待结算费用，请结清后再注销。',
     );
 
-  // An author's unpublished work must never become a site skill automatically.
-  // Ask the owner to choose an independent revision before retiring the original.
   const published = await db.query(
     `SELECT s.id FROM user_custom_skills s WHERE s.user_id=$1 FOR UPDATE`,
     [userId],

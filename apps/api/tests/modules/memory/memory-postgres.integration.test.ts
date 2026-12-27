@@ -119,7 +119,6 @@ describe.skipIf(!connectionString)(
       try {
         await durableAgentRequestsMigration.up(client);
         await piSessionFramesMigration.up(client);
-        // The migration runner applies each version inside a transaction.
         await client.query('BEGIN');
         await crossConversationMemoryMigration.up(client);
         await memoryReliabilityMigration.up(client);
@@ -141,7 +140,6 @@ describe.skipIf(!connectionString)(
       await getDbPool().query(
         "INSERT INTO users(id) VALUES('owner'),('other'); INSERT INTO client_profiles(id,user_id,name)VALUES('client','owner','命主甲'); INSERT INTO chat_sessions(id,account_id,user_id)VALUES('session-a','web:owner','owner'),('session-b','web:owner','owner'),('session-other','web:other','other')",
       );
-      // These scenarios exercise accounts that have explicitly enabled memory.
       await getDbPool().query(`
         INSERT INTO memory_scopes(owner_user_id,actor_key,audience_key,learning_enabled,recall_enabled,chat_editing_enabled)
         SELECT id,'user:'||id,'owner:'||id,true,true,true FROM users
@@ -156,7 +154,6 @@ describe.skipIf(!connectionString)(
       await administrator.end();
     });
 
-    /** The host read path of `prepare`/`read`/`search`, without the request lookup. */
     async function recall(
       scope: MemoryRequestScope,
       run: (
@@ -753,7 +750,6 @@ describe.skipIf(!connectionString)(
         learning_enabled: true,
       });
       expect(settings.learning_enabled).toBe(true);
-      // Switching off cancelled the in-flight job and cleared its lease, so it can never apply.
       expect(
         (
           await getDbPool().query(
@@ -1080,7 +1076,6 @@ describe.skipIf(!connectionString)(
             operation,
           });
         } finally {
-          // One running request per session.
           await getDbPool().query(
             "UPDATE agent_requests SET state='completed' WHERE request_id=$1",
             [admitted.requestId],

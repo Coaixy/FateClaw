@@ -12,12 +12,6 @@ import {
 
 export const MEMORY_RPC_TIMEOUT_MS = 10_000;
 
-/**
- * Host memory operations available to one admitted request.
- *
- * `prepare` runs at the start of a turn and refreshes authorization after an in-turn mutation.
- * `read` and `search` hydrate immediately so a tool has text within the same model step.
- */
 export type MemoryOperation =
   | { mode: 'prepare'; query?: string; references: MemoryReference[] }
   | { mode: 'read'; references: MemoryReference[] }
@@ -80,7 +74,6 @@ export function memoryResponseQueue(accountId: string, rpcId: string): string {
 const ISO_INSTANT =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
 
-/** Rejects calendar dates that Date.parse silently rolls over (for example February 30). */
 export function isMemoryIsoInstant(value: unknown): value is string {
   if (typeof value !== 'string' || value.length > 64) return false;
   const match = ISO_INSTANT.exec(value);

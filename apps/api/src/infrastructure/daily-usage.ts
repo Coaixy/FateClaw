@@ -22,7 +22,6 @@ export interface UsageStats {
   today_total_tokens: number;
 }
 
-/** 管理后台完整状态页统计，不对公开接口暴露。 */
 export interface AdminStatusStats {
   today_messages: number;
   registered_users: number;
@@ -172,13 +171,6 @@ export async function getMonthlyTokenUsage(
   return Number((rows[0] as { total: string | number }).total);
 }
 
-/**
- * 批量读取用户当月 token 用量。
- *
- * @param userIds 需要统计的用户 ID 列表。
- * @param yearMonth 月份，格式为 YYYY-MM；不传时使用当前 UTC 月份。
- * @returns userId 到当月 token 总量的映射；无记录的用户返回 0。
- */
 export async function getMonthlyTokenUsageByUserIds(
   userIds: string[],
   yearMonth?: string,
@@ -270,12 +262,6 @@ export async function getUsageStats(userId: string): Promise<UsageStats> {
   };
 }
 
-/**
- * 批量读取用户列表页需要的用量统计，避免管理后台逐用户查询。
- *
- * @param userIds 当前页用户 ID 列表。
- * @returns userId 到用量统计的映射；无用量记录时填充 0。
- */
 export async function getUsageStatsByUserIds(
   userIds: string[],
 ): Promise<Map<string, UsageStats>> {
@@ -393,11 +379,6 @@ export async function getDailyUsageRows(
   });
 }
 
-/**
- * 汇总管理后台完整运行状态统计。
- *
- * @returns 今日消息、用户规模、处理队列和最近 Token 趋势。
- */
 export async function getAdminStatusStats(): Promise<AdminStatusStats> {
   const today = new Date().toISOString().slice(0, 10);
   const [userCount, todayUsage, processingSessions, tokenUsageSeries] =

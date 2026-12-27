@@ -1,7 +1,3 @@
-// Only structured provider events may invoke tools. A provider can instead
-// emit its internal delimiters as plain text, including across delta boundaries.
-// The legacy log filter uses the same pattern in PostgreSQL. Keep word
-// boundaries explicit because the two engines interpret \b differently.
 export const TOOL_MARKUP_PATTERN = String.raw`(?:[<＜]|&lt;)\s*/?\s*(?:[|｜]+\s*(?:DSML|tool▁calls?▁(?:begin|end)|tool_calls?_(?:begin|end))|DSML[|｜]+|(?:tool|function)_calls?(?![a-z0-9_])|invoke\s+name\s*=)`;
 const marker = new RegExp(TOOL_MARKUP_PATTERN, 'iu');
 
@@ -9,8 +5,6 @@ export function hasToolMarkup(text: string): boolean {
   return marker.test(text);
 }
 
-/** Delay only an unfinished tag prefix. Ordinary prose, including words like
- * DSML, arithmetic and Markdown tables, can stream without waiting for a line. */
 export function publicTextStream() {
   let carry = '';
   let invalid = false;

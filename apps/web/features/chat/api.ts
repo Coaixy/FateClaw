@@ -112,11 +112,6 @@ function archiveChatSessionRequest(sessionId: string) {
   ).finally(clearChatSessionsCache);
 }
 
-/**
- * 清理聊天会话列表的请求和结果缓存。
- *
- * @returns 无返回值。
- */
 export function clearChatSessionsCache() {
   chatSessionListRequestCache.clear();
 }
@@ -196,7 +191,6 @@ export const chatSessionsApi = {
       signal: options.signal,
       timeoutMs: 15_000,
     }),
-  /** 某客户名下的全部会话（活跃 + 已归档），客户档案历史视图用。 */
   byClient: (clientId: string) =>
     requestJson<ChatSession[]>(
       `/api/chat-sessions/by-client/${encodeURIComponent(clientId)}`,
@@ -390,8 +384,6 @@ export const chatSessionsApi = {
       headers: {
         'x-no-compression': '1',
       },
-      // 纵深防御兜底，不是本次卡死场景的根因修复——正常情况下这个请求会很快
-      // 返回（后端排队即提前 accept），真正长时间无响应更可能是连接层面异常。
       timeoutMs: 15_000,
     };
 
@@ -403,7 +395,6 @@ export const chatSessionsApi = {
     const clear = () =>
       acknowledgeSubmission(requestOptions?.userId, sessionId, submissionId);
     if (before) {
-      // An explicit retry may POST only the same id, and only after a negative receipt.
       const receipt = await findReceipt(
         sessionId,
         before.id,

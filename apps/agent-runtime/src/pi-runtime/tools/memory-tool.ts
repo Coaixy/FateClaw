@@ -31,7 +31,6 @@ import {
 } from './tool-execution.js';
 
 export const MEMORY_RESULT_FORMAT = 'fateclaw-memory-reference-v1';
-/** Tools whose persisted results name memory text by reference. */
 export const MEMORY_READ_TOOL_NAMES = new Set([
   'search_memory',
   'get_memory_source',
@@ -52,7 +51,6 @@ export function requestMemoryGeneration(
 }
 
 function invalidateRequestMemory(excerpts: RequestMemoryExcerpts): void {
-  // Only the host knows which family aliases and source spans a mutation revokes.
   requestMemoryGenerations.set(excerpts, requestMemoryGeneration(excerpts) + 1);
   excerpts.clear();
 }
@@ -98,7 +96,6 @@ export function createPiManagedMemoryTools(
   options: PiToolRuntimeOptions & {
     memory?: MemoryCaller;
     memoryScope: MemoryRequestScope;
-    /** Receives read text for later model steps of this request; never persisted. */
     excerpts: RequestMemoryExcerpts;
   },
 ): ToolDefinition[] {
@@ -117,7 +114,6 @@ export function createPiManagedMemoryTools(
       return memoryUnavailable();
     }
   };
-  /** Keeps hydrated text in request memory and returns only the references it was stored under. */
   const hydrate = async (
     operation: MemoryOperation & { mode: 'read' | 'search' },
     signal: AbortSignal | undefined,
@@ -141,8 +137,6 @@ export function createPiManagedMemoryTools(
       options.excerpts.set(memoryReferenceKey(excerpt.reference), excerpt);
       references.push(excerpt.reference);
     }
-    // A requested reference that was not hydrated stays named so the next turn's prepare can
-    // re-authorize it; it carries no text either way.
     if (!references.length && requested.length)
       return { ...base(), status: 'partial', references: requested };
     return { ...base(), status, references };
@@ -152,7 +146,6 @@ export function createPiManagedMemoryTools(
     signal?: AbortSignal,
   ): Promise<MemoryToolMetadata> => {
     invalidateRequestMemory(options.excerpts);
-    // Read the committed value even if the next prepare spends its budget on other facts.
     if (options.memoryScope.recallEnabled)
       await hydrate({ mode: 'read', references: [reference] }, signal);
     return { ...base(), references: [reference] };

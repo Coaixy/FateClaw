@@ -5,7 +5,6 @@ export const platformSkillsMigration: DatabaseMigration = {
   description:
     'Pin owner-approved knowledge revisions for chat, leaving existing skills and subscriptions untouched',
   async up(db) {
-    // No implicit publication of old private, shared or subscribed content.
     await db.query(`
       CREATE TABLE platform_skill_releases (
         skill_id text PRIMARY KEY,

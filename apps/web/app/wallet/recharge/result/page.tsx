@@ -14,11 +14,6 @@ function RechargeResultFallback() {
   );
 }
 
-/**
- * 充值支付完成后的前端返回页。
- *
- * @returns 包含查询参数读取能力的充值结果通知页面。
- */
 export default function WalletRechargeResultPage() {
   return (
     <Suspense fallback={<RechargeResultFallback />}>

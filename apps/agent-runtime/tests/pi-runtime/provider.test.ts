@@ -33,7 +33,6 @@ describe('createPiProviderRuntime', () => {
     expect(pi.model.baseUrl).toBe('https://llm.example.test/v1');
     expect(pi.model.contextWindow).toBe(8192);
     expect(pi.model.maxTokens).toBe(1024);
-    // 0.84 起 SDK 用 ModelRuntime 门面 + 内存凭据存储，不再有 AuthStorage。
     const auth = await pi.modelRuntime.getAuth(pi.model);
     expect(auth?.auth).toMatchObject({ apiKey: 'request-scoped-key' });
   });
@@ -54,7 +53,6 @@ describe('assertCustomBaseUrlIsPublic', () => {
   });
 
   it('rejects a public domain that DNS-resolves to a private address', async () => {
-    // 解析型 SSRF：字面量是公网域名，但解析到内网必须被拦下。
     lookupMock.mockResolvedValueOnce([{ address: '10.0.0.5', family: 4 }]);
     await expect(
       assertCustomBaseUrlIsPublic({

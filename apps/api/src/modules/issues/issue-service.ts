@@ -17,7 +17,6 @@ import {
 } from '#infrastructure/repositories/issues-repository';
 
 function publicIssue(row: IssueRow, viewer?: string): IssueDto {
-  // Public DTOs are allowlists: private attribution never reaches the public response.
   return {
     id: row.id,
     title: row.title,

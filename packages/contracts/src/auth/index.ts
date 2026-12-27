@@ -1,7 +1,3 @@
-/**
- * 认证域跨端契约。
- */
-
 export type UserRole = 'consumer' | 'creator' | 'both' | 'admin';
 
 export type AdminScope = 'admin:*' | 'users:read' | 'users:create' | 'messages:read';
@@ -20,12 +16,9 @@ export type AdminSessionDto = AdminPrincipalDto & { success: true };
 
 export interface UserDto {
   id: string;
-  /** 普通用户态只返回脱敏手机号；OAuth-only 用户可能尚未绑定手机号。 */
   phone: string | null;
-  /** 与 phone 相同的显式脱敏展示字段，便于前端迁移到语义化命名。 */
   phone_masked: string | null;
   phone_verified: boolean;
-  /** 是否已经设置本地密码；第三方登录账号可能没有本地密码。 */
   has_password: boolean;
   role: UserRole;
   purchased_coins: number;
@@ -43,7 +36,6 @@ export interface RegisterRequestDto {
   phoneNumber: string;
   password: string;
   smsCaptchaCode: string;
-  /** Optional; a valid invitation grants 72 hours of membership at registration. */
   inviteCode?: string;
 }
 
@@ -83,7 +75,6 @@ export interface RegistrationInviteDto {
 
 export interface CreatedRegistrationInviteDto {
   invite: RegistrationInviteDto;
-  /** Null on an idempotent replay; the full code is never persisted. */
   code: string | null;
 }
 

@@ -190,7 +190,6 @@ async function nextEvent(
   });
 }
 
-/** Install at the model-call boundary so tools and the enclosing session are never replayed. */
 export function installModelPool(
   primary: TurnProvider,
   runtime: LlmRuntimeSnapshot,
@@ -278,7 +277,6 @@ export function installModelPool(
               ],
             )
           : undefined;
-      // A health-store outage must not let an outstanding receipt race settlement.
       const finished = await Promise.allSettled([
         health.finish(node, claim, outcome),
         cost,
@@ -292,13 +290,11 @@ export function installModelPool(
         message: '模型池健康状态或用量登记失败',
         ...nodeContext(node),
         outcome,
-        // Database messages may contain private row values; retain only error metadata.
         error: errorDetails(error, runtime, false),
       });
     }
   };
   const providers = new Map<string, Promise<TurnProvider>>();
-  // Each user request installs its own pool. Compaction uses a separate session ID.
   let answeringNode: RuntimeModelPoolNode | undefined;
   let observations: Promise<Map<string, RoutingSample>> | undefined;
   async function recent() {
@@ -340,7 +336,6 @@ export function installModelPool(
       ...(!aborted ? { modelFailure } : {}),
     });
     const run = async () => {
-      // SDK compaction has its own routing ID and does not publish an answer.
       const answerCall =
         options.answerSessionId !== undefined &&
         requestOptions?.sessionId === options.answerSessionId;
@@ -360,7 +355,6 @@ export function installModelPool(
           const fraction =
             (estimatedInput + reserve) /
             (node.contextWindowTokens ?? runtime.contextWindowTokens ?? 128000);
-          // Prefer breathing room for tools and subsequent turns near the window boundary.
           const factor =
             routingFactor(samples?.get(node.modelConfigId)) *
             (fraction > 0.9 ? 0.65 : 1);
@@ -372,8 +366,6 @@ export function installModelPool(
         options.random,
         (node) => weights.get(node) ?? node.weight,
       );
-      // Prefer full reasoning. A DeepSeek Messages backup can still answer a tool
-      // continuation in non-thinking mode when Pi cannot replay its reasoning.
       const withoutThinking = new Set(
         requestOptions?.reasoning
           ? nodes.filter((node) => requiresDisabledThinking(node, context))
@@ -499,8 +491,6 @@ export function installModelPool(
           }
           const selected = await provider;
           signal.throwIfAborted();
-          // The direct pi-ai adapters consume final headers. Transform only the
-          // selected node's headers, without forwarding the primary node's auth.
           const headers = {
             ...((await requestOptions?.transformHeaders?.({
               ...selected.model.headers,
@@ -520,7 +510,6 @@ export function installModelPool(
               ...requestOptions,
               maxTokens: maxOutput,
               ...(withoutThinking.has(node) ? { reasoning: undefined } : {}),
-              // SDK compaction may carry the representative node's auth. Resolve each attempt's own credential.
               apiKey: node.apiKey,
               headers,
               env: undefined,
@@ -529,7 +518,6 @@ export function installModelPool(
               maxRetries: 0,
               ...(node.piApi !== 'google-generative-ai'
                 ? {
-                    // onResponse follows SDK success; capture error headers before normalization.
                     fetch: async (
                       input: Parameters<typeof fetch>[0],
                       init?: Parameters<typeof fetch>[1],
@@ -649,7 +637,6 @@ export function installModelPool(
             !aborted &&
             phase === 'provider' &&
             isProviderFailure(status, failureMessage);
-          // Failover eligibility does not establish that the shared provider is unhealthy.
           const providerFailure =
             retryable &&
             !(error instanceof LocalModelTimeoutError) &&
@@ -749,7 +736,6 @@ export function installModelPool(
         phase,
         error: errorDetails(error, runtime, false),
       });
-      // Infrastructure failures terminate the stream; no raw provider or database values cross the boundary.
       output.push({
         type: 'error',
         reason: 'error',

@@ -1,7 +1,3 @@
-/**
- * 容器侧 Redis 单例。
- * 从 REDIS_URL 环境变量连接。
- */
 import { Redis } from 'ioredis';
 
 import { log } from './io.js';
@@ -25,8 +21,6 @@ export async function connectRedis(): Promise<void> {
     lazyConnect: true,
   });
 
-  // Redis queues all later commands behind BRPOP on the same connection.
-  // In ioredis, zero is an immediate timeout; undefined disables the inherited deadline.
   const consumer = commands.duplicate({
     commandTimeout: undefined,
     maxRetriesPerRequest: null,
@@ -59,7 +53,6 @@ export function getBlockingRedis(): Redis {
 }
 
 export async function disconnectRedis(): Promise<void> {
-  // QUIT on the consumer would itself wait behind an outstanding BRPOP.
   blockingRedis?.disconnect();
   blockingRedis = null;
   const commands = redis;

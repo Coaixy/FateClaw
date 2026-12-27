@@ -9,7 +9,6 @@ const QIMEN_RANDOM_SHICHEN_START_HOURS = [
 ];
 
 function getRandomQimenShichenHour(): number {
-  // 奇门这里抽的是“时辰”，用每个时辰的起始整点代表该时段，分钟固定为 0。
   return QIMEN_RANDOM_SHICHEN_START_HOURS[
     Math.floor(Math.random() * QIMEN_RANDOM_SHICHEN_START_HOURS.length)
   ];

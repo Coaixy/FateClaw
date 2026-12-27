@@ -3,8 +3,6 @@ function fields(v: unknown) {
     ? (v as Record<string, unknown>)
     : {};
 }
-/** Each general map is indexed by earth palace. Find the sky branch over it first.
- * The engine's current general is not necessarily the daytime general. */
 export function liurenGenerals(data: unknown, branch: string | undefined) {
   const board = fields(data);
   const sky = fields(fields(board.tianDiPan).tianPan);

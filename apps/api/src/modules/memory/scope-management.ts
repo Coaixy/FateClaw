@@ -189,7 +189,6 @@ export async function updateMemoryScopeBinding(
       scope.share_subject_memory !== binding.share_subject_memory;
     const changed = identityChanged || scope.display_name !== displayName;
     if (changed) {
-      // Only identity changes advance the revision that in-flight requests and jobs are fenced on.
       const updated = await db.query(
         `UPDATE memory_scopes SET bound_subject_id=$3,share_subject_memory=$4,display_name=$5,
            binding_revision=binding_revision+CASE WHEN $7::boolean THEN 1 ELSE 0 END,updated_at=clock_timestamp()
@@ -210,7 +209,6 @@ export async function updateMemoryScopeBinding(
           409,
           'MEMORY.BINDING_CONFLICT',
         );
-      // Cosmetic edits retain active work; identity changes revoke the previous audience.
       if (identityChanged) {
         await db.query(
           `UPDATE memory_jobs j SET state='cancelled',lease_token=NULL,lease_until=NULL,

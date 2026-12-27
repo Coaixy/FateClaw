@@ -17,7 +17,6 @@ export interface MemoryReference {
   limit?: number;
 }
 
-/** Bound by the host at admission; model arguments cannot change identity. */
 export interface MemoryRequestScope {
   settingsRevision?: number;
   controlRevision?: number;
@@ -36,7 +35,6 @@ export interface MemoryRequestScope {
   speakerSubjectId?: string;
   bindingRevision?: number;
   ownerMemoryAccess?: boolean;
-  /** The actual speaker is the account owner (web, or a WeChat sender bound to the owner with sharing). */
   ownerAudience?: boolean;
 }
 
@@ -211,15 +209,9 @@ export interface MemoryExcerpt {
   sourceSessionId?: string;
   sourceReferences?: MemoryReference[];
   nextReference?: MemoryReference;
-  /** Selected by the host (core facts, recent sources, recall) rather than requested by reference. */
   automatic?: boolean;
 }
 
-/**
- * A tokenizer-independent estimate: one token per non-ASCII (mostly CJK) character, which common
- * tokenizers do not exceed, and one per three ASCII characters. Billing settles on reported usage;
- * this only sizes reservations and context budgets. UTF-8 bytes overstated CJK about threefold.
- */
 export function estimateMemoryTokens(text: string): number {
   let ascii = 0;
   let other = 0;

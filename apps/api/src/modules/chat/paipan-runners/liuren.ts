@@ -84,7 +84,6 @@ function buildDate(input: LiurenTimeInput): Date {
   return new Date(year, month - 1, day, input.hour, input.minute, 0);
 }
 
-/** 执行大六壬排盘，基于 liuren-ts-lib 返回完整天地盘、四课、三传和神煞。 */
 export async function runLiurenPaipan(
   input: Record<string, unknown>,
 ): Promise<LiurenPaipanResult> {

@@ -20,7 +20,6 @@ function useAnimatedCounter(
     let frame = 0;
     let started: number | undefined;
     const from = current.current ?? initialValue;
-    // Keep an observed increment moving across minute-long snapshot refreshes.
     const duration = 90_000;
     const finish = () => {
       cancelAnimationFrame(frame);

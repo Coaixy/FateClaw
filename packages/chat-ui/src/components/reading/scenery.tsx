@@ -25,8 +25,6 @@ export const Scenery = memo(function Scenery({
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const scheme = window.matchMedia('(prefers-color-scheme: dark)');
     const duration = scene === 'boat' ? 2300 : scene === 'dial' ? 2010 : 0;
-    // Stop the clock when hidden. Returning to the conversation paints the
-    // finished frame rather than restarting the reveal.
     const start = performance.now();
     let frame = 0,
       visible = false,
@@ -115,7 +113,6 @@ export const Scenery = memo(function Scenery({
         });
         fit(true);
       } else {
-        // Release large backing stores in a long conversation.
         finished = true;
         cancelAnimationFrame(frame);
         resize.disconnect();

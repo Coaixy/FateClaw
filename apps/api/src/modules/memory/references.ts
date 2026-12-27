@@ -8,7 +8,6 @@ import { getMemoryRuntimePolicy } from './policy.js';
 import { authorizeMemoryRecall, readMemory } from './retrieval.js';
 import { withMemoryTransaction } from './repository.js';
 
-/** The receipt stores pointers only. Recheck the original audience and current source versions at display time. */
 export async function turnMemory(owner: string, request: string) {
   const policy = await getMemoryRuntimePolicy();
   return withMemoryTransaction(async (db) => {

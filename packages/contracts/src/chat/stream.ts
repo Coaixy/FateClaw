@@ -13,8 +13,6 @@ export interface ChatSessionStreamTicket {
   expiresAt: string;
 }
 
-/** Source IDs, never tool output or model-provided selectors. The renderer
- * resolves a marked Markdown node only against these same-session messages. */
 export interface ReadingSource {
   format: 'ink-v1';
   boardMessageId?: string;

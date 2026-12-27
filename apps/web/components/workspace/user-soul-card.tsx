@@ -8,11 +8,6 @@ import { ApiError } from '@/lib/http/client';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/use-toast';
 
-/**
- * Soul 编辑器的异步状态：加载中、保存中、切换开关中与错误提示。
- *
- * 这几者都围绕同一组远程读写流转，故合并为 reducer；内容与开关本身仍是独立 state。
- */
 interface SoulStatus {
   loading: boolean;
   saving: boolean;
@@ -51,11 +46,6 @@ function soulStatusReducer(
   }
 }
 
-/**
- * 用户级 Soul 编辑器。
- *
- * 这份自定义人格统一注入站内 AI Chat 和微信对话的 Pi Runtime。
- */
 export function UserSoulCard() {
   const { toast } = useToast();
   const { formatNumber, t } = useI18n();

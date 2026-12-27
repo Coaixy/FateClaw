@@ -33,7 +33,6 @@ interface PiContextSection {
 }
 
 export interface PiSessionContext {
-  /** 追加到 Pi system prompt 的请求上下文；真实用户输入必须单独作为 user prompt 发送。 */
   prompt: string;
   persistedSkillContext: SkillContextEntry[];
   manifest: PiContextManifestEntry[];
@@ -128,13 +127,6 @@ function buildFallbackSessionBoardContexts(
   return boards;
 }
 
-/**
- * 构建当前 Pi 请求可见的盘面集合。
- *
- * 参数：ContainerInput。
- * 返回：优先返回 API 重建的会话盘面；缺失时回退到当前选中盘面或本轮自贴盘面。
- * 注意：该函数同时供 system context 和只读工具使用，避免两处看到的盘面集合不一致。
- */
 export function buildVisibleSessionBoardContexts(
   input: ContainerInput,
 ): SessionBoardContext[] {
@@ -314,7 +306,6 @@ async function buildSoulSection(args: {
   runtime: RequestRuntime;
   soulEditEnabled: boolean;
 }): Promise<PiContextSection | null> {
-  // The persona block already carries Soul for other audiences; the manifest only guides the tools.
   if (!soulToolsAvailable(args.input)) return null;
   try {
     const content = await args.runtime.deps.soulStore.read(
@@ -404,8 +395,6 @@ function renderPrompt(sections: PiContextSection[]): string {
   ].join('\n');
 }
 
-// V2 uses only the authorized business facts, without SDK file-session
-// instructions, tool manifests, or a duplicate copy of the current message.
 export async function buildSharedMaterials(
   args: Parameters<typeof buildSoulSection>[0],
 ) {

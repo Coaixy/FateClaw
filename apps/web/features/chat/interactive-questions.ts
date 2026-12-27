@@ -12,8 +12,6 @@ import { splitFinalTurnMarker } from './utils/markers';
 export type Step = ChatQuestion;
 export type Answer = { choices: number[]; text: string; numbers?: string[] };
 
-// Only a stored question with a matching receipt can become a form. An
-// ordinary reply, including a numbered list, is never a client-side action.
 export function replySteps(message?: Message): Step[] | undefined {
   if (
     !message?.is_bot_message ||
@@ -34,8 +32,6 @@ export function replySteps(message?: Message): Step[] | undefined {
     return steps;
 }
 
-/** A typed, exact terminal choice should consume the same pending form as
- * a click. Never guess a choice from a fragment or send incomplete fields. */
 export function typedQuestionChoice(
   message: Message | undefined,
   text: string,

@@ -26,23 +26,6 @@ import type { MemoryRequestScope } from '@fateclaw/contracts/memory';
 import type { RequestMemoryExcerpts } from '#agent/memory-client';
 import { createPiManagedMemoryTools } from '#agent/pi-runtime/tools/memory-tool';
 
-/**
- * 创建 Pi custom tools 所需的运行时参数。
- *
- * 参数：
- * - requestScope：当前请求作用域。
- * - knowledge：传入本轮可读取的官方目录。空目录仍提供 grep/read。
- * - sessionBoards: Boards authorized for this request.
- * - paipan: Host caller bound to an admitted request; also enables reading newly created boards.
- * - accountId：当前 agent-runtime 账号 ID，用于读写 Dashboard 维护的唯一 Soul。
- * - soulStore：Soul 读写存储。
- * - soulEditEnabled：是否允许本轮注册 edit_soul；默认开启用于兼容测试和历史调用。
- * - recordExecution：工具执行记录回调。
- * - now：可选时钟函数，用于固定当前时间工具的测试结果。
- * - defaultTimeZone：当前时间工具默认时区。
- *
- * 注意：这里统一注册 FateClaw 暴露给 Pi 的受控工具；写入型工具必须在自身实现中做权限和意图校验。
- */
 export interface CreatePiToolsOptions {
   requestScope: RequestScope;
   knowledge?: Omit<KnowledgeAccess, 'accountId'>;
@@ -55,20 +38,12 @@ export interface CreatePiToolsOptions {
   soulEditEnabled?: boolean;
   memory?: MemoryCaller;
   memoryScope?: MemoryRequestScope;
-  /** Request-local read text shared with the provider projection. */
   memoryExcerpts?: RequestMemoryExcerpts;
   recordExecution(record: PiToolExecutionRecord): void;
   now?: () => Date;
   defaultTimeZone?: string;
 }
 
-/**
- * 创建本轮 Pi 会话允许调用的 custom tools。
- *
- * 参数：CreatePiToolsOptions。
- * 返回：Pi coding agent 可注册的工具定义列表。
- * Chart creation requires an admitted host request; Skill grep/read requires authorized knowledge.
- */
 export function createPiCustomTools(
   options: CreatePiToolsOptions,
 ): PiToolDefinition[] {
@@ -151,8 +126,6 @@ export function createPiCustomTools(
       }),
     );
   }
-  // The shared runtime always supplies a catalogue caller, including when
-  // no board exists yet. Legacy sessions can omit the entire capability.
   if (sessionBoards.length || options.paipan) {
     tools.push(
       createPiSessionBoardTool({

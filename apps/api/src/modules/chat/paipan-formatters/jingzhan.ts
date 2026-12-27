@@ -19,7 +19,6 @@ const YAO_LABELS: Record<number, string> = {
   6: '上爻',
 };
 
-/** 爻值（揲蓍数）到老少阴阳的换算：6 老阴、7 少阳、8 少阴、9 老阳。 */
 const YAO_VALUE_LABELS: Record<number, string> = {
   6: '老阴',
   7: '少阳',
@@ -42,11 +41,9 @@ function formatGuaSummary(label: string, value: unknown): string | undefined {
   if (!gua) return undefined;
   const name = textField(gua, 'guaName');
   if (!name) return undefined;
-  // 经占只取卦名，宫/五行/世应等卦宫纳甲信息不列。
   return `${label}：${name}`;
 }
 
-/** 按实际爻位取辞，缺少一爻时不能把后续爻辞前移。 */
 function formatSelectedYaoCi(
   gua: Record<string, unknown>,
   positions: readonly number[],
@@ -59,7 +56,6 @@ function formatSelectedYaoCi(
   });
 }
 
-/** 经文取辞：列卦辞 + 指定爻位的爻辞（不列彖辞，经占以卦辞、动爻爻辞断）。 */
 function formatScripture(
   label: string,
   value: unknown,
@@ -76,7 +72,6 @@ function formatScripture(
   return lines;
 }
 
-/** 取卦的爻记录列表（过滤掉非对象项）。 */
 function yaoRecords(
   gua: Record<string, unknown> | undefined,
 ): Record<string, unknown>[] {
@@ -86,12 +81,6 @@ function yaoRecords(
     .filter((yao): yao is Record<string, unknown> => Boolean(yao));
 }
 
-/**
- * 爻值摘要：逐爻列出本卦各爻的老少阴阳。
- *
- * 动爻（老阴/老阳）会变，附带其在变卦中变成的阴阳作为变爻；
- * 静爻（少阴/少阳）不变，不显示变爻。经占以卦爻辞断，不掺纳甲。
- */
 function formatYaoValues(
   benGua: Record<string, unknown> | undefined,
   zhiGua: Record<string, unknown> | undefined,
@@ -105,10 +94,8 @@ function formatYaoValues(
       textField(yao, 'yaoValue') ??
       '';
     if (yao.isMoving !== true) {
-      // 静爻不变，只列阴阳。
       return label ? `${name}：${label}` : name;
     }
-    // 动爻附带变卦同爻位的阴阳（变爻）。
     const zhiYao = zhiList.find((item) => Number(item.position) === position);
     const zhiLabel = zhiYao
       ? YAO_VALUE_LABELS[Number(zhiYao.yaoValue)]
@@ -119,10 +106,6 @@ function formatYaoValues(
   });
 }
 
-/**
- * 高岛易断解读：仅略筮法起卦时可能附带，含本卦总论与逐条动爻详解。
- * 属历史卦例参考，不是经占“以卦爻辞断”的正式断法，单独成节以作区分。
- */
 function formatGaoDaoYiDuan(root: Record<string, unknown>): string[] {
   const entry = recordField(root, 'gaoDaoYiDuan');
   if (!entry) return [];
@@ -147,7 +130,6 @@ function formatGaoDaoYiDuan(root: Record<string, unknown>): string[] {
   return lines;
 }
 
-/** 经占 formatter：按取辞、卦辞爻辞重排结果（经占以卦爻辞断，不含纳甲、神煞）。 */
 export const formatJingzhanPaipan: PaipanFormatter = (artifactData) => {
   const root = asRecord(artifactData);
   if (!root || !recordField(root, 'benGua'))

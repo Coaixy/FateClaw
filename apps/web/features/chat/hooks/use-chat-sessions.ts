@@ -53,7 +53,6 @@ type ArchiveListener = (
   status: ArchiveStatus,
 ) => void;
 
-// AppShell can remount during navigation while an archive request is pending.
 const pendingArchives = new Map<string, string>();
 const archiveListeners = new Set<ArchiveListener>();
 
@@ -107,7 +106,6 @@ function updateSessionTitle(
   sessionId: string,
   title: string,
 ) {
-  // 重命名只更新标题本身，不改变最近对话排序。
   return sessions.map((session) =>
     session.id === sessionId ? { ...session, title } : session,
   );
@@ -120,43 +118,16 @@ function readSelectedSessionFromUrl() {
   return new URLSearchParams(window.location.search).get('sid') || '';
 }
 
-/**
- * 判断给定 pathname 是否指向 AI Chat 工作区。
- *
- * 根路径与 `/ai-chat` 现在渲染同一套新建对话流程，因此两者都必须走原地会话切换，
- * 避免发送首条消息时触发跨页面软导航并重挂聊天组件。
- *
- * 生产构建启用 trailingSlash:true，usePathname() 在聊天页返回的是带尾斜杠的 '/ai-chat/'。
- * 若直接用 `pathname === '/ai-chat'` 比较，生产环境恒为 false——会导致：
- *   1) 聊天页内切换/新建会话误走 router.push（而非原地 replaceState），破坏「不重挂 Provider、
- *      靠 selectedSession state 切换」的设计，并叠加挂载期读 URL 的竞态，出现「新建却进上一个对话」；
- *   2) 侧栏当前会话高亮失效、备案页脚显示判断错误等次生问题。
- * 这里去掉尾部斜杠后再比较，同时兼容开发('/ai-chat')与生产('/ai-chat/')两种返回值。
- */
 export function isAiChatPath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
   const normalizedPathname = pathname.replace(/\/+$/, '');
   return normalizedPathname === '' || normalizedPathname === '/ai-chat';
 }
 
-/**
- * 跨页传递聊天草稿的 sessionStorage key：
- * 登录回跳等跨页场景用它把未发送内容带回 AI Chat composer。
- */
 export const PENDING_CHAT_INPUT_KEY = 'fateclaw:ai-chat:pending-input';
 
-// 新建对话导航用的一次性 query 参数名：仅为让 router.push 的目标 URL 唯一，
-// 绕开 Next App Router 对「导航到与缓存/历史相同 URL」做的树/状态复用；
-// 不承载任何业务语义，落地 /ai-chat 后会被立刻从地址栏清掉。
 const NEW_CHAT_QUERY_KEY = 'new';
 
-/**
- * 生成「新建空白对话」的导航目标（带一次性 nonce 保证 URL 唯一）。
- *
- * 必须只在事件回调里调用：nonce 用 Date.now()/Math.random() 生成，若在渲染期执行会让
- * 静态导出（构建时预渲染）与客户端首屏不一致而 hydration 报错；事件回调发生在 hydration
- * 之后，安全。
- */
 function buildNewChatTarget() {
   const nonce = `${Date.now().toString(36)}${Math.random()
     .toString(36)
@@ -164,18 +135,6 @@ function buildNewChatTarget() {
   return `/ai-chat?${NEW_CHAT_QUERY_KEY}=${nonce}`;
 }
 
-/**
- * 判断是否应该清空当前 AI Chat 会话选择。
- *
- * @param args.user 当前认证用户，未登录时为 null。
- * @param args.authLoading 认证会话是否仍在初始化。
- * @param args.hasToken 本地是否仍有登录 token。
- * @returns 只有确认未登录时才返回 true。
- *
- * 注意：登录态确认前必须保留当前会话选择，避免 auth 初始化的短暂空用户
- * 把 /ai-chat?sid=... 误清成新对话首页。若 token 仍在但 /me 临时失败，
- * 也先保留会话选择，避免网络抖动直接把聊天界面清空。
- */
 export function shouldClearChatSelection(args: {
   user: unknown;
   authLoading: boolean;
@@ -221,7 +180,6 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     ReadonlySet<string>
   >(() => readPendingArchives(archiveOwnerId));
   const [archiveRevision, setArchiveRevision] = useState(0);
-  // Keep pending rows in their original positions so a failure only reveals its own row.
   const sessions = useMemo(
     () =>
       activeSessions.filter((session) => !pendingArchiveIds.has(session.id)),
@@ -231,8 +189,6 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     sessionId: string;
     ownerId: string;
   } | null>(null);
-  // 选中会话与其修订号始终成对更新（每次切换/同步都要 bump revision），
-  // 合并到同一个 state 用一次 setSelection 翻转，避免分散的双 setState 级联重渲染。
   const [selection, setSelection] = useState<{ id: string; revision: number }>({
     id: '',
     revision: 0,
@@ -244,7 +200,6 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   const latestSessionsRequestRef = useRef<Set<string> | null>(null);
   const selectionRef = useRef(selection);
 
-  // 切换/同步选中会话：替换 id 并自增 revision，保持「每次选择都触发一次显示切换」语义。
   const applySelectedSession = useCallback((id: string) => {
     const next = { id, revision: selectionRef.current.revision + 1 };
     selectionRef.current = next;
@@ -252,15 +207,12 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    // 首次进入和浏览器前进/后退都从地址栏同步 sid，避免依赖 useSearchParams 触发整页 CSR。
     const syncSelectedSession = () => {
       applySelectedSession(readSelectedSessionFromUrl());
     };
 
     syncSelectedSession();
 
-    // 新建对话仅用一次性 nonce 强制 URL 唯一，落地后立刻从地址栏抹掉，
-    // 保持空白新对话 URL 干净（此时 selectedSession 已同步为空，不再依赖该参数）。
     if (
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).has(NEW_CHAT_QUERY_KEY)
@@ -302,7 +254,6 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
         list.filter((session) => !archivedDuringLoad.has(session.id)),
       );
     } catch {
-      // Keep the last loaded list if a refresh fails.
     } finally {
       if (latestSessionsRequestRef.current === archivedDuringLoad) {
         latestSessionsRequestRef.current = null;
@@ -315,17 +266,11 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       applySelectedSession(id);
       if (isAiChatPath(pathname)) {
-        // 已在聊天页：原地替换 URL 即可，靠 selectedSession state + revision 切换显示，
-        // 避免触发整页软导航/重挂 Provider。
-        // 保留 Next App Router 写入的 history state，避免后续导航恢复到错误页面。
         const target = id
           ? `/ai-chat?sid=${encodeURIComponent(id)}`
           : '/ai-chat';
         window.history.replaceState(window.history.state, '', target);
       } else {
-        // 从其它页（如主页工作台）进入聊天页：用 router.push 软导航。新建（id 为空）时带
-        // 一次性 nonce 让目标 URL 唯一，绕开 Next 对「相同 URL」的树/状态复用——否则从聊天页
-        // 回主页再点新建时，push('/ai-chat') 可能落回上一个会话的旧状态（即用户反馈的误跳）。
         const target = id
           ? `/ai-chat?sid=${encodeURIComponent(id)}`
           : buildNewChatTarget();
@@ -342,7 +287,6 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
     const onArchiveStatus: ArchiveListener = (sessionId, ownerId, status) => {
       if (ownerId !== archiveOwnerId) return;
       if (status === 'archived') {
-        // A list requested earlier may still contain this session.
         latestSessionsRequestRef.current?.add(sessionId);
         setActiveSessions((previous) =>
           previous.filter((session) => session.id !== sessionId),
@@ -486,7 +430,6 @@ export function ChatSessionsProvider({ children }: { children: ReactNode }) {
 
   const touchSession = useCallback(
     (sessionId: string, patch: Partial<ChatSession>) => {
-      // 对话一旦有新消息，应立即把该会话顶到最前，避免必须刷新后排序才正确。
       setActiveSessions((previous) =>
         mergeSessionPatch(previous, sessionId, patch),
       );

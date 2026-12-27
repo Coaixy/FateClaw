@@ -142,8 +142,6 @@ const PAIPAN_REGISTRY_CONFIG: Record<string, PaipanRegistryConfig> = {
           default: 'default',
         },
         decadeCount: {
-          // 大运步数：直接决定底层库 buildDecadeList / getAnnualFortuneRange 的循环次数，
-          // 必须声明并封顶，否则未声明键被透传会触发无界循环导致事件循环阻塞（DoS）。
           type: 'integer',
           description: '可选：返回的大运步数，默认 11，范围 1-15',
           minimum: 1,

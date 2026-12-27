@@ -6,14 +6,10 @@ export const crossConversationMemoryMigration: DatabaseMigration = {
   description:
     'Add scoped, evidence-backed cross-conversation memory and durable learning',
   async up(client) {
-    // ALTER TABLE and CREATE TRIGGER queue behind any long transaction on these hot tables, and
-    // every later query on them queues behind the migration. Fail fast and retry instead.
     await client.query("SET LOCAL lock_timeout = '5s'");
     await client.query(`
       ALTER TABLE runtime_config ADD COLUMN memory_policy jsonb NOT NULL DEFAULT '${JSON.stringify(DEFAULT_MEMORY_RUNTIME_POLICY)}'::jsonb;
       ALTER TABLE agent_requests ADD COLUMN memory_scope jsonb;
-      -- History import looks up each message's admitted scope; without this it scans the table
-      -- once per message. Empty at creation because the column is new.
       CREATE INDEX agent_requests_memory_session ON agent_requests(session_id) WHERE memory_scope IS NOT NULL;
       ALTER TABLE chat_sessions ADD COLUMN memory_context_generation integer NOT NULL DEFAULT 0;
       ALTER TABLE chat_sessions ADD COLUMN created_actor_key text;
@@ -71,8 +67,6 @@ export const crossConversationMemoryMigration: DatabaseMigration = {
       );
       CREATE INDEX memory_entities_owner ON memory_entities(owner_user_id,kind) WHERE deleted_at IS NULL;
       CREATE INDEX memory_entities_client ON memory_entities(client_id) WHERE client_id IS NOT NULL;
-      -- Plain indexes on cascade columns: a partial or non-leading index cannot serve the
-      -- per-parent cascade lookup, which then scans the whole child table.
       CREATE INDEX memory_entities_scope ON memory_entities(scope_id);
 
       CREATE TABLE memory_sources (
@@ -152,8 +146,6 @@ export const crossConversationMemoryMigration: DatabaseMigration = {
         quote_end integer,
         created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
         revoked_at timestamptz,
-        -- The range identifies the quote; indexing the text itself would cap quote length and
-        -- collide once revocation blanks it.
         UNIQUE NULLS NOT DISTINCT(item_id,source_id,source_revision,quote_start,quote_end)
       );
       CREATE INDEX memory_evidence_source ON memory_evidence(source_id);
@@ -287,8 +279,6 @@ export const crossConversationMemoryMigration: DatabaseMigration = {
       CREATE INDEX memory_budget_deadline ON memory_budget_reservations(deadline_at,id) WHERE state='pending';
       CREATE INDEX memory_budget_settled ON memory_budget_reservations(settled_at) WHERE state='settled';
 
-      -- Bulk callers set fateclaw.memory_bulk and run reconcileRemovedMemorySources once, because
-      -- these per-row triggers cost several statements for every removed message.
       CREATE FUNCTION memory_revoke_source_dependencies() RETURNS trigger LANGUAGE plpgsql AS $$
       DECLARE affected_ids text[];
       BEGIN

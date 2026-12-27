@@ -33,7 +33,6 @@ export interface DurableRequest {
   user_message_id: string | null;
   engine?: string;
   memory_scope?: import('@fateclaw/contracts/memory').MemoryRequestScope | null;
-  // Old JSON documents carried the same wallet alongside retired membership flags.
   input: AiChatSubmission & {
     entitlementSnapshot?: AiChatSubmission['walletSnapshot'];
   };
@@ -47,7 +46,6 @@ export interface DurableRequest {
 export function durableSubmissionInput(
   input: AiChatSubmission,
 ): AiChatSubmission {
-  // Only request data crosses this boundary; credentials stay in their owning source.
   return {
     accountId: input.accountId,
     sessionId: input.sessionId,
@@ -103,7 +101,6 @@ export async function admitAgentRequest(args: {
   try {
     await client.query('BEGIN');
     if (args.shared) {
-      // Preserve wallet -> memory -> session ordering across admission and dispatch.
       await client.query("SET LOCAL lock_timeout='3s'");
       const owner = await client.query(
         'SELECT id FROM users WHERE id=$1 FOR UPDATE',
@@ -185,8 +182,6 @@ export async function admitAgentRequest(args: {
         throw new SessionBillingConflict('会话正在处理其他请求');
     }
     if (args.shared && runtime.poolRevision !== undefined) {
-      // A joint release serializes on this row. Do not mix an earlier quoted
-      // model with the next persona and skill catalogue after a concurrent publish.
       const {
         rows: [current],
       } = await client.query(
@@ -376,7 +371,6 @@ export async function withAgentResultDelivery(
       'SELECT account_id,session_id,owner_user_id,user_message_id,state,engine FROM agent_requests WHERE request_id=$1 FOR UPDATE',
       [requestId],
     );
-    // Legacy results have no admission row; durable results must match its owner.
     assertResultContext(admitted.rows[0], accountId, context);
     if (
       admitted.rows[0]?.engine === 'shared' &&
@@ -433,7 +427,6 @@ export async function acknowledgeAgentInterruption(
   );
 }
 
-/** Serialize interruption notices with actual result publication and delivery. */
 export async function withAgentInterruptionDelivery(
   requestId: string,
   accountId: string,
@@ -450,7 +443,6 @@ export async function withAgentInterruptionDelivery(
     );
     const request = rows[0];
     assertResultContext(request, accountId, context);
-    // Missing rows are legacy in-flight requests. Never overwrite a known result.
     const finalMessageId =
       request && !['running', 'interrupted'].includes(request.state)
         ? null

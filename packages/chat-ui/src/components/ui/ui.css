@@ -1,5 +1,4 @@
 @import './surfaces.css';
-/* The page and body-level portals inherit this same set of semantic tokens. */
 :root {
   color-scheme: light;
   --lf-paper: #faf9f6;
@@ -73,8 +72,6 @@
     --lf-paint: #9bb1ab;
   }
 }
-/* A solid surface is the default. Only foreground controls blur what
-   scrolls behind them. The reading area and full-screen charts stay opaque. */
 @supports (
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
@@ -316,7 +313,6 @@
   margin: 0;
 }
 .ui-option span {
-  /* The native radio owns the entire hit area even during a scale transition. */
   pointer-events: none;
   width: 100%;
   min-height: var(--ui-height);
@@ -451,8 +447,6 @@
 .ui-scrim:has(+ .ui-sheet[data-closing]) {
   opacity: 0;
 }
-/* Blur one stationary layer, never the sliding sheet. WebKit can report
-   backdrop support but omit the blur behind a fixed overlay. */
 @supports not (-webkit-backdrop-filter: blur(1px)) {
   .ui-scrim:has(+ .ui-sheet[data-full='false']) {
     backdrop-filter: var(--ui-underlay-filter);
@@ -691,8 +685,6 @@
   color: var(--lf-dim);
 }
 .ui-popover {
-  /* A popover may overlap text without a scrim. Keep that text from
-     competing with its labels even on platforms without composited blur. */
   background: color-mix(in srgb, var(--ui-glass) 30%, var(--lf-sheet));
   border: 1px solid color-mix(in srgb, var(--lf-edge) 88%, transparent);
   border-radius: 18px;

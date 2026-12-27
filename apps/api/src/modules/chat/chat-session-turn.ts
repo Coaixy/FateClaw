@@ -126,7 +126,6 @@ async function prepareOwnedChatSessionTurn(
       return fail(error.statusCode, error.message);
     throw error;
   }
-  // Historical allowance sessions require explicit opt-in before a paid turn.
   if (input.expectedPool === 'benefit' || session.model_pool_key === 'benefit')
     return fail(409, '请先确认改为按量扣积分，然后重新发送。');
   const walletSnapshot = await getRequestWalletSnapshot(userId);
@@ -267,7 +266,6 @@ async function readPersistedChatSessionTitle(
     const session = await getChatSession(sessionId);
     return session ? normalizeOwnedChatSessionTitle(session.title) : undefined;
   } catch (err) {
-    // A title refresh must not fail an admitted turn or release its processing lock.
     logger.warn({ sessionId, err }, 'Failed to refresh chat session title');
     return undefined;
   }

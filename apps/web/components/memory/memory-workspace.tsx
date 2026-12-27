@@ -153,9 +153,7 @@ function MemoryContent() {
       const result = await memoryApi.status(signal);
       if (signal.aborted) return;
       setStatus(result);
-    } catch {
-      // Status is only used for silent refresh after automatic processing.
-    }
+    } catch {}
   }, [request]);
 
   useEffect(() => {

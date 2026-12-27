@@ -54,7 +54,6 @@ export function normalizeConfiguredContextWindowTokens(
   value: unknown,
   label: string,
 ): number | null {
-  // 管理端和用户自配模型都用 0/null 表示“按内置模型表自动识别”。
   if (value === undefined || value === null || value === 0) return null;
   if (
     typeof value !== 'number' ||

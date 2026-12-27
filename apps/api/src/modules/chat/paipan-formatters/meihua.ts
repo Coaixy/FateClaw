@@ -144,7 +144,6 @@ function formatSource(
   ];
 }
 
-/** 梅花易数 formatter：按起卦概要、五卦关系、体用与时间信息重排结果。 */
 export const formatMeihuaPaipan: PaipanFormatter = (artifactData) => {
   const root = asRecord(artifactData);
   if (!root || !recordField(root, 'mainHexagram')) {

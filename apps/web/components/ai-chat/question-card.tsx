@@ -75,9 +75,7 @@ function readDraft(raw: string, steps: Step[]): CardDraft {
         )
           return saved;
       }
-    } catch {
-      /* The original message remains available if a saved draft is unreadable. */
-    }
+    } catch {}
   }
   return {
     index: 0,
@@ -186,8 +184,6 @@ export function QuestionCard({
   const showProgress = path.length > 1;
 
   useLayoutEffect(() => {
-    // The list may finish loading after the viewport's initial layout.
-    // On a restored turn scroll only if the reader was following the reply.
     if (!going.current && !align.current) return;
     if (going.current) heading.current?.focus({ preventScroll: true });
     going.current = false;
@@ -215,8 +211,6 @@ export function QuestionCard({
     setError('');
     const next = answers.slice();
     next[index] = { ...answer, ...patch };
-    // Clear skipped data before persisting, including stale values when
-    // backing out of a branch and later choosing it again.
     const reachable = visibleSteps(steps, next);
     for (let i = 0; i < next.length; i++) {
       if (!reachable.includes(i))

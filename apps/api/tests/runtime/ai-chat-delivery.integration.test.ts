@@ -99,8 +99,6 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
     const database = `fateclaw_chat_test_${randomUUID().replaceAll('-', '')}`;
     const setup = new pg.Pool({ connectionString: databaseUrl });
     const app = Fastify();
-    // The provider must request the action on the wire. A no-op provider
-    // cannot turn a phrase, button label or example into a chart.
     const requests: Array<{ messages: { role: string; content: unknown }[] }> =
       [];
     const script: Array<string | { name: string; args: object }> = [];
@@ -416,7 +414,6 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
         expect(result.statusCode, result.body).toBe(200);
         return result.json().request_id as string;
       }
-      // Lost before model dispatch: a new lease can run once. Stale owner can't commit.
       const second = await submit('继续追问');
       const old = (await claimTurn())!;
       expect(
@@ -551,8 +548,6 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
           )
         ).rowCount,
       ).toBe(1);
-      // A network failure can release node health without becoming billable
-      // when the user stops a later attempt.
       const stoppingId = await submit('停止重试后的回答');
       const stopping = (await claimTurn())!;
       for (const outcome of ['failure', 'cancelled'] as const) {
@@ -625,8 +620,6 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
       await cancelTurn(owner, sessionId, completed.request_id);
       await commitResult(completed, undefined);
       await deliverTurn((await takeResult())!);
-      // Replacing a default must invalidate an old editor revision. Withdrawal
-      // is immediate and must survive an immediate re-enable of identical content.
       async function publish(name: string, alias: string) {
         const id = await saveSiteSkillDraft({
           name,
@@ -659,8 +652,6 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
         matched: [],
         reason: 'agent',
       });
-      // An advisory match must not shrink the readable catalogue. Turning
-      // off an unrelated entry must not stop a turn using the named method.
       expect(dependent.input.capabilities?.skills.map((s) => s.id)).toEqual(
         expect.arrayContaining([method.id, alternative.id]),
       );
@@ -745,8 +736,6 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
       await cancelTurn(owner, sessionId, ordinary.request_id);
       await commitResult(ordinary, undefined);
       await deliverTurn((await takeResult())!);
-      // Exercise the actual HTTP path with an archived bad model reply.
-      // Construct this record only in this disposable test database.
       const legacy = response.request_id;
       const raw =
         '正文'.repeat(130) +
@@ -872,8 +861,6 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
           )
         ).rows,
       ).toEqual([{ content: raw, cost: 0.07 }]);
-      // Reproduce the old form with the real admission, provider transport,
-      // chart worker, delivery and billing paths. Do not parse either label.
       const qid = await submit('起一个奇门盘');
       script.push({
         name: 'ask_user',
@@ -907,8 +894,6 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
         questions: expect.any(Array),
       });
       await deliverTurn(asked);
-      // A provider-generated question has one normal usage receipt.
-      // Restoring the form or replaying its delivery is not a new turn.
       await deliverTurn(asked);
       const card = (await readTurn(owner, sessionId, qid))?.message;
       expect(card?.metadata).toMatchObject({
@@ -1009,7 +994,6 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
         ).rowCount,
       ).toBe(0);
       expect(script).toEqual([]);
-      // Check that old and new readers cannot misattribute a previous answer after reset.
       await dbPool.query(
         'UPDATE chat_sessions SET memory_context_generation=memory_context_generation+1 WHERE id=$1',
         [sessionId],

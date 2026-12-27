@@ -64,7 +64,6 @@ export function createPiEventCollector(args: {
   };
   let lastAssistantSnapshot = '';
   let lastThinkingSnapshot = '';
-  // 回合开始时间：思考在 turn_end 才发射，但要排在本回合工具之前，故落库时盖上此时间戳。
   let currentTurnStartedAt = new Date().toISOString();
   const toolArgsById = new Map<string, unknown>();
 
@@ -73,8 +72,6 @@ export function createPiEventCollector(args: {
   }
 
   return (event) => {
-    // message_update 的文本 delta 不写 trace，但同样证明 Provider 仍在流式推进；
-    // 因此所有 Pi 事件都刷新活动时间，避免长思考或长回答被停滞 watchdog 误杀。
     markRequestActivity(args.requestScope);
     switch (event.type) {
       case 'agent_start':
@@ -155,7 +152,6 @@ export function createPiEventCollector(args: {
             });
             lastThinkingSnapshot = thinking;
           }
-          // 本回合思考完整后落库：盖上回合起始时间戳，使其排在本回合工具调用之前。
           if (thinking.trim()) {
             args.pushOutboxProgress?.(
               buildThinkingProgressMessage({
@@ -239,8 +235,6 @@ export function createPiEventCollector(args: {
         break;
       case 'tool_execution_end':
         {
-          // The SDK reports a successful return even if the host refused
-          // the operation. Preserve the business result for traces and UI.
           const details = (
             event.result as { details?: { isError?: unknown } } | null
           )?.details;

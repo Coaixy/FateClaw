@@ -26,7 +26,6 @@ export async function mountVisualization(
   if (artifact.type === 'svg') {
     const parsed = parseSvgDiagram(artifact.spec);
     if (!parsed.ok) throw new Error(parsed.error);
-    // Each mount owns its definition IDs, including when the same figure appears twice.
     const prefix = `fateclaw-svg-${++renderSequence}-`;
     const createNode = (node: SvgDiagramNode): SVGElement => {
       const element = host.ownerDocument.createElementNS(
@@ -72,7 +71,6 @@ export async function mountVisualization(
   if (artifact.type === 'mermaid') {
     const render = async () => {
       const { default: mermaid } = await import('mermaid');
-      // Portals can mount before a dialog has a measurable width.
       const width =
         host.clientWidth || host.ownerDocument.documentElement.clientWidth;
       const narrow = width > 0 && width < 540;
@@ -133,9 +131,6 @@ export async function mountVisualization(
         return root;
       };
       let root = await draw(artifact.spec);
-      // A wide fan of nodes can shrink a 16px label to 5px on a phone.
-      // Only change the layout directive of a plain flowchart. Never edit its
-      // edges, labels, stored document or the copyable Markdown source.
       const native = root.viewBox?.baseVal;
       if (narrow && native && native.width > width * 1.5) {
         const end = artifact.spec.indexOf('\n');
@@ -166,7 +161,6 @@ export async function mountVisualization(
       root.style.height = 'auto';
       host.replaceChildren(host.ownerDocument.importNode(root, true));
     };
-    // Mermaid configuration is global; serialize initialization with the matching render.
     const task = mermaidQueue.then(render, render);
     mermaidQueue = task.catch(() => {});
     await task;

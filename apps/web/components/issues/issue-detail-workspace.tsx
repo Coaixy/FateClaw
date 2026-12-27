@@ -66,7 +66,6 @@ export function IssueDetailWorkspace() {
       .then((result) => {
         if (controller.signal.aborted) return;
         setData(result);
-        // Loading the newest page stored the read marker; clear the sidebar badge now.
         const viewer = user?.id;
         if (viewer) void refreshIssueUnread(viewer);
       })

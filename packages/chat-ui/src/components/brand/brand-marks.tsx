@@ -1,4 +1,3 @@
-/** The web app supplies the local artwork. Sizes come from the calling surface. */
 export function BrandSeal({ className }: { className?: string }) {
   return (
     <span

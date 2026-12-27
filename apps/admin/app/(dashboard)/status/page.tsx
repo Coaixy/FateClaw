@@ -166,11 +166,6 @@ function RuntimeInfraPanel({ runtime: r }: { runtime: AdminRuntimeStatus }) {
   );
 }
 
-/**
- * 渲染管理后台完整运行状态页。
- *
- * @returns 全站运行指标、处理队列和 Token 趋势视图。
- */
 export default function AdminStatusPage() {
   const { toast } = useToast();
   const [stats, setStats] = useState<AdminStatusStats | null>(null);
@@ -179,14 +174,12 @@ export default function AdminStatusPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  // 区分首屏加载与手动刷新：仅手动刷新才弹 toast，避免首屏自动加载打扰
   const manualRefreshRef = useRef(false);
 
   const fetchStats = useCallback(async () => {
     setRefreshing(true);
     setError('');
     try {
-      // 并行拉取业务统计与运行时基础设施快照；后者失败不阻塞前者展示。
       const [statsResult, runtimeResult] = await Promise.allSettled([
         admin.status(),
         admin.runtimeStatus(),
@@ -213,7 +206,6 @@ export default function AdminStatusPage() {
     void fetchStats();
   }, [fetchStats]);
 
-  // 手动刷新：标记后复用 fetchStats，成功/失败都给 toast
   const handleManualRefresh = useCallback(() => {
     manualRefreshRef.current = true;
     void fetchStats();

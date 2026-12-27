@@ -30,9 +30,7 @@ function parse(storage: Storage): Transfer | null {
       (!record.previewId || typeof record.previewId === 'string')
     )
       return record;
-  } catch {
-    /* Expire legacy unscoped drafts. */
-  }
+  } catch {}
   storage.removeItem(key);
   return null;
 }
@@ -68,8 +66,6 @@ export function stageLoginDraft(
   }
 }
 
-// Returning without signing in consumes the same short-lived transfer. Never
-// expose a preview that has already been claimed by an account.
 export function takeGuestPreview(): GuestPreview | null {
   try {
     const transfer = parse(sessionStorage);
@@ -104,9 +100,7 @@ export function readPendingPreview(
     )
       return saved;
     sessionStorage.removeItem(claimKey);
-  } catch {
-    /* The initial handoff can still be used without persistent storage. */
-  }
+  } catch {}
   return null;
 }
 export function finishPendingPreview(id: string) {
@@ -115,17 +109,13 @@ export function finishPendingPreview(id: string) {
       JSON.parse(sessionStorage.getItem(claimKey) ?? 'null')?.previewId === id
     )
       sessionStorage.removeItem(claimKey);
-  } catch {
-    /* best effort */
-  }
+  } catch {}
 }
 export function clearLoginDraft() {
   try {
     sessionStorage.removeItem(claimKey);
     sessionStorage.removeItem(key);
-  } catch {
-    /* No persisted handoff is available. */
-  }
+  } catch {}
 }
 export function bindLoginDraft(owner: string) {
   try {
@@ -155,9 +145,7 @@ export function takeLoginDraft(owner: string): Transfer | null {
             expiresAt: transfer.expiresAt,
           }),
         );
-      } catch {
-        /* Keep the in-memory handoff if storage filled up. */
-      }
+      } catch {}
     }
     return transfer;
   } catch {

@@ -72,5 +72,4 @@ class CapacitySignal {
   }
 }
 
-// Notifications are hints; finite lease reconciliation remains authoritative.
 export const capacityChanged = new CapacitySignal();

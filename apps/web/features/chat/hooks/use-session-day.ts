@@ -10,8 +10,6 @@ export const SESSION_DATE_FILTERS = [
 ] as const;
 export type SessionDateFilter = (typeof SESSION_DATE_FILTERS)[number]['value'];
 
-// Compare local calendar dates. Counting elapsed hours mislabels late-night
-// conversations and fails on 23- and 25-hour days.
 export function calendarDay(date: Date) {
   return (
     Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000

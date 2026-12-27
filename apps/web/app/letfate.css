@@ -134,8 +134,6 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* The empty conversation uses the same bottom inset as a reply. Only the
-   painting yields space to the keyboard. */
 .lf-intro {
   flex: 1;
   min-height: 0;
@@ -196,7 +194,6 @@
   inset: auto 0 -3%;
   height: min(76%, 94vw);
   pointer-events: none;
-  /* Keep the birds on the left in frame, and the boat clear of the dock. */
   background: var(--lf-day-painting) 29% bottom/cover no-repeat;
   mask-image: linear-gradient(
     transparent,
@@ -509,7 +506,6 @@
   line-height: 1.6;
   background: color-mix(in srgb, var(--lf-paint) 8%, var(--lf-paper));
 }
-/* Replacing a streamed row with its saved copy must not replay its entrance. */
 .lf .chat-content .animate-message-in:has([data-lf-role='assistant']) {
   animation: none;
 }
@@ -1043,7 +1039,6 @@
     background: var(--lf-ink);
   }
 }
-/* Keep the question and confirmation together on short screens. */
 @media (max-height: 680px) {
   .lf-workspace:has(.lf-question) .lf-composer {
     grid-template-areas: 'tools input send' 'model model model';
@@ -1374,8 +1369,6 @@
   }
 }
 
-/* Section surfaces borrow a little of the paper underneath. Keep all
-   reading text opaque, including during long conversations. */
 .lf-title:not(:empty) {
   animation: lf-rise var(--ui-glide) var(--ui-ease) backwards;
 }
@@ -1447,8 +1440,6 @@
     margin-right: 0;
   }
 }
-/* The list is already readable before it moves into the viewport. No scroll
-   listener or animation queue is needed. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .lf-history .ui-row:nth-of-type(n + 8),
@@ -1491,7 +1482,6 @@
   }
 }
 
-/* Shared links use the page gutters once, just like the conversation. */
 .lf-shared {
   max-width: 704px;
   margin-inline: auto;
@@ -1504,7 +1494,6 @@
   padding-inline: 0;
 }
 
-/* The fixed sheet action advances one line. The six positions stay still. */
 .lf-method-form:has(.lf-toss) {
   gap: clamp(10px, 2dvh, 20px);
 }

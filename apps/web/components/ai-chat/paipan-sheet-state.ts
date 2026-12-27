@@ -6,7 +6,6 @@ import { PAIPAN_SHEET_HELPERS } from './paipan-sheet-helpers';
 
 const { buildInitialDraftForSkill, setValueAtPath } = PAIPAN_SHEET_HELPERS;
 
-// The sheet owns the draft and its preview so editing cannot commit an obsolete chart.
 type PaipanSheetState = {
   selectedSkill: string;
   draft: Record<string, unknown>;
@@ -48,7 +47,6 @@ export const INITIAL_PAIPAN_SHEET_STATE: PaipanSheetState = {
   advancedOpen: false,
 };
 
-// Reset preview metadata together whenever its source input changes.
 const PREVIEW_RESET = {
   previewResult: null,
 } as const;
@@ -59,8 +57,6 @@ export function paipanSheetReducer(
 ): PaipanSheetState {
   switch (action.type) {
     case 'pick': {
-      // Keep each system's form local to the open dialog. Previews are
-      // never reused as input across systems or across conversation changes.
       const drafts = { ...state.drafts };
       if (state.selectedSkill)
         drafts[state.selectedSkill] = {
@@ -83,7 +79,6 @@ export function paipanSheetReducer(
       };
     }
     case 'changeDraft':
-      // 用户改单个字段：复位预览并写回草稿对应路径。
       return {
         ...state,
         ...PREVIEW_RESET,

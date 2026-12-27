@@ -194,7 +194,6 @@ function formatShenSha(root: Record<string, unknown>): string[] {
     .filter((line): line is string => Boolean(line));
 }
 
-/** 大六壬 formatter：压缩输出起课概要、四课、三传、天地盘、建除和神煞。 */
 export const formatLiurenPaipan: PaipanFormatter = (artifactData) => {
   const root = asRecord(artifactData);
   if (!root) return formatGenericPaipan(artifactData);

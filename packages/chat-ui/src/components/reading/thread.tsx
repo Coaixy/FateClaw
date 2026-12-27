@@ -20,8 +20,6 @@ export type Guide = {
 };
 type Target = (guide: Guide) => void;
 
-// Per mounted conversation. No cross-window event bus, no model-provided
-// selectors. Also prevents replay when the server replaces the streamed row.
 export function createThread() {
   const targets = new Map<string, Target>();
   const shown = new Set<string>();
@@ -89,8 +87,6 @@ export function reduceMotion() {
   );
 }
 
-// Draw in scroll-content coordinates. A reference outside the viewport is
-// followed only on a deliberate press, never because a token arrived.
 export function guideTo(
   from: HTMLElement,
   target: HTMLElement,
@@ -142,8 +138,6 @@ export function guideTo(
   const frame = host.getBoundingClientRect(),
     x = a.left + a.width / 2 - frame.left,
     y = a.top - frame.top;
-  // Anchor to the ink of the original line, not the centre of a
-  // full-width button. Limit the overlay to the two visible elements.
   const hit = target.querySelector('.lf-ben')?.getBoundingClientRect() ?? b;
   const tx = hit.left + hit.width * 0.5 - frame.left,
     ty = hit.bottom - frame.top - 1;
@@ -183,7 +177,6 @@ export function guideTo(
   slide.setAttribute('keySplines', '.32 .16 .27 .91');
   spark.append(slide);
   svg.append(path, spark);
-  // Keep the last message the last child for layout and follow-on-scroll.
   host.insertBefore(svg, host.lastElementChild);
   svg.addEventListener('animationend', (event) => {
     if (event.target === svg) svg.remove();
@@ -311,7 +304,6 @@ export function ReadingTerm({
       return;
     const key = reading.requestId + ':' + id + ':' + (echo ? 'echo' : at);
     const from = ref.current;
-    // Let sibling source rows mount before focusing, even after Suspense.
     const frame = requestAnimationFrame(() => {
       if (from.isConnected && thread.once(key))
         thread.focus(id, {

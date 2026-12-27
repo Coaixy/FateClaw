@@ -4,7 +4,6 @@ import { beforeAll, afterAll, describe } from 'vitest';
 import { initDbPool, closeDbPool, getDbPool } from '#infrastructure/db-pool';
 import { runDatabaseMigrations } from '#infrastructure/migrations/runner';
 
-/** A fresh database per integration suite on the local disposable test cluster. */
 export function isolatedDatabase(
   title: string,
   tests: (db: () => pg.Pool) => void,

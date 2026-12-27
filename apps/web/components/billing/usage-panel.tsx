@@ -6,15 +6,6 @@ import { RefreshCw, Wallet } from 'lucide-react';
 import type { BillingStatus } from '@/features/billing/api';
 import { formatCoins } from '@/lib/soft-currency';
 
-/**
- * 渲染顶部积分入口的展开面板。
- *
- * @param props.status 当前账单积分状态。
- * @param props.refreshing 是否正在刷新积分。
- * @param props.onRefresh 用户手动刷新积分时的回调。
- * @param props.onNavigate 点击面板内路由入口后的关闭回调。
- * @returns 仅包含积分概览和钱包入口的弹层。
- */
 export function UsagePanel({
   status,
   refreshing,

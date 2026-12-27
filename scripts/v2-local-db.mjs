@@ -1,5 +1,3 @@
-// All maintenance runs over private Unix sockets. Never use a caller's PG*,
-// DATABASE_URL, Redis or test database settings, even for a disposable cluster.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -81,7 +79,6 @@ export function initCluster(dir, role) {
 }
 
 export function startCluster(dir, options, logfile) {
-  // pg_ctl parses -o using the shell. Quote the socket directory independently.
   const socket = "'" + dir.replaceAll("'", "'\\''") + "'";
   run(bin('pg_ctl'), [
     '-D',
@@ -142,8 +139,6 @@ export async function status() {
   });
 }
 
-// Compare contents, not just counts. A single exported snapshot keeps the check
-// valid even if the developer continues testing during pg_dump.
 async function fingerprints(client) {
   const result = Object.create(null);
   const tables = await client.query(`

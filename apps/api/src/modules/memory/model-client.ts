@@ -38,7 +38,6 @@ export class MemoryModelError extends Error {
   }
 }
 
-/** Credentials are an opaque request input, never part of a persisted result. */
 export type MemoryModelConnection = Pick<
   RuntimeModelPoolNode,
   | 'modelConfigId'
@@ -96,7 +95,6 @@ export const resolveMemoryModel: MemoryModelResolver = async (
     await import('#modules/system/system-config');
   const runtime = await resolveOfficialLlmRuntime();
   signal.throwIfAborted();
-  // The canonical resolver orders enabled nodes with the primary first.
   const node = modelConfigId
     ? runtime?.poolNodes?.find((entry) => entry.modelConfigId === modelConfigId)
     : runtime?.poolNodes?.[0];
@@ -159,7 +157,6 @@ async function withDeadline<T>(
   } catch (error) {
     if (signal.aborted) throw abortError(timedOut);
     if (error instanceof MemoryModelError) throw error;
-    // Upstream exceptions may include request bodies, URLs or authentication.
     throw new MemoryModelError(
       'MEMORY_MODEL_FAILED',
       '记忆模型调用失败，请检查模型节点状态后重试。',
@@ -248,9 +245,6 @@ export const defaultTextRunner: MemoryTextRunner = async (request) => {
     api: connection.piApi,
     provider: `fateclaw-memory-${connection.providerKey}`,
     baseUrl: baseUrl(connection).toString().replace(/\/$/, ''),
-    // pi-ai sends openai-completions providers their "thinking off" flag only for reasoning
-    // models; otherwise DeepSeek-style defaults spend the output budget before the JSON answer.
-    // openai-responses would send effort "none", which older reasoning models reject.
     reasoning: connection.piApi === 'openai-completions',
     input: ['text'],
     contextWindow: connection.contextWindowTokens ?? 8192,

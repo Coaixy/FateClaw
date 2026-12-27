@@ -1,7 +1,5 @@
-// Offline migration and archive repair only. Never imported by the running API.
 import { getDbPool } from '#infrastructure/db-pool';
 import { mergePiSessionArchivePayload } from '#modules/chat/pi-session-files';
-/** 管理后台清理 Pi session 文件时使用的会话候选行。 */
 export interface AdminChatSessionPiCleanupCandidate {
   memory_context_generation?: number;
   id: string;
@@ -17,12 +15,6 @@ export interface AdminChatSessionPiArchiveState {
   has_pi_session_archive_payload: boolean;
 }
 
-/**
- * 查询需要清理 Pi session 文件的网页会话。
- *
- * @param opts - 清理条件；softDeleted 为 true 时包含软删除会话，inactiveBefore 为未活跃截止时间。
- * @returns 最多 limit 条候选会话。
- */
 export async function getChatSessionPiCleanupCandidates(opts: {
   softDeleted?: boolean;
   inactiveBefore?: string;
@@ -95,12 +87,6 @@ export async function getChatSessionPiCleanupCandidates(opts: {
   return rows as AdminChatSessionPiCleanupCandidate[];
 }
 
-/**
- * 批量读取 chat session 的 Pi session 归档状态。
- *
- * @param sessionIds - 从文件名中保守解析出的 chat session id。
- * @returns 已存在 session 的归档状态；不存在的 id 不返回。
- */
 export async function getChatSessionPiArchiveStates(
   sessionIds: string[],
 ): Promise<AdminChatSessionPiArchiveState[]> {
@@ -120,7 +106,6 @@ export async function getChatSessionPiArchiveStates(
   return rows as AdminChatSessionPiArchiveState[];
 }
 
-/** 管理后台增量清理 Pi session 时保存的扫描水位。 */
 export interface AdminPiSessionCleanupCursorRow {
   mode: 'soft_deleted' | 'inactive';
   cursor_session_id: string | null;
@@ -128,12 +113,6 @@ export interface AdminPiSessionCleanupCursorRow {
   updated_at: string;
 }
 
-/**
- * 读取 Pi session 清理扫描水位。
- *
- * @param mode - 清理模式。
- * @returns 当前水位；首次运行时返回 undefined。
- */
 export async function getPiSessionCleanupCursor(
   mode: 'soft_deleted' | 'inactive',
 ): Promise<AdminPiSessionCleanupCursorRow | undefined> {
@@ -146,13 +125,6 @@ export async function getPiSessionCleanupCursor(
   return rows[0] as AdminPiSessionCleanupCursorRow | undefined;
 }
 
-/**
- * 更新 Pi session 清理扫描水位。
- *
- * @param input.mode - 清理模式。
- * @param input.cursorSessionId - 本批扫描的最后一个 session id。
- * @param input.scannedSessions - 本批扫描数量。
- */
 export async function upsertPiSessionCleanupCursor(input: {
   mode: 'soft_deleted' | 'inactive';
   cursorSessionId: string;
@@ -172,11 +144,6 @@ export async function upsertPiSessionCleanupCursor(input: {
   );
 }
 
-/**
- * 重置 Pi session 清理扫描水位。
- *
- * @param mode - 清理模式。
- */
 export async function resetPiSessionCleanupCursor(
   mode: 'soft_deleted' | 'inactive',
 ): Promise<void> {
@@ -193,7 +160,6 @@ export async function resetPiSessionCleanupCursor(
   );
 }
 
-/** Pi session 归档状态，payload 保存可回写本地 jsonl/path 的原始内容。 */
 export interface ChatSessionPiSessionArchiveRow {
   id: string;
   pi_session_archived_at: string | null;
@@ -202,14 +168,6 @@ export interface ChatSessionPiSessionArchiveRow {
   pi_session_archive_restored_at: string | null;
 }
 
-/**
- * 标记会话的 Pi session 已归档到数据库。
- *
- * @param input.sessionId - chat_sessions.id。
- * @param input.reason - 归档原因，用于后台区分软删除和超期清理。
- * @param input.payload - 可回写本地 jsonl/path 的归档 JSON。
- * @returns 是否实际更新到一行会话。
- */
 export async function markChatSessionPiSessionArchived(input: {
   sessionId: string;
   reason: 'soft_deleted' | 'inactive';
@@ -248,16 +206,6 @@ export async function markChatSessionPiSessionArchived(input: {
   }
 }
 
-/**
- * 读取会话的 Pi session 数据库归档。
- *
- * @param sessionId - chat_sessions.id。
- * @returns 包含可回写 payload 的归档行；不存在或无 payload 时返回 undefined。
- *
- * 注意：历史数据或人工修复可能只补了 pi_session_archive_payload，
- * 没有同步 pi_session_archived_at。恢复判断只依赖 payload 是否可回写，
- * 因此这里不能用 archived_at 作为硬条件。
- */
 export async function getChatSessionPiSessionArchive(
   sessionId: string,
 ): Promise<ChatSessionPiSessionArchiveRow | undefined> {
@@ -275,11 +223,6 @@ export async function getChatSessionPiSessionArchive(
   return rows[0] as ChatSessionPiSessionArchiveRow | undefined;
 }
 
-/**
- * 标记数据库归档已回写成本地 Pi session 文件。
- *
- * @param sessionId - chat_sessions.id。
- */
 export async function markChatSessionPiSessionArchiveRestored(
   sessionId: string,
 ): Promise<void> {

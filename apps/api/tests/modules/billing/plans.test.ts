@@ -98,7 +98,6 @@ describe('metered billing plans', () => {
         userId: 'user-1',
         amountCoins: 0,
         requestId: 'request-1',
-        // 下单时价格写入预留 metadata，供 sweeper 兜底结算按当时价重算。
         metadata: expect.objectContaining({
           inputTokenPricePerMillionCoins: 3,
           outputTokenPricePerMillionCoins: 8,
@@ -226,7 +225,6 @@ describe('metered billing plans', () => {
         } as never,
       }),
     ).rejects.toThrow(BILLING_PRICE_MISCONFIGURED_MESSAGE);
-    // 误配（全免费）直接拒绝起请求，不落预留。
     expect(mockReserveUserBalanceCoins).not.toHaveBeenCalled();
   });
 
@@ -245,7 +243,6 @@ describe('metered billing plans', () => {
         } as never,
       }),
     ).resolves.toMatchObject({ requestId: 'request-1' });
-    // 仅其一 ≤0：告警留痕但放行（避免误伤可能的特殊计价模型）。
     expect(logger.warn).toHaveBeenCalled();
     expect(mockReserveUserBalanceCoins).toHaveBeenCalledOnce();
   });
@@ -273,7 +270,6 @@ describe('metered billing plans', () => {
     });
 
     expect(result).toMatchObject({ actualChargeCoins: 0.63 });
-    // 按"当时价"重算：100000*3/1e6 + 41873*8/1e6 = 0.3 + 0.334984 → 0.63（四舍五入到分）。
     expect(mockSettleUserModelChargeCoins).toHaveBeenCalledWith(
       'request-stale',
       141_873,
@@ -299,7 +295,6 @@ describe('metered billing plans', () => {
     });
 
     expect(result).toEqual({ actualChargeCoins: 0, rawChargeCoins: 0 });
-    // BYOK 成本恒 0，以 0 关账收尾。
     expect(mockSettleUserModelChargeCoins).toHaveBeenCalledWith(
       'request-byok-stale',
       0,
@@ -342,7 +337,6 @@ describe('metered billing plans', () => {
       actualChargeCoins: 0,
       rawChargeCoins: 0,
     });
-    // BYOK（自带 key）走早返回，既不查待结算记录，也不实际扣费。
     expect(mockGetBillingRequestReservationByRequestId).not.toHaveBeenCalled();
     expect(mockSettleUserModelChargeCoins).not.toHaveBeenCalled();
   });

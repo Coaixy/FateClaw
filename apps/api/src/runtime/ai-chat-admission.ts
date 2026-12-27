@@ -74,7 +74,6 @@ export async function admitAiChatRequest(
     input.walletSnapshot?.userId ??
     (await getOwnerByRuntimeId(input.accountId))?.id;
   if (!ownerUserId) {
-    // 未绑定平台用户的账号不应消费 token：拒绝并明确日志，避免无追踪计费泄漏。
     logger.warn(
       { accountId: input.accountId, kind: 'ai-chat' },
       '收件箱请求被拒绝：账号未绑定到平台用户',
@@ -84,8 +83,6 @@ export async function admitAiChatRequest(
   const llmRuntime = input.llmRuntime
     ? llmRuntimeToSnapshot(input.llmRuntime)
     : await resolveLlmRuntimeSnapshot(ownerUserId);
-  // Only new metered turns are admitted. Previously admitted requests keep
-  // their original price snapshots during recovery and settlement.
   if (
     llmRuntime.source !== 'official' ||
     llmRuntime.poolKey === 'benefit' ||
@@ -94,7 +91,6 @@ export async function admitAiChatRequest(
     return { rejected: '当前仅支持按量计费，请刷新后再试。' } as const;
   const walletSnapshot =
     input.walletSnapshot ?? (await getRequestWalletSnapshot(ownerUserId));
-  // Limit simultaneous unbilled exposure across sessions before allocating work.
   if (
     !state.shared &&
     walletSnapshot.wallet.availableCoins <

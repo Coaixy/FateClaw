@@ -8,7 +8,6 @@ export interface MemoryPiContext {
   initialized: boolean;
 }
 
-/** This metadata is separate from business messages, which may have several audiences. */
 export async function resolveMemoryPiContext(
   db: DbQueryable,
   args: { sessionId: string; ownerUserId: string; audience?: string },

@@ -17,8 +17,6 @@ import {
 import { buildSessionBoardDetail } from './session-board-tool.js';
 import { toJsonOutput } from './param-utils.js';
 
-// The schema is stable for a capability snapshot. No natural-language
-// routing or discovery call is required to invoke an enabled chart.
 function parameters(charts?: string[]) {
   return Type.Object(
     {

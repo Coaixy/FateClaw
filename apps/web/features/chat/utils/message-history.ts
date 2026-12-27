@@ -9,7 +9,6 @@ export function isLocalChatMessage(message: Message) {
   return /^(opt-|stream-bot-|tool-trace-)/.test(message.id);
 }
 
-/** Replace the refreshed tail while retaining previously expanded history. */
 export function reconcileMessagePage(previous: Message[], incoming: Message[]) {
   if (incoming.length === 0) return previous;
   const previousById = new Map(
@@ -32,7 +31,6 @@ export function reconcileMessagePage(previous: Message[], incoming: Message[]) {
   return [...prefix, ...tail];
 }
 
-/** Keep the active turn's streamed rows in event order while fetching history. */
 export function mergeStreamingTurnMessages(
   persisted: Message[],
   visible: Message[],
@@ -49,8 +47,6 @@ export function mergeStreamingTurnMessages(
   if (persistedUserIndex === -1) return visible.slice(visibleUserIndex);
 
   const tail = visible.slice(visibleUserIndex + 1);
-  // A chart is committed while the agent is still writing. It is not a
-  // transient tool row. Keep its stable message ID through stream -> final.
   const request = persisted[persistedUserIndex].metadata?.request_id;
   for (const board of persisted.slice(persistedUserIndex + 1)) {
     const meta = board.metadata;
@@ -84,7 +80,6 @@ function findLastUserMessageIndex(messages: Message[]): number {
   return -1;
 }
 
-/** Backfill a disconnected stream until the refreshed tail overlaps known history. */
 export async function fetchRecentMessageWindow(
   readPage: (
     before?: string,

@@ -66,21 +66,15 @@ export interface WalletTransactionRow {
   created_at: string;
 }
 
-/** 管理后台余额流水列表行，附带用户手机号便于人工核对。 */
 export interface AdminWalletTransactionRow extends WalletTransactionRow {
   user_phone: string | null;
 }
 
-/** 管理后台余额流水列表响应。 */
 export interface AdminWalletTransactionListResult {
   transactions: AdminWalletTransactionRow[];
   total: number;
 }
 
-/**
- * 根据 wallet_transactions.kind 推断 balance_source。
- * 调用方可覆写（如 overage_charge 的细化为 'bonus'/'purchased'/'mixed'）。
- */
 function inferBalanceSourceFromKind(
   kind: string,
 ): 'purchased' | 'bonus' | 'mixed' | null {
@@ -170,12 +164,6 @@ export async function getWalletTransactionsByUserId(
   return (rows as WalletTransactionRow[]).map(normalizeWalletTransactionRow);
 }
 
-/**
- * 查询管理后台使用的全局余额流水列表。
- *
- * @param opts - 可按用户和流水类型筛选，并支持分页。
- * @returns 余额流水列表与匹配总数；每行附带用户手机号。
- */
 export async function listWalletTransactionsForAdmin(
   opts: {
     userId?: string;
@@ -279,13 +267,6 @@ export interface BalanceGrantRow {
   updated_at: string;
 }
 
-/**
- * 查询用户当前活跃的赠送积分批次，按"最快过期的在前"排序。
- * 永不过期（expires_at IS NULL）排在最后，保证临期批次优先扣减。
- *
- * 调用方必须已在事务中并持有 users 行的 FOR UPDATE 锁；
- * 本函数内部对批次行 FOR UPDATE 加锁以防并发扣减。
- */
 async function getAvailableBonusBatches(
   client: pg.PoolClient,
   userId: string,
@@ -368,11 +349,6 @@ async function deductBonusGrantsBestEffort(
   };
 }
 
-/**
- * 内部扣减算法：在一次事务中按 bonus → purchased 顺序扣减余额，
- * 并维护 balance_grants.remaining_coins / users.{bonus_coins,purchased_coins}。
- * 返回的 balanceSource 会作为 wallet_transactions.balance_source 写入流水。
- */
 export async function deductBalanceCoins(
   client: pg.PoolClient,
   user: User,
@@ -399,7 +375,6 @@ export async function deductBalanceCoins(
     throw new Error('积分不足，请补充积分后继续使用');
   }
 
-  // 更新 users 表的桶字段
   await client.query(
     `UPDATE users
      SET bonus_coins = bonus_coins - $1,
@@ -422,10 +397,6 @@ export async function deductBalanceCoins(
   };
 }
 
-/**
- * 模型请求结束后扣费，允许充值积分被扣成负数。
- * 只有后续请求入口会因为欠费被拦截，当前请求的实际 Token 成本仍完整入账。
- */
 export async function deductModelChargeCoinsAllowDebt(
   client: pg.PoolClient,
   user: User,
@@ -469,10 +440,6 @@ export async function deductModelChargeCoinsAllowDebt(
   };
 }
 
-/**
- * 赠送积分（新用户礼包、签到奖励、活动余额、管理员手动发放）。
- * 原子操作：创建 balance_grants 行 → 更新 users.bonus_coins → 写流水。
- */
 export async function grantBonusBalance(input: {
   userId: string;
   source: BalanceGrantSource | string;
@@ -544,8 +511,6 @@ export async function grantBonusBalance(input: {
   }
 }
 
-// Caller owns the user's wallet row. A settlement must not count grants
-// that expired between admission and the final receipt toward the debt limit.
 export async function expireLockedGrants(
   client: pg.PoolClient,
   userId: string,
@@ -621,11 +586,6 @@ export async function pendingExposure(
   return row as { held: number; active: number };
 }
 
-/**
- * 在读取用户钱包前同步该用户已过期赠送批次。
- *
- * 全局过期扫描可能延迟，入口余额判断必须先校准，否则已过期 bonus 会继续掩盖欠费。
- */
 export async function expireUserBonusBalanceBefore(
   userId: string,
   beforeIso: string,
@@ -668,9 +628,6 @@ export async function getBalanceGrantsByUserId(
   return (rows as BalanceGrantRow[]).map(normalizeBalanceGrantRow);
 }
 
-/**
- * 管理员调整用户的充值积分（purchased_coins）。
- */
 export async function adjustUserPurchasedBalance(
   userId: string,
   amountCoins: number,

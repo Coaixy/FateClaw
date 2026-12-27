@@ -303,7 +303,6 @@ export function MeihuaFlow({
               required
               value={movingLineValue}
               placeholder={t('aiChat.paipanFlows.common.selectPlaceholder')}
-              // 动爻的 hint 与 label 语义重复，下拉里只保留爻名。
               options={movingLineOptions.map(({ value, label }) => ({
                 value,
                 label,

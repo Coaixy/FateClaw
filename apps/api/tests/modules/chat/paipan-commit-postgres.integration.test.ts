@@ -50,7 +50,6 @@ import {
   previewDirectPaipanForOwnedUser,
 } from '#modules/chat/paipan-service';
 
-// Only an explicitly disposable server with CREATE DATABASE permission is used.
 const databaseUrl = process.env.FATECLAW_TEST_MIGRATIONS_DATABASE_URL;
 
 describe.skipIf(!databaseUrl)('direct paipan commit with PostgreSQL', () => {
@@ -281,7 +280,6 @@ describe.skipIf(!databaseUrl)('direct paipan commit with PostgreSQL', () => {
     ).resolves.toMatchObject({ ok: false, statusCode: 403 });
     await expectRowCounts(1, 2, 1);
 
-    // Deleting the account removes its data but must not reactivate a cached guest preview.
     const db = await getDbPool().connect();
     try {
       await db.query('BEGIN');

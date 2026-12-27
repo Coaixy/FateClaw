@@ -213,7 +213,6 @@ export async function writeAnnouncementRow(
         values,
       );
     } else {
-      // Configuration changes and votes share this lock so option edits cannot erase a racing vote.
       const existing = await queryOne<AnnouncementRow>(
         client,
         'SELECT * FROM popup_announcements WHERE id = $1 FOR UPDATE',
@@ -278,7 +277,6 @@ export async function writeAnnouncementVote(
       if (announcement.revision !== expectedRevision) {
         throw new AnnouncementError(409, '公告已更新，请刷新后重新投票');
       }
-      // Replacing the whole ballot keeps retries and concurrent edits from accumulating selections.
       await client.query(
         'DELETE FROM announcement_poll_votes WHERE announcement_id = $1 AND user_id = $2',
         [id, userId],

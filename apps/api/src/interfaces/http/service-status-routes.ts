@@ -16,7 +16,6 @@ export async function serviceStatusRoutes(app: FastifyInstance): Promise<void> {
 
   async function readSnapshot(): Promise<StatusSnapshot> {
     if (cached && cached.expiresAt > Date.now()) return cached;
-    // A public snapshot has one owner even when many callers miss the cache together.
     if (!refreshing) {
       refreshing = getPublicServiceStatus()
         .then((value) => {

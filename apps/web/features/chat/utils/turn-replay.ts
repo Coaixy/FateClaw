@@ -8,8 +8,6 @@ export interface ReplySnapshot {
   events: TurnEvent[];
 }
 
-// A single cursor is local to a single request and session visit. Public
-// text is a cumulative snapshot, so gaps need no second model invocation.
 export function replayCursor(id: string, apply: (event: TurnEvent) => void) {
   let high = 0,
     epoch = 0,
@@ -47,13 +45,10 @@ export function replayCursor(id: string, apply: (event: TurnEvent) => void) {
       try {
         saved = await read(high, epoch);
       } catch {
-        /* ordinary message polling remains available */
       } finally {
         waiting = undefined;
       }
       if (closed) return;
-      // Select the current lease before replay. A previous worker's late
-      // terminal event cannot close a replacement worker's stream.
       const generation = Math.max(
         epoch,
         saved?.request_id === id ? saved.epoch : 0,

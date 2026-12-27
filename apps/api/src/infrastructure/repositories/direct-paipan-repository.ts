@@ -106,7 +106,6 @@ async function saveBoardMessages(
   await storeMessage(messages.requestMessage, db);
   await storeMessage(messages.resultMessage, db);
   await touchChatSession(session.id, db);
-  // Emit exactly the same authoritative message rows as a repeated preview commit.
   const {
     rows: [saved],
   } = await db.query<DirectPaipanMessages & { session: ChatSession }>(
@@ -132,7 +131,6 @@ export async function createDirectPaipanFromPreview(input: {
 }): Promise<DirectPaipanWriteResult> {
   return inDirectPaipanTransaction(async (db) => {
     const { previewId, session, messages } = input;
-    // The unique receipt serializes concurrent submissions before the session is created.
     const claimed = await db.query(
       `INSERT INTO direct_paipan_commits
        (preview_id, user_id, session_id, request_message_id, result_message_id)
@@ -173,7 +171,6 @@ export async function appendDirectPaipanToSession(input: {
   messages: DirectPaipanMessages;
 }): Promise<DirectPaipanWriteResult> {
   return inDirectPaipanTransaction(async (db) => {
-    // Account deletion locks the user before deleting its sessions and messages.
     const owner = await db.query(
       'SELECT id FROM users WHERE id=$1 FOR KEY SHARE',
       [input.userId],

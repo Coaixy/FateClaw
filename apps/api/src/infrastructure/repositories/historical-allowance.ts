@@ -1,5 +1,4 @@
 import type { DbQueryable } from '#infrastructure/db-pool';
-/** Reply persistence and the allowance transition share the caller's transaction. */
 export async function settleBenefitTurn(
   db: DbQueryable,
   requestId: string,

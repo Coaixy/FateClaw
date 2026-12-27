@@ -6,8 +6,6 @@ import {
 import { DirectPaipanError } from './paipan-errors.js';
 import { formatOfficialPaipan } from './paipan-formatters.js';
 
-// Bump this internal calculator revision when changing output semantics.
-// Public product version stays V2. The digest identifies a receipt, not ownership.
 export const chartEngine = 'v2-20261227';
 function stable(value: unknown) {
   return JSON.stringify(value, (_key, v) => {
@@ -164,7 +162,7 @@ export function chartReceipt(
   return { output, receipt };
 }
 export function validStoredReceipt(entry: SkillContextEntryDto) {
-  if (entry.receipt === undefined) return true; // historical boards never acquire an invented revision
+  if (entry.receipt === undefined) return true;
   const receipt = entry.receipt;
   if (!receipt || typeof receipt.engine !== 'string' || !entry.chartInput)
     return false;

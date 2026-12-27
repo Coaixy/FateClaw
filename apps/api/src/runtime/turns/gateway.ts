@@ -66,7 +66,6 @@ export async function beginAttempt(
   const { attemptId, node, skillIds, estimatedInput, maxOutput } = options;
   const scope = row.memory_scope!;
   const price = row.runtime;
-  // Monetary exposure is intentionally independent from the eligibility estimate.
   const reserveInput = Math.max(estimatedInput, options.reserveInput ?? 0);
   if (
     !Number.isSafeInteger(reserveInput) ||
@@ -146,8 +145,6 @@ export async function beginAttempt(
         [row.request_id, row.owner_user_id],
       );
       if (!current) throw new TurnRejected('withdrawn');
-      // One cent = 10,000 token × credits/million units. Bound every
-      // model call, counting earlier actual receipts and in-flight calls.
       const remaining =
         Math.round(limit * 100) - Math.round(Number(current.held) * 100);
       const inputCost =

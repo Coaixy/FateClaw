@@ -1,6 +1,5 @@
 import type { MessageDto } from '@fateclaw/contracts/chat';
 import { getDbPool } from '#infrastructure/db-pool';
-/** Materialize the live state on the owner's response, never mutate the original message. */
 export async function projectQuestionStatus(
   session: string,
   messages: MessageDto[],

@@ -24,8 +24,6 @@ function forbidden(): never {
   throw new Error('配置预检禁止工具执行');
 }
 
-// Compile the same system instructions, enabled tool definitions, selected-board
-// manifest and history fitter used at dispatch. Never instantiate a provider.
 export function checkModelWindows(
   capabilities: AgentCapabilities,
   nodes: ModelCheckNode[],

@@ -40,7 +40,6 @@ async function createInvalidPhoneUserDeleteSet(
           WHERE phone IS NULL
              OR phone !~ '^1[3-9][0-9]{9}$';
 
-          -- OAuth 上线后，手机号为空不再代表脏用户；有第三方身份的账号必须保留。
           IF has_oauth_identities THEN
             DELETE FROM ${INVALID_PHONE_USER_DELETE_TEMP_TABLE} doomed
             USING user_oauth_identities identity
@@ -304,13 +303,6 @@ async function deleteInvalidPhoneUserCoreData(
   `);
 }
 
-/**
- * 记录本次将被硬删除的用户数量。
- *
- * @remarks 删除集为会话级临时表，可能在 users 表缺失时未创建；先探测存在性再计数，
- *   避免对不存在的临时表做 SELECT 时在解析阶段直接报错。计数 > 0 时打 warn 级留痕，
- *   让「破坏性删除究竟删了多少」始终可回溯。
- */
 async function logInvalidPhoneUserDeleteCount(
   client: pg.PoolClient,
 ): Promise<void> {
@@ -343,21 +335,6 @@ async function deleteUsersWithoutValidPhone(
   await deleteInvalidPhoneUserCoreData(client);
 }
 
-/**
- * 一次性清理「无有效手机号」的历史脏用户及其关联数据。
- *
- * @remarks
- * 该删除逻辑原本被无条件放在每次进程启动路径（`db.ts` 的 `initDatabase`），
- * 本质是「手机号改造」上线时的一次性数据迁移，却被误当成永久启动逻辑：
- * 一旦守卫条件（大陆手机号正则 / OAuth 身份保留）被改动，或某类合法用户落入删除集，
- * 每次重启都会静默批量硬删除用户及其账务数据，是不可回溯的定时炸弹。
- *
- * 此处将其正式纳入迁移体系，借助 `schema_migrations` 幂等 + advisory lock 只执行一次，
- * 且整个删除跑在迁移的单一事务内（失败即回滚，具备原来 autocommit 逐语句执行所没有的原子性）。
- * 删除逻辑本身（含 OAuth 身份保留守卫与删除前计数告警）保持不变。
- *
- * 编号说明：基线已压平历史 0001-0067，远程 ledger 另有 0068-0070，故从 0071 续号。
- */
 export const cleanupInvalidPhoneUsersMigration: DatabaseMigration = {
   id: '0071_cleanup_invalid_phone_users',
   description: '一次性清理无有效手机号的历史脏用户及其关联数据',

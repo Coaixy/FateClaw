@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 import { mountVisualization } from '@/components/chat/visualization-runtime';
 import type { VisualizationArtifact } from '@fateclaw/contracts/visualization';

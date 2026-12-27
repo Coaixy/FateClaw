@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# 清理本地编译产物（调试用）。
-# 当前正式真源是 PostgreSQL + Redis，这里不再处理已废弃的 data/ 目录。
-#
-# 用法: bash scripts/clean.sh [--all | --dist]
-#   无参数  = 删除宿主 / Web 编译产物
-#   --all   = 同上，保留为兼容别名
-#   --dist  = 同上
 
 set -euo pipefail
 cd "$(dirname "$0")/.."

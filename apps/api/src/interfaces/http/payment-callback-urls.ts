@@ -10,9 +10,6 @@ import {
 const RECHARGE_NOTIFY_PATH = '/api/billing/recharge/notify';
 const RECHARGE_RETURN_PATH = '/wallet/recharge/result';
 
-/**
- * 第三方支付平台需要回传或跳转的公开 URL。
- */
 export interface PaymentCallbackUrls {
   notifyUrl: string;
   returnUrl: string;
@@ -75,7 +72,6 @@ function isAllowedCallbackHost(host: string): boolean {
 
 function isTrustedCallbackHost(host: string): boolean {
   if (isAllowedCallbackHost(host)) return true;
-  // 本机 Host 只作为开发/测试兜底；线上必须配置公开 Base URL 或白名单。
   return isLocalDevelopmentEnvironment() && isLocalhostHost(host);
 }
 
@@ -104,13 +100,6 @@ function buildAbsoluteUrl(origin: string, path: string): string {
   return new URL(path, `${origin}/`).toString();
 }
 
-/**
- * 根据部署公开地址或当前请求域名生成充值回调地址。
- *
- * 三站点部署时，notify_url 应回到 API 站点，return_url 应回到 www 站点。
- * 旧 PUBLIC_BASE_URL 仍作为兼容兜底；未配置时只接受白名单 Host 或开发本机 Host，
- * 避免攻击者通过 Host 头污染平台回调地址。
- */
 export function resolvePaymentCallbackUrls(
   request: FastifyRequest,
 ): PaymentCallbackUrls {

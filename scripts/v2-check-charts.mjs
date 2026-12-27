@@ -1,5 +1,3 @@
-// Run after pnpm build:api. Compares the seven deterministic engines in the
-// main isolate and through two interleaved threads, without any DB or network.
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { listPaipanRegistry } from '../apps/api/dist/modules/chat/paipan-registry.js';
@@ -78,7 +76,6 @@ try {
       jobs.map(({ chart, input }) => pool.compute(chart.dir, { ...input })),
     );
     for (const [i, { chart }] of jobs.entries()) {
-      // Compare the entire JSON artifact users can save and its public text.
       const toWire = (x) => JSON.parse(JSON.stringify(x));
       assert.deepEqual(
         toWire(received[i]),

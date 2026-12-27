@@ -63,7 +63,6 @@ export function useAnnouncements(enabled = true) {
 
   const updatePoll = useCallback(
     (id: string, poll: AnnouncementPollDto) => {
-      // A list request started before the vote must not overwrite its confirmed result.
       controller.current?.abort();
       setState((previous) =>
         previous?.viewer === viewer

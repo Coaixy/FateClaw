@@ -43,11 +43,6 @@ function getLocalDateKey(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-/**
- * 全站用前须知弹窗。
- *
- * @returns 首次进入或当天未勾选免提醒时展示的合规告知弹窗。
- */
 export function PreUseNoticeDialog({ onReady }: { onReady?: () => void }) {
   const pathname = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -62,9 +57,7 @@ export function PreUseNoticeDialog({ onReady }: { onReady?: () => void }) {
         onReady?.();
         return;
       }
-    } catch {
-      // localStorage 可能被隐私模式或浏览器策略禁用，此时仍展示须知。
-    }
+    } catch {}
 
     setOpen(true);
   }, [onReady]);
@@ -81,9 +74,7 @@ export function PreUseNoticeDialog({ onReady }: { onReady?: () => void }) {
     if (checkedToday) {
       try {
         window.localStorage.setItem(NOTICE_SNOOZE_KEY, getLocalDateKey());
-      } catch {
-        // 写入失败不影响本次继续使用，只是刷新后仍会再次提示。
-      }
+      } catch {}
     }
 
     setOpen(false);

@@ -62,8 +62,6 @@ export async function superviseExecutor() {
           resolve();
         }
       });
-      // The local launcher binds vendor keys in memory. Only its references
-      // travel over this private parent/child pipe; never place them on argv.
       child.send({ nodes });
     });
   }

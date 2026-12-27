@@ -26,8 +26,6 @@ export interface ConversationLogRow {
 export type ConversationLogSummaryRow =
   import('@fateclaw/contracts/chat').AdminConversationLogDto;
 
-// Older workers may still send full diagnostics. Persist only the completion
-// marker used by query-process and the reference needed to restore a session.
 function buildTraceEventsForStorage(log: {
   requestId: string;
   traceEvents?: unknown[];
@@ -163,9 +161,6 @@ export async function storeConversationLog(
   }
 }
 
-/**
- * 列表场景下的轻量查询。仅用于 admin 面板 /api/admin/logs。
- */
 export async function getConversationLogSummaries(
   accountId?: string,
   limit: number = 20,
@@ -208,9 +203,6 @@ export async function getConversationLogSummaries(
   const beforeValidation = `(SELECT id FROM agent_publications WHERE manifest->'template' < '8'::jsonb)`;
   const invalidText = `f.content ~* $${params.push(TOOL_MARKUP_PATTERN)}`;
   if (filters.result === 'failed' || filters.result === 'success') {
-    // Older executors could deliver raw tool syntax as a successful reply.
-    // Check only those publications, by the original delivery's message key,
-    // before pagination. No old request or billing record is rewritten.
     const malformed = `(a.outcome='success' AND a.decision->>'publication' IN ${beforeValidation} AND EXISTS (
       SELECT FROM agent_result_deliveries d
       JOIN chat_sessions s ON s.id=a.session_id AND s.account_id=a.account_id AND s.deleted_at IS NULL
@@ -252,8 +244,6 @@ export async function getConversationLogSummaries(
   }
 
   const offset = filters.offset ? `OFFSET $${params.push(filters.offset)}` : '';
-  // Page by timestamp first. Only a legacy result filter requires a keyed
-  // check before paging. Never return more than the short public preview.
   const { rows } = await getDbPool().query(
     `WITH page AS (
        SELECT id, account_id, request_id, usage, model, provider, created_at,
@@ -315,9 +305,6 @@ export async function getConversationLogSummaries(
   );
 }
 
-/**
- * 清空多个运行账号下的对话日志，用于 admin 按用户批量清理。
- */
 export async function deleteConversationLogsByAccountIds(
   accountIds: string[],
 ): Promise<number> {
@@ -355,10 +342,6 @@ export async function getConversationLogById(
   return hydratePiSession(rows[0] as ConversationLogRow | undefined);
 }
 
-/**
- * 按 request_id 查单条 log，admin 排障场景使用。
- * 依赖 idx_conversation_logs_request_id B-tree 索引。
- */
 export async function getConversationLogByRequestId(
   requestId: string,
 ): Promise<ConversationLogRow | undefined> {
@@ -413,17 +396,9 @@ async function hydratePiSession(
   };
 }
 
-/**
- * 清理过期 trace_events：把 N 天前的 trace_events 列置 NULL。
- * transcript / usage / agent_graph_summary 等业务数据保留不变。
- *
- * trace 是纯调试数据，保留短期用于排障，过期后释放存储空间。
- * 返回被清理的行数。
- */
 export async function purgeExpiredTraceEvents(
   retentionDays: number,
 ): Promise<number> {
-  // 分批 UPDATE 防止生产大数据量时长事务锁表 + WAL 膨胀
   const BATCH_SIZE = 1000;
   let totalCleared = 0;
   while (true) {

@@ -423,12 +423,6 @@ function PlateTable({ data }: { data: LiurenData }) {
   );
 }
 
-/**
- * 大六壬排盘图表，按传统排盘图的阅读顺序展示四柱、三传、四课与天地盘。
- *
- * @param props.data 后端 liuren-ts-lib 排盘结果；字段缺失时按空位兜底显示。
- * @returns 可嵌入聊天 Artifact 的大六壬可视化盘面。
- */
 export default function LiurenChart({ data }: { data: LiurenData }) {
   const bazi = splitBazi(data.dateInfo?.bazi);
   const [yearPillar, monthPillar, dayPillar, hourPillar] = bazi;

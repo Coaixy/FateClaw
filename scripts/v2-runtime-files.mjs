@@ -1,5 +1,3 @@
-// Select the compiled dependency closure from entry points (including the
-// non-imported worker/child entries). No running dist directory is mutated.
 import {
   readFileSync,
   existsSync,

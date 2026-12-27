@@ -15,8 +15,6 @@ type PasteChoiceSelection = {
   readonly end: number;
 };
 type PastedBoardDraftSource = 'composer' | 'paste' | 'manual';
-// ===== 粘贴成盘弹层草稿 =====
-// 草稿内容、弹层开合、草稿来源在打开弹层时一起写入；来源决定提交后是否清空输入框。
 type PastedBoardState = {
   draft: string;
   sheetOpen: boolean;
@@ -61,8 +59,6 @@ export function pastedBoardReducer(
   }
 }
 
-// ===== 粘贴选择气泡 =====
-// 用户在输入框粘贴疑似排盘文本时，记录候选文本与原选区，供"作为盘面/作为消息"二选一。
 type PasteChoiceState = {
   text: string;
   selection: PasteChoiceSelection | null;

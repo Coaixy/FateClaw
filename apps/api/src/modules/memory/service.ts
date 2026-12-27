@@ -129,7 +129,6 @@ export async function updateMemorySettings(
        revision=revision+1,updated_at=clock_timestamp() WHERE id=$1 RETURNING *`,
       [root.id, learning, recall, editing],
     );
-    // Apply re-reads the switch under this lock; cancelling here also clears in-flight leases.
     if (!learning && locked.learning_enabled)
       await db.query(
         `UPDATE memory_jobs SET state='cancelled',lease_token=NULL,lease_until=NULL,error_code='LEARNING_CHANGED',updated_at=clock_timestamp()
@@ -257,7 +256,6 @@ export async function createManualMemory(
   const content = validateMemoryContent(input.content);
   return withMemoryTransaction(async (db) => {
     const scope = await ownerMemorySnapshot(ownerUserId, input.subject_id, db);
-    // Dashboard edits are direct user actions, independent of conversation tool permission.
     await lockMemoryRoot(scope.scopeId, db);
     const source = await addManualSource(db, scope, content);
     const item = await insertMemoryItem(db, {
@@ -272,11 +270,6 @@ export async function createManualMemory(
   });
 }
 
-/**
- * Chat edits reach the request's own space, plus the owner space for the owner audience. Another
- * sender's private space is never editable, even by the owner audience; a read grant is not
- * edit permission.
- */
 async function editableMemorySpaces(
   scope: MemoryRequestScope,
   db: DbQueryable,
@@ -474,7 +467,6 @@ export async function forgetMemoryItem(
     );
   }
   for (const proof of evidence.rows) {
-    // Reindex from the masked projection so the forgotten quote stops matching keyword search.
     await db.query(
       "DELETE FROM memory_index_entries WHERE object_kind='source' AND object_id=$1",
       [proof.source_id],
@@ -617,7 +609,6 @@ export async function clearMemory(
       "UPDATE memory_evidence SET revoked_at=clock_timestamp(),quote='' WHERE item_id IN(SELECT id FROM memory_items WHERE owner_user_id=$1)",
       [ownerUserId],
     );
-    // The statements around this one already revoke everything for the owner.
     await beginBulkMemoryRemoval(db);
     await db.query(
       'UPDATE memory_sources SET excluded_at=clock_timestamp(),manual_content=NULL WHERE owner_user_id=$1',
@@ -675,7 +666,6 @@ async function activeRequest(
 
 class MemoryDeadlineError extends Error {}
 
-/** Reads never hold the turn: past the policy deadline the model continues without memory. */
 async function readWithinDeadline(
   accountId: string,
   request: MemoryIpcRequest & {
@@ -728,7 +718,6 @@ async function readWithinDeadline(
       .filter((x) => x.reference.kind === 'item')
       .map((x) => x.reference.id);
     if (ids.length && scope) {
-      // A day-level marker on an existing fact, never another transcript or a prerequisite for recall.
       void getDbPool()
         .query(
           `UPDATE memory_items SET last_recalled_at=now()
@@ -831,12 +820,10 @@ export async function executeMemoryOperation(
       const content = validateMemoryContent(operation.content);
       const subjectId = operation.subjectId ?? scope.subjectId;
       await assertMemorySubject(scope, subjectId, db);
-      // Evidence must be a user statement this request's audience saw in this session.
       const found = await db.query<{ id: string }>(
         `SELECT id FROM memory_sources WHERE scope_id=$1 AND owner_user_id=$2 AND session_id=$3
            AND message_id=$4 AND source_kind='message' AND source_role='user' AND excluded_at IS NULL
            AND COALESCE(identity_snapshot->>'contextAudience','')=$5
-           -- A message from before a binding change belongs to the speaker identity of that time.
            AND COALESCE(identity_snapshot->>'bindingRevision','1')=$6
          ORDER BY revision DESC LIMIT 1`,
         [

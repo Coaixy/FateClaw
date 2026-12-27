@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from 'vitest';
 
 import type { UserPastedBoardInput } from '../../../features/chat/api';
 import {
@@ -377,22 +385,15 @@ describe('buildChatSessionStreamUrl', () => {
   });
 });
 
-function assertChatSessionSendOptionsTypes() {
-  void chatSessionsApi.send('s 1', '看看事业', {
-    inputKind: 'user_pasted_board',
-    pastedBoard,
-  });
+it('requires the pasted board and its input kind together', () => {
+  type Options = Parameters<typeof chatSessionsApi.send>[2];
+  type Kind = { inputKind: 'user_pasted_board' };
+  type Board = { pastedBoard: UserPastedBoardInput };
 
-  // @ts-expect-error pastedBoard is required for user_pasted_board input.
-  void chatSessionsApi.send('s 1', '看看事业', {
-    inputKind: 'user_pasted_board',
-  });
-
-  // @ts-expect-error pastedBoard is only valid with user_pasted_board input.
-  void chatSessionsApi.send('s 1', '看看事业', {
-    pastedBoard,
-  });
-}
+  expectTypeOf<Kind & Board>().toExtend<Options>();
+  expectTypeOf<Kind>().not.toExtend<Options>();
+  expectTypeOf<Board>().not.toExtend<Options>();
+});
 
 it('stops after bounded receipt lookups and reuses the saved board and ID on explicit retry', async () => {
   const { pendingSend, ReceiptPending } =

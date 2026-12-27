@@ -82,7 +82,6 @@ export async function withActiveConversationRequest<T>(
         (hasOwnerMemoryAudience(scope) || sharedClient)
       ) {
         const id = scope.subjectId.slice('client:'.length);
-        // An archived client no longer prefills tools; the conversation itself continues.
         const active = await db.query(
           'SELECT id FROM client_profiles WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL FOR SHARE',
           [id, scope.ownerUserId],

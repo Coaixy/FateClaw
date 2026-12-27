@@ -150,7 +150,6 @@ describe('admin memory HTTP routes', () => {
     { worker_concurrency: 33 },
     { extraction_model_id: 'official-disabled' },
     { extraction_model_id: 'missing-node' },
-    // One extraction call reserves 8000 input + 2000 output tokens; it could never fit.
     { daily_token_budget: 9_999 },
   ])(
     'rejects invalid policy settings or unavailable models before save: %j',

@@ -48,7 +48,6 @@ export function memoryReferenceKey(reference: MemoryReference): string {
   ]);
 }
 
-/** Hydrated text held only in process memory for the current request, keyed by reference. */
 export type RequestMemoryExcerpts = Map<string, MemoryExcerpt>;
 
 export function memoryUnavailable(
@@ -124,7 +123,6 @@ function parseHydration(value: unknown): MemoryHydration | undefined {
   };
 }
 
-/** Signed replies still cross a data boundary; only hydration may carry read text. */
 export function parseMemoryResult(
   value: unknown,
   mode: MemoryOperation['mode'],
@@ -152,7 +150,6 @@ export function parseMemoryResult(
     : memoryUnavailable();
 }
 
-/** A clear or reset between admission and this call makes the hydration belong to another context. */
 export function hydrationMatchesScope(
   hydration: MemoryHydration,
   scope: MemoryRequestScope,

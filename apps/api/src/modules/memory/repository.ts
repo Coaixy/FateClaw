@@ -47,7 +47,6 @@ export async function withMemoryTransaction<T>(
   }
 }
 
-/** One consistent snapshot without row locks, so recall never waits behind memory writers. */
 export async function withMemoryReadTransaction<T>(
   run: (db: pg.PoolClient) => Promise<T>,
   options: { timeoutMs?: number } = {},
@@ -79,8 +78,6 @@ export async function ensureOwnerMemoryScope(
   ownerUserId: string,
   db: DbQueryable = getDbPool(),
 ): Promise<MemoryScopeRow> {
-  // Established accounts already have both rows. Avoid two conflicting
-  // inserts on each read, admission and memory operation.
   const existing = await db.query<MemoryScopeRow>(
     `SELECT s.* FROM memory_scopes s JOIN memory_entities e ON e.scope_id=s.id AND e.id='self:'||$1
      WHERE s.owner_user_id=$1 AND s.actor_key='user:'||$1 AND s.parent_scope_id IS NULL`,
@@ -106,10 +103,6 @@ export async function ensureOwnerMemoryScope(
   return root;
 }
 
-/**
- * Serializes memory writers. NO KEY UPDATE, because FOR UPDATE also blocks the foreign-key checks
- * of chat admission inserting sources and jobs that reference the scope.
- */
 export async function lockMemoryRoot(
   scopeId: string,
   db: pg.PoolClient,
@@ -147,10 +140,6 @@ export function memorySettingsDto(root: MemoryScopeRow): MemorySettingsDto {
   };
 }
 
-/**
- * Freezes the request identity without locking the memory root. Subject or binding problems only
- * disable memory for this turn; apply-time epoch checks reject work admitted before a clear.
- */
 export async function createMemoryAdmissionScope(
   db: pg.PoolClient,
   args: {
@@ -345,7 +334,6 @@ export function hasOwnerMemoryAudience(scope: MemoryRequestScope): boolean {
   );
 }
 
-/** Shared reads name exactly the canonical root and the request's own space. */
 export async function readableMemorySpaces(
   scope: MemoryRequestScope,
   db: DbQueryable,
@@ -413,10 +401,6 @@ export async function assertMemorySubject(
     );
 }
 
-/**
- * Records an accepted user message and its extraction job. Authorization is deliberately left to
- * job application so admission cannot fail ordinary chat over memory state.
- */
 export async function captureMemorySource(
   db: DbQueryable,
   args: {
@@ -435,7 +419,6 @@ export async function captureMemorySource(
   const sourceRef = `${args.accountId}:${args.messageId}`;
   const hash = memoryHash(args.content);
   const id = memorySourceId(args.scope.scopeId, sourceRef, hash);
-  // Only history import can re-create a message the user already excluded; a new admission cannot.
   const excluded = args.backfillJobId
     ? await db.query(
         "SELECT 1 FROM memory_exclusions WHERE owner_user_id=$1 AND source_ref=$2 AND reason='source_excluded' AND (source_hash IS NULL OR source_hash=$3) LIMIT 1",
@@ -445,7 +428,6 @@ export async function captureMemorySource(
   const learningEnabled =
     !excluded.rows.length &&
     (Boolean(args.backfillJobId) || args.scope.learningEnabled);
-  // Recorded as already extracted, so neither recall of pending statements nor import revisits it.
   const nothingToLearn =
     args.interactiveAnswer || memorySourceHasNoStatement(args.content);
   const result = await db.query<MemorySourceRow>(
@@ -539,7 +521,6 @@ export async function queueMemoryJob(
   return rows[0].id;
 }
 
-/** `scopeId` is the memory space whose readers may find this text. */
 export async function indexMemoryText(
   db: DbQueryable,
   args: {
@@ -590,7 +571,6 @@ export async function indexMemoryText(
   }
 }
 
-/** Explicit backfill reauthorizes processing, never rewrites historical identity or evidence. */
 export async function reauthorizeMemorySourceForBackfill(
   db: pg.PoolClient,
   args: {
@@ -666,22 +646,16 @@ export async function revokeMemorySource(
   db: DbQueryable,
   sourceId: string,
 ): Promise<void> {
-  // The memory_source_excluded trigger revokes evidence, unsupported items, index rows and jobs.
   await db.query(
     'UPDATE memory_sources SET excluded_at=clock_timestamp() WHERE id=$1 AND excluded_at IS NULL',
     [sourceId],
   );
 }
 
-/** Must run in the bulk transaction; the per-row revocation triggers are suppressed there. */
 export async function beginBulkMemoryRemoval(db: DbQueryable): Promise<void> {
   await db.query("SELECT set_config('fateclaw.memory_bulk','on',true)");
 }
 
-/**
- * Set-based equivalent of the memory_message_changed and memory_source_* triggers for owners
- * whose messages were removed in bulk.
- */
 export async function reconcileRemovedMemorySources(
   db: DbQueryable,
   ownerUserIds: string[],
@@ -700,7 +674,6 @@ export async function reconcileRemovedMemorySources(
     "UPDATE memory_evidence SET revoked_at=clock_timestamp(),quote='' WHERE source_id=ANY($1::text[]) AND revoked_at IS NULL",
     [excluded],
   );
-  // Evidence of hard-deleted sources is already gone by cascade.
   await db.query(
     `UPDATE memory_items i SET status='forgotten',content='[来源已撤销]',updated_at=clock_timestamp()
      WHERE i.owner_user_id=ANY($1::text[]) AND i.status<>'forgotten'
@@ -787,7 +760,6 @@ export async function getCurrentMemorySource(
   return { ...source, content };
 }
 
-/** Explicit corrections and disputes are withheld; automatic changes retain their historical sources. */
 export async function memoryRecallSourceContent(
   source: MemorySourceRow & { content: string },
   db: DbQueryable = getDbPool(),
@@ -1174,7 +1146,6 @@ export async function memoryItemDto(
   return (await memoryItemDtos([item], db))[0];
 }
 
-// Attach evidence counts and source names for the whole page in one round trip.
 export async function memoryItemDtos(
   items: MemoryItemRow[],
   db: DbQueryable = getDbPool(),

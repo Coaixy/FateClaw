@@ -38,13 +38,6 @@ function buildToolTraceContent(args: {
   return args.path ? `${label}: ${args.path} ${suffix}` : `${label}${suffix}`;
 }
 
-/**
- * 将一次批量提交内累积的流式消息更新合并进当前消息列表。
- *
- * @param previous 当前消息列表。
- * @param updates 本次需要提交的最新消息快照，同一消息在入参中至多出现一次。
- * @returns 保持未变化消息引用稳定的新列表，便于消息行通过 memo 跳过历史重渲染。
- */
 export function mergeStreamingMessageUpdates(
   previous: Message[],
   updates: Message[],
@@ -113,7 +106,6 @@ export function useChatStreamMessages(
 
   const queueStreamingMessageUpdate = useCallback(
     (message: Message) => {
-      // 一个提交窗口内只保留每条流式消息的最后快照，避免模型 token 频率直接变成 React 提交频率。
       pendingStreamingUpdatesRef.current.set(message.id, message);
       if (streamingUpdateTimerRef.current !== null) return;
 
@@ -244,7 +236,6 @@ export function useChatStreamMessages(
         (item) => item.key === traceOptions.key,
       );
       if (!entry) {
-        // The tool can start before the pending thinking snapshot's 50 ms batch.
         flushStreamingMessageUpdates();
         entry = {
           key: traceOptions.key,

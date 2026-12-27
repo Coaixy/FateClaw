@@ -204,7 +204,6 @@ it('keeps an active execution in the drain when Redis redelivers its request', a
   nextPop.resolve(envelope);
   try {
     await running;
-    // Let drain settle if it lost the reference to the blocked execution.
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(requeue).toHaveBeenCalledWith(...envelope);
     expect(drained).toBe(false);

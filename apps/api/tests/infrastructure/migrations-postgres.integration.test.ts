@@ -7,7 +7,6 @@ import { runDatabaseMigrations } from '#infrastructure/migrations/runner';
 import { getAnnouncementPolls } from '#infrastructure/repositories/announcements-repository';
 import { memoryContentHash } from '#modules/memory/domain';
 
-// This opt-in connection must point to a disposable server with CREATE DATABASE permission.
 const connectionString = process.env.FATECLAW_TEST_MIGRATIONS_DATABASE_URL;
 
 describe.skipIf(!connectionString)(
@@ -133,7 +132,6 @@ describe.skipIf(!connectionString)(
       for (const { tablename } of rows) {
         const table = `public."${tablename.replaceAll('"', '""')}"`;
         const result = await client.query<{ fingerprint: string }>(`
-        -- Compare pre-upgrade payloads. New monotonic positions are checked separately.
         SELECT md5(COALESCE(jsonb_agg(CASE WHEN to_jsonb(t)->'closed_account_id'='null'::jsonb
           THEN to_jsonb(t)-'closed_account_id' ELSE to_jsonb(t)-'session_sequence' END ORDER BY (to_jsonb(t)-'session_sequence'-'closed_account_id')::text)::text, '[]')) AS fingerprint
         FROM ${table} t
@@ -167,8 +165,6 @@ describe.skipIf(!connectionString)(
       });
     }, 30000);
 
-    // The rehearsal command has restored a consistent local snapshot to the
-    // disposable cluster. Even here, migrate a clone, never the admin database.
     if (process.env.FATECLAW_TEST_V2_RESTORED === '1') {
       it('migrates the restored local snapshot twice without losing business records', async () => {
         await withDatabase(async (client) => {

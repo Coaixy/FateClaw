@@ -42,23 +42,11 @@ interface PastedBoardSheetProps {
   modelControl?: ReactNode;
 }
 
-/**
- * 渲染自贴盘面输入弹层。
- *
- * @param props.open 是否打开弹层。
- * @param props.initialContent 初始盘面原文，通常来自输入框或粘贴内容。
- * @param props.catalog 可选术数目录，用于提供类型候选。
- * @param props.submitBlockedMessage 提交被业务权限拦截时展示的提示；为空时按表单校验和提交流程继续。
- * @param props.onClose 关闭弹层回调；提交中会被阻止，避免丢失正在发送的盘面。
- * @param props.onSubmit 通过基础校验后的提交回调。
- */
-/** 自贴盘面表单草稿：类型与原文是同一份表单输入，打开弹层时一并重置。 */
 interface DraftState {
   category: string;
   content: string;
 }
 
-/** 草稿动作；'reset' 在弹层打开时一次性写入完整草稿快照，避免 effect 内多次 setState。 */
 type DraftAction =
   | { type: 'reset'; category: string; content: string }
   | { type: 'set-category'; value: string }
@@ -92,8 +80,6 @@ export function PastedBoardSheet({
     return catalog.map((item) => item.name);
   }, [catalog]);
 
-  // category/content 是同一份表单草稿（打开弹层时一并重置），合并到 reducer；
-  // submitting 是独立的异步提交生命周期，保持单独 state。
   const [draft, dispatchDraft] = useReducer(draftReducer, {
     category: retained?.category ?? categoryOptions[0] ?? '',
     content: retained?.content ?? initialContent,

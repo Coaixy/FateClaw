@@ -1,23 +1,29 @@
-# Documentation
+# LetFate V2 文档
 
-| Need | Document | Scope |
-| --- | --- | --- |
-| Review LetFate 2.0 | [Development build](letfate/implementation.md) · [Memory](memory.md) | UI, safeguards, local checks and pending rollout work |
-| Install, configure, run, or validate locally | [Local development](development.md) | Prerequisites, startup, model setup, and checks |
-| Deploy and isolate resident runtimes | [Runtime security](runtime-security.md) | Version compatibility, secret rotation and host isolation |
-| Change or consume internal HTTP APIs | [API reference](api-reference.md) | Routes, authentication, request and response contracts |
-| Review V2 backend boundaries | [V2 implementation](letfate/backend-refactor.md) | Owner-managed skills, metered billing, migration and verification |
-| Evaluate the V2 redesign | [Architecture](letfate/v2-architecture.md) · [Database inventory](letfate/v2-data-plan.md) · [Experiments](letfate/research/README.md) | Proposed changes, evidence, acceptance criteria and cutover |
-| Review pre-V2 membership | [Former entitlements](membership-entitlement-current.md) | Historical cycles and billing |
-| Review pre-V2 registration | [Registration invitations](registration-invites.md) | Paid-user allowances, single-use codes, refund accounting and owner controls |
-| Check public AI availability | [Public service status](service-status.md) | Six-hour shared probes, public results and resource bounds |
-| Manage public feedback | [Issues](issues.md) | Anonymous discussion, private attribution, moderation and abuse limits |
-| Publish operational notices | [Popup announcements](announcements.md) | Admin publishing, versioned user dialogs and browser dismissal |
-| Inspect V2 runtime defaults | [Runtime configuration](runtime-configuration.md) | Execution, maintenance, skills and owner controls |
-| Configure and diagnose paid models | [Official model pool](official-model-pool.md) | Supplier setup, capacity and diagnostics |
-| Review pre-V2 allowances | [Free model service](benefit-model-pool.md) | Separate pools, user allowance, shared upstream budgets, activation and status |
-| Change schema or generate a database baseline | [Database migrations](database-migrations.md) | Empty database bootstrap, existing database upgrades, and snapshot validation |
-| Review the retired external API | [Open API](open-api.md) | API keys, chart endpoints, and agent sessions |
-| Deploy the three apps | [Deployment](deployment-split.md) | API, user site, and admin site deployment |
-| Review historical WeChat data | [OpenClaw/iLink](openclaw-integration.md) | Retired integration and data retention |
-| Contribute or report a vulnerability | [Contributing](../CONTRIBUTING.md), [Security](../SECURITY.md) | Contribution and disclosure procedures |
+[项目首页](../README.md) · [快速开始](../README.md#快速开始) · [English](../README.md#english)
+
+## 使用和管理站点
+
+| 我想做什么 | 去哪里看 |
+| --- | --- |
+| 试算一卦、选盘追问、查看费用、分享 | [使用指南](letfate/README.md) |
+| 设置自动记忆、临时对话和个人偏好 | [记忆与隐私](memory.md) |
+| 配置对话模型、发布技能、回退版本、核对账单 | [站长手册](operations.md) |
+| 管理公告、投票和用户反馈 | [公告与投票](announcements.md) · [问题与建议](issues.md) |
+| 分辨模型连通性、API 就绪和对话运行状态 | [服务状态](service-status.md) |
+
+## 开发和部署
+
+| 我想做什么 | 去哪里看 |
+| --- | --- |
+| 本地启动、调试、运行测试 | [开发指南](development.md) |
+| 区分启动变量与前端构建参数 | [配置项](runtime-configuration.md) · [配置模板](../.env.example) |
+| 理解一轮请求如何执行、计费和恢复 | [执行架构](architecture.md) · [可执行场景](letfate/scenarios.json) |
+| 修改站内请求、排盘参数或流式事件 | [HTTP 与 WebSocket 接口](api-reference.md) · [共享类型](../packages/contracts/src/) |
+| 修改前端控件与交互 | [组件库](../packages/chat-ui/src/components/ui/README.md) |
+| 打包、安装和检查服务 | [部署指南](deployment-split.md) |
+| 从旧站迁移、演练中断恢复、核对历史表 | [数据库迁移](database-migrations.md) · [数据清单](letfate/v2-data-plan.md) |
+
+旧链接可能仍能打开跳转页，旧表也可能仍保留数据。判断服务能力时请查看 [HTTP 路由注册](../apps/api/src/interfaces/http/server.ts)、[站长权限](../apps/api/src/interfaces/http/admin-routes.ts)和本站实际发布的配置。
+
+[参与开发](../CONTRIBUTING.md) · [报告安全问题](../SECURITY.md)

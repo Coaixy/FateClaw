@@ -1,7 +1,5 @@
 import type { DatabaseMigration } from '#infrastructure/migrations/types';
 
-// A site skill has no consumer account and cannot be included in user shares.
-// Keep the existing immutable revision store and all historical ownership.
 export const siteSkillDraftsMigration: DatabaseMigration = {
   id: '0110_site_skill_drafts',
   description:

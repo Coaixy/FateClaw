@@ -27,7 +27,6 @@ import { issueReadMarkersMigration } from '#infrastructure/migrations/versions/0
 import { issuesRoutes, adminIssueRoutes } from '#interfaces/http/issues-routes';
 import { fixedWindowRateLimit } from '#interfaces/http/rate-limit';
 
-// Both endpoints must identify disposable stores; application configuration is never read.
 const databaseUrl = process.env.FATECLAW_TEST_ISSUES_DATABASE_URL;
 const redisUrl = process.env.FATECLAW_TEST_ISSUES_REDIS_URL;
 describe.skipIf(!databaseUrl || !redisUrl)(
@@ -558,7 +557,6 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         (await app.inject({ url: '/api/issues' })).json().unread_ids,
       ).toEqual([]);
 
-      // A later participant starts at the current timeline, and their comment needs an answer again.
       expect((await comment(first, 'carol')).statusCode).toBe(201);
       expect(await unread('carol')).toBe(0);
       expect(await awaiting()).toBe(2);

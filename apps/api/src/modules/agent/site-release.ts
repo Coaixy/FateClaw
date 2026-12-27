@@ -17,8 +17,6 @@ import {
 } from './release-config.js';
 export { releaseOverview } from './release-config.js';
 
-// The expensive sizing step uses a read-only snapshot. The short writer
-// transaction below checks the same version again under the writer locks.
 async function prepare(input: ReleaseInput) {
   const { plan, nodes, entries, current } = await transaction(async (db) => {
     await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -93,7 +91,6 @@ async function updateSkills(
   const ids = new Set(entries.map((s) => s.id));
   for (const s of prior.caps.skills)
     if (!ids.has(s.id)) await withdrawRelease(db, s.id);
-  // Clear displaced defaults before swapping them between two selected skills.
   await db.query(
     `UPDATE skill_routing SET is_default=false,revision=revision+1
    WHERE is_default AND (skill_id=ANY($1::text[]) OR chart=ANY($2::text[]))`,
@@ -169,8 +166,6 @@ export async function publishRelease(raw: unknown): Promise<SitePreview> {
     platform_skill_releases,platform_skill_trash,skill_global_config IN SHARE ROW EXCLUSIVE MODE`);
     const current = await live(db);
     if (current.version !== input.version) conflict('版本已更新');
-    // Capture a restorable baseline even for the first joint publish or a
-    // configuration that was previously edited by individual module.
     if (
       current.enabled &&
       current.plan.pool.nodes.some(

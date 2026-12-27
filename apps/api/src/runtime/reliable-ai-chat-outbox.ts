@@ -5,7 +5,6 @@ export function processingOutboxKey(queue: string): string {
   return `${queue}:processing`;
 }
 
-/** Keep the transport copy until the database delivery boundary succeeds. */
 export async function claimAiChatResult(
   queue: string,
   blocking?: Pick<Redis, 'blmove'>,
@@ -32,8 +31,6 @@ export async function quarantineAiChatResult(
   queue: string,
   raw: string,
 ): Promise<void> {
-  // Redis transactions do not roll back successful commands after a command error.
-  // A failed quarantine write must leave the processing copy available for retry.
   await getRedis().eval(
     `local pending = redis.call('lrange', KEYS[1], 0, -1)
      for _, value in ipairs(pending) do

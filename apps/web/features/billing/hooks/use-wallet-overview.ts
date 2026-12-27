@@ -18,8 +18,6 @@ interface Part<T> {
   failed: boolean;
 }
 
-// Each section settles independently. A late response must never replace a newer
-// refresh, or data belonging to a different sign-in.
 function useWalletPart<T>(
   owner: string,
   token: string | null,
@@ -41,9 +39,7 @@ function useWalletPart<T>(
     let value: T | undefined;
     try {
       value = await fetchPart();
-    } catch {
-      // Keep an older same-account value with an explicit stale indicator.
-    }
+    } catch {}
     if (seq.current !== id || !isAuthTokenSnapshotCurrent(token)) return;
     setState((old) => ({
       owner,

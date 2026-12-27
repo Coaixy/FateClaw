@@ -168,7 +168,6 @@ export function UserRow({
             </div>
           ) : detail ? (
             <div className="space-y-5">
-              {/* 身份信息条：展示完整 ID / 手机号，各自带一键复制（行头是 button，不能嵌套 button，故复制按钮放在此处） */}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-hairline bg-surface-card px-3 py-2 text-[12px]">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <span className="text-muted">ID</span>

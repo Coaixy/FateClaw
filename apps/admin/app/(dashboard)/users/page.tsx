@@ -63,8 +63,6 @@ export default function AdminUsersPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState(() => readInitialQueryValue('search'));
-  // 搜索即时化：输入框即时回显 search，真正驱动服务端重查的是 400ms 防抖后的 debouncedSearch，
-  // 保留原查询语义（仍按手机号/ID 服务端查），只把触发时机从「点查询/每次按键」改为停顿后自动触发。
   const debouncedSearch = useDebouncedValue(search, 400);
   const [page, setPage] = useState(readInitialPageValue);
   const [pageSize] = useState(50);
@@ -98,7 +96,6 @@ export default function AdminUsersPage() {
     }
   }, [page, pageSize, debouncedSearch]);
 
-  // 防抖后的搜索词变化时回到第 1 页；首跑跳过以免清掉深链中的 ?page=N
   const didMountSearchReset = useRef(false);
   useEffect(() => {
     if (!didMountSearchReset.current) {

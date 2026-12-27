@@ -20,7 +20,6 @@ export default function AdminLoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [checking, setChecking] = useState(true);
 
-  // 如果已有有效 key，直接跳转
   useEffect(() => {
     const saved = getAdminKey();
     if (!saved) {
@@ -31,7 +30,6 @@ export default function AdminLoginPage() {
     setRemember(hasPersistentAdminKey());
     admin
       .verify()
-      // 管理后台在静态导出部署下统一走整页跳转，避免依赖 App Router 的 txt 预取链路。
       .then((session) => replaceAdminDocument(session.home_path))
       .catch((err) => {
         if (isAdminUnauthorizedError(err)) {

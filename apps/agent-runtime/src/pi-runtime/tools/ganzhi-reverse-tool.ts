@@ -87,15 +87,6 @@ interface PiGanzhiReverseDetails {
   error?: string;
 }
 
-/**
- * 创建干支反推工具所需的依赖。
- *
- * 参数：
- * - requestScope：当前请求作用域。
- * - recordExecution：工具执行记录回调。
- *
- * 注意：反推必须限定公历年份范围，避免模型触发无界搜索。
- */
 export interface CreatePiGanzhiReverseToolOptions extends PiToolRuntimeOptions {}
 
 function normalizeParams(args: unknown): GanzhiReverseParams {
@@ -169,13 +160,6 @@ function validateInput(input: ReverseInput): string | undefined {
   return undefined;
 }
 
-/**
- * 创建 Pi 的干支反推工具。
- *
- * 参数：CreatePiGanzhiReverseToolOptions。
- * 返回：可注册到 Pi customTools 的 reverse_ganzhi 工具定义。
- * 注意：传入时柱时按四柱反推具体时间；不传时柱时按三柱反推日期。
- */
 export function createPiGanzhiReverseTool(
   options: CreatePiGanzhiReverseToolOptions,
 ): PiToolDefinition {

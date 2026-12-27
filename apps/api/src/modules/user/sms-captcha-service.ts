@@ -105,9 +105,6 @@ function hashClientIp(clientIp: string): string {
     .slice(0, 16);
 }
 
-/**
- * Redis key 只保留手机号哈希，避免把原始手机号直接落到基础设施层。
- */
 function hashPhoneNumber(phoneNumber: string): string {
   return crypto
     .createHash('sha256')
@@ -116,9 +113,6 @@ function hashPhoneNumber(phoneNumber: string): string {
     .slice(0, 16);
 }
 
-/**
- * 日志只记录脱敏手机号，便于排障但不暴露完整号码。
- */
 function maskPhoneNumber(phoneNumber: string): string {
   if (phoneNumber.length < 7) return '***';
   return `${phoneNumber.slice(0, 3)}****${phoneNumber.slice(-4)}`;
@@ -175,7 +169,6 @@ async function setOwnedSMSCaptchaSendLockTtl(
   lock: SMSCaptchaSendLock,
   ttlSeconds: number,
 ): Promise<void> {
-  // 只调整当前请求持有的锁，避免慢请求回滚时误删新请求已抢到的锁。
   await Promise.resolve()
     .then(() =>
       getRedis().eval(
@@ -269,7 +262,6 @@ async function recordSMSCaptchaVerifyFail(
     redis.expire(ipFailsKey, SMS_VERIFY_FAIL_WINDOW_SECONDS),
   ]);
 
-  // 手机号和 IP 分别独立计数，只要任一维度触发阈值就进入硬锁定。
   if (phoneFails >= SMS_VERIFY_PHONE_FAIL_LIMIT) {
     await redis.set(phoneLockKey, '1', 'EX', SMS_VERIFY_LOCK_SECONDS);
   }
@@ -297,7 +289,6 @@ async function clearSMSCaptchaVerifyFailState(
   );
 }
 
-// 统一复用一个 SDK client，避免每次请求都重复构造凭据对象。
 function getSMSClient(): SMSClient {
   if (smsClient) {
     return smsClient;
@@ -536,7 +527,6 @@ export async function sendSMSCaptcha(input: {
     throw error;
   }
 
-  // 验证码正文完全交给阿里云托管，本地只保留发送冷却锁，避免并发重复下发。
   await setOwnedSMSCaptchaSendLockTtl(sendLock, SMS_CAPTCHA_TTL_SECONDS);
 }
 

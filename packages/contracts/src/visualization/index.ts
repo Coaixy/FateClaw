@@ -27,7 +27,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-/** The same bounded, offline-only contract guards persistence and historical rendering. */
 export function parseVisualizationInput(
   value: unknown,
 ): VisualizationValidation {
@@ -283,7 +282,6 @@ export function visualizationReference(id: string): string {
   return `\`\`\`visualization\n${id}\n\`\`\``;
 }
 
-/** Match dedicated fenced blocks, respecting outer fences used in code examples. */
 function visualizationBlocks(
   content: string,
 ): Array<{ id: string; start: number; end: number }> {

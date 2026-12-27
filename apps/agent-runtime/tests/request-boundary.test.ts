@@ -121,7 +121,6 @@ describe('executeContainerInput user pasted board persistence', () => {
   });
 
   it('在请求中途报错时回传截至出错的真实 partial usage', async () => {
-    // 模拟:executePiRuntime 在跑了若干轮后抛错,error 上已挂载 partial usage。
     const partialUsage = {
       promptTokens: 1200,
       completionTokens: 340,
@@ -144,7 +143,6 @@ describe('executeContainerInput user pasted board persistence', () => {
     );
 
     expect(result.status).toBe('error');
-    // 出错前已消耗的 token 必须随 error 响应回传,供宿主按真实用量结算。
     expect(result.usage).toEqual(partialUsage);
   });
 

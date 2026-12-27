@@ -38,9 +38,6 @@ import {
   type EpayConfig,
 } from './epay-client.js';
 
-/**
- * 管理后台展示的充值支付配置。
- */
 export interface AdminRechargePaymentConfigDto {
   enabled: boolean;
   min_coins: string;
@@ -55,18 +52,12 @@ export interface AdminRechargePaymentConfigDto {
   updated_at: string;
 }
 
-/**
- * 管理后台提交的充值支付配置；回调地址由服务端生成，不要求客户端提交。
- */
 export type AdminRechargePaymentConfigInput = Omit<
   AdminRechargePaymentConfigDto,
   'updated_at' | 'notify_url' | 'return_url'
 > &
   Partial<Pick<AdminRechargePaymentConfigDto, 'notify_url' | 'return_url'>>;
 
-/**
- * 当前请求上下文推导出的充值回调地址。
- */
 export interface RechargeCallbackUrls {
   notifyUrl: string;
   returnUrl: string;
@@ -86,7 +77,6 @@ type EpayBaseConfig = Pick<
   | 'merchantKey'
 >;
 
-// 充值开关和支付密钥统一走数据库配置；回调地址由请求域名动态生成，不再人工维护。
 function resolveEpayBaseConfig(
   paymentConfig: RechargePaymentConfigRow,
 ): EpayBaseConfig | null {
@@ -161,7 +151,6 @@ function parseRechargeAmount(
   const minCoins = Number(paymentConfig.min_coins);
   const maxCoins = Number(paymentConfig.max_coins);
 
-  // 用户创建订单时校验充值区间；支付平台回查金额只做格式和一致性校验。
   if (
     opts.enforceRange !== false &&
     (amountCoins < minCoins || amountCoins > maxCoins)
@@ -171,7 +160,6 @@ function parseRechargeAmount(
 
   return {
     amountCoins,
-    // 易支付的 money 字段要求金额字符串，这里只在支付适配层保留两位格式。
     providerMoney: amountCoins.toFixed(2),
   };
 }
@@ -188,7 +176,6 @@ function isSuccessfulEpayNotification(
   const status = payload.status;
   if (status?.trim() === '1') return true;
 
-  // 易支付异步通知使用 trade_status，查单接口才返回 status=1。
   return payload.trade_status?.trim().toUpperCase() === 'TRADE_SUCCESS';
 }
 
@@ -225,9 +212,6 @@ function validateProviderAmount(
   return ok(null);
 }
 
-/**
- * 将数据库充值配置转换为管理端 DTO。
- */
 export function toAdminRechargePaymentConfigDto(
   row: RechargePaymentConfigRow,
   callbackUrls: RechargeCallbackUrls,
@@ -247,9 +231,6 @@ export function toAdminRechargePaymentConfigDto(
   };
 }
 
-/**
- * 读取管理端充值配置，并附带服务端生成的回调地址。
- */
 export async function getAdminRechargePaymentConfig(
   callbackUrls: RechargeCallbackUrls,
 ): Promise<AdminRechargePaymentConfigDto> {
@@ -259,9 +240,6 @@ export async function getAdminRechargePaymentConfig(
   );
 }
 
-/**
- * 更新管理端充值配置；回调地址由服务端生成后写入数据库用于兼容旧字段。
- */
 export async function updateAdminRechargePaymentConfig(
   input: AdminRechargePaymentConfigInput,
   callbackUrls: RechargeCallbackUrls,
@@ -281,9 +259,6 @@ export async function updateAdminRechargePaymentConfig(
   return toAdminRechargePaymentConfigDto(saved, callbackUrls);
 }
 
-/**
- * 为当前用户创建充值单，并向易支付创建支付会话。
- */
 export async function createRechargeOrderForUser(input: {
   userId: string;
   amountCoins: unknown;
@@ -365,9 +340,6 @@ export async function createRechargeOrderForUser(input: {
   }
 }
 
-/**
- * 查询用户最近的充值订单。
- */
 export async function listRechargeOrdersForUser(
   userId: string,
 ): Promise<ServiceResult<RechargeOrderDto[]>> {
@@ -378,9 +350,6 @@ export async function listRechargeOrdersForUser(
   return ok(toRechargeOrdersDto(await listRechargeOrdersByUserId(user.id, 20)));
 }
 
-/**
- * 查询用户充值统计汇总。
- */
 export async function getRechargeStatsForUser(
   userId: string,
 ): Promise<ServiceResult<RechargeStatsDto>> {
@@ -391,9 +360,6 @@ export async function getRechargeStatsForUser(
   return ok(toRechargeStatsDto(await getRechargeStatsByUserId(user.id)));
 }
 
-/**
- * 用户支付完成后主动查询平台状态，并在已支付时补偿入账。
- */
 export async function syncRechargeOrderForUser(input: {
   userId: string;
   tradeId: string;
@@ -457,9 +423,6 @@ export async function syncRechargeOrderForUser(input: {
   }
 }
 
-/**
- * 处理易支付异步通知，验签、校验金额并幂等入账。
- */
 export async function handleRechargeNotification(
   rawPayload: unknown,
 ): Promise<ServiceResult<RechargeOrderDto>> {

@@ -26,9 +26,6 @@ const alertToneIcon: Record<AdminAlertTone, LucideIcon> = {
   info: Info,
 };
 
-/**
- * 管理后台通用页头，统一标题、说明、统计信息和右侧操作位。
- */
 export function AdminPageHeader({
   icon: Icon,
   title,
@@ -59,9 +56,6 @@ export function AdminPageHeader({
   );
 }
 
-/**
- * 管理后台通用提示条，用于展示错误、成功、警告和说明信息。
- */
 export function AdminAlert({
   tone,
   children,
@@ -80,9 +74,6 @@ export function AdminAlert({
   );
 }
 
-/**
- * 管理后台通用加载占位，避免每个页面重复 spinner 样式。
- */
 export function AdminLoadingState({ label = '加载中' }: { label?: string }) {
   return (
     <div className="flex items-center justify-center gap-2 py-20 text-[13px] text-muted">
@@ -92,9 +83,6 @@ export function AdminLoadingState({ label = '加载中' }: { label?: string }) {
   );
 }
 
-/**
- * 管理后台通用空状态，用于列表无数据或筛选无结果。
- */
 export function AdminEmptyState({
   icon: Icon,
   title,
@@ -115,9 +103,6 @@ export function AdminEmptyState({
   );
 }
 
-/**
- * 管理后台通用分页控件，统一上一页、下一页和范围文案。
- */
 export function AdminPagination({
   rangeLabel,
   pageLabel,
@@ -165,9 +150,6 @@ export function AdminPagination({
   );
 }
 
-/**
- * 管理后台通用筛选区，统一筛选标题和响应式内容布局。
- */
 export function AdminFilterSection({
   icon: Icon,
   title,

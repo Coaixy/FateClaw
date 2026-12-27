@@ -35,7 +35,6 @@ import { importLegacySkillContent } from '#modules/skills/legacy-skill-import';
 import { SkillRevisionConflictError } from '#modules/skills/skill-errors';
 import { closeAgentDb } from '../../../agent-runtime/src/agent-db.js';
 
-// The opt-in server must be disposable and allow CREATE DATABASE; no workspace .env is loaded.
 const connectionString = process.env.FATECLAW_TEST_MIGRATIONS_DATABASE_URL;
 
 describe.skipIf(!connectionString)(

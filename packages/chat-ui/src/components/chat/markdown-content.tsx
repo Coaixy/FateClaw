@@ -44,7 +44,6 @@ function createComponents(isBot: boolean, complete = true): Components {
     p: ({ children }) => (
       <FlowParagraph growing={isBot && !complete}>{children}</FlowParagraph>
     ),
-    // Keep answer headings in the body face and scale them with the reading text.
     h1: ({ children }) => (
       <h1 className="font-sans text-[1.35em] font-semibold leading-normal mb-3 mt-6 first:mt-0">
         {children}
@@ -115,7 +114,6 @@ function createComponents(isBot: boolean, complete = true): Components {
         .join('')
         .trim();
       if (!diagram) return <VisualizationReference artifactId={source} />;
-      // Never feed an incomplete, growing diagram into the layout engine.
       return complete ? (
         <MarkdownDiagram source={source}>{example}</MarkdownDiagram>
       ) : (
@@ -228,8 +226,6 @@ export const MarkdownContent = memo(function MarkdownContent({
   isBot,
   isStreaming = false,
 }: MarkdownContentProps) {
-  // Historical answers need one document pass; only growing answers benefit
-  // from retaining independent blocks between stream updates.
   const blocks = useMemo(
     () =>
       isStreaming

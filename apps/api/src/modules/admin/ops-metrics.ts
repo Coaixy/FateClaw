@@ -6,8 +6,6 @@ export const metricsQuery = z
   .strict();
 export async function opsMetrics(days: number) {
   const db = getDbPool();
-  // Rank across all prior activity, then restrict the reporting window.
-  // An answer to a question card is counted separately from a free follow-up.
   const {
     rows: [row],
   } = await db.query(

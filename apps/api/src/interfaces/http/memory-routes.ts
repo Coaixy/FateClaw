@@ -91,7 +91,6 @@ const backfill = z
       Date.parse(value.from) <= Date.parse(value.to),
   );
 
-/** Keep user content and database diagnostics out of HTTP errors and logs. */
 export function registerMemoryHttpErrors(app: FastifyInstance): void {
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof MemoryError)

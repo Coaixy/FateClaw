@@ -21,7 +21,6 @@ export async function readProfile(db: DbQueryable = getDbPool()) {
 export async function captureCapabilities(
   db: DbQueryable,
 ): Promise<AgentCapabilities> {
-  // One MVCC snapshot. No skill files, provider keys or user subscriptions here.
   const {
     rows: [row],
   } = await db.query<{

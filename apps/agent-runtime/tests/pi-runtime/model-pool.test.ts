@@ -1381,7 +1381,7 @@ describe('V2 provider tools and board receipts', () => {
         turn.sessionBoardContexts
           ?.filter((board) => board.isCurrent)
           .map((b) => b.sourceMessageId),
-      ).toEqual(['earlier-draw']); // the incoming snapshot is immutable
+      ).toEqual(['earlier-draw']);
     },
   );
   it.each(['anthropic-messages', 'openai-completions'] as const)(
@@ -1452,8 +1452,6 @@ describe('V2 provider tools and board receipts', () => {
       });
       expect(bodies).toHaveLength(2);
       expect(JSON.stringify(bodies[0].messages)).toContain('起一个奇门盘');
-      // The provider must see the closing instructions too, even when a
-      // visualization tool has a long list of format-specific guidelines.
       const sent = JSON.stringify(bodies[0]);
       expect(sent).toContain('不再推荐起盘或索取生辰');
       expect(sent).toContain('取消起盘仅表示不新建盘面');

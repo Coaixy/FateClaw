@@ -31,7 +31,6 @@ const OFFICIAL_PAIPAN_FORMATTERS: Record<string, PaipanFormatter> = {
   'ziwei-paipan': formatZiweiPaipan,
 };
 
-/** 根据系统排盘 skill 名称选择专用 formatter，并保留通用兜底。 */
 export function formatOfficialPaipan(
   skill: string,
   artifactData: unknown,

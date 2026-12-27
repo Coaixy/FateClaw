@@ -7,12 +7,6 @@ import {
 import { agentResultQueue } from '@fateclaw/contracts/agent';
 import { decodeRuntimeIpc, encodeRuntimeIpc } from './ipc-security.js';
 import { InvalidRuntimeIpcError } from '@fateclaw/contracts/runtime-ipc';
-/**
- * Recover abandoned AI Chat transport work. Durable admissions own execution
- * recovery; legacy expired inbox requests atomically enqueue a failure before
- * removal. Results remain in a processing list until database delivery succeeds.
- * WeChat outboxes are excluded because external sends are not safely replayable.
- */
 
 import { sendOpsAlert } from '#infrastructure/alerts';
 import { acquireRedisWorkerLock, getRedis } from '#infrastructure/redis';
@@ -33,29 +27,16 @@ import {
   type PendingInboxRequest,
 } from './ipc-payloads.js';
 
-/** 巡检运行间隔：每 1 分钟一次。 */
 const SWEEP_INTERVAL_MS = 60 * 1000;
-/** 告警阈值：堆积超过此时长只记日志，不动数据（从超时链导出）。 */
 const WARN_THRESHOLD_MS = INBOX_STALL_WARN_MS;
-/**
- * 自动清理阈值：从超时链派生（daemon 请求绝对上限 + 余量），避免误杀
- * "排在一条慢请求后面、暂时还没轮到"的正常消息。
- */
 const FAIL_THRESHOLD_MS = INBOX_STALL_FAIL_MS;
 const SWEEP_LOCK_KEY = 'inbox-stall-sweep:worker-lock';
-/** 多实例分布式锁 TTL，略小于运行间隔，避免锁在下一轮开始前还没释放。 */
 const SWEEP_LOCK_TTL_MS = 55 * 1000;
 const INBOX_SCAN_MATCH = 'ipc:*:inbox*';
 const AI_CHAT_OUTBOX_SCAN_MATCH = 'ipc:*:ai-chat:outbox';
 const SCAN_COUNT = 200;
-/**
- * 单个队列单轮最多清理的消息数：正常堆积（实测几十条）一轮即可清空；上限用于
- * 防止极端堆积时单队列清理耗时超过锁 TTL（`SWEEP_LOCK_TTL_MS`）导致锁在处理
- * 途中过期，剩余的留到下一轮继续。
- */
 const MAX_CLEANUP_PER_QUEUE_PER_SWEEP = 200;
 
-/** daemon 心跳 key 前缀（写入方见 apps/agent-runtime/src/daemon.ts）。 */
 const AGENT_HEARTBEAT_KEY_PREFIX = 'agent:heartbeat:';
 
 let timer: NodeJS.Timeout | null = null;
@@ -72,8 +53,6 @@ interface StaleInboxPayload {
   timestamp?: unknown;
 }
 
-// Historical inboxes can contain non-chat envelopes. Only recover a recognized
-// web turn with a stable session and request identity.
 function isRecoverableAiChatInboxPayload(payload: StaleInboxPayload): boolean {
   return (
     payload.type === 'chat' &&
@@ -85,7 +64,6 @@ function isRecoverableAiChatInboxPayload(payload: StaleInboxPayload): boolean {
   );
 }
 
-/** 按 MATCH 模式扫描 Redis keyspace，游标分批直到遍历完。 */
 async function scanKeys(match: string): Promise<string[]> {
   const keys: string[] = [];
   let cursor = '0';
@@ -103,11 +81,6 @@ async function scanKeys(match: string): Promise<string[]> {
   return keys;
 }
 
-/**
- * 从 inbox 队列 key 解析 accountId。
- * 形如 `ipc:{accountId}:inbox` / `ipc:{accountId}:inbox:member`；
- * accountId 自身可含冒号（如 `web:{userId}`），故用前后缀剥离而非 split。
- */
 function accountIdFromInboxKey(queueKey: string): string | null {
   if (!queueKey.startsWith('ipc:')) return null;
   const body = queueKey.slice('ipc:'.length);
@@ -120,9 +93,6 @@ function accountIdFromInboxKey(queueKey: string): string | null {
   return null;
 }
 
-/**
- * 从 ai-chat outbox 队列 key 解析 accountId（`ipc:{accountId}:ai-chat:outbox`）。
- */
 function accountIdFromAiChatOutboxKey(queueKey: string): string | null {
   if (!queueKey.startsWith('ipc:')) return null;
   const body = queueKey.slice('ipc:'.length);
@@ -130,12 +100,6 @@ function accountIdFromAiChatOutboxKey(queueKey: string): string | null {
   return body.slice(0, -':ai-chat:outbox'.length) || null;
 }
 
-/**
- * 查询指定账号的本地 agent-runtime 是否有存活心跳。
- *
- * @param accountId 运行时账号 ID。
- * @returns 心跳 key 存在（TTL 未过期）时返回 true。
- */
 async function hasAgentHeartbeat(accountId: string): Promise<boolean> {
   const value = await getRedis().get(
     `${AGENT_HEARTBEAT_KEY_PREFIX}${accountId}`,
@@ -143,11 +107,6 @@ async function hasAgentHeartbeat(accountId: string): Promise<boolean> {
   return value !== null;
 }
 
-/**
- * 原子弹出：只有队尾仍是给定的原始字符串时才 RPOP。
- * 避免"巡检读到陈旧消息"和"消费者恰好这时候复活开始消费"之间的竞态——
- * 弹出的必须确认还是同一条消息，不能盲目 RPOP 队尾。
- */
 async function popIfStillTail(
   queueKey: string,
   expectedRaw: string,
@@ -166,11 +125,6 @@ async function popIfStillTail(
 }
 
 async function sweepInboxQueue(queueKey: string): Promise<void> {
-  // 连续清理队尾（RPOP 端 = 最久未消费）所有已超清理阈值的消息：消费者掉线时
-  // 单个队列可能堆积几十条，若每轮只处理一条，N 条要 N 个巡检周期（分钟级）才清完，
-  // 恢复太慢。因此这里对同一队列连续处理，直到遇到不该动的消息（未超阈值/脏数据/
-  // 非站内 AI Chat 形状/队尾被消费者取走）就停下。每次只从队尾读一条，并用
-  // popIfStillTail 原子确认后再弹出，绝不盲目 RPOP，避免和恰好复活的消费者踩踏。
   let cleaned = 0;
   while (cleaned < MAX_CLEANUP_PER_QUEUE_PER_SWEEP) {
     const tail = await getRedis().lrange(queueKey, -1, -1);
@@ -181,7 +135,6 @@ async function sweepInboxQueue(queueKey: string): Promise<void> {
     try {
       const account = accountIdFromInboxKey(queueKey);
       if (!account) return;
-      // Expired input is inspected only to retire its transport copy, never executed.
       payload = JSON.parse(
         decodeRuntimeIpc(account, queueKey, raw, true),
       ) as StaleInboxPayload;
@@ -197,7 +150,6 @@ async function sweepInboxQueue(queueKey: string): Promise<void> {
         : NaN;
     if (!Number.isFinite(timestampMs)) return;
     const ageMs = Date.now() - timestampMs;
-    // 队尾是最久的一条；它都没到告警阈值，前面（更新的）更不可能到，结束本队列。
     if (ageMs < WARN_THRESHOLD_MS) return;
 
     if (ageMs < FAIL_THRESHOLD_MS) {
@@ -205,8 +157,6 @@ async function sweepInboxQueue(queueKey: string): Promise<void> {
         { queueKey, requestId: payload.requestId, ageMs },
         'AI Chat: inbox 队列消息堆积超过告警阈值，尚未到自动清理阈值',
       );
-      // 心跳升级：有堆积且 runtime 心跳缺失 → runtime 已掉线，无需干等清理阈值，
-      // 立即发运维告警（告警模块内部按 kind 节流，不会每轮轰炸）。
       const accountId = accountIdFromInboxKey(queueKey);
       if (accountId && !(await hasAgentHeartbeat(accountId))) {
         void sendOpsAlert({
@@ -216,7 +166,7 @@ async function sweepInboxQueue(queueKey: string): Promise<void> {
           context: { queueKey, accountId, ageMs },
         });
       }
-      return; // 最久的一条尚未到清理阈值，本队列本轮无可清理
+      return;
     }
 
     if (!isRecoverableAiChatInboxPayload(payload)) {
@@ -224,19 +174,16 @@ async function sweepInboxQueue(queueKey: string): Promise<void> {
         { queueKey, requestId: payload.requestId, ageMs, type: payload.type },
         'AI Chat: inbox 队列消息堆积超过清理阈值，但不是可识别的站内 AI Chat 消息，跳过自动清理',
       );
-      // 微信等非 AI Chat 消息不能代处理（有发信副作用），但堆到清理阈值本身就是
-      // 消费停滞的强信号，升级为运维告警而不是只留一行 warn 日志。
       void sendOpsAlert({
         kind: 'inbox_stall_unrecoverable',
         title: 'inbox 消息堆积超过清理阈值且无法自动清理',
         detail: `队列 ${queueKey} 队尾消息（type=${String(payload.type)}）已堆积 ${Math.round(ageMs / 60_000)} 分钟`,
         context: { queueKey, requestId: payload.requestId, ageMs },
       });
-      return; // 不能安全清理的消息挡在队尾，不能越过它去动后面的，本队列到此为止
+      return;
     }
 
     if (typeof payload.executionId === 'string') {
-      // Durable admission owns recovery; this expired Redis copy must not finalize usage.
       if (!(await popIfStillTail(queueKey, raw))) return;
       cleaned += 1;
       continue;
@@ -262,7 +209,6 @@ async function sweepInboxQueue(queueKey: string): Promise<void> {
       error: `inbox 消息堆积超过 ${Math.round(FAIL_THRESHOLD_MS / 60_000)} 分钟未被消费，判定为处理超时`,
       reasonCode: 'inbox_stall_timeout',
     });
-    // Persist the failure envelope before removing the legacy inbox copy.
     const moved = await getRedis().eval(
       `
       if redis.call('LINDEX', KEYS[1], -1) ~= ARGV[1] then return 0 end
@@ -305,14 +251,12 @@ async function sweepInboxQueue(queueKey: string): Promise<void> {
     cleaned += 1;
   }
 
-  // 达到单轮上限仍未清空：剩余留待下一轮，避免单队列清理耗时超过锁 TTL。
   logger.warn(
     { queueKey, cleaned },
     'AI Chat: inbox 单队列单轮清理达到上限，剩余留待下一轮继续',
   );
 }
 
-/** Retry orphaned deliveries without removing their transport copy before commit. */
 async function sweepAiChatOutboxQueue(queueKey: string): Promise<void> {
   const accountId = accountIdFromAiChatOutboxKey(queueKey);
   if (!accountId) return;
@@ -330,19 +274,20 @@ async function sweepAiChatOutboxQueue(queueKey: string): Promise<void> {
       ? processing
       : await getRedis().lrange(queueKey, -1, -1);
     if (!tail.length) return;
+    let timestamp: number;
     try {
-      const timestamp = Date.parse(
+      timestamp = Date.parse(
         JSON.parse(decodeRuntimeIpc(accountId, queueKey, tail[0])).timestamp,
       );
-      if (
-        !processing.length &&
-        Number.isFinite(timestamp) &&
-        Date.now() - timestamp < AI_CHAT_OUTBOX_ORPHAN_MS
-      )
-        return;
     } catch {
-      /* Invalid envelopes move to quarantine below. */
+      timestamp = Number.NaN;
     }
+    if (
+      !processing.length &&
+      Number.isFinite(timestamp) &&
+      Date.now() - timestamp < AI_CHAT_OUTBOX_ORPHAN_MS
+    )
+      return;
     const raw = await claimAiChatResult(queueKey);
     if (raw === null) return;
     let payload: unknown;
@@ -379,9 +324,6 @@ async function sweepAiChatOutboxQueue(queueKey: string): Promise<void> {
   }
 }
 
-/**
- * 跑一轮巡检。错误逐个队列吞掉，单个队列失败不影响其余队列继续巡检。
- */
 export async function runInboxStallSweepOnce(): Promise<void> {
   if (running) {
     logger.debug('inbox 堆积巡检仍在运行，跳过本轮');
@@ -431,7 +373,6 @@ export async function runInboxStallSweepOnce(): Promise<void> {
   }
 }
 
-/** 启动 inbox/outbox 堆积巡检后台任务。 */
 export function startInboxStallSweeper(): void {
   if (timer) {
     logger.warn('inbox 堆积巡检任务已在运行，跳过重复启动');
@@ -446,18 +387,13 @@ export function startInboxStallSweeper(): void {
     },
     '启动 inbox/outbox 堆积巡检后台任务',
   );
-  runInboxStallSweepOnce().catch(() => {
-    /* 错误已在 runInboxStallSweepOnce 内部 logger.warn */
-  });
+  runInboxStallSweepOnce().catch(() => {});
   timer = setInterval(() => {
-    runInboxStallSweepOnce().catch(() => {
-      /* 同上 */
-    });
+    runInboxStallSweepOnce().catch(() => {});
   }, SWEEP_INTERVAL_MS);
   timer.unref();
 }
 
-/** 停止 inbox 堆积巡检任务，用于测试或优雅关闭。 */
 export function stopInboxStallSweeper(): void {
   if (timer) {
     clearInterval(timer);

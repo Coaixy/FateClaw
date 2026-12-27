@@ -9,7 +9,6 @@ const DRAIN_INTERVAL_MS = 50;
 
 type Listener = { send: (message: string) => void; disconnect: () => void };
 
-/** One subscriber per API instance; channel membership follows live sockets. */
 export class StreamSubscriptions {
   private subscriber?: Redis;
   private connected?: Promise<void>;
@@ -30,7 +29,6 @@ export class StreamSubscriptions {
       subscriber.on('error', (err) =>
         logger.warn({ err }, 'Chat stream subscriber error'),
       );
-      // Pub/sub has no replay. Reconnect browsers so polling reconciles any gap.
       subscriber.on('close', () => {
         for (const listeners of this.channels.values()) {
           for (const listener of [...listeners]) listener.disconnect();
@@ -113,7 +111,6 @@ export class StreamSubscriptions {
       for (const listener of [...listeners]) listener.disconnect();
     }
     this.channels.clear();
-    // Shutdown must not wait for Redis to become reachable again.
     this.subscriber?.disconnect();
   }
 }
@@ -176,7 +173,6 @@ export function attachStreamSocket(
       return;
     }
     const key = `${event.requestId}:${event.turnIndex}:${event.type}`;
-    // Only replace the same full snapshot; never reorder turn/tool/final boundaries.
     if (pending && pending.key !== key) {
       stop();
       return;

@@ -417,7 +417,6 @@ describe('createPiCustomTools', () => {
         })),
       },
     };
-    // A large UI object fits in the detail budget only without indentation.
     expect(JSON.stringify(board.artifactData, null, 2).length).toBeGreaterThan(
       8000,
     );

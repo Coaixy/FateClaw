@@ -231,7 +231,6 @@ it('keeps interactive questions exclusive to the latest settled reply in an edit
   expect(renderMessages([reply, { ...reply, id: 'a', is_bot_message: false }], false, options)).not.toContain('interact');
 });
 
-/** 渲染带中文多语言上下文的消息列表，供折叠态断言使用。 */
 function renderMessages(
   messages: Message[],
   sending = false,
@@ -254,7 +253,6 @@ function renderMessages(
   );
 }
 
-/** 创建测试所需的最小机器人消息。 */
 function createMessage({
   id,
   content,

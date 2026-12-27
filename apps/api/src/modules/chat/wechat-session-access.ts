@@ -67,7 +67,6 @@ async function withWechatSessionAccess<T>(
       "INSERT INTO memory_entities(id,owner_user_id,scope_id,kind,name) VALUES($1,$2,$3,'sender','微信联系人') ON CONFLICT(id) DO NOTHING",
       [`sender:${memoryHash(actorKey)}`, identity.userId, scope.id],
     );
-    // QR metadata identifies the account; only an explicit current binding grants owner history.
     const canReadOwnerSessions =
       scope.bound_subject_id === `self:${identity.userId}` &&
       scope.share_subject_memory &&

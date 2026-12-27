@@ -54,7 +54,6 @@ interface DirectPaipanPreviewRecord {
   requestSummary: string;
   sessionTitle: string;
   skillContextEntry: SkillContextEntryDto;
-  /** 预览时关联的客户档案 id；提交为新会话时回填到会话。 */
   clientId: string | null;
   createdAt: string;
   expiresAt: string;
@@ -168,7 +167,6 @@ async function loadDirectPaipanPreviewRecord(
     ) {
       return null;
     }
-    // 兼容历史缓存记录：旧记录没有 clientId 字段，按未关联客户处理。
     return { ...parsed, clientId: parsed.clientId ?? null };
   } catch {
     return null;
@@ -200,10 +198,6 @@ function previewCommitResponse(
   return fail(410, PREVIEW_EXPIRED_MESSAGE);
 }
 
-/**
- * 获取当前可用的直接排盘目录。
- * userId 为空时只返回公共排盘能力；传入用户时可包含用户可见的扩展能力。
- */
 export async function listDirectPaipanCatalogForOwnedUser(
   userId?: string,
 ): Promise<ServiceResult<PaipanCatalogItemDto[]>> {
@@ -211,13 +205,6 @@ export async function listDirectPaipanCatalogForOwnedUser(
   return ok(catalog);
 }
 
-/**
- * 执行直接排盘预览，并把预览结果写入短期缓存。
- * userId 为空时按游客预览保存，后续提交会凭不可猜测的 previewId 绑定到登录用户。
- *
- * @remarks 传入 clientId 时（需登录）用客户档案生辰预填排盘输入，本轮输入优先；
- *          clientId 会随预览记录保存，提交为新会话时回填到会话。
- */
 export async function previewDirectPaipanForOwnedUser(args: {
   revisionOf?: { sessionId: string; messageId: string };
   userId?: string;
@@ -251,7 +238,6 @@ export async function previewDirectPaipanForOwnedUser(args: {
     ? getWebChatRuntimeId(args.userId)
     : getWebChatRuntimeId('public-preview');
 
-  // 客户档案预填仅在登录用户携带 clientId 时生效；游客预览忽略 clientId。
   const effectiveClientId = args.userId ? args.clientId : undefined;
   const effectiveInput = effectiveClientId
     ? await applyClientProfilePrefill(
@@ -345,7 +331,6 @@ async function commitStoredPreview(
 
   const preview = await loadDirectPaipanPreviewRecord(previewId);
   if (!preview) {
-    // A concurrent submit can commit and evict Redis after the first receipt read.
     return previewCommitResponse(
       await findDirectPaipanCommit(previewId, userId, undefined, destination),
     );
@@ -419,14 +404,6 @@ async function commitStoredPreview(
   return ok(toCommitResponse(result.data));
 }
 
-/**
- * 将直接排盘结果写入用户会话。
- * 从预览提交时会校验已绑定预览的归属；游客预览则在提交时归属到当前登录用户。
- *
- * @param userId 当前登录用户 ID。
- * @param request 提交请求体。
- * @param clientId 关联的客户档案 id；新会话时绑定到会话，当前会话提交时用于生辰预填。
- */
 export async function commitDirectPaipanForOwnedUser(
   userId: string,
   request: PaipanCommitRequestDto,
@@ -487,7 +464,6 @@ export async function commitDirectPaipanForOwnedUser(
   }
 
   try {
-    // 当前会话提交：优先用本次携带的 clientId，否则沿用会话已绑定的客户做生辰预填。
     const prefillClientId =
       clientId ?? sessionResult.data.client_id ?? undefined;
     const effectiveInput = prefillClientId

@@ -26,7 +26,6 @@ describe('mergeStreamingMessageUpdates', () => {
   });
 });
 
-/** 创建流式合并测试使用的最小消息。 */
 function createMessage(id: string, content: string): Message {
   return {
     id,

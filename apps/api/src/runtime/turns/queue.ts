@@ -37,8 +37,6 @@ export interface SharedTurn extends DurableRequest {
   result: ResponseIpcPayload | null;
 }
 export const MAX_ACTIVE_TURNS = 8;
-// Two slots stay available for short turns. After 15 seconds, oldest-first
-// promotion overrides class and owner preference, within the hard limits.
 export const MAX_COMPLEX_TURNS = 6;
 
 export async function activeRequest(
@@ -59,8 +57,6 @@ export async function cancelTurn(
   sessionId: string,
   requestId?: string,
 ) {
-  // Compatibility for already open pages with no turn id: bind once to the
-  // visible request. A second statement may never cancel its successor.
   const id = requestId ?? (await activeRequest(sessionId, ownerId));
   if (!id) return;
   await getDbPool().query(
@@ -74,8 +70,6 @@ export async function cancelTurn(
   );
 }
 
-// A short cluster-wide claim lock protects counts across API instances. No
-// database lock survives the return from this function or spans model I/O.
 export async function claimTurn(): Promise<SharedTurn | undefined> {
   return transaction(async (db) => {
     const {
@@ -163,8 +157,6 @@ export async function commitResult(
       [id, row.execution_id, row.execution_epoch],
     );
     if (!lock) return false;
-    // Plain-text tool syntax is never a valid response or a receipt.
-    // Reject it before storage, settlement, streaming and history can diverge.
     const malformed =
       answer?.publicReasonCode === 'invalid_output' ||
       hasToolMarkup(answer?.text ?? '') ||
@@ -194,8 +186,6 @@ export async function commitResult(
               : answer?.publicReasonCode === 'invalid_chart'
                 ? 'invalid_chart'
                 : reason;
-    // A dispatch without a receipt is not evidence of no spend. It remains
-    // visible for provider reconciliation and must never initiate a replay.
     await db.query(
       `UPDATE provider_usage SET attempt_status='unknown',finished_at=clock_timestamp()
     WHERE request_id=$1 AND attempt_status='dispatching'`,

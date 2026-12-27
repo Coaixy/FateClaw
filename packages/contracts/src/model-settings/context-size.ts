@@ -22,9 +22,6 @@ const overhead: Record<
   'anthropic-messages': { base: 208, message: 12, tool: 22, factor: 1.22 },
   'google-generative-ai': { base: 112, message: 10, tool: 16, factor: 1.2 },
 };
-// Estimates are fallible. Use only provider-bound fields when fitting a window.
-// Account for schema declarations, tool call arguments, roles and CJK text;
-// provider receipts remain the only source of settled usage.
 export function measureContext(context: Envelope) {
   let units = 0,
     bytes = 0,

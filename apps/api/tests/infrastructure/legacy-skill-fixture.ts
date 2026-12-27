@@ -1,4 +1,3 @@
-// Creates historical author revisions in disposable PostgreSQL migration tests only.
 import type { UserCustomSkill, TextSkillBundleFile } from '#shared/types';
 import {
   prepareSkillContent,
@@ -66,7 +65,6 @@ export interface CreateUserCustomSkillInput {
   skill_name: string;
   dir_name: string;
   files: TextSkillBundleFile[];
-  /** 作者显式指定的门类；缺省时由 deriveSkillCategory 自动归类。 */
   category?: string;
 }
 
@@ -80,7 +78,6 @@ export async function createUserCustomSkill(
     skill.skill_name,
   );
   const displayName = metadata.name || skill.skill_name;
-  // 混合分类：作者显式指定优先，否则按「名称+描述」自动归类（兜底 '通用'）。
   const category =
     skill.category ?? deriveSkillCategory(displayName, metadata.description);
   const client = await getDbPool().connect();

@@ -20,7 +20,6 @@ interface JingzhanData {
   zongGua?: IchingGua;
   cuoGua?: IchingGua;
   dongYaoCount?: number;
-  // 仅略筮法起卦时可能附带：高岛易断历史卦例解读。
   gaoDaoYiDuan?: GaoDaoYiDuan;
 }
 
@@ -95,7 +94,6 @@ function HexagramDiagram({
               </>
             )}
 
-            {/* 动爻指示标记 (比如古书里的小圆圈/小叉) */}
             {isMoving && !small && (
               <div className="absolute -right-5 @[480px]/artifact:-right-6 w-3 h-3 flex items-center justify-center">
                 <span
@@ -161,7 +159,6 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
 
   return (
     <div className="w-full bg-surface-card border border-hairline rounded-xl overflow-hidden font-sans shadow-sm">
-      {/* Header Info */}
       {method && (
         <div className="px-3 @[480px]/artifact:px-4 py-2 border-b border-hairline-soft bg-surface-soft flex flex-col gap-0.5">
           <div className="text-[11px] @[480px]/artifact:text-xs text-muted">
@@ -173,7 +170,6 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
         </div>
       )}
 
-      {/* Big Hexagrams */}
       <div className="py-4 @[480px]/artifact:py-5 flex flex-col items-center bg-canvas overflow-hidden">
         <div className="flex items-end justify-center gap-2 @[480px]/artifact:gap-8 w-full mb-3 @[480px]/artifact:mb-4">
           <div className="text-[14px] @[480px]/artifact:text-[16px] font-bold text-ink tracking-wider w-24 @[480px]/artifact:w-32 text-center">
@@ -212,7 +208,6 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
         </div>
       </div>
 
-      {/* Zong, Cuo Section */}
       {(zongGua || cuoGua) && (
         <div className="flex justify-center gap-1.5 @[480px]/artifact:gap-2 px-2 @[480px]/artifact:px-3 pb-2 bg-canvas">
           {zongGua && <SubGuaBox label="综卦" gua={zongGua} />}
@@ -220,17 +215,14 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
         </div>
       )}
 
-      {/* Rule Section */}
       {ruleText && (
         <div className="text-center py-2 text-body text-[12px] @[480px]/artifact:text-[13px] border-t border-hairline-soft bg-surface-soft">
           {ruleText}
         </div>
       )}
 
-      {/* Details Section */}
       <ChartDetails title="卦爻辞 · 彖辞">
         <div className="bg-canvas p-3 pt-0 @[480px]/artifact:p-4 @[480px]/artifact:pt-0 text-[12px] @[480px]/artifact:text-[13px] text-body leading-7 space-y-2">
-          {/* 1. 卦辞 */}
           {benGua.guaCi && (
             <div>
               <span className="font-bold text-ink">【本卦卦辞】</span>：
@@ -244,7 +236,6 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
             </div>
           )}
 
-          {/* 2. 爻辞 */}
           {reading.positions.map((position) => {
             const verse = verses?.[position - 1];
             return verse ? (
@@ -258,7 +249,6 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
             ) : null;
           })}
 
-          {/* 3. 象 */}
           {benGua.tuanCi && (
             <div>
               <span className="font-bold text-ink">【本卦大象】</span>：
@@ -274,7 +264,6 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
         </div>
       </ChartDetails>
 
-      {/* 高岛易断解读：仅略筮法起卦时附带，属历史卦例参考，默认收起，与上方经文取辞区分展示 */}
       {gaoDaoYiDuan && (
         <ChartDetails title="高岛易断解读">
           <div className="px-3 @[480px]/artifact:px-4 pb-3 @[480px]/artifact:pb-4 pt-0 text-[12px] @[480px]/artifact:text-[13px] text-body leading-7 space-y-2">

@@ -160,7 +160,7 @@ describe('AI Chat stream tickets', () => {
       expect.stringMatching(/^aichat:stream-ticket:[a-f0-9]{64}$/),
       expect.any(String),
       'EX',
-      60, // 与源码 STREAM_TICKET_TTL_SECONDS 保持一致
+      60,
     );
     expect(mockRedis.set.mock.calls[0][0]).not.toContain(result.ticket);
     const [key, raw] = mockRedis.set.mock.calls[0];

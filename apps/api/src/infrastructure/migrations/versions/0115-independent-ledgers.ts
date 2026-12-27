@@ -1,7 +1,5 @@
 import type { DatabaseMigration } from '#infrastructure/migrations/types';
 
-// No historical allowance, invitation, refund, or order is rewritten.
-// The old functions remain available to a read-only legacy reconciliation tool.
 export const independentLedgersMigration: DatabaseMigration = {
   id: '0115_independent_ledgers',
   description:

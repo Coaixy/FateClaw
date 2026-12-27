@@ -7,9 +7,6 @@ function invalid(message: string): never {
   throw new DirectPaipanError('PAIPAN.PARAM_INVALID', message, 400);
 }
 
-/** Both a live tool call and an operator preview use this same input.
- * The host knows the request clock and the registry, never the wording of
- * the conversation. Omission and partial input have different meanings. */
 export function chartToolInput(
   skill: string,
   args: Record<string, unknown>,
@@ -44,7 +41,6 @@ export function chartToolInput(
   return applyChartClock(skill, input, acceptedAt);
 }
 
-/** Freeze before queuing. A second pass must not change a timestamp already supplied. */
 export function applyChartClock(
   skill: string,
   input: Record<string, unknown>,

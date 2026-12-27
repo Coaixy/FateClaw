@@ -15,12 +15,6 @@ import {
 
 const TRANSACTION_PREVIEW_LIMIT = 5;
 
-/**
- * 渲染钱包流水列表。
- *
- * @param props.transactions 钱包流水原始列表。
- * @returns 默认折叠的钱包流水卡片，避免充值页一次性展示过多历史记录。
- */
 export function WalletTransactionsPanel({
   transactions,
 }: {

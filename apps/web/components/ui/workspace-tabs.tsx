@@ -152,7 +152,6 @@ export function WorkspaceTabs({
             direction < 0 ? 'left' : direction > 0 ? 'right' : undefined
           }
         >
-          {/* Keep panels mounted so switching tabs preserves form drafts and in-flight actions. */}
           {tab.content}
         </div>
       ))}

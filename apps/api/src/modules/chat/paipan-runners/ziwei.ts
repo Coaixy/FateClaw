@@ -105,7 +105,6 @@ type FormattedPalaceMutagenFlight = {
   relations: string[];
 };
 
-/** 紫微斗数排盘的结构化输出，供前端命盘和模型可见 formatter 共用。 */
 export interface ZiweiPaipanResult {
   solarDate: string;
   lunarDate: string;
@@ -289,7 +288,6 @@ function buildAnnualMutagens(
 
   return Array.from({ length: maxAge }, (_, index) => {
     const year = birthYear + index;
-    // 取年中日期避开立春/农历年初等流年切换边界，稳定表达该公历年的年度四化。
     const yearly = astrolabe.horoscope(`${year}-06-15`).yearly;
     return formatAnnualMutagen(year, birthYear, yearly);
   });

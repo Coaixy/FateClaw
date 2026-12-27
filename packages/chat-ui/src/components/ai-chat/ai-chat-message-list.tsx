@@ -87,8 +87,6 @@ import {
   VisualizationPlaceholder,
 } from '../chat/visualization-context';
 
-// 楷体笔画比无衬线细，宽屏下需要更大的字号才有同等的阅读体量；窄屏则收紧字号与
-// 行距，避免一屏只能放下两句话。Markdown 内的标题走 em，会随这档字号一起缩放。
 const MESSAGE_BODY_TEXT =
   'text-[14px] leading-[1.75] sm:text-base lg:text-[18px]';
 
@@ -128,7 +126,6 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   loading: boolean;
   sending: boolean;
   progressLabel: string | null;
-  /** WS 长时间静默时为 true，驱动"回复较慢"提示 + 重试入口。 */
   replySlow?: boolean;
   onRetry?: () => void;
   selectedSession: string;
@@ -264,7 +261,6 @@ export const AiChatMessageList = memo(function AiChatMessageList({
     return <ChatLoadingState modern={modern} count={4} />;
   }
 
-  // A previous turn's thinking or streaming rows must not hide the current one.
   const lastRow = rows.at(-1);
   const waiting = sending && !hasCompletedAssistantTurn;
   const process = lastRow?.trajectoryOnly
@@ -280,8 +276,6 @@ export const AiChatMessageList = memo(function AiChatMessageList({
       !lastRow ||
       !isStreamingAssistantMessage(lastRow.message));
 
-  // Only offer the last plain question. Chart requests and pasted boards
-  // carry extra context that cannot be restored from their text alone.
   const retryMessage = lastRow?.message;
   const failedRequest =
     retryMessage?.metadata?.kind === 'error'
@@ -504,13 +498,10 @@ type DisplayRow = {
   trajectoryOnly?: boolean;
 };
 
-// A streamed snapshot and its saved counterpart have different ids. Anchor
-// the disclosure to the preceding row so it stays open as the reply arrives.
 function traceKey(previous: DisplayRow | undefined, session: string) {
   return `process:${session}:${previous?.message.id ?? 'start'}`;
 }
 
-/** Keep the modern disclosure in its own row before, during and after streaming. */
 function buildDisplayRows(
   messages: Message[],
   sending: boolean,
@@ -530,7 +521,6 @@ function buildDisplayRows(
   );
   let pending: Message[] = [];
 
-  // Preserve orphaned steps even if another user turn arrives without an answer.
   const flushPendingAsRow = () => {
     if (pending.length === 0) return;
     rows.push({
@@ -753,7 +743,6 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
     isErrorMessage &&
     (messageMetadata.outcome === 'insufficient_balance' ||
       (!messageMetadata.outcome && shouldShowWalletRecovery(displayContent)));
-  // Final replies settle any tool status still marked as running.
   const trajectoryNode =
     isBot && trajectory.length > 0 ? (
       <TrajectoryTimeline blocks={trajectory} completed={isFinalMessage} />
@@ -817,8 +806,6 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
                       <Button
                         type="button"
                         onClick={() => {
-                          // Restore focus before selecting the chart so the input
-                          // can request the mobile keyboard in this tap.
                           flushSync(() => setOpenChart(false));
                           onSelectBoard(message.id, boardLabel(info));
                         }}
@@ -1187,7 +1174,6 @@ function readMetadataRecord(message: Message): Record<string, unknown> | null {
     : null;
 }
 
-/** 把一条过程消息解析成时间线节点视图模型。 */
 function readTrajectoryNode(message: Message): TrajectoryNode {
   const metadata = readMetadataRecord(message);
 
@@ -1238,12 +1224,6 @@ function readTrajectoryNode(message: Message): TrajectoryNode {
   };
 }
 
-/**
- * assistant 回合的过程时间线：左侧竖线 + 图标节点，思考/工具/检索按时序穿插。
- *
- * @param blocks 过程消息（思考 / 工具调用 / 知识检索），保持原始顺序。
- * @param completed 回答已是最终态时，把仍标记「运行中」的工具按完成展示。
- */
 type ThinkingNode = Extract<TrajectoryNode, { type: 'thinking' }>;
 type TrajectoryChildNode = Exclude<TrajectoryNode, { type: 'thinking' }>;
 type TrajectoryGroup = {
@@ -1251,10 +1231,6 @@ type TrajectoryGroup = {
   children: TrajectoryChildNode[];
 };
 
-/**
- * 按思考分组：每个思考块是一组的父级，其后的工具/检索作为子内容挂在该思考下
- * （层级上思考 > 工具）。思考之前出现的工具/检索归入一个无思考头的组，平铺在顶层。
- */
 function groupTrajectoryNodes(nodes: TrajectoryNode[]): TrajectoryGroup[] {
   const groups: TrajectoryGroup[] = [];
   let current: TrajectoryGroup | null = null;
@@ -1273,7 +1249,6 @@ function groupTrajectoryNodes(nodes: TrajectoryNode[]): TrajectoryGroup[] {
   return groups;
 }
 
-/** 渲染一个子节点（工具调用 / 知识检索）。 */
 function renderTrajectoryChild(node: TrajectoryChildNode, completed: boolean) {
   if (node.type === 'knowledge') {
     return <KnowledgeNode key={node.id} text={node.text} stage={node.stage} />;
@@ -1306,7 +1281,6 @@ const TrajectoryTimeline = memo(
     previous.blocks.every((block, index) => block === next.blocks[index]),
 );
 
-/** The canvas masks the timeline behind each step icon. */
 function TimelineBullet({
   children,
   tone = 'muted',
@@ -1341,7 +1315,6 @@ function TrajectoryProcessGroup({
 }) {
   const { t } = useI18n();
   const live = modern && !completed;
-  // User choices take precedence over the live preview, including during reconciliation.
   const [manualOpen, setManualOpen] = useState<boolean>();
   const expanded = manualOpen ?? live;
   const viewport = useRef<HTMLDivElement>(null);
@@ -1455,7 +1428,6 @@ function TrajectoryProcessGroup({
   );
 }
 
-/** 知识检索轨迹节点。 */
 function KnowledgeNode({ text, stage }: { text: string; stage?: string }) {
   const isHit = stage === 'knowledge_hit';
   return (
@@ -1474,7 +1446,6 @@ function KnowledgeNode({ text, stage }: { text: string; stage?: string }) {
   );
 }
 
-// 这些工具有友好中文标签（见 i18n aiChat.messageList.toolLabels）；未知工具回退裸名。
 const FRIENDLY_TOOL_NAMES = new Set([
   'grep',
   'read',
@@ -1496,12 +1467,10 @@ const FRIENDLY_TOOL_NAMES = new Set([
   'consider_answer',
 ]);
 
-/** 老数据可能把原始 JSON 包装存进了 text，遇到 JSON 直接不展示，避免脏卡片。 */
 function looksLikeRawJson(value: string): boolean {
   return /^\s*[{[]/.test(value);
 }
 
-/** 工具调用节点：标题 + 结果计数 + 来源列表（无结果数据时降级为简化行）。 */
 function ToolNode({
   node,
   completed,
@@ -1584,9 +1553,7 @@ export const ToolResultSources = memo(function ToolResultSources({
           if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
             url = parsed;
           }
-        } catch {
-          // A source without an absolute web URL remains readable as plain text.
-        }
+        } catch {}
         const content = (
           <>
             <span className="flex min-w-0 items-center gap-2">
@@ -1630,7 +1597,6 @@ export const ToolResultSources = memo(function ToolResultSources({
   );
 });
 
-/** 流式态：回答还没开始输出时，展示已累积的过程时间线 + "正在回复"提示。 */
 function StreamingTrajectory({
   progressLabel,
   pendingTrajectory,
@@ -1666,11 +1632,6 @@ function StreamingTrajectory({
   );
 }
 
-/**
- * WS 长时间静默时的兜底提示：不管当前是"过程时间线还没结束"还是"已经开始流式
- * 吐字但中途卡住"，只要还在等待中且长时间没有新事件，都会出现，视觉上参照
- * LatestMessageBillingNotice（同一个内嵌提示条 + 操作按钮结构）。
- */
 function ReplySlowNotice({ onRetry }: { onRetry: () => void }) {
   const { t } = useI18n();
 

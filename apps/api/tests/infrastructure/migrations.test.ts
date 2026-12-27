@@ -40,13 +40,11 @@ describe('runDatabaseMigrations', () => {
 
     await runDatabaseMigrations(client as never);
 
-    // Startup remains serialized before inspecting or changing the schema.
     expect(calls[0]?.sql).toBe('SELECT pg_advisory_lock($1, $2)');
     expect(calls[1]?.sql).toContain(
       'CREATE TABLE IF NOT EXISTS schema_migrations',
     );
 
-    // The snapshot and all covered migration IDs share one transaction.
     expect(calls.some((call) => call.sql === 'BEGIN')).toBe(true);
     expect(calls.some((call) => call.sql === 'COMMIT')).toBe(true);
     const baselineSql = calls.find((call) =>
@@ -94,7 +92,6 @@ describe('runDatabaseMigrations', () => {
       false,
     );
 
-    // Existing IDs keep new databases compatible with the same upgrade ledger.
     expect(calls).toContainEqual({
       sql: expect.stringContaining('INSERT INTO schema_migrations'),
       params: [
@@ -297,8 +294,6 @@ describe('runDatabaseMigrations', () => {
   });
 
   it('runs the invalid-phone cleanup once as migration 0071 when unrecorded', async () => {
-    // 回归防护：无效手机号用户清理已从「每次启动无条件跑」改为受账本管理的一次性迁移。
-    // 未记录 0071 时应执行清理（建删除集临时表）并以 0071 记账；已记录则被上一个用例覆盖。
     const { client, calls } = createMockClient([
       '0001_core_schema_baseline',
       '0070_agent_runtime_and_billing_perf',
@@ -321,8 +316,6 @@ describe('runDatabaseMigrations', () => {
   });
 
   it('drops dead feature tables once as migration 0073 when unrecorded', async () => {
-    // 回归防护：simpleWorkflow 预置表与 ai_chat 免费/专业额度三表已无任何代码接线，
-    // 由一次性迁移 0073 在存量库上 DROP（全新库基线已不再建出这些表，届时为 no-op）。
     const { client, calls } = createMockClient([
       '0001_core_schema_baseline',
       '0070_agent_runtime_and_billing_perf',
@@ -354,8 +347,6 @@ describe('runDatabaseMigrations', () => {
   });
 
   it('drops removed feature tables once as migration 0074 when unrecorded', async () => {
-    // 回归防护：礼品码/邀请返利/每日签到/技能点赞四组功能已删除，其残留的 9 张表
-    // 由一次性迁移 0074 在存量库上按外键依赖顺序 DROP（全新库基线已不再建出这些表）。
     const { client, calls } = createMockClient([
       '0001_core_schema_baseline',
       '0070_agent_runtime_and_billing_perf',
@@ -377,7 +368,6 @@ describe('runDatabaseMigrations', () => {
       'daily_sign_in_config',
       'skill_reactions',
     ];
-    // 逐表确认 DROP 语句存在，且子表先于其父表执行（外键依赖顺序）
     const dropIndexes = dropOrder.map((table) =>
       calls.findIndex(
         (call) => call.sql === `DROP TABLE IF EXISTS public.${table}`,
@@ -397,8 +387,6 @@ describe('runDatabaseMigrations', () => {
   });
 
   it('purges orphan bundle subscriptions once as migration 0072 when unrecorded', async () => {
-    // 回归防护：历史失效 bundle（删除/取消分享/下架/移出 skill）遗留的孤儿订阅回收，
-    // 作为一次性迁移 0072 执行（删死来源行）并以 0072 记账。
     const { client, calls } = createMockClient([
       '0001_core_schema_baseline',
       '0070_agent_runtime_and_billing_perf',

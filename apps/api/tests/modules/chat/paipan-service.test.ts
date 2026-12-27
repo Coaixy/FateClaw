@@ -34,6 +34,7 @@ vi.mock('#infrastructure/repositories/direct-paipan-repository', () => ({
 
 vi.mock('#infrastructure/logger', () => ({
   logger: {
+    debug: vi.fn(),
     info: vi.fn(),
     error: vi.fn(),
     warn: vi.fn(),

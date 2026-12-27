@@ -177,11 +177,6 @@ export function assertMemoryScopeCurrent(
     );
 }
 
-/**
- * Single characters match nearly every row, so they are used only when the query has no longer
- * term. Han runs also contribute every bigram, because the segmenter splits words such as "考研"
- * into "考/研".
- */
 export function memoryQueryTerms(query: string): string[] {
   const text = query.normalize('NFKC').toLowerCase().slice(0, 2000);
   const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
@@ -261,14 +256,8 @@ export function memoryLexicalScore(
   );
 }
 
-// Automatic memory needs a useful statement that can stand on its own.
-// Run this before indexing, before inference (also covers old jobs), and on
-// each proposed quote. Explicit saves and structured profiles are independent.
-
 const subject =
   /^(?:(?:目前|现在|現在|以前|其实|一直|平时|从小|曾经)[,\s]*)?(?:我|本人|客户|客戶|案主|命主|当事人|I\b|my\b|the client\b)/i;
-// A topic alone is insufficient. Require a first-person or identified
-// subject plus an assertion that is likely to matter beyond this session.
 const signals = [
   /出生|生于|生於|生日|生辰|\d{4}年生|籍贯|籍貫|老家|家乡|来自|常住|居住|住在|定居|搬到|性别|性別|男生|女生|男性|女性/,
   /已婚|未婚|离异|结婚|結婚|离婚|孩子|女儿|女兒|儿子|兒子|毕业|畢業|专业是|就读|在读|读研|学历|从事|從事|任职|职业|職業|(?:在|决定.{0,8}去).{1,40}(?:工作|上班)|创业|退休|学习过/,
@@ -303,8 +292,6 @@ export function durableMemoryStatement(value: string): boolean {
     !subject.test(text)
   )
     return false;
-  // A date does not turn a hope or a prediction into an established fact.
-  // Multi-person or quoted claims are left to explicit, attributable saves.
   const datedMilestone =
     /^(?:我|本人)(?:已经|已)?计划(?:明年|后年|\d{4}年)(?:结婚|移居|退休|定居|入学|毕业)[。.!]*$/.test(
       text,
@@ -368,15 +355,10 @@ export function durableMemoryStatement(value: string): boolean {
   return signals.some((signal) => signal.test(statement));
 }
 
-// The chat form serializes a set of answers as "question? answer" lines.
-// Treat the whole questionnaire as conversation context, even if an option
-// happens to include a first person pronoun.
 export function memorySourceHasNoStatement(content: string): boolean {
   return !memoryStatementText(content).trim();
 }
 
-// Preserve UTF-16 offsets so evidence links keep pointing to the original
-// message. A question next to a valid fact must not leak into later turns.
 export function memoryStatementText(content: string): string {
   if (
     (/[?？][ \t]+\S/.test(content) && content.includes('\n')) ||

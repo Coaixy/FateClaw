@@ -7,11 +7,6 @@ const LIST_MARKER = /^ {0,3}(?:[-+*][\t ]|\d{1,9}[.)][\t ])/;
 const CONTAINER_CONTINUATION =
   /^(?:[\t ]|>|[-+*](?:[\t ]|$)|\d{1,9}[.)](?:[\t ]|$))/;
 
-/**
- * Only commit blocks at unambiguous paragraph boundaries. Reference definitions
- * affect the entire document, and raw HTML can span blank lines, so either one
- * invalidates independent rendering. Lists stay together across loose items.
- */
 export function splitMarkdownBlocks(content: string): MarkdownBlock[] {
   if (!content) return [];
   if (content.includes(']:') || /<[a-z!/?]/i.test(content)) {

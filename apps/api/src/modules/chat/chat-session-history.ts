@@ -172,7 +172,6 @@ export async function getOwnedChatSessionQueryProcessSource(
   messageId: string,
 ): Promise<ServiceResult<QueryProcessResponseDto>> {
   const sessionResult = await getOwnedSession(userId, sessionId);
-  // Like the turn snapshot, this read never confirms another user's message.
   if (!sessionResult.ok) return fail(404, '消息不存在');
 
   const session = sessionResult.data;

@@ -3,10 +3,6 @@ import { createHash } from 'node:crypto';
 
 import type { Account } from '#shared/types';
 
-/**
- * 用户态账号 DTO。
- * 这里只保留页面需要感知的字段，过滤 bot_token / get_updates_buf 等内部实现细节。
- */
 export function toAccountDto(account: Account): AccountDto {
   return {
     id: account.id,
@@ -19,15 +15,6 @@ export function toAccountDto(account: Account): AccountDto {
   };
 }
 
-/**
- * 转换用户 Soul 配置 DTO。
- *
- * 参数：
- * - content：Dashboard 维护的用户级 Soul 内容。
- * - editEnabled：是否允许 Pi 在对话中注册 edit_soul 写入工具。
- *
- * 返回：前端 Soul 编辑器使用的配置 DTO。
- */
 export function toAccountSoulDto(
   content: string,
   editEnabled = true,

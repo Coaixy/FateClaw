@@ -81,11 +81,6 @@ export function pageRangeLabel(page: number, pageSize: number, total: number) {
   return `${start}-${end} / ${total.toLocaleString('zh-CN')}`;
 }
 
-/**
- * 表格分页控件。
- *
- * 每个列表独立翻页，按钮保持 44px 以上点击高度，避免移动端误触。
- */
 export function PaginationControls({
   page,
   pageSize,
@@ -118,8 +113,6 @@ export function PaginationControls({
 
 function DataTable({ children }: { children: React.ReactNode }) {
   return (
-    // 横向滚动 + 限高滚动容器：配合 sticky thead，长表格表头始终可见，
-    // 窄屏下宽表横向滚动不撑破布局。
     <div className="desk-ledger">
       <table className="min-w-full border-separate border-spacing-0 text-left">
         {children}
@@ -130,7 +123,6 @@ function DataTable({ children }: { children: React.ReactNode }) {
 
 function TableHead({ children }: { children: React.ReactNode }) {
   return (
-    // sticky 表头：随容器纵向滚动时钉在顶部；不透明背景避免行内容透出。
     <thead className="sticky top-0 z-10 bg-surface-card text-[11px] uppercase text-muted">
       <tr>{children}</tr>
     </thead>

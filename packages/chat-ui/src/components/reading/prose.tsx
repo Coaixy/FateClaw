@@ -4,8 +4,6 @@ import { Children, useContext, useLayoutEffect, useRef } from 'react';
 import { Scenery } from './scenery';
 import { ReadingContext, ReadingTerm, ThreadContext } from './thread';
 
-// Fade only the growing edge. Already-read paragraphs, pasted text, code
-// and the final document remain ordinary selectable DOM text.
 export function FlowParagraph({
   children,
   growing,
@@ -14,8 +12,6 @@ export function FlowParagraph({
   growing: boolean;
 }) {
   const context = useContext(ReadingContext);
-  // "只回答宫名" can legitimately produce one bare value. Resolve only
-  // a complete paragraph, never a prefix in a growing answer or a substring.
   if (!growing && context?.board && typeof children === 'string') {
     const word =
       children.endsWith('。') || children.endsWith('.')
@@ -52,8 +48,6 @@ export function FlowParagraph({
   );
 }
 
-// A dedicated Markdown blockquote containing only a bold sentence is
-// the agent's optional pull quote. Leave ordinary quotations untouched.
 export function ReadingQuote({
   text,
   children,

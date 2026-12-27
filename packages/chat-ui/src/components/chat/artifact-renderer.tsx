@@ -63,9 +63,7 @@ const JingzhanChart = dynamic(() => import('../charts/jingzhan-chart'), {
 
 interface ArtifactRendererProps {
   entries: SkillContextEntry[];
-  /** Resume an expanded line when returning to a single Liuyao preview. */
   initialOpenLine?: number;
-  /** Deduct content above the chart only inside a bounded preview. */
   fitViewportHeight?: boolean;
 }
 
@@ -81,13 +79,11 @@ const CHART_PRESENTATION: Partial<
 > = {
   'qimen-paipan': {
     shellClassName: 'max-w-[48rem]',
-    // Keep the star name and stem-state columns intact before fitting narrow screens.
     minContentWidth: 320,
   },
   'ziwei-paipan': {
     shellClassName: 'max-w-[44rem]',
     layoutAspectRatio: 2 / 3,
-    // Each palace needs an 80px layout column before uniform scaling preserves its contents.
     minContentWidth: 320,
   },
   'jingzhan-paipan': { shellClassName: 'max-w-[36rem]' },
@@ -134,7 +130,6 @@ function ArtifactChartMount({
   useLayoutEffect(() => {
     const slot = slotRef.current;
     if (!slot || !host || !active) return;
-    // Reparent the portal container, preserving the chart's React state and event ownership.
     slot.appendChild(host);
     return () => {
       if (host.parentNode === slot) slot.removeChild(host);
@@ -175,11 +170,6 @@ function ArtifactBlock({
   const readAtWidth =
     entry.skill === 'bazi-paipan' || entry.skill === 'qimen-paipan';
 
-  // entry.output 是后端为盘面生成的 formatter 文本（已分小节、预标回头生克/进退神），
-  // 给卦师一个「复制盘面文本」入口，方便拿去复盘或归档。导出内容即 formatter 正文原文。
-  // entry.output 理论上是 formatter 文本字符串，但历史脏数据 / 被截断的 tool_context
-  // 可能把它写成 null 或非字符串，render 期直接 .trim() 会抛 TypeError 触发整页报错，
-  // 这里收紧为安全取值（非字符串按空文本处理，复制入口随之自然隐藏）。
   const exportText =
     visualization?.summary ??
     (typeof entry.output === 'string' ? entry.output.trim() : '');
@@ -192,7 +182,6 @@ function ArtifactBlock({
       await navigator.clipboard.writeText(exportText);
       toast('success', t('artifact.copied'));
     } catch {
-      // 剪贴板 API 在非安全上下文或权限被拒时会抛错，统一兜底提示。
       toast('error', t('artifact.copyFailed'));
     }
   };
@@ -219,8 +208,6 @@ function ArtifactBlock({
             <ArtifactChartMount host={chartHost} active={!expanded} />
           ) : entry.skill === 'iching-paipan' ||
             entry.skill === 'meihua-paipan' ? (
-            // These boards wrap at their natural width. Let the sheet scroll
-            // instead of shrinking the text on short screens.
             <div className="@container/artifact">
               <ArtifactChartMount host={chartHost} active={!expanded} />
             </div>
@@ -286,13 +273,6 @@ function ArtifactBlock({
   );
 }
 
-/**
- * Render structured chart artifacts inside their measured presentation boundary.
- *
- * @param props.entries Tool context entries containing chart data.
- * @param props.fitViewportHeight Deduct the preview's preceding content from its height budget.
- * @returns Charts and their reading and text-export actions.
- */
 export function ArtifactRenderer({
   entries,
   fitViewportHeight = false,

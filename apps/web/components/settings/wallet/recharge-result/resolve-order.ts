@@ -1,7 +1,5 @@
 import { billingApi, type RechargeOrder } from '@/features/billing/api';
 
-/** Never infer the current checkout from list order. Some older providers
- * send one ambiguous trade_id for either kind of identifier. */
 export async function resolveReturnedOrder(
   merchant: string,
   provider: string,

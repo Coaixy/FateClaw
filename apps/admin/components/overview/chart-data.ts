@@ -55,8 +55,6 @@ export function scale(max: number) {
   return Array.from({ length: 5 }, (_, i) => (4 - i) * step);
 }
 
-// Horizontal tangents at the samples keep sparse readings bounded. In
-// particular, the area never dips below zero between two quiet intervals.
 export function areaLine(values: number[], limit: number) {
   return (
     values

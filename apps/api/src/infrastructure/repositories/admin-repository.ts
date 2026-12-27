@@ -512,8 +512,6 @@ export async function getAdminGlobalStats(
        FROM days d LEFT JOIN daily_usage u ON u.date=d.date GROUP BY d.date ORDER BY d.date`,
       [today],
     ),
-    // One indexed window of summary rows. Neither prompts nor raw traces
-    // are needed to aggregate recent web traffic.
     pool.query(
       `WITH recent AS (
          SELECT date_bin(interval '5 minutes',created_at,timestamptz 'epoch') AS bucket,
@@ -613,7 +611,6 @@ export async function getAdminGlobalStats(
     today_total_tokens: Number(td.total),
     recent_signups_7d: Number((recentSignups.rows[0] as { cnt: string }).cnt),
   };
-  // 后台总览包含多张大表聚合，允许 30 秒内复用快照，避免刷新页面时重复压数据库。
   adminGlobalStatsCache = {
     key: cacheKey,
     expiresAt: Date.now() + ADMIN_GLOBAL_STATS_CACHE_TTL_MS,

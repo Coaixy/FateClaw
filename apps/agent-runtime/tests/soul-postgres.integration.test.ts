@@ -8,7 +8,6 @@ import {
   updateSoulContentDb,
 } from '#agent/agent-db';
 
-// Explicit opt-in must point to a disposable database owned by the test runner.
 const connectionString = process.env.FATECLAW_TEST_DATABASE_URL;
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -50,7 +49,6 @@ describe.skipIf(!connectionString)('Soul PostgreSQL concurrency', () => {
         "UPDATE users SET soul_content='dashboard' WHERE id='user-1'",
       );
       const edit = updateSoulContentDb('web:user-1', 'agent', hash('original'));
-      // Observe the actual lock wait before releasing the Dashboard transaction.
       let waiting = false;
       for (let attempt = 0; attempt < 100; attempt += 1) {
         const result = await setup.query(`SELECT 1 FROM pg_stat_activity

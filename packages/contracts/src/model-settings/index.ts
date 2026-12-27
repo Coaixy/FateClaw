@@ -1,5 +1,3 @@
-/** The platform owns model configuration for every client. */
-
 export { measureContext, contextBudget } from './context-size.js';
 export { modelPoolCooldown, type ModelPoolCooldown } from './cooldown.js';
 export { isOpenCodeGoBaseUrl, openCodeGoHeaders } from './opencode-go.js';
@@ -119,7 +117,6 @@ export interface AdminModelSettingsUpdateDto {
   benefit_policy?: BenefitPolicyDto;
 }
 
-/** Request-only connection snapshot. Credentials must be omitted from durable state. */
 export interface RuntimeModelPoolNode {
   contextWindowTokens?: number;
   maxOutputTokens?: number;

@@ -77,7 +77,6 @@ export async function recoveryRoutes(app: FastifyInstance) {
   app.get('/', async (_, reply) =>
     reply.type('text/html; charset=utf-8').send(recoveryPage),
   );
-  // Do not register any write route, including providers that deliver a callback via GET.
   app.setNotFoundHandler(async (req, reply) => {
     if (
       req.method === 'GET' &&

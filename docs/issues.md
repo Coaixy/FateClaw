@@ -1,34 +1,38 @@
-# Issues
+# 问题与建议
 
-The user site exposes `/issues/` and a static-export-compatible detail page at `/issues/detail/?id=123`. Logged-in users create bug reports and feature requests, edit their own content, and comment. Owner administrators handle issues at the admin site's `/issues/` page.
+[站长手册](operations.md) · [路由](../apps/api/src/interfaces/http/issues-routes.ts) · [状态与标签](../packages/contracts/src/issues/index.ts)
 
-## Moderation
+用户站列表在 `/issues/`，详情地址形如 `/issues/detail/?id=123`。访客可以浏览公开讨论。登录后可报告故障、提出建议、评论或编辑本人内容。正文支持部分 Markdown 语法和 HTTP(S) 链接。发布前删去联系方式、私密对话和密钥。涉及安全问题时，请走[私下报告渠道](../SECURITY.md)。
 
-Only owner administrators can access private account attribution. An account may have no phone number, and its profile does not establish legal identity. Closing an issue requires a reason and preserves the discussion. Use the lock to stop new comments and edits, hide content to remove it from public views, or mute an account to prevent new posts and edits.
+## 处理反馈
 
-The owner inbox marks an open, visible issue as awaiting a reply when it needs a visible official response. Participants receive in-site unread indicators for official activity. Opening the latest discussion marks the visible entries as read.
+站长在管理站 `/issues/` 查看待回复条目。公开页面使用参与者编号，私有账户信息仅供站长处理反馈。官方回复或状态变化会影响参与者的站内未读提示，打开最新讨论后更新已读位置。
 
-## Hosting
+- 关闭问题时选择已解决、暂不计划或重复，保留讨论记录。锁定会阻止新评论和编辑。
+- 隐藏问题或单条评论会将它从公开视图移除。禁言针对该账号在整个反馈区的发帖与编辑权限。
+- 「待回复」用于筛选需要公开官方回应的可见开放问题。处理后检查用户站能看到的结果。
 
-Set Fastify’s `TRUST_PROXY` to match the deployed proxy chain. Rate limits use the resolved client IP. The public issue renderer supports a limited subset of Markdown with HTTP(S) links.
+## 用户接口
 
-## API
+前缀为 `/api/issues`。公开读取可选带登录令牌，传入失效令牌会被拒绝。写操作、个人筛选和未读计数需要登录。新建问题和评论使用 UUID 作为 `request_key`，同一次提交重试沿用原编号。
 
-Public reads accept optional JWT authentication; invalid supplied credentials are rejected. Mutations require JWT authentication. All input is strictly validated.
+| 方法与相对路径 | 字段与用途 |
+| --- | --- |
+| `GET /` | `q`、`state`、`kind`、`label`、`mine=true`、`unread=true`、`page`、`page_size`。`unread_ids` 为本页未读问题编号 |
+| `GET /unread-count` | 返回当前用户的 `unread_count` |
+| `POST /` | `title` 最多 120 字，`body` 最多 10,000 字，`kind` 为 `bug` 或 `feature`，另传 `request_key` |
+| `GET /:id`、`PATCH /:id` | 详情返回最近 50 条记录，`before` 用于翻页。作者可改 `title` 和 `body` |
+| `POST /:id/comments`、`PATCH /:id/comments/:entryId` | 评论正文 `body` 最多 2,000 字。新建时另传 `request_key` |
 
-| Method | Route | Behavior |
-| --- | --- | --- |
-| GET | `/api/issues` | Filters: `q`, `state`, `kind`, `label`, `mine=true`, `unread=true`, `page`, `page_size`; `unread_ids` lists the viewer's unread issues on the page |
-| GET | `/api/issues/unread-count` | Authenticated viewer's `unread_count` |
-| POST | `/api/issues` | Create: `title`, `body`, `kind`, `request_key` |
-| GET | `/api/issues/:id` | Newest 50 timeline entries; `before` loads older entries |
-| PATCH | `/api/issues/:id` | Author edits `title`, `body` |
-| POST | `/api/issues/:id/comments` | Comment: `body`, `request_key` |
-| PATCH | `/api/issues/:id/comments/:entryId` | Author edits `body` |
-| GET | `/api/admin/issues` | Owner list, including hidden issues; `awaiting=true` filter; `awaiting_reply_ids` |
-| GET | `/api/admin/issues/summary` | `awaiting_reply_count` |
-| GET | `/api/admin/issues/:id` | Private detail, current page's identities and hidden-entry markers |
-| PATCH | `/api/admin/issues/:id` | Set `state`, `close_reason`, `labels`, `locked`, `hidden` |
-| POST | `/api/admin/issues/:id/comments` | Official reply: `body`, `request_key` |
-| PATCH | `/api/admin/issues/:id/comments/:entryId` | Set `hidden` |
-| PATCH | `/api/admin/issues/:id/participants/:participant` | Set account-wide issue `muted` |
+## 站长接口
+
+前缀为 `/api/admin/issues`，需要站长密钥。
+
+| 方法与相对路径 | 字段与用途 |
+| --- | --- |
+| `GET /`、`GET /summary` | 列表含隐藏条目，可按 `awaiting=true` 筛选。摘要返回 `awaiting_reply_count` |
+| `GET /:id`、`PATCH /:id` | 查看私有详情。按需提交 `state`、`close_reason`、`labels`、`locked`、`hidden` |
+| `POST /:id/comments`、`PATCH /:id/comments/:entryId` | 发布官方回复，或修改指定条目的 `hidden` |
+| `PATCH /:id/participants/:participant` | 更新参与账号的 `muted` 状态 |
+
+遇到 429 时按 `Retry-After` 等待。多用户同时被限流时，先核对代理地址和 [TRUST_PROXY 配置](runtime-configuration.md#后端连接与身份)。

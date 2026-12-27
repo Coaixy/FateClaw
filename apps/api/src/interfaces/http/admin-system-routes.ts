@@ -149,7 +149,6 @@ export async function adminSystemRoutes(app: FastifyInstance): Promise<void> {
     return collectRuntimeStatus();
   });
 
-  // GET /api/admin/stats — 全局统计数据，可按时间范围聚合充值收入
   app.get('/stats', async (request, reply) => {
     const parsed = AdminStatsQuerySchema.safeParse(request.query);
     if (!parsed.success) {
@@ -162,7 +161,6 @@ export async function adminSystemRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  // GET /api/admin/status — 管理后台完整运行状态统计
   app.get('/status', async () => getAdminStatusOverview());
 
   app.get('/system-config', async () => getSystemConfigOverview());

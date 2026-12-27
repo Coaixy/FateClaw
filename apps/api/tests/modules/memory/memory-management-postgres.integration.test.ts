@@ -81,7 +81,6 @@ describe.skipIf(!connectionString)(
       const client = await db.connect();
       try {
         await durableAgentRequestsMigration.up(client);
-        // The migration runner applies each version inside a transaction.
         await client.query('BEGIN');
         await crossConversationMemoryMigration.up(client);
         await memoryReliabilityMigration.up(client);
@@ -108,7 +107,6 @@ describe.skipIf(!connectionString)(
       await getDbPool().query(
         "INSERT INTO users(id)VALUES('owner'),('other'); INSERT INTO client_profiles(id,user_id,name)VALUES('client','owner','合成命主'); INSERT INTO chat_sessions(id,account_id,user_id,title)VALUES('session-a','web:owner','owner','备考安排'),('session-b','web:owner','owner','饮食记录'),('session-wechat','web:owner','owner','微信讨论'),('session-other','web:other','other','其他用户的会话')",
       );
-      // These scenarios exercise accounts that have explicitly enabled memory.
       await getDbPool().query(`
         INSERT INTO memory_scopes(owner_user_id,actor_key,audience_key,learning_enabled,recall_enabled,chat_editing_enabled)
         SELECT id,'user:'||id,'owner:'||id,true,true,true FROM users

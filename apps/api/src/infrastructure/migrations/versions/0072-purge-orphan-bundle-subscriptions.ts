@@ -3,22 +3,6 @@ import type pg from 'pg';
 import type { DatabaseMigration } from '#infrastructure/migrations/types';
 import { logger } from '#infrastructure/logger';
 
-/**
- * 一次性回收历史遗留的「孤儿 bundle 订阅」——即来源 bundle 已失效但订阅仍 active、继续授予权益的存量脏数据。
- *
- * @remarks
- * 修复上线前，只有「删除整个 bundle」会（且直到本次审计才会）回收订阅；而「取消分享 / 下架转私有 /
- * 从 bundle 移出 skill」这些同样让来源失效的操作都不回收，历史软删 bundle 也不清理残留来源行。
- * 结果是一批订阅记录的来源 bundle 早已失效，订阅却仍 active，在全量授权查询中持续授予本应收回的 skill。
- *
- * 本迁移与运行时 {@link purgeBundleSourceOrphanSubscriptionsUsing} 用同一套「有效来源」判定：来源 bundle
- * 必须存活（deleted_at IS NULL）、可分享（visibility IN link_shared/shared）且仍包含该 skill；先删掉所有
- * 不满足此条件的死来源行，再删除因此再无有效来源且无 direct source 的孤儿订阅，最后回退 skill 订阅计数。
- * removable 的 NOT EXISTS 用正向「仍有有效来源」判定，从而绕开「同一 WITH 内数据修改子句共享起始快照、
- * 看不到 dead_sources 删除效果」的坑（死来源即便仍在快照里也不满足有效条件）。
- *
- * 编号说明：接 0071（无效手机号用户清理）续号。
- */
 export const purgeOrphanBundleSubscriptionsMigration: DatabaseMigration = {
   id: '0072_purge_orphan_bundle_subscriptions',
   description:

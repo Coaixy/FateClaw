@@ -1,4 +1,3 @@
-/* Sign-in follows the same paper and seasonal lighting as the opening scene. */
 .lf-auth {
   --auth-image: url('/art/river.webp');
   position: relative;
@@ -100,7 +99,6 @@
     gap: 14px;
   }
 }
-/* In wide mobile frames the panoramic edition keeps the boat and sun in view. */
 @media (min-width: 520px) and (max-width: 819px) {
   .lf-auth[data-mode='register'] .lf-auth-painting {
     height: clamp(168px, 24svh, 248px);
@@ -151,8 +149,6 @@
     gap: 22px;
   }
 }
-/* A tall split would crop the boat at the left and move the sun into the form.
-   Limit the painting's height by its width as the two columns get narrower. */
 @media (min-width: 820px) and (max-aspect-ratio: 6/5) {
   .lf-auth-painting::before {
     top: auto;
@@ -165,7 +161,6 @@
     mask-composite: intersect;
   }
 }
-/* Portrait tablets have room for the whole river above the controls. */
 @media (min-width: 820px) and (max-aspect-ratio: 4/5) {
   .lf-auth-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -221,7 +216,6 @@
   }
 }
 
-/* Keep both modes on the same paper plane; a short brush line tracks selection. */
 :is(.ui-login, .lf-feedback-form) .ui-segmented {
   background: transparent;
   padding: 0;

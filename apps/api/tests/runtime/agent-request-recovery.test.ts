@@ -274,7 +274,6 @@ describe('durable request recovery', () => {
     expect(f.deliver).not.toHaveBeenCalled();
   });
   it('renews once per tick while a blocked recovery continues and drains renewal on stop', async () => {
-    // The worker's stopped state belongs to its process lifetime.
     vi.resetModules();
     const { startAgentRequestRecovery, stopAgentRequestRecovery } =
       await import('#runtime/agent-request-recovery');

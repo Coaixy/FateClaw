@@ -51,7 +51,6 @@ import { createHostToolCaller } from '../../../agent-runtime/src/host-tool-clien
 import { createPiCustomTools } from '../../../agent-runtime/src/pi-runtime/tools';
 import { createRequestScope } from '../../../agent-runtime/src/request-scope';
 
-// Explicit disposable stores only; never use DATABASE_URL or REDIS_URL here.
 const databaseUrl = process.env.FATECLAW_TEST_PAIPAN_DATABASE_URL;
 const redisUrl = process.env.FATECLAW_TEST_PAIPAN_REDIS_URL;
 const accountId = 'web:synthetic-paipan-user';
@@ -297,8 +296,6 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       expect((await getDbPool().query('SELECT * FROM messages')).rowCount).toBe(
         0,
       );
-      // An explicit structured method works even when no command string is
-      // persisted. The calculation host no longer parses the conversation.
       const [first, second] = await Promise.all([run('dayan'), run('dayan')]);
       expect(first.ok).toBe(true);
       expect(second).toEqual(first);

@@ -10,8 +10,6 @@ import type {
   PaipanResult,
 } from '@fateclaw/contracts/agent/paipan';
 
-/** Request-scoped. Never infer "created" from array position or a timestamp:
- * an old board can also be current, and two casts can have the same six lines. */
 export interface TurnBoard {
   readonly readOnly: boolean;
   created?: SessionBoardContext;
@@ -27,10 +25,6 @@ export function prepareTurnBoard(turn: TurnRequest, host: TurnHost): TurnBoard {
     turn.chartMode === 'read' ||
     turn.inputKind === 'user_pasted_board' ||
     !!turn.sessionBoardContexts?.some((b) => b.selectedByUser);
-  // The catalogue stays available throughout the turn. Only actual creation
-  // consumes an action after the host checks the session and enabled methods.
-  // Parameters rejected by the host cannot become valid merely because
-  // another call ID was issued. Keep this small cache within one turn.
   const refused: Array<{
     skill: string;
     input: Record<string, unknown>;

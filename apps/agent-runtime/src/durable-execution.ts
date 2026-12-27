@@ -12,7 +12,6 @@ import type { InboxRequest, OutboxResponse } from './types.js';
 
 const workerId = randomUUID();
 
-/** Missing executionId denotes an in-flight request from the previous host version. */
 export async function claimDurableExecution(
   request: InboxRequest,
 ): Promise<boolean> {
@@ -55,7 +54,6 @@ export function startDurableExecutionHeartbeat(
       );
       if (!stopped && (!result.rowCount || result.rows[0]?.cancelled)) abort();
     } catch {
-      // Stop generation when ownership cannot be renewed; recovery must not rerun it.
       if (!stopped) abort();
       log(
         `Durable execution lease renewal failed requestId=${request.requestId}`,
@@ -71,7 +69,6 @@ export function startDurableExecutionHeartbeat(
   };
 }
 
-/** A generated response must never turn into a generic failure because transport failed. */
 export async function deliverDurableResult(
   request: ResultRouting,
   response: OutboxResponse,

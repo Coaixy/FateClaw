@@ -7,8 +7,6 @@ import { useI18n } from '@/lib/i18n';
 
 const prefix = 'user-pasted-board::';
 
-// Only the owner's workspace opts into this renderer. The original text is
-// attached to the saved turn, even when the question is a separate message.
 export function renderPastedBoardContext(message: Message) {
   if (!message.tool_context?.includes(prefix)) return null;
   const entry = parseToolContext(message.tool_context).find(

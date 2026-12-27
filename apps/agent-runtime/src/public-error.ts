@@ -51,7 +51,6 @@ function redactLikelyApiKeys(text: string): string {
 }
 
 function redactLikelyUrls(text: string): string {
-  // Provider 可能回显实际请求端点而不只是配置的 Base URL，因此统一隐藏完整 HTTP(S) URL。
   return text.replace(/https?:\/\/[^\s"'<>]+/gi, '[已脱敏]');
 }
 
@@ -141,7 +140,6 @@ export function mapContainerErrorToPublicError(
   options?: { llmRuntime?: LlmRuntimeSnapshot },
 ): {
   publicErrorText: string;
-  /** 机器可读的失败原因码，取值集合与 contracts 的 PUBLIC_REASON_CODES 一致。 */
   publicReasonCode: PublicReasonCode;
 } {
   const error = failure instanceof Error ? failure.message : String(failure);
@@ -162,7 +160,6 @@ export function mapContainerErrorToPublicError(
   }
 
   const modelFailureKind = classifyModelFailure(error);
-  // Untyped timeouts can also originate from the enclosing request deadline.
   if (modelFailureKind === 'timeout') {
     return {
       publicErrorText: '这次处理超时了，请稍后再试。',

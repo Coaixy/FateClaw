@@ -59,13 +59,11 @@ export interface IssueListFilter {
   page_size: number;
 }
 
-// Participants are notified of visible official activity after the newest entry they have seen.
 function unreadFor(issue: string, viewer: string) {
   return `EXISTS (SELECT 1 FROM issue_participants p JOIN issue_entries e ON e.issue_id=p.issue_id
     WHERE p.issue_id=${issue}.id AND p.user_id=${viewer} AND e.id>p.read_entry_id
     AND e.actor_kind='official' AND NOT e.hidden)`;
 }
-// An open issue needs an official answer until an official comment follows the newest user comment.
 function awaitingReply(issue: string) {
   return `(${issue}.state='open' AND NOT ${issue}.hidden AND NOT EXISTS (
     SELECT 1 FROM issue_entries o WHERE o.issue_id=${issue}.id AND o.type='comment' AND o.actor_kind='official' AND NOT o.hidden
@@ -97,7 +95,6 @@ function fingerprint(value: unknown) {
 }
 
 async function lockUser(client: PoolClient, userId: string) {
-  // Serializes quotas, edits and moderation across every API instance.
   await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [
     `issues:user:${userId}`,
   ]);
@@ -215,7 +212,6 @@ export async function listIssueRows(
 }
 
 export async function getIssueRows(id: number, after: number, admin: boolean) {
-  // The visibility check and timeline share a snapshot, so a concurrent hide cannot leak a partial result.
   return transaction(async (client) => {
     await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     const issue = await queryOne<IssueRow>(
@@ -291,7 +287,6 @@ export async function markIssueRead(
   userId: string,
   entryId: number,
 ) {
-  // The monotonic guard keeps an older concurrent page view from moving the marker backwards.
   await transaction((client) =>
     client.query(
       'UPDATE issue_participants SET read_entry_id=$3 WHERE issue_id=$1 AND user_id=$2 AND read_entry_id<$3',
@@ -343,7 +338,6 @@ export async function insertIssueComment(
 ) {
   const hash = fingerprint([id, body]);
   return transaction(async (client) => {
-    // Official replies share an idempotency namespace; user replies serialize with account quotas.
     await lockUser(client, actor.kind === 'user' ? actor.userId : 'official');
     const previous =
       actor.kind === 'user'
@@ -373,7 +367,6 @@ export async function insertIssueComment(
         [id, actor.userId, hash],
       );
       if (duplicate) throw new IssueError(409, '请勿重复发送相同评论');
-      // A new participant starts at the current timeline; earlier official activity is not news to them.
       await client.query(
         `INSERT INTO issue_participants(issue_id,user_id,participant_number,read_entry_id)
         SELECT $1,$2,COALESCE(max(participant_number),0)+1,

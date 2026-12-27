@@ -69,7 +69,6 @@ function buildNumberSlotChanges(slots: string[]): PaipanFlowChange[] {
     { path: ['$numberSlots'], value: slots },
     {
       path: ['numbers'],
-      // Keep empty positions in the draft; submitting a compacted list changes the cast.
       value: slots.every(isValidNumberSlot) ? slots.map(Number) : undefined,
     },
   ];
@@ -492,10 +491,8 @@ export function IchingFlow({
   const customTime = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (useCurrentTime) return;
-    // Leave focus on the time choice so mobile pickers only open on request.
     const frame = requestAnimationFrame(async () => {
       const field = customTime.current;
-      // Returning from the preview can still be resizing the sheet.
       const motion = field?.closest('[role="dialog"]')?.getAnimations();
       if (motion?.length)
         await Promise.allSettled(motion.map((animation) => animation.finished));

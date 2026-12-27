@@ -3,7 +3,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { issuesApi } from './api';
 
-// One module-level count keeps the sidebar badge and the issues pages in agreement.
 let snapshot: { userId: string; count: number } | null = null;
 let generation = 0;
 const listeners = new Set<() => void>();
@@ -18,7 +17,6 @@ export function refreshIssueUnread(userId: string) {
   return issuesApi
     .unreadCount()
     .then(({ unread_count }) => {
-      // A slower response from an earlier account or request must not overwrite a newer count.
       if (current !== generation) return;
       snapshot = { userId, count: unread_count };
       listeners.forEach((listener) => listener());

@@ -1,10 +1,3 @@
-/**
- * Web 聊天服务层。
- *
- * 负责账号归属校验和消息读取，
- * 让消息 HTTP 路由保持轻量。
- */
-
 import type { MessageDto } from '@fateclaw/contracts/chat';
 
 import { getAccountsByUserId, getRecentMessages } from '#infrastructure/db';

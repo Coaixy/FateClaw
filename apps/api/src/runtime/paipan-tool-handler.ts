@@ -48,7 +48,6 @@ export async function processPaipanToolPayload(
     }
   }
   if (result.ok && result.mode === 'create') {
-    // Persistence has committed; stream failure must not invalidate a saved chart.
     await publishAiChatStreamEvent({
       sessionId: result.sessionId,
       event: {

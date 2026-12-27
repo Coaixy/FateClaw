@@ -1,10 +1,3 @@
-/**
- * 计费 HTTP 场景服务层。
- *
- * 将计费快照和数据重置流程从 route 中抽离，
- * 让接口层只负责鉴权和返回状态码。
- */
-
 import type {
   BillingStatusDto,
   DailyUsageRowDto,
@@ -91,7 +84,6 @@ export async function resetBillingScope(
     return fail(404, '用户不存在');
   }
 
-  // Soul is the persona, not memory; this reset clears both.
   const clearSoulAndMemory = async (accountIds: string[]) => {
     await updateUserSoulContent(user.id, '');
     for (const accountId of accountIds) await updateSoulContent(accountId, '');

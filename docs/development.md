@@ -1,123 +1,99 @@
-# Local development
+# 本地开发与验证
 
-Run commands from the repository root. Script names and package-manager requirements are defined in [package.json](../package.json).
+[文档首页](README.md) · [配置项](runtime-configuration.md) · [数据库迁移](database-migrations.md)
 
-For an existing LetFate V2 workspace with a separate local database and provider configuration source, use the [isolated V2 runbook](letfate/implementation.md). The general development commands below require a local `DATABASE_URL` and `REDIS_URL`.
+日常开发用 `pnpm run dev`。要验证代码和打包结果，用 `pnpm v2 test` 和 `pnpm v2 verify`。只有需要从已有数据库读取模型配置时，才用 `pnpm v2 up`。
 
-## Prerequisites
+## 从新工作区启动
 
-- Node.js 24.15 or later in the 24.x series, matching `.nvmrc` and the repository's engine declaration.
-- The package-manager version pinned in `package.json` (currently pnpm 11.5.0).
-- PostgreSQL and Redis, either provided locally or through Docker Compose.
-- A model provider account for AI interpretation. Deterministic chart calculation does not require one.
-
-## Setup
-
-Install dependencies and start the local infrastructure:
+使用 [package.json](../package.json) 指定的 Node.js 版本（`>=24.15 <25`）和 pnpm 11.5.0。以下命令从 V2 仓库根目录运行。
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 docker compose up -d
+docker compose ps
+cp -n .env.example .env
 ```
 
-[docker-compose.yml](../docker-compose.yml) starts only PostgreSQL and Redis, on ports 5432 and 6379. It creates the `fateclaw` database and persists data in named volumes.
+[Compose](../docker-compose.yml) 启动 PostgreSQL 18 和 Redis 7，端口为 5432 和 6379，数据保存在命名卷中。已有这两个服务时，跳过 Docker 命令，给项目单独创建一个空的开发数据库。
 
-For a new checkout without an existing `.env`, create a local configuration from `.env.example`. Keep existing configuration when revisiting a checkout. Set these fields locally:
-
-| Field | Purpose |
-| --- | --- |
-| `DATABASE_URL` | Connection to the development PostgreSQL database |
-| `REDIS_URL` | Connection to the development Redis instance |
-| `JWT_SECRET` | Strong random signing secret, at least 32 characters |
-| `MANAGER_KEY` | Strong random full-access admin key, at least 32 characters |
-| `USER_MANAGER_KEY` | Optional restricted admin key for user and message management |
-| `ALLOWED_ORIGINS` | Include `http://localhost:3001,http://localhost:3002` for local browser access |
-
-Configuration validation is owned by [config.ts](../apps/api/src/infrastructure/config.ts). Keep credentials local and out of commits or diagnostic output.
-
-Start all three apps:
+1. 核对 `.env` 的 `DATABASE_URL` 和 `REDIS_URL`。API 启动时会对目标库执行迁移。
+2. 用 `openssl rand -hex 32` 分别生成 `JWT_SECRET` 和 `MANAGER_KEY`。已有环境保留原值。更多选项见[配置项](runtime-configuration.md)。
+3. 启动后等到 API 显示「共享对话执行器已就绪」，再访问两个站点。
 
 ```bash
 pnpm run dev
 ```
 
-| App | Default address |
+| 命令 | 启动内容 |
 | --- | --- |
-| API | http://localhost:3000 |
-| User site | http://localhost:3001 |
-| Admin site | http://localhost:3002 |
+| `pnpm run dev` | 构建共享类型，启动 API、共享执行器、后台任务、用户站与管理站 |
+| `pnpm run dev:light` | 仍可运行对话和排盘，跳过日常清理、结算巡检、服务探测和记忆后台任务 |
+| `pnpm run dev:api` / `pnpm run dev:api-only` | 分别单独启动完整或轻量后端 |
+| `pnpm run dev:web` / `pnpm run dev:admin` | 单独启动用户站或管理站，需要已有 API |
 
-API startup runs database migrations through `initDatabase()` in [db.ts](../apps/api/src/infrastructure/db.ts). Verified empty databases use the latest baseline; existing databases apply only missing migration IDs. See [Database migrations](database-migrations.md) for the initialization and upgrade contract. Use a development database: startup can change its schema and data.
-
-## First AI request
-
-1. Open the admin site and authenticate with the configured `MANAGER_KEY`.
-2. Configure the official model pool in admin system settings: common public prices and thinking level, then one retained primary node and optional child nodes with their own protocol, endpoint, key and routing weight.
-3. In `/system/agent/`, set the assistant's role and instructions. Check chart availability and publish the desired interpretation guides at `/skills/`.
-4. Check the user site's service status. Sign in, send a question and verify the response and charge in the same conversation. All new conversations use the site’s metered service.
-5. Enter the supplier's actual rates at `/billing/costs/` to track new calls. Missing supplier prices leave the margin unknown.
-
-Registration and password recovery use SMS verification; configure that integration if those flows are needed. See the authentication endpoints in the [API reference](api-reference.md).
-
-## Commands
-
-| Command | Purpose |
-| --- | --- |
-| `pnpm run dev` | Full API, user site, and admin site |
-| `pnpm run dev:api` | Full API only |
-| `pnpm run dev:www` | User site only |
-| `pnpm run dev:admin` | Admin site only |
-| `pnpm run dev:light` | Lightweight API plus both sites |
-| `pnpm run dev:api-only` | Lightweight API only |
-| `pnpm test <test-file>` | Focused Vitest run; builds shared contracts first |
-| `pnpm test` | Full Vitest suite |
-| `pnpm run typecheck` | Workspace type checks |
-| `pnpm run lint` | Workspace lint checks |
-| `node scripts/check-markdown-links.mjs` | Local documentation links and anchors |
-| `pnpm --filter fateclaw-web lint` | Next.js and React Hooks lint checks for the user site |
-| `pnpm --filter fateclaw-admin lint` | Next.js and React Hooks lint checks for the admin site |
-| `pnpm run build:all` | Build shared contracts, API, runtime, and both sites |
-
-The lightweight entry initializes the database, Redis, and HTTP server but skips IPC worker and background startup. Use full development mode to validate the complete AI Chat lifecycle.
-
-## Dependency security
-
-Use the pinned pnpm version to update dependencies and commit `pnpm-lock.yaml`
-together with the package manifests and workspace overrides. Check both
-`pnpm audit` and `pnpm audit --prod`; the latter excludes development tools.
-
-The `@next/eslint-plugin-next` dependency chain currently uses `braces@3.0.3`, which has no
-published upstream fix for
-[GHSA-vfj7-8cjw-p6xm](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm).
-The exact-version patch in `patches/braces@3.0.3.patch` limits the recursive
-compile, expand, and stringify walkers to 128 AST levels. Its regression tests
-also exercise ordinary Next.js lint globs. pnpm applies this patch through
-`patchedDependencies`; keep the patch file with the workspace configuration in
-source and runtime archives. Replace it with an upstream release once that
-release passes the same regression tests.
-
-Version-based advisory checks may flag the patched package because it retains
-its upstream version. Review those results alongside the patch and its tests.
-
-Use TypeScript 6.0 across the workspace while typescript-eslint requires the
-JavaScript compiler API. Keep `@types/node` on the Node 24 release line.
-
-## Running a backend source entry
-
-Pass `--conditions=development` when invoking a backend TypeScript entry directly so Node resolves package imports to source.
+用户站 [3001](http://localhost:3001/) 和管理站 [3002](http://localhost:3002/) 默认把 `/api/*` 代理给 `localhost:3000`。若自行更改 API 端口，同时给两个前端进程设置 `NEXT_PUBLIC_API_BASE`。在本机调试可用 `API_HOST=127.0.0.1 pnpm run dev` 限制 API 监听地址。
 
 ```bash
-pnpm exec tsx --conditions=development apps/api/src/app/dev-api.ts
+curl -fsS http://localhost:3000/api/ready
+curl -fsS http://localhost:3001/api/ready
+curl -fsS http://localhost:3002/api/ready
+curl -fsS http://localhost:3000/api/paipan/catalog
 ```
 
-Compiled entry points run with ordinary Node.js and require the app's `package.json` alongside `dist`. The backend runtime package includes both.
+三个就绪响应都应包含 `"status":"ready"`。空库首次启动会同步七种排盘开关。按[六爻示例](../README.md#快速开始)做一次预览即可验证排盘线程。AI 解读还需要[配置模型和测试账户](operations.md#开通对话)。
 
-## Verify a local run
+停止开发进程用 `Ctrl+C`。使用 Compose 的开发环境可以另行执行 `docker compose stop`，下次用 `docker compose start` 启动。
 
-- `GET /api/health` checks that HTTP is serving; `GET /api/ready` checks database and Redis connectivity.
-- For AI Chat, verify that a final assistant message is persisted and displayed. An HTTP acceptance response alone does not establish success.
-- The opt-in Soul and durable admission integration suites create and drop tables. Use separate disposable databases for `FATECLAW_TEST_DATABASE_URL` and `FATECLAW_TEST_DURABLE_DATABASE_URL`.
+## 代码和测试
 
-For production packaging and deployment, use the [deployment guide](deployment-split.md).
+接口改动从 [contracts](../packages/contracts/src/) 开始。共享包的导出指向 `dist`，单独运行 Vitest 或开发脚本前应先执行 `pnpm run build:contracts`。在仓库根目录执行后端 TypeScript 入口时使用 `pnpm exec tsx --conditions=development`，让 `#modules/*` 等别名指向源码。
 
-The public `/status` page reads shared upstream network observations. Full API startup runs HTTP HEAD probes every six hours. API-only mode serves existing results. See [Public service status](service-status.md) for the probe budget and stale-state behavior.
+| 目的 | 命令 |
+| --- | --- |
+| 类型、Lint、API 格式 | `pnpm run typecheck`、`pnpm lint`、`pnpm run format:check` |
+| 默认测试 | `pnpm test`。依赖专用数据库变量的集成用例会跳过 |
+| 浏览器环境下的组件测试 | `pnpm exec vitest run --project dom`。需要 DOM 的文件在 [Vitest 配置](../vitest.config.ts)中登记 |
+| 构建后端与两个静态站 | `pnpm run build:all` |
+| 对照主线程和工作线程的排盘结果 | `pnpm run build:backend` 后执行 `node scripts/v2-check-charts.mjs` |
+| 文档链接、已发布的迁移 | `node scripts/check-markdown-links.mjs`、`node scripts/check-published-migrations.mjs origin/main` |
+
+### 使用临时数据库
+
+[验证脚本](../scripts/v2-verify.sh)需要 Bash、`lsof`、PostgreSQL 工具（含 `initdb`、`pg_ctl`、`createdb`、`psql`）和 `redis-server`。以能运行 `initdb` 的普通用户执行。可执行文件可以在 `PATH`，也可以放在 `.fateclaw/v2-local/pg/bin/` 和 `.fateclaw/v2-local/redis-server`。只安装 Docker 容器内的数据库，宿主机上仍会缺这些命令。
+
+```bash
+pnpm v2 test
+pnpm v2 test apps/api/tests/runtime/v2-scenarios-postgres.integration.test.ts
+pnpm v2 verify
+```
+
+按顺序运行。测试创建临时 PostgreSQL 和 Redis，使用 55484、56484 端口，另预留 3654 给打包验证。测试结束会关闭并清理临时服务。`verify` 解包后复用工作区依赖，检查就绪、排盘、共享执行器异常退出后的接管和单次交付。生产机器的依赖安装仍要按[部署指南](deployment-split.md)单独验证。
+
+迁移演练使用 `pnpm v2 migrate-check --demo` 和 `pnpm v2 rollback-check --demo`，适用版本和验收条件见[数据库迁移](database-migrations.md)。
+
+## 隔离联调
+
+[本地管理脚本](../scripts/v2-local.mjs)为已有站点维护一套独立数据库与静态站。除上述工具外需要 `rsync`、Python 3、`pg_dump` 和 `pg_restore`。
+
+**启动前先确认配置来源。** [启动器](../scripts/start-local-v2.mjs)通过[只读连接](../scripts/v2-read-source.mjs)访问根目录 `.env` 的 `DATABASE_URL` 指向的数据库。它需要已启用的模型池、可用的主节点和对应凭据。自定义上游地址必须使用 HTTPS。空库无法完成此步骤。
+
+模型窗口预检在本地完成。联调时的对话、试读和记忆整理会访问配置的供应商，可能产生费用。请用授权的配置源与虚构测试资料。
+
+```bash
+pnpm v2 up
+pnpm v2 status
+```
+
+| 项目 | 地址或文件 |
+| --- | --- |
+| 用户站与 API | [127.0.0.1:3620](http://127.0.0.1:3620/) |
+| 管理站 | [127.0.0.1:3621](http://127.0.0.1:3621/) |
+| 本地 PostgreSQL 与 Redis | `127.0.0.1:55482` 和 `127.0.0.1:56482` |
+| 测试用户与管理密钥 | `.fateclaw/v2-local/local-login.txt`，仅首次初始化时生成 |
+| 运行文件与日志 | `.fateclaw/v2-local/runtime/`、`.fateclaw/v2-local/logs/` |
+
+- 改动前端后执行 `pnpm v2 refresh web` 或 `pnpm v2 refresh admin`。改动后端用 `pnpm v2 refresh api`。涉及协议时用 `pnpm v2 refresh all`。更新后端会检查在途请求并先备份本机库。
+- `pnpm v2 import-skills public` 会备份联调库，再从配置源导入符合条件的公开资料。核对草稿和内容后，在管理站单独发布。
+- `pnpm v2 audit` 只读核对本机表清单、发布目录、历史会话链及账本。`pnpm v2 backup` 保存数据库快照，`pnpm v2 rehearse` 在临时库还原并校验。
+- `pnpm v2 down` 停止服务。若提示仍有排队或执行中的请求，等它们结束后重试。重启沿用原数据，保管好整个 `.fateclaw/v2-local/` 目录。

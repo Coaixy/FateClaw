@@ -36,8 +36,6 @@ export function projectHistory(pairs: Pair[], budget = 16000) {
       : text.slice(0, Math.floor(n * 0.65) - 2) +
         '…' +
         text.slice(-Math.floor(n * 0.35));
-  // The unanswered form's parent and a cited chart's supporting exchange
-  // win space first. Restore chronology after selection.
   for (const pair of pairs
     .slice()
     .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))) {
@@ -58,7 +56,6 @@ export function projectHistory(pairs: Pair[], budget = 16000) {
     }
     const parent = nativeChatQuestions(pair.parent_items);
     if (parent) {
-      // Do not replay fields which the previous client required by mistake.
       const choice = legacyBranchAnswer(parent, question);
       if (choice) question = choice.content;
     }
@@ -116,8 +113,6 @@ export function projectHistory(pairs: Pair[], budget = 16000) {
   return { history, summary, covered: previous[0]?.id };
 }
 
-// Both messages must be in the same committed turn. Do not infer ownership from
-// an account label or fall back to tools, local files or a different audience.
 export async function loadTurnHistory(row: SharedTurn) {
   const scope = row.memory_scope!;
   const args = [
@@ -173,7 +168,6 @@ export async function loadTurnHistory(row: SharedTurn) {
       Math.floor((row.runtime.contextWindowTokens ?? 128000) * 0.3),
     ),
   );
-  // Rebuild only from currently visible pairs. A cached excerpt is never a grant.
   if (covered && summary && !row.session_id.startsWith('session-temp-')) {
     const digest = createHash('sha256').update(summary).digest('hex');
     await getDbPool().query(

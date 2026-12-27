@@ -232,7 +232,6 @@ function formatAnnualMutagens(root: Record<string, unknown>): string[] {
   return [range, ...annuals].filter((line): line is string => Boolean(line));
 }
 
-/** 紫微 formatter：按命盘概要、十二宫和叠加运盘重排结果。 */
 export const formatZiweiPaipan: PaipanFormatter = (artifactData) => {
   const root = asRecord(artifactData);
   if (!root || !Array.isArray(root.palaces))

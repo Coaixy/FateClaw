@@ -9,28 +9,9 @@ import type {
 } from 'react';
 import { Check, Copy, Loader2, type LucideIcon } from 'lucide-react';
 
-/**
- * 表单控件统一基础类。
- *
- * 复刻各后台页历史内联样式
- * `h-9 w-full rounded-md border border-hairline bg-canvas px-2.5 text-[13px]`，
- * 仅把原先的 `focus:border-hairline`（无焦点反馈）统一升级为细微的主色聚焦边框，
- * 作为全后台一致性收敛的一部分。
- */
 const CONTROL_BASE =
   'w-full rounded-md border border-hairline bg-canvas text-[13px] outline-none transition-colors focus:border-primary/45 disabled:cursor-not-allowed disabled:opacity-50';
 
-/**
- * 表单字段容器：统一 label + 说明 + 控件的竖向排版。
- *
- * 复刻各页历史的 `<label className="min-w-0"><span>…</span>{control}</label>` 结构，
- * 额外支持必填星标与字段说明（hint）。
- *
- * @param label 字段标题。
- * @param hint 字段下方的补充说明，可选。
- * @param required 是否展示必填星标，可选。
- * @param children 实际的输入控件。
- */
 export function AdminField({
   label,
   hint,
@@ -60,7 +41,6 @@ export function AdminField({
   );
 }
 
-/** 后台统一文本输入框，沿用全站控件基础样式。 */
 export function AdminInput({
   className = '',
   ...props
@@ -70,7 +50,6 @@ export function AdminInput({
   );
 }
 
-/** 后台统一多行文本框，默认禁止水平拉伸。 */
 export function AdminTextarea({
   className = '',
   rows = 3,
@@ -85,14 +64,6 @@ export function AdminTextarea({
   );
 }
 
-/**
- * 后台主操作按钮，统一保存/确认类操作的主色视觉。
- *
- * Loading feedback prevents duplicate submissions.
- *
- * @param loading 是否处于加载态。
- * @param icon 左侧图标，可选。
- */
 export function AdminPrimaryButton({
   icon: Icon,
   loading = false,
@@ -121,7 +92,6 @@ export function AdminPrimaryButton({
   );
 }
 
-/** 后台次级按钮，用于取消/重置类弱操作。 */
 export function AdminSecondaryButton({
   icon: Icon,
   children,
@@ -142,14 +112,6 @@ export function AdminSecondaryButton({
   );
 }
 
-/**
- * 一键复制按钮：复制 text 到剪贴板，短暂显示「已复制」反馈。
- *
- * 用于表格里的用户 ID、手机号、session id 等需要快速取用的字段。
- *
- * @param text 要复制的文本。
- * @param label 可选可见文案；不传则只显示图标。
- */
 export function AdminCopyButton({
   text,
   label,
@@ -165,9 +127,7 @@ export function AdminCopyButton({
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1200);
-    } catch {
-      // 复制失败静默：用户仍可手动选中文本。
-    }
+    } catch {}
   };
   return (
     <button
@@ -197,12 +157,6 @@ const badgeToneClass: Record<AdminBadgeTone, string> = {
   error: 'border-error/30 bg-error/10 text-error',
 };
 
-/**
- * 后台统一状态徽章，统一各页列表里"启用/禁用/待处理/失败"等状态标签的视觉。
- *
- * @param tone 语义色调。
- * @param icon 左侧图标，可选。
- */
 export function AdminStatusBadge({
   tone,
   icon: Icon,

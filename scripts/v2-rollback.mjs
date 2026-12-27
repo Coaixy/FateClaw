@@ -1,5 +1,3 @@
-// Drill a post-cutover fallback on an isolated copy. The old backup is
-// deliberately never used as the restore point after business writes.
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';

@@ -39,7 +39,6 @@ export function shouldSendOnEnter(
     !composing &&
     !event.isComposing &&
     !event.nativeEvent?.isComposing &&
-    // Safari can end composition before dispatching the candidate-confirming Enter.
     event.keyCode !== 229 &&
     event.nativeEvent?.keyCode !== 229
   );
@@ -76,28 +75,6 @@ function syncTextareaHeight(
   textarea.style.height = `${Math.min(textarea.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`;
 }
 
-/**
- * AI 对话输入框，负责展示粘贴盘面选择、禁用提示、发送/停止按钮和 textarea 高度同步。
- *
- * @param props.inputRef 输入框 DOM 引用，用于父级聚焦和本组件同步高度。
- * @param props.input 当前输入内容。
- * @param props.sending 是否正在等待 AI 回复；为 true 时按钮切换为停止输出。
- * @param props.disabled 是否因业务规则禁用继续追问。
- * @param props.disabledMessage 禁用时展示在输入框上方的说明。
- * @param props.selectedSession 当前会话 ID，空值表示还未进入具体会话。
- * @param props.paipanAction 会话内排盘入口；未传入时不展示。
- * @param props.pasteChoiceOpen 是否展示粘贴内容处理选项。
- * @param props.pasteChoicePreview 粘贴内容预览。
- * @param props.onInputChange 输入内容变化回调。
- * @param props.onPaste 粘贴事件回调。
- * @param props.onKeyDown 键盘事件回调。
- * @param props.onUsePasteAsBoard 将粘贴内容作为盘面处理。
- * @param props.onKeepPasteAsMessage 将粘贴内容保留为普通消息。
- * @param props.onDismissPasteChoice 关闭粘贴处理选项。
- * @param props.onSend 发送当前输入。
- * @param props.onStop 停止当前 AI 输出。
- * @returns 可复用的 AI 聊天输入区域。
- */
 export function AiChatComposer({
   inputRef,
   input,

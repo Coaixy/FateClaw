@@ -40,7 +40,6 @@ export async function readonly(db, fn) {
   }
 }
 
-// The only writable connection targets a newly created socket-only cluster.
 export async function withScratch(work) {
   const dir = realpathSync(mkdtempSync('/tmp/letfate-copy-'));
   const role = 'letfate_copy',

@@ -147,16 +147,12 @@ const navItems = [
   requiredScopes: AdminScope[];
 }[];
 
-/**
- * 根据当前管理员 session 的 scopes 渲染可访问的管理菜单。
- */
 export function AdminSidebar({ session }: { session: AdminSession }) {
   const visibleNavItems = navItems.filter((item) =>
     item.requiredScopes.some((scope) => hasAdminScope(session.scopes, scope)),
   );
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  // The issue API is owner-only, so other roles would only receive 403s from polling.
   const awaiting = useIssueAwaitingCount(session.role === 'owner', pathname);
 
   useEffect(() => {

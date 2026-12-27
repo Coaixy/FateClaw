@@ -102,7 +102,6 @@ function buildPiSessionSnapshot(args: {
 
 export async function runPiSession(
   args: PreparePiSessionOptions & {
-    /** session 创建完成后暴露最小控制面，宿主可据此中断当前 turn。 */
     onSessionReady?: (sessionControls: { abort: () => Promise<void> }) => void;
   },
 ): Promise<PiSessionRunResult> {
@@ -162,7 +161,6 @@ export async function runPiSession(
     },
   });
   const allowedToolNames = customTools.map((tool) => tool.name);
-  // Pi 1.3 omits tool prompt contributions when a custom system prompt is supplied.
   const appendSystemPrompt = [
     ...resourceLoader.getAppendSystemPrompt(),
     [
@@ -179,7 +177,6 @@ export async function runPiSession(
   ];
   const settingsManager = SettingsManager.inMemory({
     compaction: { enabled: true },
-    // Warming issues extra billable calls outside the user-requested turn.
     cacheWarming: 'off',
     retry: {
       enabled: !args.containerInput.llmRuntime.poolNodes?.length,
@@ -310,8 +307,6 @@ export async function runPiSession(
       session.state.messages,
     );
     if (latestAssistant?.error) {
-      // Pi 把 Provider 欠费、鉴权和协议错误写在 assistant.errorMessage，prompt 本身可能正常 resolve。
-      // 转成异常后复用 request-boundary 的脱敏与 publicErrorText 映射，避免成功空回复。
       throw latestAssistant.modelFailure
         ? new ModelCallError(
             latestAssistant.modelFailure,
@@ -357,7 +352,6 @@ export async function runPiSession(
           : snapshot,
     };
   } catch (err) {
-    // 回传异常发生前已消耗的 Token，供宿主记录用量。
     attachPartialUsage(err, usage);
     throw err;
   } finally {

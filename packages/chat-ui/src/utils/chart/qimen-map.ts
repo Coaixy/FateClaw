@@ -1,8 +1,3 @@
-// 洛书九宫顺序（上南下北，左东右西）。
-// grid 位置 → 卦名：
-//   0:巽/4  1:离/9  2:坤/2
-//   3:震/3  4:中/5  5:兑/7
-//   6:艮/8  7:坎/1  8:乾/6
 export const LUOSHU_ORDER: Array<string> = [
   '巽',
   '离',
@@ -27,7 +22,6 @@ export const GUA_TO_GONG_NUMBER: Record<string, number> = {
   离: 9,
 };
 
-// 八门 / 九星 / 八神 各自的五行归属（用于着色）
 export const MEN_WUXING: Record<string, '金' | '木' | '水' | '火' | '土'> = {
   中: '土',
   休: '水',
@@ -65,7 +59,6 @@ export function wuxingColor(wuxing?: string): string {
   return WUXING_TEXT_COLOR[wuxing] ?? 'text-ink';
 }
 
-// 后天八卦宫对应的地支（用于马星/空亡判断）
 export const GUA_TO_BRANCHES: Record<string, string[]> = {
   坎: ['子'],
   坤: ['未', '申'],
@@ -78,7 +71,6 @@ export const GUA_TO_BRANCHES: Record<string, string[]> = {
   离: ['午'],
 };
 
-// 天干五行归属（用于宫位内天干着色）
 export const STEM_WUXING_MAP: Record<string, '金' | '木' | '水' | '火' | '土'> =
   {
     甲: '木',
@@ -93,7 +85,6 @@ export const STEM_WUXING_MAP: Record<string, '金' | '木' | '水' | '火' | '�
     癸: '水',
   };
 
-// 甲遁六仪：甲子→戊、甲戌→己、甲申→庚、甲午→辛、甲辰→壬、甲寅→癸
 export const JIA_LIUYI_MAP: Record<string, string> = {
   甲子: '戊',
   甲戌: '己',
@@ -103,7 +94,6 @@ export const JIA_LIUYI_MAP: Record<string, string> = {
   甲寅: '癸',
 };
 
-// 九星名字规范化：fateclaw 单字 "蓬" → "天蓬"
 export function fullStarName(s?: string): string {
   if (!s) return '';
   if (s === '芮禽') return s;

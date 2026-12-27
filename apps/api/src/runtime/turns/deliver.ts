@@ -25,7 +25,6 @@ export async function deliverTurn(row: SharedTurn) {
   const metadata = payload.metadata as
     { questions?: unknown; question_format?: string } | undefined;
   const native = nativeChatQuestions(metadata?.questions);
-  // Text that happens to look like a form must remain a normal reply.
   const questions =
     payload.status === 'success' &&
     metadata?.question_format === 'native' &&

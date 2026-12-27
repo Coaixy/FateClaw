@@ -39,7 +39,6 @@ export async function processMemoryToolPayload(
       };
     }
   }
-  // Hydrated text belongs only in the authenticated reply, never in chat events or logs.
   const queue = memoryResponseQueue(accountId, payload.rpcId);
   const envelope = encodeRuntimeIpc(
     accountId,

@@ -2,12 +2,6 @@ import type pg from 'pg';
 
 import type { DatabaseMigration } from '#infrastructure/migrations/types';
 
-/**
- * Frozen legacy schema through historical migration 0067.
- * Existing databases identify it by 0001_core_schema_baseline. New empty
- * databases use the latest registered baseline instead. Keep this SQL and
- * migration ID stable so older ledgers can still follow the upgrade chain.
- */
 const BASELINE_SQL = `
 CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
 

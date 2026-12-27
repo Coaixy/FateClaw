@@ -1,4 +1,3 @@
-// Read-only checks on a trusted local copy. Return aggregate counts only.
 const field = (name) => '"' + name.replaceAll('"', '""') + '"';
 export async function inspectBusinessData(db) {
   const {
@@ -71,7 +70,6 @@ export async function inspectBusinessData(db) {
     (SELECT count(*)::int FROM pg_index i JOIN pg_class c ON c.oid=i.indrelid
        WHERE c.relnamespace='public'::regnamespace AND (NOT i.indisvalid OR NOT i.indisready)) AS invalid_indexes,
     (SELECT count(*)::int FROM pg_constraint WHERE contype='f' AND NOT convalidated AND connamespace='public'::regnamespace) AS invalid_foreign_keys`);
-  // An unexpired right is an operator decision. Keep it intact and list it separately.
   return {
     rights,
     counts,
@@ -89,8 +87,6 @@ export async function inventory(db) {
   ).rows;
 }
 
-// Project only original columns after an additive upgrade. Two independent
-// order-insensitive aggregate checks avoid holding entire transcripts in JS.
 export async function tableSignatures(db, tables, { before119 = false } = {}) {
   const result = Object.create(null);
   for (const { name, columns } of tables) {

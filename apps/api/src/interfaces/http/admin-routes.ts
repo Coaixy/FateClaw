@@ -55,7 +55,6 @@ function normalizeAdminRouteUrl(
   routeUrl: string | undefined,
 ): string | undefined {
   if (!routeUrl) return routeUrl;
-  // Fastify 带 prefix 注册插件时会把前缀并入 routeOptions.url，权限表统一用插件内路径维护。
   if (routeUrl.startsWith('/api/admin')) {
     return routeUrl.slice('/api/admin'.length) || '/';
   }
@@ -103,7 +102,6 @@ function hasAdminScope(
 }
 
 export async function adminRoutes(app: FastifyInstance): Promise<void> {
-  // 所有 admin 路由需要验证后台密钥，并对失败鉴权统一做指数退避限流。
   app.addHook('onRequest', async (request, reply) => {
     if (!MANAGER_KEY && !USER_MANAGER_KEY) {
       return reply.code(503).send({ error: '管理端未配置密钥' });
@@ -156,7 +154,6 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   await app.register(adminIssueRoutes, { prefix: '/issues' });
   await app.register(adminAnnouncementRoutes, { prefix: '/announcements' });
-  // POST /api/admin/verify — 验证密钥是否正确
   app.post('/verify', async (request): Promise<AdminSessionDto> => {
     const principal = request.adminPrincipal ?? OWNER_ADMIN_PRINCIPAL;
     return {

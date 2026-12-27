@@ -63,9 +63,7 @@ export async function recoverAgentRequest(row: DurableRequest): Promise<void> {
     return;
   }
   if (row.state === 'running' || row.state === 'interrupted') {
-    // Starting the daemon replays local result files; it does not resubmit the model request.
     await ensureLocalAgentRunning(row.account_id);
-    // An execution may have reached the provider. Retrying it would risk a second charge.
     const result = failure(row, true);
     if (await interruptAgentRequest(row.request_id, result)) {
       await deliver(row, result);
@@ -191,8 +189,6 @@ export function startAgentRequestRecovery(): void {
   if (timer) return;
   stopping = false;
   const tick = () => {
-    // Renew once per tick, even when delivery of an earlier result is still running.
-    // A fresh scan must not claim this instance's own pending requests first.
     if (renewal || stopping) return;
     renewal = renewAgentRequestLeases([...getPendingAiChatRequests().keys()])
       .then(() => {

@@ -11,8 +11,6 @@ export function isSubmissionId(id: unknown): id is string {
   );
 }
 
-// The send transaction claims the key together with the message, cost snapshot
-// and job. A lost HTTP reply or a competing API process resolves to the same receipt.
 export async function submitTurnOnce(
   args: {
     userId: string;

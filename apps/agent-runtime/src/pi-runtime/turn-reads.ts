@@ -1,8 +1,5 @@
 import type { SessionBoardContext } from '@fateclaw/contracts/agent';
 
-// Never cache text or grants across calls. Only note that a particular result
-// is already in this model's current transcript. Admission still rechecks the
-// opened generations immediately before every subsequent provider call.
 export function turnReads() {
   const done = new Set<string>();
   let repeated = 0,

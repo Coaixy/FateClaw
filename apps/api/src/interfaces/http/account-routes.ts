@@ -12,13 +12,11 @@ import {
 } from '#modules/account/account-http-service';
 
 export async function accountRoutes(app: FastifyInstance): Promise<void> {
-  // GET /api/account — list my accounts
   app.get('/', async (request) => {
     await request.requireAuth();
     return listSafeAccountsForUser(request.user.userId);
   });
 
-  // GET /api/account/me/soul — 读取当前用户级 Soul 自定义人格
   app.get('/me/soul', async (request, reply) => {
     await request.requireAuth();
     const result = await getOwnedUserSoulContent(request.user.userId);
@@ -28,7 +26,6 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // PUT /api/account/me/soul — 更新当前用户级 Soul 自定义人格
   app.put<{
     Body: { content: string; edit_enabled?: boolean; base_hash?: string };
   }>('/me/soul', async (request, reply) => {
@@ -65,7 +62,6 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // PUT /api/account/me/soul/edit-enabled — 更新对话编辑 Soul 开关
   app.put<{ Body: { edit_enabled: boolean } }>(
     '/me/soul/edit-enabled',
     async (request, reply) => {
@@ -87,7 +83,6 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // GET /api/account/:id — get single account detail
   app.get<{ Params: { id: string } }>('/:id', async (request, reply) => {
     await request.requireAuth();
     const account = await getSafeOwnedAccount(
@@ -100,7 +95,6 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     return account;
   });
 
-  // GET /api/account/:id/soul — read soul content from DB
   app.get<{ Params: { id: string } }>('/:id/soul', async (request, reply) => {
     await request.requireAuth();
     const result = await getOwnedSoulContent(
@@ -113,7 +107,6 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  // PUT /api/account/:id/soul — update soul content in DB and sync file
   app.put<{ Params: { id: string }; Body: { content: string } }>(
     '/:id/soul',
     async (request, reply) => {
@@ -134,7 +127,6 @@ export async function accountRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // DELETE /api/account/:id — unbind and delete account
   app.delete<{ Params: { id: string } }>('/:id', async (request, reply) => {
     await request.requireAuth();
     const result = await deleteOwnedAccountAndRuntime(

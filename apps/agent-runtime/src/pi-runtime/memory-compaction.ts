@@ -9,7 +9,6 @@ import {
   withMetadata,
   type ContextMessages,
 } from './memory-context.js';
-/** Reduces memory tool results to references so no legacy body reaches the summarizer. */
 function sanitizeForCompaction(messages: ContextMessages): ContextMessages {
   return messages.map((message) => {
     const metadata = readMetadata(message);
@@ -37,14 +36,12 @@ export function createManagedMemoryCompactionExtension(): Extension {
     async (event) => {
       const { preparation } = event as SessionBeforeCompactEvent;
       try {
-        // Replace only transient preparation arrays; the default compactor owns the summary.
         const messages = sanitizeForCompaction(preparation.messagesToSummarize);
         const prefix = sanitizeForCompaction(preparation.turnPrefixMessages);
         preparation.messagesToSummarize = messages;
         preparation.turnPrefixMessages = prefix;
         return undefined;
       } catch {
-        // Pi swallows handler errors, so an unsanitized summary must be refused explicitly.
         return { cancel: true };
       }
     },

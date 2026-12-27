@@ -11,9 +11,6 @@ export type OfficialModelPricePart = {
   coins: string;
 };
 
-/**
- * 将模型计费单价格式化为和积分余额一致的展示。
- */
 export function officialModelCoinsLabel(
   coins: number,
   locale?: Locale,

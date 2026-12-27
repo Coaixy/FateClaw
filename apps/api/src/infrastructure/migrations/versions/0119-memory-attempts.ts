@@ -5,8 +5,6 @@ export const memoryAttemptsMigration: DatabaseMigration = {
     'Unify memory attempt receipts and preserve unknown historical costs without repricing them',
   async up(db) {
     await db.query(`
-   -- Use a pre-registered dispatch when present. Older jobs may only have
-   -- a reservation settlement. In both cases the settlement id is stable.
    CREATE OR REPLACE FUNCTION capture_memory_cost() RETURNS trigger LANGUAGE plpgsql AS $body$
    BEGIN
      INSERT INTO provider_usage(id,model_id,purpose,input_tokens,output_tokens,usage_known,attempt_status,finished_at)
@@ -31,7 +29,6 @@ export const memoryAttemptsMigration: DatabaseMigration = {
    CREATE INDEX recent_shared_requests ON agent_requests(created_at DESC) WHERE engine='shared';
    CREATE INDEX agent_skill_usage ON agent_skill_reads(skill_id,read_at DESC,request_id);
    CREATE INDEX pending_user_ledger ON billing_request_reservations(user_id,request_id) WHERE charge_state='pending';
-   -- Memory projections cannot outlive their underlying context.
    CREATE FUNCTION expire_derived_summaries() RETURNS trigger LANGUAGE plpgsql AS $body$
    BEGIN
     DELETE FROM conversation_summaries WHERE session_id=OLD.session_id;

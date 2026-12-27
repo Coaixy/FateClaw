@@ -1,5 +1,3 @@
-// @vitest-environment jsdom
-
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, it, expect, vi } from 'vitest';
@@ -74,7 +72,6 @@ it('keeps the composer in the panned iOS viewport and releases adjustments on zo
     height: 376,
   });
   vi.stubGlobal('visualViewport', viewport);
-  // In iOS Safari, innerHeight already shrinks while the layout remains 714px tall.
   vi.stubGlobal('innerHeight', 376);
   const html = document.documentElement;
   Object.defineProperty(html, 'clientHeight', {

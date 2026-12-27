@@ -99,7 +99,6 @@ function generateYao(
   }
 }
 
-/** 六爻与经占共用一次起卦和解码，保留各自的展示及解读方式。 */
 export async function runIchingPaipan(
   input: Record<string, unknown>,
 ): Promise<IchingPaipanResult> {
@@ -120,8 +119,6 @@ export async function runIchingPaipan(
     minute: when.getMinutes(),
   });
 
-  // The upstream single-line explanation can invert the label (二九
-  // instead of 九二). Use the actual verse indexed by the moving position.
   const moving =
     pan.dongYaoCount === 1
       ? pan.benGua.yaoList.find((line) => line.isMoving)

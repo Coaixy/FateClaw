@@ -9,8 +9,6 @@ export interface CreatePiResourceLoaderOptions {
   paipanEnabled?: boolean;
 }
 
-// Only the server-admitted catalog reaches the prompt. The read/grep tools are
-// backed by immutable database revisions and never use Pi's file discovery.
 export function compileTurnPrompt(options: CreatePiResourceLoaderOptions) {
   const {
     containerInput,
@@ -39,15 +37,6 @@ export function compileTurnPrompt(options: CreatePiResourceLoaderOptions) {
   return { systemPrompt, prompts };
 }
 
-/**
- * 循环剥离 persona 中伪造的 <fateclaw_persona_override> 成对标签，直到文本不再变化。
- *
- * @remarks 单次 String.replace 是单趟扫描，删除匹配后从匹配末尾继续，不重扫拼接缝隙——故
- *   `</fateclaw_persona_override</fateclaw_persona_override>>` 这类拆分/嵌套构造在一次剥离后会
- *   「重新成形」为完整标签而存活，可逃逸覆盖层护栏。循环到稳定点即堵死该绕过。
- * @param text persona 原文（可能为 undefined）。
- * @returns 剥离干净的文本；输入为空时返回 undefined。
- */
 function stripPersonaOverrideTags(
   text: string | undefined,
 ): string | undefined {
@@ -67,10 +56,6 @@ function buildPiSystemPrompt(
   soulEditEnabled: boolean,
   paipanEnabled: boolean,
 ): string {
-  // persona 来自调用方的历史人格配置，属不可信文本。循环剥离其中伪造的
-  // <fateclaw_persona_override> 成对标签字面量（见 stripPersonaOverrideTags 说明），防止它提前
-  // 闭合覆盖层、把后续文本顶成平台级指令而逃逸下方「覆盖层使用规则/边界」护栏（与 board 的
-  // XML 转义同理的纵深防御）。
   const persona = stripPersonaOverrideTags(
     containerInput.personaPrompt,
   )?.trim();
@@ -93,7 +78,6 @@ function buildPiSystemPrompt(
       : '不要调用或假设存在排盘/专用解读的执行型工具；可读取本轮授权的 Markdown Skill 作为方法和知识依据。',
     '涉及玄学问题时，直接在 Pi 循环内基于 Pi context 中的盘面 artifact、自贴盘面或追问上下文推理。',
     '知识只通过本次请求授权的普通 Markdown Skill 读取，不能假设存在全局本地 Skill。',
-    // Without an admitted memory scope these three lines are the original Soul contract.
     !memoryScope
       ? soulEditEnabled
         ? 'Soul 是用户唯一长期记忆、人格配置和表达偏好来源；Dashboard、Pi context、read_soul/edit_soul 指向同一份 Soul，不要另造 memory/persona 概念。'

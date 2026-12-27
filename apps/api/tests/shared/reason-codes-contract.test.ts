@@ -1,15 +1,11 @@
-/** Both execution boundaries must preserve the shared public failure contract. */
 import { describe, expect, it } from 'vitest';
 
 import { PUBLIC_REASON_CODES as CONTRACT_CODES } from '@fateclaw/contracts';
-// 跨 app 直接引用 agent-runtime 源码：仅测试期由 vitest 转译，不影响两个应用
-// 各自的 tsc 构建边界（apps/api/tsconfig.json 只 include src/**）。
 import { mapContainerErrorToPublicError } from '../../../agent-runtime/src/public-error.js';
 import { mapInternalErrorToPublicError } from '#shared/public-error';
 
 describe('reasonCode 跨包契约', () => {
   it('两侧映射器对共同的错误特征产出相同的 reasonCode', () => {
-    // 两侧共享的规则特征：超时 / 限流 / 上下文过长 / 缺输入 / 协议错误 / 默认内部错误。
     const sharedCases: Array<{ error: string; expected: string }> = [
       { error: 'request timed out after 480s', expected: 'agent_timeout' },
       { error: '429 rate limit exceeded', expected: 'rate_limited' },
@@ -62,7 +58,6 @@ describe('reasonCode 跨包契约', () => {
         ).toBe(true);
       }
     }
-    // agent 侧独有分支：自配模型错误。
     expect(
       mapContainerErrorToPublicError('401 unauthorized', {
         llmRuntime: {

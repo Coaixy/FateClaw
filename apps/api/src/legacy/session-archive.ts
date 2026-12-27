@@ -7,7 +7,6 @@ import {
   markChatSessionPiSessionArchived,
   getChatSessionPiSessionArchive,
 } from '#infrastructure/repositories/legacy-archive-repository';
-// Offline compatibility only. This module is not mounted on the V2 API.
 import {
   getRecentMessages,
   getConversationLogByRequestId,
@@ -23,7 +22,6 @@ import {
   type PiSessionArchivePayload,
   type PiSessionOrphanFileEntry,
 } from '#modules/chat/pi-session-files';
-/** 管理后台 Pi session 文件清理结果。 */
 export interface AdminPiSessionCleanupResult {
   success: true;
   mode: 'soft_deleted' | 'inactive';
@@ -46,7 +44,6 @@ export interface AdminPiSessionCleanupResult {
 
 export type AdminPiSessionOrphanScanAction = 'audit' | 'delete';
 
-/** 管理后台 Pi session 孤儿文件扫描/清理结果。 */
 export interface AdminPiSessionOrphanScanResult {
   success: true;
   action: AdminPiSessionOrphanScanAction;
@@ -225,12 +222,6 @@ async function resolvePiSessionCleanupPayload(input: {
   });
 }
 
-/**
- * 清理站内 AI Chat 的 Pi session 本地文件。
- *
- * @param input - 清理模式和管理员填写的未活跃天数。
- * @returns 清理统计，供后台确认实际影响范围。
- */
 export async function cleanupPiSessionFilesForAdmin(input: {
   mode: PiSessionCleanupMode;
   inactiveDays?: number;
@@ -378,13 +369,6 @@ function isOlderThanGraceDays(
   return nowMs - modifiedAtMs >= graceDays * 86_400_000;
 }
 
-/**
- * 扫描并按需物理删除 Pi session 孤儿文件。
- *
- * @param input - 管理员选择的动作和扫描上限。
- * @returns 文件系统审计、跳过原因和删除数量。
- * @remarks 只有 action=delete 时才会物理删除；自动后台任务不会调用删除动作。
- */
 export async function scanPiSessionOrphanFilesForAdmin(input?: {
   action?: AdminPiSessionOrphanScanAction;
   limit?: number;

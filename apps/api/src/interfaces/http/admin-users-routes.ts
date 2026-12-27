@@ -22,7 +22,6 @@ function hasAtMostTwoDecimalPlaces(value: number): boolean {
   return Math.abs(value * 100 - Math.round(value * 100)) < 1e-8;
 }
 
-// 金额绝对值上限：避免超大值导致 JS number 精度失真（>2^53）与荒谬调账。
 const MAX_SOFT_CURRENCY_AMOUNT = 1_000_000;
 
 const SoftCurrencyNumberSchema = z
@@ -62,7 +61,6 @@ const AdminCreateUserSchema = z.object({
   phone_verified: z.boolean().default(true),
 });
 
-// 默认执行方案 A：user_manager 只能创建最低权限 consumer 用户。
 const USER_MANAGER_CREATABLE_USER_ROLES = new Set(['consumer']);
 
 const AdminResetUserPasswordSchema = z.object({
@@ -76,7 +74,6 @@ const AdminUsersQuerySchema = z.object({
 });
 
 export async function adminUsersRoutes(app: FastifyInstance): Promise<void> {
-  // GET /api/admin/users — 分页获取用户（附带用量和账号数）
   app.get('/users', async (request) => {
     const query = AdminUsersQuerySchema.parse(request.query);
     return listAdminUsersWithStats({
@@ -86,7 +83,6 @@ export async function adminUsersRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  // POST /api/admin/users — 管理员直接创建用户，不走短信验证码
   app.post('/users', async (request, reply) => {
     const body = AdminCreateUserSchema.parse(request.body);
     const principal = request.adminPrincipal;
@@ -113,7 +109,6 @@ export async function adminUsersRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  // GET /api/admin/users/:id — 获取用户详情（含账号和用量）
   app.get('/users/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
     const detail = await getAdminUserDetail(id);
@@ -123,7 +118,6 @@ export async function adminUsersRoutes(app: FastifyInstance): Promise<void> {
     return detail;
   });
 
-  // POST /api/admin/users/:id/password — 管理员重置用户密码并撤销旧登录态
   app.post('/users/:id/password', async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = AdminResetUserPasswordSchema.parse(request.body);
@@ -140,7 +134,6 @@ export async function adminUsersRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  // GET /api/admin/users/:id/transactions — 最近余额流水
   app.get('/users/:id/transactions', async (request, reply) => {
     const { id } = request.params as { id: string };
     const user = await getUserById(id);
@@ -150,7 +143,6 @@ export async function adminUsersRoutes(app: FastifyInstance): Promise<void> {
     return getWalletTransactionsByUserId(id, 50);
   });
 
-  // POST /api/admin/users/:id/balance/grant — 管理员发放赠送积分（带过期时间）
   app.post('/users/:id/balance/grant', async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = GrantBonusBalanceSchema.parse(request.body);
@@ -176,7 +168,6 @@ export async function adminUsersRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  // POST /api/admin/users/:id/balance/adjust — 管理员调整用户充值积分（正数=补充，负数=扣减）
   app.post('/users/:id/balance/adjust', async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = AdjustPurchasedBalanceSchema.parse(request.body);
@@ -198,7 +189,6 @@ export async function adminUsersRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  // GET /api/admin/users/:id/balance/grants — 查看用户赠送积分批次
   app.get('/users/:id/balance/grants', async (request, reply) => {
     const { id } = request.params as { id: string };
     const query = request.query as {
@@ -215,7 +205,6 @@ export async function adminUsersRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  // DELETE /api/admin/users/:id — 删除用户及其所有数据
   app.delete('/users/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
     const user = await getUserById(id);

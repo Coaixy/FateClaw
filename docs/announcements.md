@@ -1,74 +1,33 @@
-# Popup announcements and polls
+# 公告与投票
 
-Site owners manage operational notices at `/announcements` in the admin app.
-Notices have a title (1–120 characters), Markdown body (1–20,000 characters), and
-one of three states: `draft`, `published`, or `archived`. Drafts and archived
-notices are private to the admin API. Publishing is immediate; saving changes
-to an already published notice publishes a new version. Archiving removes it
-from the public response. An archived notice can be edited and published again.
+[站长手册](operations.md) · [问题与建议](issues.md) · [路由和参数](../apps/api/src/interfaces/http/announcements-routes.ts)
 
-Published notices appear on the user site after the pre-use notice and other dialogs. Users can revisit and vote on the latest published notices at `/announcements`. A new published revision reopens a dismissed notice. Dismissal is stored per browser. An already open page picks up changes at its next refresh.
+用户站和管理站都使用 `/announcements/`。用户可以回看已发布的公告，站长在管理站创建、发布、更新或归档公告。
 
-## Single-choice and multiple-choice polls
+## 发布前检查
 
-A notice can optionally include one question (1–200 characters), 2–10 distinct
-options (1–120 characters each), a single-choice or multiple-choice mode, an
-optional deadline, and a manual closed state. Single-choice is the default.
-Administrators create option UUIDs once and keep them stable when saving. Poll
-results show counts and percentages in the popup, public announcement page, and
-admin editor. Anyone can read aggregate results; only signed-in users can vote.
-Public responses expose only the verified viewer's selection, never voter IDs.
+1. 先保存为草稿。标题最多 120 字，Markdown 正文最多 20,000 字。投票可省略。
+2. 如需投票，填写一个问题（最多 200 字）和 2 至 10 个不同选项（每项最多 120 字）。选择单选或多选，按需设截止时间。
+3. 发布后，使用新浏览器会话检查公告列表和弹窗。用户关闭弹窗的记录保存在浏览器里。修改已发布内容会产生新版本，旧的关闭记录只对原版本有效。
+4. 归档后，公告从用户列表移除，已投选票仍保留。需要再次展示时可重新发布。
 
-Each account has one ballot per announcement. Single-choice ballots contain one
-option; multiple-choice ballots contain one or more distinct options, up to all
-available options. A submission replaces the account's complete selection until
-the poll closes. Empty selections are rejected. Repeating the same selection,
-including in a different order, never increments the count. Voting does not
-increment the announcement revision or trigger
-another popup. Lists refresh on navigation, visibility restoration, or explicit
-refresh on the announcement page; results are not pushed live.
+有投票记录后，题目、单选或多选模式、选项 ID、文字和顺序都会锁定。公告正文、截止时间和手动关闭状态仍可修改。重新开放过期的投票时，还需要移除或延后截止时间。
 
-`total_votes` counts participating accounts, and each option's `vote_count`
-counts accounts selecting that option. Percentages divide each option's count
-by participating accounts, so multiple-choice percentages can sum above 100%.
-The public `selected_option_ids` array contains only the viewer's saved choices;
-it is empty for anonymous readers and administrators.
+## 如何读票数
 
-The database clock enforces the deadline. A manually closed, expired, draft, or
-archived poll accepts no new or changed votes. Replaying an already committed
-selection while its announcement remains published returns the stored result,
-even if the poll has since closed. The write includes the displayed announcement
-revision; a changed vote against a stale revision returns `409` and the client
-refreshes before the user tries again.
+登录用户每人一张选票。投票截止前再次提交时，会用这次的全部选择替换原选择。选项顺序变化不会增加票数。管理员可以提前关闭投票，截止时间以数据库时钟为准。
 
-Before any vote, administrators can change or remove the poll. Once votes exist,
-the mode, question, option IDs, labels, and order are locked to preserve the meaning of
-the result. Announcement text, deadline, and manual closed state remain editable.
-Reopening an expired poll also requires removing or extending its deadline.
-Archiving preserves the poll and its counts. Account deletion cascades that
-account's vote and aggregate results reflect the remaining accounts.
+`total_votes` 统计参与人数。每个选项的 `vote_count` 是选中它的人数，多选结果的百分比之和可能超过 100%。未登录者可看汇总。`selected_option_ids` 只返回当前用户的选择。投票不会更新公告版本或重新触发弹窗。
 
-## HTTP reference
+## 接口
 
-| Method | Path                                           | Access    | Result                                                                               |
-| ------ | ---------------------------------------------- | --------- | ------------------------------------------------------------------------------------ |
-| GET    | `/api/announcements`                           | Public    | `{ items: AnnouncementDto[] }`, at most 20 published notices                         |
-| PUT    | `/api/announcements/:id/vote`                  | User JWT  | Accepts `{ option_ids: string[], expected_revision }`; returns `AnnouncementPollDto` |
-| GET    | `/api/admin/announcements?page=1&status=draft` | `admin:*` | Paginated admin list; optional status filter; 20 per page                            |
-| PUT    | `/api/admin/announcements/:id`                 | `admin:*` | Creates or updates a notice and returns `AdminAnnouncementDto`                       |
+| 请求 | 参数或结果 |
+| --- | --- |
+| `GET /api/announcements` | 返回已发布公告 `items`。附用户令牌时可见自己的选择 |
+| `PUT /api/announcements/:id/vote` | 登录后传 `expected_revision` 和非空、无重复的 `option_ids` |
+| `GET /api/admin/announcements` | 站长按 `page` 和可选 `status` 查看列表 |
+| `PUT /api/admin/announcements/:id` | 站长传 `title`、`body_markdown`、`status`、`expected_revision` 和可选 `poll` |
 
-Clients allocate a UUID for `:id`. PUT accepts `title`, `body_markdown`, `status`,
-`expected_revision`, and optional `poll`. A poll contains `question`, boolean
-`allow_multiple`, `options`
-as `{ id, label }[]`, nullable ISO `closes_at`, and boolean `is_closed`. Omitting
-`poll` preserves the existing configuration; explicit `null` removes an unvoted
-poll. New notices use revision `0`; edits supply the last
-returned revision. One transaction conditionally updates content, state,
-revision, publication time, and poll configuration. Votes and
-admin updates lock the same announcement row, so a racing first vote either
-locks the existing options or sees the new revision and must refresh.
-Concurrent stale edits return `409`;
-editing an absent notice returns `404`. Retrying the exact last accepted PUT
-returns the existing result without another revision or publication timestamp.
-Changing input after a write with an uncertain outcome can return `409`; refresh
-the list and reopen the persisted notice before retrying changed content.
+客户端为新公告分配 UUID，首次写入版本用 `0`。`status` 为 `draft`、`published` 或 `archived`。投票字段包括 `question`、`allow_multiple`、`options`、`closes_at` 和 `is_closed`。选项使用稳定的 `{ id, label }`。省略 `poll` 保留现有设置，传 `null` 可移除尚无人投票的投票。
+
+修改前读取当前版本。遇到 409 先刷新公告，核对内容，再决定是否重试。保存响应丢失时，用相同的 ID 和原内容重试可避免重复发布。

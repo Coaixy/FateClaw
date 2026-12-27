@@ -156,13 +156,6 @@ async function recordAiChatTokenUsage(args: {
   );
 }
 
-/**
- * 把最终响应落库为 assistant 消息。
- *
- * @returns 最终落库的那条消息 ID（error 消息或最后一条 reply）；
- *          缺少会话上下文或没有可落库文本时返回 null。
- *          调用方在计费结算完成后，用该 ID 把扣费金额回填进消息 metadata。
- */
 async function storeAiChatFinalResponseMessages(args: {
   db?: pg.PoolClient;
   accountId: string;
@@ -344,7 +337,6 @@ export function persistAiChatFinalResult(args: {
     accountId,
     async (db) => {
       if (args.shared) {
-        // Cost recovery must keep working even when the operator clears logs.
         const waived = waiveFailedModelCharge(payload);
         const charge = await db.query(
           `UPDATE billing_request_reservations SET metadata=coalesce(metadata,'{}')||

@@ -13,8 +13,6 @@ type Edge = 'left' | 'bottom';
 export const reducedMotion = () =>
   window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-// A short flick and a deliberate long drag should both work. Reversing a
-// gesture just before release should never count as a flick.
 export function shouldDismiss(distance: number, size: number, speed: number) {
   return distance > Math.min(size * 0.3, 160) || (distance > 28 && speed > 0.6);
 }
@@ -58,8 +56,6 @@ export function usePanelDismiss(
       return;
     }
     const floating = !left && matchMedia('(min-width: 768px)').matches;
-    // Interrupt the phone's slide-in at its current position. A drag adds
-    // an independent translate, which should settle as the sheet leaves.
     const from =
       !left && !floating
         ? { transform: getComputedStyle(panel).transform }
@@ -79,8 +75,6 @@ export function usePanelDismiss(
     animation.onfinish = () => {
       if (exit.current !== animation) return;
       exit.current = null;
-      // Keep the final frame until React has committed the close. Releasing
-      // it first flashes the open panel for one frame before unmount.
       flushSync(onClose);
       animation.cancel();
       delete panel.dataset.closing;
@@ -169,8 +163,6 @@ export function usePanelDismiss(
   return { dismiss, gesture };
 }
 
-// Resize the actual sheet between steps so the title and footer stay legible.
-// Ordinary typing, scrolling and keyboard resizes are intentionally immediate.
 export function useSheetStep(
   panelRef: RefObject<HTMLElement | null>,
   bodyRef: RefObject<HTMLElement | null>,

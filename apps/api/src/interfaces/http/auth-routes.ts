@@ -96,13 +96,10 @@ function signAuthToken(app: FastifyInstance, user: AuthTokenUser): string {
 }
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
-  // GET /api/auth/captcha —— 获取新的图形验证码
   app.get('/captcha', async (request): Promise<CaptchaChallengeDto> => {
     return await generateCaptcha(request.ip);
   });
 
-  // POST /api/auth/send-sms-captcha
-  // 发送短信验证码：type=1 注册，type=0 找回密码
   app.post('/send-sms-captcha', async (request, reply) => {
     const body = SendSMSCaptchaSchema.parse(request.body);
     if (body.type === 1 && !(await allowRegistrationAttempt(request.ip, reply)))
@@ -136,8 +133,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  // POST /api/auth/me/send-sms-captcha
-  // 登录态找回密码验证码：手机号由后端按当前用户解析，避免完整手机号下发前端。
   app.post('/me/send-sms-captcha', async (request, reply) => {
     await request.requireAuth();
     const body = SendCurrentUserSMSCaptchaSchema.parse(request.body);
@@ -171,7 +166,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  // POST /api/auth/register
   app.post('/register', async (request, reply) => {
     const body = RegisterSchema.parse(request.body);
     if (!(await allowRegistrationAttempt(request.ip, reply))) return;
@@ -198,14 +192,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  // POST /api/auth/login
   app.post('/login', async (request, reply) => {
     const body = LoginSchema.parse(request.body);
 
-    // 在线密码爆破限流：按手机号做指数退避（与 admin 密钥校验同款 rate-limit）。
-    // 仅按手机号、不按 IP——在反代未正确配置 trustProxy 时 request.ip 可能坍缩成
-    // 单一代理 IP，按 IP 记失败会把单个攻击者的失败算到全体头上、制造全站登录锁定。
-    // 按手机号只节流对单一账户的猜测，无连带误伤，且 10 分钟封顶后自动恢复。
     const loginRateKey = `login:${normalizePhoneNumber(body.phone)}`;
     const limit = await rateLimitCheck(loginRateKey);
     if (!limit.allowed) {
@@ -228,18 +217,17 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     try {
       const user = await loginUser(body.phone, body.password);
       const token = signAuthToken(app, user);
-      await rateLimitClear(loginRateKey); // 登录成功清除该手机号的退避状态
+      await rateLimitClear(loginRateKey);
       const safe: UserDto = toUserDto(user);
       const response: AuthResponseDto = { token, user: safe };
       return response;
     } catch (err) {
-      await rateLimitRecordFail(loginRateKey); // 失败记一次，触发指数退避
+      await rateLimitRecordFail(loginRateKey);
       const message = err instanceof Error ? err.message : '登录失败';
       return reply.code(401).send({ error: message });
     }
   });
 
-  // GET /api/auth/me
   app.get('/me', async (request, reply) => {
     await request.requireAuth();
     const safe = await getUserSafe(request.user.userId);
@@ -249,8 +237,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return safe;
   });
 
-  // POST /api/auth/change-password
-  // 登录态修改密码：必须校验当前密码，避免被已登录设备静默改密。
   app.post('/change-password', async (request, reply) => {
     await request.requireAuth();
     const body = ChangePasswordSchema.parse(request.body);
@@ -268,8 +254,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  // POST /api/auth/reset-password
-  // 短信验证码重置密码：成功后直接签发新 token，便于用户继续当前会话。
   app.post('/reset-password', async (request, reply) => {
     const body = ResetPasswordSchema.parse(request.body);
 
@@ -290,8 +274,6 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  // POST /api/auth/me/reset-password
-  // 登录态短信验证码重置密码：完整手机号只在后端读取。
   app.post('/me/reset-password', async (request, reply) => {
     await request.requireAuth();
     const body = ResetCurrentUserPasswordSchema.parse(request.body);

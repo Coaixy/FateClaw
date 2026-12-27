@@ -19,7 +19,6 @@ export const benefitUserDeletionMigration: DatabaseMigration = {
         ADD CONSTRAINT benefit_requests_user_id_fkey
           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 
-      -- Attempts own shared reservations that can settle after account deletion.
       ALTER TABLE benefit_model_attempts
         DROP CONSTRAINT benefit_model_attempts_request_id_fkey,
         ADD CONSTRAINT benefit_model_attempts_request_id_fkey

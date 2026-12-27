@@ -64,7 +64,6 @@ export function memoryHydration(
   };
 }
 
-/** Returns null when recall is switched off, so callers report `disabled` instead of an error. */
 export async function authorizeMemoryRecall(
   db: pg.PoolClient,
   scope: MemoryRequestScope,
@@ -97,7 +96,6 @@ async function keywordRecall(
     after?: string;
     before?: string;
     limit?: number;
-    /** The current conversation is already in the model context; its sources would only echo it. */
     excludeSessionId?: string;
   },
 ): Promise<MemoryReference[]> {
@@ -135,7 +133,6 @@ async function keywordRecall(
        AND x.search_text ILIKE ANY($8::text[])
        AND (x.object_kind<>'source' OR $9::text IS NULL OR NOT EXISTS(
          SELECT 1 FROM memory_sources current WHERE current.id=x.object_id AND current.session_id=$9))
-     -- Rank by matched terms before the cap; recency alone cut older relevant entries.
      ORDER BY (SELECT count(*) FROM unnest($8::text[]) pattern WHERE x.search_text ILIKE pattern) DESC,
        x.updated_at DESC LIMIT 120`,
     [
@@ -254,7 +251,6 @@ async function hydrateItem(
   return {
     reference,
     text: item.content.slice(offset, offset + limit),
-    // The shared reading rules (verbatim source text, first person) are in the system prompt.
     label: `${item.kind}${item.fact_key ? `(${item.fact_key})` : ''}：${item.subject_name}（${item.subject_kind}）${offset || limit < item.content.length ? ` ${offset}-${Math.min(offset + limit, item.content.length)}/${item.content.length}` : ''}`,
     observedAt: isoDate(item.observed_at),
     sourceReferences: evidence.rows.slice(0, 3).map((row) => ({
@@ -303,7 +299,6 @@ async function hydrateSource(
   if (source.source_role === 'user')
     visibleContent = memoryStatementText(visibleContent);
   if (restrictedProof) {
-    // Another actor's message discloses only the quote ranges that support a readable fact.
     const authorized = await db.query<{
       quote: string;
       quote_start: number | null;
@@ -342,7 +337,6 @@ async function hydrateSource(
     visibleContent = visible.join('');
   } else if (source.subject_id !== scope.subjectId) {
     if (source.subject_kind !== 'unresolved' || !owner) return null;
-    // Unattributed history is shown only in conversations about the same client (or none).
     const { rows } = await db.query<{ client_id: string | null }>(
       'SELECT client_id FROM chat_sessions WHERE id=$1',
       [source.session_id],
@@ -383,7 +377,6 @@ async function hydrateSource(
 interface Candidate {
   reference: MemoryReference;
   automatic: boolean;
-  /** Display position; the token budget is spent in array order. */
   order: number;
 }
 
@@ -412,7 +405,6 @@ async function hydrateCandidates(
     if (candidate.automatic) excerpt.automatic = true;
     const cost = estimateMemoryTokens(JSON.stringify(excerpt));
     if (used + cost > context.policy.recall_token_budget) {
-      // Candidates are in priority order; hydrating the rest would only cost queries.
       partial = true;
       break;
     }
@@ -427,15 +419,12 @@ async function hydrateCandidates(
   );
 }
 
-/** Core is rendered from active facts at read time; nothing derived is stored. */
 async function coreReferences(
   context: RecallContext,
 ): Promise<MemoryReference[]> {
   const { rows } = await context.db.query<{ id: string; revision: number }>(
     `SELECT id,revision FROM memory_items WHERE owner_user_id=$1 AND scope_id=ANY($2::text[]) AND subject_id=$3
        AND status='active' AND assertion_type<>'inferred' AND epoch=$4
-     -- Intake facts such as the birth date are usually the oldest; ordering by recency alone
-     -- would push them out first.
      ORDER BY fact_key=ANY($6::text[]) IS NOT TRUE,
        array_position(ARRAY['fact','preference','decision','plan','event'],kind),observed_at DESC,id
      LIMIT $5`,
@@ -455,7 +444,6 @@ async function coreReferences(
   }));
 }
 
-/** Accepted statements whose extraction has not finished are still recallable. */
 async function recentSourceReferences(
   context: RecallContext,
   sessionId: string,
@@ -494,7 +482,6 @@ export async function prepareMemory(
     : [];
   const core = await coreReferences(context);
   const recent = await recentSourceReferences(context, args.sessionId);
-  // The runtime sends prior references oldest first; over the cap, the oldest are dropped.
   const cap = context.policy.recall_max_results * 3;
   const supplied = args.references.slice(-cap);
   const coreCandidates = core.map((reference, index) => ({
@@ -502,7 +489,6 @@ export async function prepareMemory(
     automatic: true,
     order: index,
   }));
-  // The first core facts are always shown; query recall then wins over the remaining core.
   const coreFirst = context.policy.recall_max_results;
   const candidates: Candidate[] = [
     ...coreCandidates.slice(0, coreFirst),

@@ -1,9 +1,5 @@
 import type { MembershipPlanKey } from '../membership/index.js';
 
-/**
- * 计费域跨端契约。
- */
-
 export interface UsageStatsDto {
   total_messages: number;
   total_input_tokens: number;
@@ -23,7 +19,6 @@ export interface PublicStatusTokenUsagePointDto {
   total_tokens: number;
 }
 
-/** 管理后台完整运行状态统计。 */
 export interface AdminStatusStatsDto {
   today_messages: number;
   registered_users: number;
@@ -67,7 +62,6 @@ export interface BillingStatusDto {
   available_coins: number;
 }
 
-/** 会员权益时间轴片段，按实际生效顺序返回给前端展示。 */
 export interface MembershipEntitlementDto {
   plan_key: MembershipPlanKey;
   name: string;

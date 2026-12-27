@@ -56,18 +56,9 @@ const HISTORY_PAGE_SIZE = 20;
 
 type HistoryView = 'active' | 'archived';
 
-/**
- * Browse active and archived web conversations with search and date filters.
- *
- * Active sessions come from ChatSessionsProvider; archived sessions load on demand.
- * Each list contains at most 500 sessions; filtering and pagination are local.
- *
- * Session consumers stay inside HistoryContent because AppShell owns the provider.
- */
 export default function HistoryPage() {
   const { loading: authLoading } = useAuth();
   useEffect(() => {
-    // The list endpoint checks the same token on the server. AppShell still gates rendering.
     if (authLoading && getAuthTokenSnapshot()) {
       void chatSessionsApi.list().catch(() => {});
     }
@@ -101,12 +92,10 @@ function HistoryContent() {
     loading: sessionsLoading,
   } = useChatSessions();
 
-  // 行内改名编辑态：editingId 非空表示该行正在编辑标题。
   const [editingId, setEditingId] = useState('');
   const [editingTitle, setEditingTitle] = useState('');
   const [renamingSessionId, setRenamingSessionId] = useState('');
 
-  // 列表查询态：搜索词、日期筛选、页码。筛选变化时重置页码。
   const [query, dispatchQuery] = useReducer(
     (
       state: {
@@ -198,7 +187,6 @@ function HistoryContent() {
     };
   }, [archiveRetry, archiveRevision, t, view]);
 
-  // 搜索 + 日期筛选 → 分页，三层都只作用于展示层，不改动 Provider 里的原始数组。
   const today = useSessionDay();
   const normalizedSearch = search.trim().toLowerCase();
   const filteredSessions = useMemo(() => {
@@ -339,7 +327,6 @@ function HistoryContent() {
       'sidebar.filters.all',
   );
 
-  // 空态文案区分「真的没有对话」「筛选无结果」两种情况，复用侧栏文案。
   const emptyMessage = normalizedSearch
     ? dateFilter === 'all'
       ? t('sidebar.noMatchedSearch', { query: search.trim() })
@@ -451,7 +438,6 @@ function HistoryContent() {
               </Popover>
             </div>
           )}
-          {/* 会话列表（AppShell 已保证登录态，无需单独处理未登录分支） */}
           {showSkeleton ? (
             <HistorySkeleton />
           ) : view === 'archived' && archiveState.error ? (
@@ -505,7 +491,6 @@ function HistoryContent() {
                   });
 
                   if (isEditing) {
-                    // 编辑态整行替换成输入框容器，避免按钮冒泡误触会话跳转。
                     return (
                       <div key={session.id} className="py-3">
                         {dateHeading}

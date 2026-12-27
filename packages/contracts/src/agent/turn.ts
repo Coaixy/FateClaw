@@ -13,7 +13,6 @@ import type {
   ModelFailureKind,
 } from '../model-settings/index.js';
 
-// In-process only: these functions and credentials never travel through durable messages.
 export interface TurnHost {
   onPoolBusy?: () => void;
   onContextOverflow?: () => void;
@@ -43,7 +42,6 @@ export interface TurnHost {
     input: number;
     output: number;
     known: boolean;
-    // Input already includes cached tokens. These counters are for cost projections only.
     cacheRead?: number;
     estimatedOutput?: number;
     firstContentMs?: number;

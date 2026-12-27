@@ -1,7 +1,5 @@
 import { ClipboardPaste, Compass } from 'lucide-react';
 
-// 32-unit drawings share the same stroke weight in the picker and the
-// conversation. Live six-line results replace the generic mark there.
 export function ChartGlyph({ skill }: { skill: string }) {
   const name = skill.replace(/-paipan$/, '');
   const drawings = {

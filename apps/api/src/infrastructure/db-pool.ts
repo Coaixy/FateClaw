@@ -26,7 +26,6 @@ export function initDbPool(
     idle_in_transaction_session_timeout: 15_000,
   });
   pool.on('error', () => {
-    // Do not log connection details; pg removes this idle client automatically.
     logger.error('Database idle connection failed; client removed from pool');
   });
   return pool;

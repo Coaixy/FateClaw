@@ -1,7 +1,6 @@
 export { PUBLIC_REASON_CODES } from '@fateclaw/contracts';
 export type { PublicReasonCode } from '@fateclaw/contracts';
 
-/** 对话历史中的单条消息。 */
 export type {
   HistoryMessage,
   ChatInputKind,
@@ -16,34 +15,23 @@ import type {
   LlmRuntimeSnapshot,
 } from '@fateclaw/contracts/agent';
 
-/** Request-scoped input passed from the Redis envelope into Pi. */
 export interface ContainerInput {
   capabilities?: import('@fateclaw/contracts/agent').AgentCapabilities;
   memoryScope?: import('@fateclaw/contracts/memory').MemoryRequestScope;
   accountId: string;
   executionId?: string;
   sessionId?: string;
-  /** 本次请求使用的显式 DB runtime 快照。 */
   llmRuntime: LlmRuntimeSnapshot;
-  /** 用户当前消息。 */
   userMessage: string;
-  /** 用户输入类型。normal 是普通聊天；user_pasted_board 只能来自专用自贴盘面入口。 */
   inputKind?: ChatInputKind;
-  /** 用户通过自贴盘面入口提交的原始盘面文本和问题。 */
   pastedBoard?: UserPastedBoardInput;
   piSessionBase?: import('@fateclaw/contracts/agent').PiSessionBase | null;
   acceptedAtMs?: number;
-  /** 当前会话内全部有效盘面；每轮由 FateClaw API 从 DB 重建后注入 Pi system context。 */
   sessionBoardContexts?: SessionBoardContext[];
-  /** 结构化对话历史（按时间正序）。 */
   history: HistoryMessage[];
-  /** 用户名称（用于 system prompt 人设）。 */
   userName?: string;
-  /** AI 伴侣名称（用于 system prompt 人设）。 */
   assistantName?: string;
-  /** 请求级 Persona 覆盖层；不是 Dashboard 维护的用户 Soul。 */
   personaPrompt?: string;
-  /** 指定响应写入的 outbox 队列，AI Chat 用于持久化工具进度。 */
   outboxQueue?: string;
 }
 
@@ -56,11 +44,9 @@ export type {
   AgentCancelRequest as CancelInboxRequest,
 } from '@fateclaw/contracts/agent';
 
-/** API 返回的真实 token 用量（多轮累加后的总和）。 */
 export type { TokenUsage } from '@fateclaw/contracts/agent';
 import type { TokenUsage } from '@fateclaw/contracts/agent';
 
-/** 本次请求中产生的 skill 执行结果（跨请求保留用）。 */
 export interface SkillContextEntry {
   skill: string;
   output: string;
@@ -158,7 +144,6 @@ export interface TranscriptToolResultEvent {
   invocationId: string;
   ok: boolean;
   output: string;
-  /** 实际回灌给模型的工具结果；为空时模型看到 output。 */
   modelOutput?: string;
   artifactId?: string;
 }
@@ -166,7 +151,6 @@ export interface TranscriptToolResultEvent {
 export type TranscriptEvent =
   TranscriptAssistantEvent | TranscriptToolUseEvent | TranscriptToolResultEvent;
 
-/** Runtime diagnostics are local. Only timing, cache counters and turn completions reach the host. */
 export type TraceEventEntry = Record<string, unknown> & {
   type: string;
   timestamp: string;
@@ -177,9 +161,6 @@ export type TraceEventEntry = Record<string, unknown> & {
 export type { PiSessionSnapshot } from '@fateclaw/contracts/agent';
 import type { PiSessionSnapshot } from '@fateclaw/contracts/agent';
 
-/**
- * 容器运行结束后回传给宿主机的结构。
- */
 export interface ContainerOutput {
   status: 'success' | 'error';
   result: string | null;
@@ -188,19 +169,12 @@ export interface ContainerOutput {
   publicErrorText?: string;
   publicReasonCode?: string;
   usage?: TokenUsage;
-  /** 本次请求中确定性工具与解读工具产生的结构化结果，宿主机应存储以供后续请求使用。 */
   skillContext?: SkillContextEntry[];
-  /** 本次请求的完整 transcript 日志（所有工具调用 + 结果），用于 debug。 */
   transcript?: TranscriptEvent[];
-  /** 本次请求使用的模型名。 */
   model?: string;
-  /** 本次请求使用的 AI provider。 */
   provider?: string;
-  /** 本次请求的结构化 trace 事件序列，用于 admin 排障。 */
   traceEvents?: TraceEventEntry[];
-  /** 本次请求的持久化 task/evidence graph。 */
   agentGraph?: AgentTaskGraph;
-  /** Pi session 持久化状态与本轮完成后的消息快照。 */
   piSession?:
     PiSessionSnapshot | import('@fateclaw/contracts/agent').PiSessionFrame;
 }
@@ -209,11 +183,8 @@ export interface OutboxResponse {
   type: 'response';
   requestId: string;
   accountId: string;
-  /** AI Chat 会话 ID；宿主机最终响应落库需要。 */
   sessionId?: string;
-  /** 本轮用户消息 ID；宿主机用它派生最终 assistant 消息 ID。 */
   userMessageId?: string;
-  /** 请求归属用户 ID；宿主机最终消息 user_id 兜底使用。 */
   ownerUserId?: string;
   text: string;
   status: 'success' | 'error';
@@ -222,21 +193,13 @@ export interface OutboxResponse {
   publicErrorText?: string;
   publicReasonCode?: string;
   usage?: TokenUsage;
-  /** skill 执行结果，宿主机存储后注入后续请求的 history。 */
   skillContext?: SkillContextEntry[];
-  /** 完整 transcript 日志。 */
   transcript?: TranscriptEvent[];
-  /** 模型名。 */
   model?: string;
-  /** AI provider。 */
   provider?: string;
-  /** 结构化 trace 事件序列。 */
   traceEvents?: TraceEventEntry[];
-  /** 持久化 task/evidence graph。 */
   agentGraph?: AgentTaskGraph;
-  /** Pi session 持久化状态与本轮完成后的消息快照。 */
   piSession?:
     PiSessionSnapshot | import('@fateclaw/contracts/agent').PiSessionFrame;
-  /** 结构化响应标识，例如最终回复完成标记。 */
   metadata?: unknown;
 }

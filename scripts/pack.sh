@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Usage: bash scripts/pack.sh [all|backend-runtime|backend-source|www|admin|source] [output] [--jobs N]
-# Target aliases are listed in the deployment guide.
 
 set -euo pipefail
 
@@ -90,7 +88,6 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Separate process groups let cleanup stop each worker's build subprocesses too.
 set -m
 
 wait_pack_job() {
@@ -145,7 +142,6 @@ report_archive() {
   echo "✅ $outfile ($size, $((SECONDS - started_at))s)"
 }
 
-# Only staged runtime manifests use npm-compatible local contracts references.
 rewrite_runtime_package_for_npm() {
   local package_file="$1"
   node -e "
@@ -182,7 +178,6 @@ enable_runtime_openai_sse_patch() {
   " "$package_file"
 }
 
-# Export only the public API base needed by the frontend builds.
 load_frontend_public_env() {
   if [ -n "${NEXT_PUBLIC_API_BASE:-}" ]; then
     return
@@ -273,7 +268,6 @@ pack_backend_runtime() {
   echo "📦 打包后端生产运行包 v${VERSION} ..."
   mkdir -p "$app_dir/apps/api" "$app_dir/apps/agent-runtime" "$app_dir/packages/contracts"
   cp package.json pnpm-workspace.yaml "$app_dir/"
-  # npm reads overrides only from its root manifest, not pnpm-workspace.yaml.
   rewrite_runtime_package_for_npm "$app_dir/package.json" "$(pnpm config get overrides --json)"
   enable_runtime_openai_sse_patch "$app_dir/package.json"
   mkdir -p "$app_dir/scripts"
@@ -282,14 +276,12 @@ pack_backend_runtime() {
     cp pnpm-lock.yaml "$app_dir/pnpm-lock.yaml"
   fi
   cp -R patches "$app_dir/patches"
-  # Credentials and deployment settings stay outside the reusable application archive.
   cp apps/api/package.json "$app_dir/apps/api/package.json"
   rewrite_runtime_package_for_npm "$app_dir/apps/api/package.json"
   cp apps/agent-runtime/package.json "$app_dir/apps/agent-runtime/package.json"
   rewrite_runtime_package_for_npm "$app_dir/apps/agent-runtime/package.json"
   node scripts/v2-runtime-files.mjs "$app_dir"
   cp packages/contracts/package.json "$app_dir/packages/contracts/package.json"
-  # Contracts package exports resolve to compiled dist modules at runtime.
   cp -R packages/contracts/dist "$app_dir/packages/contracts/dist"
   find "$app_dir/apps/api/dist" "$app_dir/apps/agent-runtime/dist" \
     \( -name '*.test.js' -o -name '*.test.js.map' -o -name '*.test.d.ts' -o -name '*.test.d.ts.map' \) \

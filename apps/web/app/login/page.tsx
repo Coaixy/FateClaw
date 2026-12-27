@@ -18,11 +18,6 @@ const AUTH_MODES: ReadonlyArray<readonly [AuthMode, string]> = [
   ['register', 'login.authModes.register'],
 ];
 
-/**
- * 登录/注册表单中「用户可编辑 + 即时校验提示」的一组状态。
- *
- * 它们在切换登录注册、重新校验时经常被一起清空，故合并为一个 reducer。
- */
 interface LoginFormState {
   mode: AuthMode;
   phone: string;
@@ -45,7 +40,6 @@ const initialLoginForm: LoginFormState = {
   captchaInput: '',
 };
 
-// setText 仅覆盖类型为 string 的字段，保证计算属性写入的类型安全。
 type LoginFormAction =
   | {
       type: 'setText';
@@ -72,7 +66,6 @@ function loginFormReducer(
     case 'setShowPassword':
       return { ...state, showPassword: action.value };
     case 'switchMode':
-      // 切换登录/注册时清掉上一模式残留的错误与验证码输入。
       return {
         ...state,
         mode: action.mode,
@@ -86,11 +79,6 @@ function loginFormReducer(
   }
 }
 
-/**
- * 登录/注册表单中「异步标记 + 远程拉取 + 倒计时」的一组状态。
- *
- * 这些字段都随提交、发码、验证码刷新等异步流程流转，故与可编辑表单分开成一个 reducer。
- */
 interface LoginStatusState {
   submitting: boolean;
   smsSending: boolean;
@@ -107,7 +95,6 @@ const initialLoginStatus: LoginStatusState = {
   captchaLoading: false,
 };
 
-// setFlag 仅覆盖布尔型的进行中标记，保证计算属性写入的类型安全。
 type LoginStatusAction =
   | {
       type: 'setFlag';
@@ -130,7 +117,6 @@ function loginStatusReducer(
     case 'setCooldown':
       return { ...state, smsCooldown: action.value };
     case 'tickCooldown':
-      // 前端倒计时每秒自减，到 0 停止；真实冷却仍以后端 Redis TTL 为准。
       return {
         ...state,
         smsCooldown: state.smsCooldown <= 1 ? 0 : state.smsCooldown - 1,
@@ -215,7 +201,6 @@ function LoginContent() {
     if (smsCooldown <= 0) {
       return;
     }
-    // 前端倒计时只负责交互提示，真实冷却仍以后端 Redis TTL 为准。
     const timer = window.setInterval(() => {
       statusDispatch({ type: 'tickCooldown' });
     }, 1000);
@@ -321,7 +306,6 @@ function LoginContent() {
         field: 'error',
         value: err instanceof Error ? err.message : t('login.operationFailed'),
       });
-      // 登录失败或图形码失败都刷新，避免继续使用已经失效的 nonce。
       if (!requiresSMSCaptcha) {
         await refreshCaptcha();
       }
@@ -330,14 +314,12 @@ function LoginContent() {
     }
   };
 
-  // 将 SVG 字符串包装成 data URL 供 <img> 使用：浏览器沙箱渲染，避免 XSS
   const captchaSrc = captcha
     ? `data:image/svg+xml;utf8,${encodeURIComponent(captcha.svg)}`
     : null;
 
   return (
     <div className="lf-auth" data-mode={mode}>
-      {/* 语言切换是最次要的功能,放右上角,不占页面视觉轴心。 */}
       <div className="lf-auth-language">
         <LanguageSwitcher />
       </div>

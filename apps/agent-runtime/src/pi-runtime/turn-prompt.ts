@@ -11,8 +11,6 @@ import {
   type TurnRequest,
 } from '@fateclaw/contracts/agent';
 
-// These are facts from the tool, the UI and the verified reply. Do not
-// infer an operation or a refusal from substrings of the user's message.
 function hasSelection(turn: TurnRequest) {
   return (
     turn.inputKind === 'user_pasted_board' ||
@@ -124,8 +122,6 @@ export function compileSharedPrompt(
   return { systemPrompt, prompts: materials ? [materials] : [] };
 }
 
-// The annotations are ordinary emphasis and a standalone pull quote in
-// plain Markdown clients. They never authorize tool use or change routing.
 export function readingStyle(turn: TurnRequest) {
   return [
     '回答正文的排版约定（用户另有格式要求时听用户的）。不为排版调用工具，不解释标记。简单问题简答，结束时不追加邀约。',

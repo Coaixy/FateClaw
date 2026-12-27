@@ -91,7 +91,6 @@ const color =
   /^(?:[a-zA-Z]{1,24}|#[a-f\d]{3,8}|(?:rgb|rgba|hsl|hsla)\([\d.,%+\-\s]+\)|var\(--color-(?:ink|muted|muted-soft|primary|hairline|surface-soft|surface-card|success|warning|error)\))$/i;
 const localReference = /^url\(#([a-zA-Z][\w-]{0,63})\)$/;
 
-/** Parse an inert SVG tree; never pass model-provided markup to an HTML parser. */
 export function parseSvgDiagram(
   spec: unknown,
 ): { ok: true; root: SvgDiagramNode } | { ok: false; error: string } {

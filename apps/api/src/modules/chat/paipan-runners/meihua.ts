@@ -115,7 +115,6 @@ function runByTrigrams(input: MeihuaInput): MeihuaChart {
   });
 }
 
-/** 执行梅花易数排盘，返回本卦、互卦、变卦、错卦、综卦和体用关系。 */
 export async function runMeihuaPaipan(
   input: Record<string, unknown>,
 ): Promise<MeihuaPaipanResult> {
@@ -135,8 +134,6 @@ export async function runMeihuaPaipan(
   return {
     method,
     ...chart,
-    // Counts and trigrams determine the hexagrams independently of the time.
-    // Capture the calendar once at casting, so replay never uses the viewer’s clock.
     time: chart.time ?? runByTime(input as MeihuaInput).time,
   };
 }

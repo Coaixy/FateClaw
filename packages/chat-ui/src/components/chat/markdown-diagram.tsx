@@ -13,8 +13,6 @@ const VisualizationCanvas = dynamic(() => import('./visualization-canvas'), {
   loading: () => <VisualizationPlaceholder loading />,
 });
 
-/** A Markdown diagram is a local preview, never a saved tool result.
- * Use the same limits as the drawing tool and retain the original example. */
 export function MarkdownDiagram({
   source,
   children,
@@ -31,8 +29,6 @@ export function MarkdownDiagram({
         type: 'mermaid',
         title,
         summary: t('visualization.preview'),
-        // Older responses used line-break tags inside node labels. Render them
-        // as plain separators. No other markup is admitted by the validator.
         spec: source
           .replaceAll('<br/>', ' · ')
           .replaceAll('<br />', ' · ')

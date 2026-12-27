@@ -43,15 +43,6 @@ function aiChatStreamTicketKey(ticket: string): string {
   return `aichat:stream-ticket:${digest}`;
 }
 
-/**
- * 为指定用户和会话签发短期单用途 WebSocket 连接票据。
- *
- * @param args.userId 当前登录用户 ID。
- * @param args.sessionId 需要连接实时流的会话 ID。
- * @returns 原始票据和过期时间；原始票据只返回给调用方，Redis 中仅以哈希键保存。
- *
- * @throws 当会话不存在或不属于当前用户时抛出错误。
- */
 export async function issueAiChatStreamTicket(args: {
   userId: string;
   sessionId: string;
@@ -190,15 +181,6 @@ export function streamEventFromResponsePayload(args: {
   });
 }
 
-/**
- * 消费 AI Chat WebSocket 连接票据，并校验其绑定的会话。
- *
- * @param ticket 浏览器通过 WebSocket query 传入的短期票据。
- * @param sessionId WebSocket 路径中的目标会话 ID。
- * @returns 票据内绑定的用户和会话信息。
- *
- * @throws 当票据不存在、已消费、过期、会话不匹配或归属变化时抛出错误。
- */
 export async function consumeAiChatStreamTicket(
   ticket: string,
   sessionId: string,
@@ -239,7 +221,6 @@ return value
     throw new Error('invalid_ticket');
   }
 
-  // ticket 绑定会话和用户；消费时再次查库，防止签发后会话归属发生变化。
   const session = await verifySessionOwner(payload.userId, sessionId);
   return { ...payload, accountId: session.account_id };
 }
@@ -285,7 +266,6 @@ export async function registerAiChatStreamWebSocket(
       let userId: string;
       try {
         await request.jwtVerify();
-        // stream ticket 是长期登录态换取的一次性凭证，这里复用普通 API 的 token 版本校验。
         if (typeof request.user.authTokenVersion !== 'number') {
           throw new Error('invalid_token_version');
         }

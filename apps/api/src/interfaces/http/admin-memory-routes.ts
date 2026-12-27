@@ -20,7 +20,6 @@ const policySchema = z.strictObject({
   revision: positive,
 });
 
-// Register inside adminRoutes to inherit owner authentication and scope checks.
 export async function adminMemoryRoutes(app: FastifyInstance): Promise<void> {
   registerMemoryHttpErrors(app);
   app.addHook('onRequest', async (_request, reply) => {

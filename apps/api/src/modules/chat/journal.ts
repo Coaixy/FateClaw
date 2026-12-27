@@ -20,8 +20,6 @@ const change = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('remove') }),
 ]);
 
-// Resolve the exact, still-visible question and delivery on every operation.
-// No journal text is inserted into messages or selected by the AI runtime.
 const source = `FROM agent_requests a
  JOIN chat_sessions s ON s.id=a.session_id AND s.account_id=a.account_id AND s.user_id=a.owner_user_id
  JOIN messages q ON q.account_id=s.account_id AND q.session_id=s.id AND q.id=a.user_message_id AND q.user_id=s.user_id AND NOT q.is_bot_message AND q.deleted_at IS NULL

@@ -2,8 +2,6 @@ import { randomUUID, createHash } from 'node:crypto';
 import { readV2Source } from './v2-read-source.mjs';
 import { prepareSkillContent } from '../packages/contracts/dist/skills/content.js';
 
-// Copy the current files only. No account identifiers, share links, ACLs or
-// subscription state cross the boundary. Local releases remain owner-controlled.
 export async function importSkills(db, scope) {
   if (scope !== 'public') throw new Error('Unknown import scope');
   const skills = await readV2Source(

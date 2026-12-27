@@ -41,11 +41,6 @@ const billingStatusRequestCache = createAuthScopedInFlightCache<BillingStatus>({
 const usageRequestCache = createAuthScopedInFlightCache<UsageStats>();
 export const BILLING_CHANGED_EVENT = 'fateclaw:billing-changed';
 
-/**
- * 清理账单概览和用量的请求缓存，并刷新已挂载的余额。
- *
- * @returns 无返回值。
- */
 export function clearBillingCache() {
   billingStatusRequestCache.clear();
   usageRequestCache.clear();

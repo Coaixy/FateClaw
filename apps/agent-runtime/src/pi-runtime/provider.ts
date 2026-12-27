@@ -1,6 +1,5 @@
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
-// Compatibility for the offline SDK session reader and provider fixtures.
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import {
   InMemoryCredentialStore,
@@ -23,13 +22,6 @@ export {
   requiresDisabledThinking,
   type TurnProvider,
 } from './connection.js';
-/**
- * 请求级模型/凭据运行时。
- *
- * pi 0.80.8 起 SDK 移除了 AuthStorage + ModelRegistry.inMemory 的组装方式，
- * 统一为异步 ModelRuntime 门面；凭据用 pi-ai 的内存 CredentialStore，
- * 请求结束时随 runtime 一起丢弃，绝不落盘、不跨请求共享。
- */
 export interface PiProviderRuntime {
   modelRuntime: ModelRuntime;
   model: Model<Api>;
@@ -96,13 +88,6 @@ function isBlockedIpv6(hostname: string): boolean {
   );
 }
 
-/**
- * 主机名安全归一化：去 IPv6 方括号 + 转小写 + 去结尾点。
- *
- * @remarks 供字面量校验（{@link isBlockedHostname}）与 DNS 解析校验（{@link assertCustomBaseUrlIsPublic}）
- *   共用。去结尾点决定 `example.com.` 能否绕过后缀匹配、去括号决定 `isIP` 能否正确判定 IPv6 字面量，
- *   属安全判定的一部分，两条防线必须用同一口径，切勿各写一份以免日后补规则时产生「一拦一放」的绕过窗口。
- */
 function normalizeHostname(hostname: string): string {
   return stripIpv6Brackets(hostname).toLowerCase().replace(/\.$/, '');
 }
@@ -146,19 +131,6 @@ function requirePublicHttpBaseUrl(value: string): string {
   return value;
 }
 
-/**
- * 对自配（BYOK）模型 Base URL 做「解析后」SSRF 校验。
- *
- * @param runtime 请求级 LLM 运行时快照；仅 `source==='custom'` 且带 baseUrl 时才校验。
- * @remarks
- * 同步的 {@link requirePublicHttpBaseUrl} 只能拦截主机名「字面量」（IP / localhost / 内网后缀），
- * 挡不住「攻击者用一个解析到内网或云 metadata（169.254.169.254）的公网域名」这类解析型 SSRF。
- * 这里对域名做 DNS 解析，逐个解析出的 IP 复用私网/保留段判断，任一命中即拒绝。
- * IP 字面量已由同步字面量校验覆盖，此处直接放行交给它处理。
- *
- * 已知残留：解析校验与实际连接之间仍存在 TOCTOU 重绑定窗口，彻底封堵需在连接层对已校验 IP
- * 做 pinning（属更大改造）；本函数先堵住最常见的静态解析型 SSRF。
- */
 export async function assertCustomBaseUrlIsPublic(
   runtime: LlmRuntimeSnapshot,
 ): Promise<void> {
@@ -168,11 +140,10 @@ export async function assertCustomBaseUrlIsPublic(
   try {
     parsed = new URL(runtime.baseUrl);
   } catch {
-    return; // URL 格式错误交由同步的 requirePublicHttpBaseUrl 报错
+    return;
   }
 
   const hostname = normalizeHostname(parsed.hostname);
-  // IP 字面量无需解析，其内网/保留段判断已由同步字面量校验覆盖。
   if (!hostname || isIP(hostname)) return;
 
   let records: Array<{ address: string; family: number }>;
@@ -206,7 +177,6 @@ export async function createPiProviderRuntime(
     runtime.source === 'custom' && runtime.baseUrl
       ? requirePublicHttpBaseUrl(runtime.baseUrl)
       : resolveBaseUrl({ ...runtime, source: 'official' });
-  // Keep the routing ID stable without forwarding FateClaw's internal session ID.
   const headers = isOpenCodeGoBaseUrl(baseUrl)
     ? openCodeGoHeaders(
         routingSessionId
@@ -215,11 +185,9 @@ export async function createPiProviderRuntime(
       )
     : undefined;
 
-  // 内存凭据存储 + 关闭目录刷新/网络模型目录：本 provider 完全由请求参数静态构造。
   const { ModelRuntime } = await import('@earendil-works/pi-coding-agent');
   const modelRuntime = await ModelRuntime.create({
     credentials: new InMemoryCredentialStore(),
-    // null 表示不读 ~/.pi/agent/models.json，避免读到宿主机用户配置。
     modelsPath: null,
     refreshOnCreate: false,
   });

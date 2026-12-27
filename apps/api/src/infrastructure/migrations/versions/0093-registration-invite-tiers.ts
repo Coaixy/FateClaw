@@ -63,10 +63,8 @@ export const registrationInviteTiersMigration: DatabaseMigration = {
         used_slots integer;
         remaining_slots integer;
       BEGIN
-        -- Keep the foreign-key KEY SHARE compatibility established by 0092.
         PERFORM id FROM public.users WHERE id=p_user_id FOR NO KEY UPDATE;
         IF NOT FOUND THEN RETURN; END IF;
-        -- Every read and reservation in this transaction must use one policy version.
         PERFORM id FROM public.registration_invite_policy FOR SHARE;
         INSERT INTO public.registration_invite_accounts(user_id) VALUES(p_user_id)
           ON CONFLICT DO NOTHING;
@@ -85,7 +83,6 @@ export const registrationInviteTiersMigration: DatabaseMigration = {
         remaining_slots := CASE WHEN automatic_slots=0 THEN 0 ELSE
           GREATEST(0,LEAST(1000,GREATEST(0,automatic_slots+adjustment))-used_slots) END;
 
-        -- Preserve older shared links when a downgrade removes unused capacity.
         WITH excess AS (
           SELECT id FROM public.registration_invites
           WHERE inviter_user_id=p_user_id AND status='active'

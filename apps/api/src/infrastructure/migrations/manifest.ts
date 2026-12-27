@@ -60,7 +60,6 @@ import { chatSubmissionsMigration } from '#infrastructure/migrations/versions/01
 import { previewDestinationsMigration } from '#infrastructure/migrations/versions/0107-preview-destinations';
 import { memoryReliabilityMigration } from '#infrastructure/migrations/versions/0106-memory-reliability';
 
-// IDs and order are part of the upgrade contract for existing databases.
 export const MIGRATIONS: readonly DatabaseMigration[] = [
   legacySchemaMigration,
   agentRuntimeAndBillingPerfMigration,

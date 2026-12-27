@@ -61,7 +61,6 @@ async function loadBaziLib(): Promise<BaziLib> {
 async function importBaziLibWithoutDemoOutput(): Promise<BaziLib> {
   const originalArgv1 = process.argv[1];
   if (originalArgv1?.includes('index.ts')) {
-    // bazi-ts-lib 1.0.1 在入口里用 process.argv[1] 判断并打印 demo。
     process.argv[1] = originalArgv1.replaceAll('index.ts', 'app-entry.ts');
   }
 
@@ -99,7 +98,6 @@ function buildFortuneSection(
   const lastDecadeEndYear =
     fortuneSource.decades.at(-1)?.endYear ?? currentAnnualYear;
 
-  // 流年必须全量返回，避免只给窗口时让下游误判年份范围或遗漏上下文。
   const annuals = baziLib.getAnnualFortuneRange(
     bazi,
     birthDate,

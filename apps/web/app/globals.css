@@ -32,21 +32,17 @@
   --color-surface-dark-elevated: #252320;
   --color-surface-dark-soft: #1f1e1b;
 
-  /* On-colors */
   --color-on-primary: light-dark(#ffffff, #201816);
   --color-on-dark: #faf9f5;
   --color-on-dark-soft: #a09d96;
 
-  /* Accent */
   --color-accent-teal: #5db8a6;
   --color-accent-amber: #e8a55a;
 
-  /* Semantic */
   --color-success: #5db872;
   --color-warning: #d4a017;
   --color-error: #c64545;
 
-  /* Chart semantic colors */
   --color-chart-metal: light-dark(#c8983a, #ecc864);
   --color-chart-wood: light-dark(#4f8f66, #79c892);
   --color-chart-water: light-dark(#5a9fc0, #7ac0e0);
@@ -62,17 +58,12 @@
   --font-body: var(--font-sans);
   --font-mono: 'SFMono-Regular', 'Menlo', 'Consolas', ui-monospace, monospace;
 
-  /* 中文标题禁用负字距：tracking-tight(-0.025em) 是西文排印习惯，中文字符满格，
-     负值会让标题发挤。全局把 tight 归零，免去逐处清理。 */
   --tracking-tight: 0em;
   --tracking-tighter: 0em;
 
-  /* Shadow：浮起层专用中性阴影（比纯黑更柔和，不会发灰）。
-     扩散半径要足够大才能形成可感知的「浮起」，太淡等于没有。 */
   --shadow-raised:
     0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 32px rgba(0, 0, 0, 0.08);
 
-  /* Radius */
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -87,7 +78,6 @@
   --font-display: var(--lf-serif);
   --font-body: var(--font-sans);
 }
-/* Base */
 * {
   border-color: var(--color-hairline);
 }
@@ -104,7 +94,6 @@ body {
   font-family: var(--font-display);
 }
 
-/* Technical workspaces use a system sans face to keep identifiers and dense tables legible. */
 .developer-workspace {
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
@@ -118,7 +107,6 @@ body {
   outline-offset: 3px;
 }
 
-/* Legacy actions inherit the same flat surfaces during migration. */
 .btn-tactile-primary {
   background: var(--color-ink);
   color: var(--color-canvas);
@@ -130,8 +118,6 @@ body {
   opacity: 0.45;
 }
 
-/* 页面级大标题（h1）统一衬线：全站 h1 均为页面主标题（15px 起），
-   自动获得「衬线标题 + 无衬线正文」的混排层级，无需逐页加 font-display。 */
 h1 {
   font-family: var(--font-display);
 }
@@ -146,7 +132,6 @@ h1 {
 }
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {
-  /* iOS WebKit 会在可编辑控件字号低于 16px 时自动放大页面，触摸端统一兜底以保持输入焦点稳定。 */
   input:not([type]),
   input[type='date'],
   input[type='datetime-local'],
@@ -166,7 +151,6 @@ h1 {
   }
 }
 
-/* Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
 }
@@ -182,7 +166,6 @@ h1 {
   display: none;
 }
 
-/* 思考小框空间很窄，使用低存在感滚动条，避免系统滚动条抢视觉焦点。 */
 .thinking-scrollbar {
   scrollbar-color: color-mix(in srgb, var(--color-primary) 28%, transparent)
     transparent;
@@ -212,12 +195,10 @@ h1 {
   background: transparent;
 }
 
-/* Safe Area */
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Keep existing animation keyframes unchanged from the original file */
 @keyframes slideUp {
   from {
     opacity: 0;

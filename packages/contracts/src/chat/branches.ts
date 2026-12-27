@@ -6,7 +6,6 @@ import {
 import { validChartDate, chartInputIssue } from './chart-validation.js';
 import type { ChatQuestion } from './questions.js';
 
-/** The model, the saved form, and HTTP answers all use 1-based numbers. */
 export interface QuestionCondition {
   question: number;
   options: number[];
@@ -74,8 +73,6 @@ export function questionPath(
       const { question, options } = q.when;
       const answer = responses.find((x) => x.question === question);
       if (!visible.includes(question - 1) || !answer) continue;
-      // A typed answer may match the exact displayed label, but a free-form
-      // alternative never opts someone into a hidden branch by inference.
       const matches =
         answer.options.some((n) => options.includes(n)) ||
         options.some(
@@ -90,8 +87,6 @@ export function questionPath(
   return visible;
 }
 
-// Typed controls share the same numeric limits in the UI and on the
-// server. Free-text answers do not use this validator.
 export function validQuestionNumber(value: string) {
   return (
     value.length > 0 &&
@@ -126,8 +121,6 @@ export function validQuestionField(
   return true;
 }
 
-/** Validate the selected branch against server-owned labels, never accepting
- * a hidden answer as part of a later prompt. */
 export function resolveQuestionAnswers(
   questions: ChatQuestion[],
   responses: QuestionResponse[],
@@ -161,8 +154,6 @@ export function resolveQuestionAnswers(
   return { path, content: parts.join('\n'), values };
 }
 
-/** Older clients concatenated every heading and answer with newlines.
- * Narrow only an exact stored choice that completes the path by itself. */
 export function legacyBranchAnswer(questions: ChatQuestion[], text: string) {
   if (!questions.some((q) => q.when)) return;
   const first = questions[0];

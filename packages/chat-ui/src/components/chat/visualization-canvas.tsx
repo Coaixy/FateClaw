@@ -27,7 +27,6 @@ export default function VisualizationCanvas({
       cleanup?.();
       cleanup = undefined;
       setStatus('loading');
-      // Each async render owns a separate node so stale completion cannot erase a newer chart.
       const target = document.createElement('div');
       host.replaceChildren(target);
       const fail = () => {

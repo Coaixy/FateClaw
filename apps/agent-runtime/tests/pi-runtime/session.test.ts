@@ -465,7 +465,6 @@ describe('runPiSession', () => {
           return unsubscribe;
         },
         async prompt() {
-          // Pi SDK 对欠费、鉴权等 Provider 错误可能只写终止状态，不会 reject prompt。
           messages.push({
             role: 'assistant',
             content: [],

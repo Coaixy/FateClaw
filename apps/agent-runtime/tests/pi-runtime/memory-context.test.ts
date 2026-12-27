@@ -180,7 +180,6 @@ describe('managed memory provider projection', () => {
     );
     expect(JSON.stringify(second)).toBe(JSON.stringify(first));
     expect(JSON.stringify(messages)).toBe(before);
-    // The earlier search result shows its own excerpt; core memory goes before the latest user message.
     const tool = first.find(
       (message) =>
         message.role === 'toolResult' && message.toolName === 'search_memory',
@@ -254,7 +253,6 @@ describe('managed memory provider projection', () => {
     expect(JSON.stringify(output.at(-1))).toContain('TOOL_READ_BODY');
     expect(output).toHaveLength(4);
     expect(JSON.stringify(messages)).not.toContain('TOOL_READ_BODY');
-    // A reference without text this turn is reported as missing, not as an empty success.
     expect(output[1]).toMatchObject({ details: { status: 'unavailable' } });
   });
 
@@ -502,7 +500,6 @@ describe('managed memory provider projection', () => {
     ).toBeUndefined();
     expect(JSON.stringify(preparation)).not.toContain('LEGACY_READ_BODY');
     expect(JSON.stringify(canonical)).toBe(original);
-    // Pi swallows handler errors, so a failure must cancel instead of summarizing raw messages.
     const broken = {
       preparation: {
         messagesToSummarize: null,

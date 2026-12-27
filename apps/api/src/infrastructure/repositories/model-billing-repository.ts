@@ -71,18 +71,11 @@ export interface BillingRequestReservationRow {
   updated_at: string;
 }
 
-/** 管理后台请求级计费预约分页响应。 */
 export interface BillingRequestReservationListResult {
   reservations: BillingRequestReservationRow[];
   total: number;
 }
 
-/**
- * 单次模型请求结算结果。
- *
- * @remarks Model usage is charged in full; membership does not include free credits.
- *   actualChargeCoins 即按真实 Token 费用实扣（BYOK 在 plans 层提前短路为 0）。
- */
 export interface ModelChargeSettlementResult {
   actualChargeCoins: number;
   rawChargeCoins: number;
@@ -169,12 +162,6 @@ export async function listBillingRequestReservations(opts?: {
   );
 }
 
-/**
- * 查询管理后台使用的请求级计费预约分页列表。
- *
- * @param opts - 可按用户、冻结状态和结算状态筛选，并支持分页。
- * @returns 计费预约列表与匹配总数。
- */
 export async function listBillingRequestReservationsPageForAdmin(
   opts: {
     userId?: string;
@@ -263,15 +250,6 @@ export async function reconcileStaleBillingReservations(
   return { released, requestIds };
 }
 
-/**
- * 列出陈旧的未结算预留，供 billing-sweeper 兜底结算。
- *
- * @param staleBeforeIso 仅返回创建早于此时刻的预留，避免误碰仍在途的请求。
- * @param limit 单批上限（1-500）。
- * @returns charge_state='pending' 且创建超期的预留，按创建时间升序（最旧先处理）。
- * @remarks 与 reconcileStaleBillingReservations 不同：这里不限 hold_state（新预留恒为 'none'），
- *          按 charge_state 维度兜底真正未结算的请求，而非只释放历史冻结。
- */
 export async function listStalePendingReservations(
   staleBeforeIso: string,
   limit = 100,
@@ -306,8 +284,6 @@ async function getModelChargeSettlementMetadataUsing(
 ): Promise<{
   rawChargeCoins?: number;
 }> {
-  // 单层化后不再有会员额度抵扣流水（membership_allowance_use 已停写），
-  // 幂等重结算只需从 overage_charge 流水回看原始 Token 费用。
   const { rows } = await client.query(
     `SELECT metadata
      FROM wallet_transactions
@@ -323,11 +299,6 @@ async function getModelChargeSettlementMetadataUsing(
   };
 }
 
-/**
- * 登记一次模型请求的待结算记录。
- *
- * 现在请求开始不再冻结余额；该记录只负责给响应结算提供幂等键和归属月份。
- */
 export async function reserveUserBalanceCoins(input: {
   userId: string;
   amountCoins: number;
@@ -441,8 +412,6 @@ export async function releaseUserBalanceReservation(
       [requestId, note ?? null, metadata ? JSON.stringify(metadata) : null],
     );
 
-    // 不再插入释放流水记录，只有实际扣费才记录到 wallet_transactions
-
     await client.query('COMMIT');
     return normalizeUserCoins(updatedRows[0] as User);
   } catch (err) {
@@ -496,9 +465,6 @@ export async function settleUserModelChargeCoins(
       };
     }
 
-    // per-user advisory lock：明确串行化同一用户的所有结算，避免并发结算
-    // 在 INSERT...ON CONFLICT 与 SELECT FOR UPDATE 之间窗口被竞争利用。
-    // hashtext 把 TEXT user_id 映射为 int，匹配 advisory_xact_lock(int) 签名。
     await client.query(
       "SELECT pg_advisory_xact_lock(hashtext('billing:settle:' || $1))",
       [reservation.user_id],
@@ -526,11 +492,6 @@ export async function settleUserModelChargeCoins(
     );
     const previousChargeCoins = toCoins(monthlyState.billed_overage_cost_coins);
     const rawChargeCoins = roundCoinsToCents(Math.max(0, requestCostCoins));
-    // Charge actual token usage without a membership allowance.
-    // BYOK（自配模型）已在 plans 层结算时短路为 0，不会走到这里。
-    // 欠费封顶：单次结算最多把可消费余额扣到 -MAX_OVERDRAFT_COINS，超出部分平台兜底吸收。
-    // 入口 arrears 检查会拦住欠费用户的后续请求，此处只为低余额并发门放行的那个请求兜底，
-    // 把单账户最坏赊账损失锁死在 MAX_OVERDRAFT_COINS，防止透支任意金额后弃号薅羊毛。
     const normalizedUser = normalizeUserCoins(user);
     let protectedCoins = 0;
     if (
@@ -562,8 +523,6 @@ export async function settleUserModelChargeCoins(
       0,
       spendableCoins + MAX_OVERDRAFT_COINS,
     );
-    // The durable reservation applies to normal delivery and recovery alike.
-    // Keep the original cost for reconciliation, including provider overruns.
     const limit = numberFromMetadata(reservation.metadata, 'maxChargeCoins');
     const actualChargeCoins = roundCoinsToCents(
       Math.min(
@@ -576,7 +535,6 @@ export async function settleUserModelChargeCoins(
       previousChargeCoins + actualChargeCoins,
     );
 
-    // 模型扣费不再请求前冻结余额；结束后按真实 Token 费用入账，可把充值积分扣成负数（有下限）。
     const deduction = await deductModelChargeCoinsAllowDebt(
       client,
       normalizedUser,
@@ -664,13 +622,6 @@ export async function getMonthlyModelChargeCoins(
   );
 }
 
-/**
- * 批量读取用户指定月份的官方模型扣费。
- *
- * @param userIds 当前页用户 ID 列表。
- * @param yearMonth 月份，格式为 YYYY-MM；不传时使用当前 UTC 月份。
- * @returns userId 到本月扣费积分的映射；无记录的用户返回 0。
- */
 export async function getMonthlyModelChargeCoinsByUserIds(
   userIds: string[],
   yearMonth?: string,

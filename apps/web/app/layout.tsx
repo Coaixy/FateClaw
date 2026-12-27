@@ -20,7 +20,6 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 };
 
-// 阻塞脚本在 React hydration 前同步主题和语言，避免首屏闪烁。
 const themeScript = `(function(){try{var t=localStorage.getItem('theme');if(t==='light')document.documentElement.classList.add('light');else if(t==='dark')document.documentElement.classList.add('dark')}catch(e){}})()`;
 const localeScript = `(function(){try{var l=localStorage.getItem('fateclaw:locale');if(l==='zh-CN'||l==='zh-TW'||l==='en'){document.documentElement.lang=l==='en'?'en':l;document.documentElement.dataset.locale=l}}catch(e){}})()`;
 

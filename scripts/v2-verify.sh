@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Run with pnpm v2 test or pnpm v2 verify. Never source a workspace .env.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -83,7 +82,6 @@ if [ "$mode" = test ];then
 fi
 site="$tmp/installed"
 mkdir -p "$site"
-# The archive root follows the checkout name. Extract it as in the deployment guide.
 tar xzf "$tmp/runtime.tar.gz" --strip-components=1 -C "$site"
 test -f "$site/apps/api/dist/app/index.js"
 test ! -f "$site/.env"

@@ -1,8 +1,7 @@
-// 爻值：6=老阴（变阳） 7=少阳（静） 8=少阴（静） 9=老阳（变阴）
 export type YaoValue = 6 | 7 | 8 | 9;
 
 export interface IchingYao {
-  position: number; // 1=初 .. 6=上
+  position: number;
   yaoValue: YaoValue;
   isMoving: boolean;
   naJia?: string;
@@ -10,7 +9,7 @@ export interface IchingYao {
   wuXing: string;
   liuQin: string;
   liuShou: string;
-  shiYing: string; // '世' | '应' | '初' | '二' | '三' | '四' | '五' | '六'
+  shiYing: string;
   suiXian?: {
     startAge: number;
     endAge: number;
@@ -24,7 +23,6 @@ export interface IchingFuShen {
   fuNaJia: string;
   fuNaYin?: string;
   fuWuXing: string;
-  // 新版 iching-shifa 使用 1 基爻位，和 yao.position 保持一致。
   hostPosition: number;
 }
 
@@ -42,7 +40,6 @@ export interface IchingGua {
   pangFuShen?: IchingFuShen[];
 }
 
-// 高岛易断单条动爻详解（爻辞 + 象辞 + 逐句详解）。
 export interface GaoDaoYiDuanLine {
   line: number;
   title: string;
@@ -50,19 +47,16 @@ export interface GaoDaoYiDuanLine {
   commentary: string;
 }
 
-// 高岛易断解读：本卦总论 + 动爻详解，经占仅略筮法起卦时附带。
 export interface GaoDaoYiDuan {
   guaName: string;
   intro: string;
   movingLines: GaoDaoYiDuanLine[];
 }
 
-// true 表示阳爻（—），false 表示阴爻（x）
 export function isYang(value: number): boolean {
   return value === 7 || value === 9;
 }
 
-// 世应判断：shiYing 字段为 '世' / '應'（繁体） 或其他位置名
 export function isShi(shiYing: string | undefined): boolean {
   return shiYing === '世';
 }

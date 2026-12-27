@@ -4,7 +4,6 @@ import {
   memoryStatementText,
 } from '#modules/memory/domain';
 
-// Constructed regression examples, not an estimate of accuracy on user traffic.
 const examples = {
   fact: [
     '我出生于成都。',

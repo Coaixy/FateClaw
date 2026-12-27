@@ -17,8 +17,6 @@ const keys: Record<string, string[]> = {
 };
 type Values = Record<string, unknown>;
 
-// Save only supported choices, never the form snapshot. Filter again on read
-// so a retired method or a stale browser value cannot bypass the live catalogue.
 export function chartPreferences(
   item: PaipanCatalogItem,
   raw: unknown,

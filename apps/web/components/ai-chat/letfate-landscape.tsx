@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useI18n } from '@/lib/i18n';
 
-// Keep the painting mounted while it fades into the first reply.
 export function Welcome({ active }: { active: boolean }) {
   const { t, locale } = useI18n();
   const [hour, setHour] = useState<number>();

@@ -169,9 +169,6 @@ export function useBillingLedger() {
   const [reconcileMessage, setReconcileMessage] = useState('');
   const [reconcileRequestIds, setReconcileRequestIds] = useState<string[]>([]);
 
-  // 用户 ID 筛选即时化：输入框即时回显（userId），但真正驱动服务端重查的是
-  // 防抖后的值（400ms），避免逐字符打 4 个接口。查询语义不变——仍按 trim 后的
-  // user_id 过滤三张表。
   const debouncedUserId = useDebouncedValue(userId, 400);
   const appliedUserId = debouncedUserId.trim() || undefined;
 
@@ -181,10 +178,6 @@ export function useBillingLedger() {
     setReservationPage(0);
   }, []);
 
-  // 生效筛选 chip 列：把当前 6 个筛选 state 派生成可单删的标签集合。
-  // userId 用原始即时回显值展示（而非防抖值），保证用户刚输入就点 × 也能清掉。
-  // 注意 holdState/chargeState 作用域在预留记录表，walletKind 在流水表，
-  // 文案上用「维度名：值」显式区分，避免用户误以为某状态下拉影响全部三张表。
   const activeFilterChips: AdminFilterChipData[] = useMemo(() => {
     const chips: AdminFilterChipData[] = [];
     if (userId.trim()) {
@@ -316,7 +309,6 @@ export function useBillingLedger() {
       if (latest.current !== requestId) return;
       const message = formatAdminErrorMessage(err, '加载失败');
       setError(message);
-      // 加载/刷新失败时除顶部告警外再弹 toast，保证手动刷新有即时反馈。
       toast('error', message);
     } finally {
       if (latest.current === requestId) {

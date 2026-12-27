@@ -1,10 +1,3 @@
-/**
- * 管理后台服务层。
- *
- * 对外暴露管理端需要的领域能力，避免 route 直接拼装
- * 数据库、系统配置与计费模块的细节。
- */
-
 import crypto from 'node:crypto';
 
 import bcrypt from 'bcryptjs';
@@ -113,15 +106,6 @@ export {
   updateAdminRechargePaymentConfig,
 };
 
-/**
- * 管理员查看单条会话完整详情：会话信息 + 全部消息 + 关联客户档案。
- *
- * 无 user 归属过滤、不过滤归档态（admin 有权查看任意会话）。消息与会话走与用户侧
- * 完全相同的 DTO 适配器，保证后台看到的内容与用户一致（含卦象 tool_context、metadata）。
- *
- * @param sessionId chat_sessions.id。
- * @returns session / messages / client（仅当会话绑定客户档案时）；会话不存在返回 404。
- */
 export async function getAdminChatSessionDetail(sessionId: string): Promise<
   ServiceResult<{
     session: ChatSessionDto;
@@ -136,7 +120,6 @@ export async function getAdminChatSessionDetail(sessionId: string): Promise<
 
   const messageRows = await getSessionMessagesForAdmin(sessionId);
 
-  // 会话若绑定了客户档案，顺带返回客户信息（admin 视角无 owner 隔离）。
   let client: ClientProfileDto | undefined;
   if (sessionRow.client_id) {
     const clientRow = await getClientProfileByIdForAdmin(sessionRow.client_id);
@@ -179,18 +162,10 @@ export interface AdminUsersPageResult {
 const ADMIN_USERS_DEFAULT_PAGE_SIZE = 50;
 const ADMIN_USERS_MAX_PAGE_SIZE = 100;
 
-/**
- * 读取管理后台完整运行状态统计。
- *
- * @returns 全站消息、用户、队列和 Token 趋势指标。
- */
 export async function getAdminStatusOverview(): Promise<AdminStatusStatsDto> {
   return getAdminStatusStats();
 }
 
-/**
- * 管理后台按用户清空日志：同时覆盖站内 AI Chat runtime 和用户绑定账号。
- */
 export async function deleteConversationLogsForAdminUser(
   userId: string,
 ): Promise<number> {
@@ -253,14 +228,6 @@ export async function createAdminUser(input: {
   return { id: user.id };
 }
 
-/**
- * 管理员重置用户密码，并撤销旧登录态。
- *
- * @param input.userId 目标用户 ID。
- * @param input.password 新密码，至少 8 位。
- * @returns 更新后的用户 ID 和认证令牌版本。
- * @remarks 该能力不校验旧密码，必须只暴露给 owner 级后台密钥。
- */
 export async function resetAdminUserPassword(input: {
   userId: string;
   password: string;
@@ -282,9 +249,6 @@ export async function resetAdminUserPassword(input: {
   };
 }
 
-/**
- * 聚合用户列表页需要的统计信息。
- */
 export async function listAdminUsersWithStats(
   options: AdminUserListOptions = {},
 ): Promise<AdminUsersPageResult> {
@@ -341,9 +305,6 @@ export async function listAdminUsersWithStats(
   };
 }
 
-/**
- * 聚合单用户详情页需要的统计与账号信息。
- */
 export async function getAdminUserDetail(userId: string): Promise<{
   user: AdminUserListItem;
   accounts: Array<Record<string, unknown>>;
@@ -375,9 +336,6 @@ export async function getAdminUserDetail(userId: string): Promise<{
   };
 }
 
-/**
- * 聚合系统排盘全局状态列表。
- */
 export async function listAdminGlobalSkills() {
   const [configs, catalog] = await Promise.all([
     getAllSkillGlobalConfigs(),
@@ -399,9 +357,6 @@ export async function listAdminGlobalSkills() {
   });
 }
 
-/**
- * 判断系统排盘是否存在。
- */
 export function hasOfficialSkill(name: string): boolean {
   return listPaipanRegistry().some((skill) => skill.name === name);
 }

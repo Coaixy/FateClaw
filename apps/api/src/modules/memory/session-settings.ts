@@ -121,7 +121,6 @@ export async function updateMemorySessionSettings(
         409,
         'MEMORY.SESSION_CONFLICT',
       );
-    // Apply re-reads this switch; explicit history imports keep their own user authorization.
     if (!settings.learning_enabled)
       await db.query(
         `UPDATE memory_jobs j SET state='cancelled',lease_token=NULL,lease_until=NULL,

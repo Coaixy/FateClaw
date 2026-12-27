@@ -23,7 +23,6 @@ export function createAiChatStreamPublisher(
     publish(event) {
       if (closed) return;
       if (event.type !== 'assistant_delta' && event.type !== 'thinking_delta') {
-        // Boundaries must follow the last text snapshot, even within a batch window.
         flush();
         publish(event);
         return;

@@ -41,7 +41,6 @@ function isDeepSeekMessages(runtime: ModelIdentity): boolean {
   );
 }
 
-/** Pi only replays thinking from the same provider, API and model. */
 export function requiresDisabledThinking(
   runtime: ModelIdentity,
   context: Context,
@@ -82,7 +81,6 @@ export function resolvePiCompat(
   };
 }
 
-// Each attempt receives its own credential and static model. No global registry.
 export type TurnProvider = {
   model: Model<Api>;
   modelRuntime: Pick<ModelRuntime, 'streamSimple'>;

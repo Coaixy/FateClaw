@@ -49,7 +49,6 @@ export async function claimServiceStatusCheck(
   poolKey: 'official' | 'benefit' = 'official',
 ): Promise<string | null> {
   const token = randomUUID();
-  // Reserve the interval before the external call; restarts cannot multiply probe traffic.
   const result = await getDbPool().query(
     `UPDATE ai_service_status_schedule SET lease_token=$1,
        lease_until=now()+interval '5 minutes', next_check_at=now()+make_interval(secs=>$2)

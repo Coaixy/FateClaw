@@ -1,6 +1,5 @@
 import { Worker } from 'node:worker_threads';
 
-/** Mermaid needs a DOM even for parsing; keep it out of the API's global state and credentials. */
 export function validateMermaid(spec: string): Promise<boolean> {
   return new Promise((resolve, reject) => {
     const source = import.meta.url.endsWith('.ts')

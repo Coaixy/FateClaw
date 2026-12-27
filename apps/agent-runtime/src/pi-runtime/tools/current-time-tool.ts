@@ -64,17 +64,6 @@ interface PiCurrentTimeDetails {
   error?: string;
 }
 
-/**
- * 创建当前时间工具所需的依赖。
- *
- * 参数：
- * - requestScope：当前请求作用域。
- * - recordExecution：工具执行记录回调。
- * - now：可选时钟函数，主要用于单元测试固定当前时间。
- * - defaultTimeZone：默认 IANA 时区；不传时使用 Asia/Shanghai。
- *
- * 注意：该工具返回服务器当前时刻在指定时区下的显示时间。
- */
 export interface CreatePiCurrentTimeToolOptions extends PiToolRuntimeOptions {
   now?: () => Date;
   defaultTimeZone?: string;
@@ -133,13 +122,6 @@ function getZonedParts(date: Date, timezone: string): ZonedDateTimeParts {
   };
 }
 
-/**
- * 创建 Pi 的当前时间工具。
- *
- * 参数：CreatePiCurrentTimeToolOptions。
- * 返回：可注册到 Pi customTools 的 get_current_time 工具定义。
- * 注意：时区只接受 IANA 名称，避免模型把自然语言地点误当作时区。
- */
 export function createPiCurrentTimeTool(
   options: CreatePiCurrentTimeToolOptions,
 ): PiToolDefinition {

@@ -13,7 +13,6 @@ export function getArtifactHeightBudget(
 ): number {
   let height = viewport.height - viewport.paddingTop - viewport.paddingBottom;
   if (previewContentTop !== undefined) {
-    // scrollTop cancels movement inside a preview; scrolling must never resize a board.
     const contentOffset =
       previewContentTop -
       viewport.top +
@@ -21,6 +20,5 @@ export function getArtifactHeightBudget(
       viewport.borderTop;
     height -= Math.max(0, contentOffset - viewport.paddingTop);
   }
-  // The complete board and its actions share the same visible region.
   return Math.max(1, height - 48);
 }

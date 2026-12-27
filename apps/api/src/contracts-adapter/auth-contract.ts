@@ -3,11 +3,6 @@ import type { UserDto } from '@fateclaw/contracts/auth';
 import type { User } from '#shared/types';
 import { maskPhoneNumber } from '#modules/user/phone';
 
-/**
- * 将宿主内部用户模型映射为对外稳定 DTO。
- * 明确裁掉密码哈希等内部字段，避免 route 层手写解构。
- * 普通用户态只暴露脱敏手机号，完整手机号仅留在后端认证域内部使用。
- */
 export function toUserDto(user: User): UserDto {
   const phoneMasked = user.phone ? maskPhoneNumber(user.phone) : null;
   return {

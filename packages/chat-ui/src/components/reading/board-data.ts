@@ -55,8 +55,6 @@ export interface Compass {
 export type Cast = Hexagram & { kind: 'cast'; next: string };
 export type ReadingBoard = Compass | Cast;
 
-// Decode only fields the official engines actually return. In a flying chart
-// the ninth door can occupy the centre and the central door can travel.
 function compass(raw: unknown): Compass | undefined {
   const data = record(raw),
     pointers = record(data.值符值使);
@@ -94,8 +92,6 @@ function compass(raw: unknown): Compass | undefined {
     const cell = cells[index],
       value = field(pair[0]);
     if (!cell || !value) return;
-    // In a rotating chart an office may point to the centre even when its
-    // star/door is displayed in a host palace. Preserve both facts.
     if (
       index === 4 &&
       method === '转盘' &&
@@ -141,7 +137,6 @@ export function boardData(
   if (entry.skill === 'qimen-paipan') return compass(entry.artifactData);
   if (entry.skill !== 'iching-paipan' && entry.skill !== 'jingzhan-paipan')
     return;
-  // Avoid treating partial or pre-V2 records as fresh receipts.
   const data = record(entry.artifactData);
   for (const gua of [data.benGua, data.zhiGua]) {
     const lines = record(gua).yaoList;
@@ -170,8 +165,6 @@ export function boardData(
   };
 }
 
-// A marked term or a standalone value must match a complete board fact.
-// Never infer user intent from prose or run a tool here.
 export function boardTerms(board: ReadingBoard) {
   const terms = new Map<string, number>();
   if (board.kind === 'cast') {

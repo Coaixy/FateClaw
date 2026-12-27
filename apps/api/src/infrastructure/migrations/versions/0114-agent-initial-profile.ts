@@ -1,7 +1,5 @@
 import type { DatabaseMigration } from '#infrastructure/migrations/types';
 
-// The empty revision originally resolved to these values in application code.
-// Preserve it verbatim even if later versions ship different defaults.
 export const initialProfileMigration: DatabaseMigration = {
   id: '0114_agent_initial_profile',
   description: 'Persist the original LetFate instructions in Agent history',

@@ -11,8 +11,6 @@ export async function runJingzhanPaipan(
   const pan = await runIchingPaipan(input);
   return {
     ...pan,
-    // Only the abbreviated method includes historical examples. Always
-    // retrieve them using this cast's code, without a second draw.
     gaoDaoYiDuan:
       pan.method === 'lueshifa' ? getGaoDaoYiDuan(pan.yaoString) : undefined,
   };

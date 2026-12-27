@@ -1,4 +1,3 @@
-/* Shared by the preview, saved boards, full-screen view and guest reader. */
 .reading-board {
   --board-pad: clamp(12px, 4cqw, 26px);
   --board-title: var(--lf-display, var(--font-display, serif));
@@ -387,7 +386,6 @@
   margin-bottom: 5px;
 }
 
-/* Keep the hierarchy legible against both paper and night surfaces. */
 .bazi-board,
 .qimen-board {
   --color-chart-metal: light-dark(#95640c, #e6c87d);

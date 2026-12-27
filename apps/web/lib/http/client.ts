@@ -9,7 +9,6 @@ type ApiErrorBody = ApiErrorResponse;
 
 interface RequestJsonOptions extends RequestInit {
   exposeServerErrorMessage?: boolean;
-  /** 请求兜底超时（毫秒）；不传则不设上限，维持现有行为。 */
   timeoutMs?: number;
 }
 
@@ -38,11 +37,6 @@ function extractErrorMessage(body: unknown): string | null {
   return message || null;
 }
 
-/**
- * 组合"调用方传入的取消信号"和"超时"两个来源为一个 AbortSignal。
- * 不用 AbortSignal.any——项目没有声明浏览器兼容性目标，那是 2024 年才广泛
- * 支持的较新 API；手写组合用的是 AbortController，兼容性更保守可靠。
- */
 function createTimeoutSignal(
   timeoutMs: number | undefined,
   callerSignal: AbortSignal | null | undefined,
@@ -54,9 +48,6 @@ function createTimeoutSignal(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onCallerAbort = () => controller.abort();
-  // 调用方传入的信号可能在此刻已经是 aborted 状态——此时 abort 事件不会再次派发，
-  // 只 addEventListener 会永远等不到、组合信号不触发、本应立即取消的请求照常发出。
-  // 因此先主动检查一次，已中止就立即同步中止组合信号。
   if (callerSignal?.aborted) {
     controller.abort();
   } else {
@@ -91,10 +82,6 @@ function getPublicErrorMessage(
   );
 }
 
-/**
- * 浏览器侧统一请求底座。
- * 负责 token 注入、网络异常兜底、非 JSON 响应识别和错误文案归一化。
- */
 export async function requestJson<T>(
   path: string,
   options: RequestJsonOptions = {},
@@ -133,9 +120,6 @@ export async function requestJson<T>(
       signal,
     });
   } catch {
-    // fetch 的原生超时/取消（AbortError）和真实网络异常在这里统一归一化：
-    // 调用方（如 isRecoverableChatSendInterruption）本来就要把两者一视同仁——
-    // 都代表"不确定后端有没有收到/在处理"，该去查真实状态而不是直接判失败。
     throw new ApiError(0, DEFAULT_NETWORK_ERROR_MESSAGE);
   } finally {
     cleanup();

@@ -1,4 +1,3 @@
-// Self-contained fallback, independent of the current Next.js build and Redis.
 export const recoveryPage = `<!doctype html><html lang="zh-CN"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>只读维护 · LetFate</title><style>

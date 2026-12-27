@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 import { it, expect, afterEach } from 'vitest';
 import {
   chartPreferences,

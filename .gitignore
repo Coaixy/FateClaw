@@ -1,20 +1,17 @@
-# Dependencies
 node_modules/
 .pnpm-store/
 .vitest/
 
-# Build output
 dist/
 packages/*/dist/
 apps/web/out/
 apps/web/.next/
 apps/admin/out/
 apps/admin/.next/
+apps/*/next-env.d.ts
 
-# Lockfiles — project uses pnpm, ignore npm lockfiles
 package-lock.json
 
-# Local data & auth
 store/
 data/
 logs/
@@ -22,7 +19,6 @@ backups/
 !apps/admin/app/(dashboard)/logs/
 !apps/admin/app/(dashboard)/logs/**
 
-# Groups - only track base structure and specific CLAUDE.md files
 groups/*
 !groups/main/
 !groups/global/
@@ -31,27 +27,21 @@ groups/global/*
 !groups/main/CLAUDE.md
 !groups/global/CLAUDE.md
 
-# Secrets
 *.keys.json
 .env
 
-# Temp files
 .tmp-*
 .worktrees/
 .claude/
 
-# Archives
 *.tar.gz
 *.zip
 
-# OS
 .DS_Store
 
-# IDE
 .idea/
 .vscode/
 
-# Skills system (local per-installation state)
 .fateclaw/
 *.tsbuildinfo
 .omx/

@@ -3,7 +3,6 @@ import { TRACE_RETENTION_DAYS } from '#infrastructure/config';
 import { purgeExpiredTraceEvents } from '#infrastructure/db';
 import { logger } from '#infrastructure/logger';
 
-/** 清理任务运行间隔：每 24 小时一次。 */
 const RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 let retentionTimer: NodeJS.Timeout | null = null;
@@ -28,13 +27,6 @@ async function runRetentionOnce(): Promise<void> {
   }
 }
 
-/**
- * 启动保留策略后台任务。
- * - 启动时立即跑一次（覆盖"进程长时间停机后重启"的场景）
- * - 之后每 24 小时跑一次
- *
- * UPDATE 语句是幂等的（条件 trace_events IS NOT NULL），多跑无副作用。
- */
 export function startRetentionWorker(): void {
   if (retentionTimer) {
     logger.warn('保留策略任务已在运行，跳过重复启动');
@@ -44,19 +36,13 @@ export function startRetentionWorker(): void {
     { retentionDays: TRACE_RETENTION_DAYS, intervalMs: RETENTION_INTERVAL_MS },
     '启动保留策略后台任务',
   );
-  // 启动时立即跑一次，不阻塞启动流程
-  runRetentionOnce().catch(() => {
-    /* 错误已在 runRetentionOnce 内部 logger.warn */
-  });
+  runRetentionOnce().catch(() => {});
   retentionTimer = setInterval(() => {
-    runRetentionOnce().catch(() => {
-      /* 同上 */
-    });
+    runRetentionOnce().catch(() => {});
   }, RETENTION_INTERVAL_MS);
   retentionTimer.unref();
 }
 
-/** 停止保留策略任务，用于测试或优雅关闭。 */
 export function stopRetentionWorker(): void {
   if (retentionTimer) {
     clearInterval(retentionTimer);

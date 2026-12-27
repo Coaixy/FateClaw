@@ -32,12 +32,6 @@ export type ProgressMessage = Message & {
   };
 };
 
-/**
- * 将 AI 回复耗时格式化为聊天气泡下方的紧凑标签。
- *
- * @param value 后端写入 metadata.duration_ms 的毫秒数。
- * @returns 可直接展示的中文耗时标签；非法或缺失时返回 null。
- */
 export function formatChatDuration(
   value: unknown,
   t?: (key: string, params?: Record<string, string | number>) => string,
@@ -71,12 +65,6 @@ export function formatChatDuration(
     : `${prefix} ${hours}h`;
 }
 
-/**
- * 将 AI 回复计费明细格式化为聊天气泡下方的紧凑标签。
- *
- * @param metadata 后端写入消息 metadata 的计费明细。
- * @returns 可直接展示的中文积分标签列表；非法或缺失时返回空列表。
- */
 export function formatChatCostLabels(
   metadata: unknown,
   locale?: Locale,
@@ -196,14 +184,12 @@ export function getProgressStageLabel(
   return t?.('format.progressProcessing') ?? '处理中';
 }
 
-/** 知识检索轨迹 stage 集合：这些进度消息应在聊天流中实时展示。 */
 const KNOWLEDGE_TRAJECTORY_STAGES = new Set([
   'knowledge_hit',
   'knowledge_retrieving',
   'knowledge_section',
 ]);
 
-/** 是否为知识检索轨迹进度消息（应展示而非过滤）。 */
 export function isKnowledgeTrajectoryMessage(message: Message): boolean {
   const stage = message.metadata?.stage;
   return (
@@ -217,11 +203,6 @@ export function isToolTraceMessage(message: Message): boolean {
   return message.metadata?.kind === 'tool_trace';
 }
 
-/**
- * 是否为 assistant 回合的「过程块」——思考、工具调用、知识检索轨迹。
- *
- * 这些块会被折叠进回答上方的左侧穿插时间线，而不作为独立气泡渲染。
- */
 export function isTrajectoryBlockMessage(message: Message): boolean {
   return (
     Boolean(message.is_bot_message) &&
@@ -237,7 +218,6 @@ function isHiddenDisplayMessage(message: Message): boolean {
     return false;
   }
 
-  // 直接排盘会写入一条只用于记录操作的用户消息；聊天流里保留盘面结果即可。
   return (
     !message.is_bot_message &&
     metadata.kind === 'board_request' &&
@@ -245,12 +225,6 @@ function isHiddenDisplayMessage(message: Message): boolean {
   );
 }
 
-/**
- * 判断 tool trace 是否能挂到这条 AI 回复的底部。
- *
- * @param message 聊天消息。
- * @returns 只有真实 AI 回复可承载 tool footer；思考流、进度和重连提示不承载，避免流式状态把工具信息插到中间。
- */
 export function canHostToolTraceFooter(message: Message): boolean {
   return (
     Boolean(message.is_bot_message) &&
@@ -320,8 +294,6 @@ export function areMessageValuesEqual(previous: Message, next: Message) {
   );
 }
 
-/** Project only the selected path. An old forced form keeps its full original
- * text behind a disclosure, so copy, replay and recovery retain the source. */
 export type QuestionDisplayMessage = Message & { answerSummary?: string };
 export function visibleQuestionHistory(
   messages: Message[],
