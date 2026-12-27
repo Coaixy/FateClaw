@@ -12,7 +12,6 @@ import {
 import {
   chatSessionsApi,
   type ChatSession,
-  type ChatSessionRequestOptions,
   type ChatSessionSendOptions,
   type ChatSessionStreamEvent,
   type Message,
@@ -24,12 +23,26 @@ import { openChatStream } from '../utils/chat-stream';
 import { useChatRun } from './use-chat-run';
 import { useChatStreamMessages } from './use-chat-stream-messages';
 import { useChatViewport } from './use-chat-viewport';
+import { areMessagesEqual, isNearBottom } from '../utils/display';
+import { useChatNotices } from './use-chat-notices';
+import { useChatRecovery } from './use-chat-recovery';
+import { useOlderMessages } from './use-older-messages';
 import {
-  areMessagesEqual,
-  isNearBottom,
-  isThinkingMessage,
-} from '../utils/display';
-import { shouldPollChatMessages } from '../utils/polling';
+  AI_CHAT_RECONNECTING_MESSAGE,
+  DEFAULT_AI_CHAT_ERROR_MESSAGE,
+  isRecoverableChatSendInterruption,
+  getAiChatSendErrorMessage,
+  getAiChatStreamErrorMessage,
+  normalizeMessageMetadata,
+  withoutReconnectNoticeMessages,
+  sendChatSessionMessageWithOptions,
+} from '../utils/send-status';
+export {
+  isRecoverableChatSendInterruption,
+  getAiChatSendErrorMessage,
+  getAiChatStreamErrorMessage,
+  sendChatSessionMessageWithOptions,
+} from '../utils/send-status';
 import {
   CHAT_MESSAGE_PAGE_SIZE,
   fetchRecentMessageWindow,
@@ -40,23 +53,12 @@ import { getChatTurnOutcome } from '../utils/run-state';
 import { sanitizeToolPath } from '../utils/tool-path';
 
 const DEFAULT_AI_CHAT_SESSION_TITLE = '未设置标题';
-const CHAT_POLL_INTERVAL_MS = 1200;
 // 单页消息加载条数;上滑到顶时按此步长向更早翻页。
 const MESSAGE_PAGE_SIZE = CHAT_MESSAGE_PAGE_SIZE;
-const DEFAULT_AI_CHAT_ERROR_MESSAGE = '抱歉，AI 服务暂时不可用，请稍后重试';
-const GENERIC_REQUEST_FAILED_MESSAGE = '请求失败，请检查后重试';
-const AI_CHAT_RECONNECTING_MESSAGE = '请求断开，正在重连';
-// WS 连续静默超过这个时长(自最近一次收到任意流事件算起)，判定"回复较慢"，
-// 提示用户并给出同步进度；间隔决定检测粒度，不需要很密。
-const REPLY_SILENCE_THRESHOLD_MS = 60_000;
-const REPLY_SILENCE_CHECK_INTERVAL_MS = 5_000;
-
 export type ChatMessageSendOptions = ChatSessionSendOptions;
 export { getAiChatStreamReconnectDelay } from '../utils/chat-stream';
 export { mergeStreamingMessageUpdates } from './use-chat-stream-messages';
 
-type ChatSessionSender = typeof chatSessionsApi.send;
-type ChatSessionSendRequestOptions = ChatSessionRequestOptions;
 type LoadMessagesResult =
   | {
       ok: true;
@@ -71,108 +73,6 @@ type LoadMessagesResult =
   | {
       ok: false;
     };
-
-/**
- * 判断发送阶段的异常是否可能只是浏览器和 API 的连接中断。
- *
- * 这类异常不代表后端没有收到消息：长回复期间连接断开时，后端可能仍在继续生成。
- * 因此前端应进入同步状态，而不是马上落一个“失败”气泡误导用户重复发送。
- */
-export function isRecoverableChatSendInterruption(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false;
-  }
-
-  const status = (error as { status?: unknown }).status;
-  return status === 0;
-}
-
-/**
- * 从 AI Chat 流式错误事件中取出最终展示给用户的错误文案。
- *
- * @param event WebSocket 推送的错误事件，优先使用后端净化后的 publicErrorText。
- * @returns 非空错误文案；事件没有可用内容时返回通用 AI 服务错误。
- */
-export function getAiChatStreamErrorMessage(
-  event: Pick<
-    Extract<ChatSessionStreamEvent, { type: 'error' }>,
-    'publicErrorText' | 'error'
-  >,
-): string {
-  const publicErrorText = event.publicErrorText?.trim();
-  if (publicErrorText) return publicErrorText;
-
-  const rawError = event.error?.trim();
-  return rawError || DEFAULT_AI_CHAT_ERROR_MESSAGE;
-}
-
-/**
- * 归一化 AI Chat 发送阶段的错误文案。
- *
- * @param error 捕获到的发送异常。
- * @returns 适合展示在聊天界面的错误或重连提示。
- */
-export function getAiChatSendErrorMessage(error: unknown): string {
-  const status =
-    error instanceof Error ? (error as { status?: unknown }).status : null;
-  if (status === 429) return '请求较多，请稍后从草稿重试。';
-  if (status === 413) return '消息太长，请精简内容后重试。';
-  if (status === 401) return '登录已过期，请重新登录后再发送。';
-  if (status === 410) {
-    return DEFAULT_AI_CHAT_ERROR_MESSAGE;
-  }
-
-  const message =
-    error instanceof Error
-      ? error.message.trim()
-      : DEFAULT_AI_CHAT_ERROR_MESSAGE;
-  if (
-    typeof status === 'number' &&
-    status >= 400 &&
-    (!message || message === GENERIC_REQUEST_FAILED_MESSAGE)
-  ) {
-    return status < 500
-      ? '请核对输入参数后再试。'
-      : '服务暂时不可用，请稍后核对发送状态。';
-  }
-  if (
-    !message ||
-    message === GENERIC_REQUEST_FAILED_MESSAGE ||
-    message.startsWith('网络连接失败')
-  ) {
-    return AI_CHAT_RECONNECTING_MESSAGE;
-  }
-  return message;
-}
-
-function isReconnectNoticeMessage(message: Message) {
-  return (
-    Boolean(message.is_bot_message) && message.metadata?.kind === 'reconnecting'
-  );
-}
-
-function withoutReconnectNoticeMessages(messages: Message[]) {
-  return messages.filter((message) => !isReconnectNoticeMessage(message));
-}
-
-function normalizeMessageMetadata(value: unknown): Message['metadata'] {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Message['metadata'])
-    : null;
-}
-
-export async function sendChatSessionMessageWithOptions(
-  sender: ChatSessionSender,
-  sessionId: string,
-  content: string,
-  sendOptions?: ChatMessageSendOptions,
-  requestOptions?: ChatSessionSendRequestOptions,
-) {
-  if (requestOptions) {
-    return sender(sessionId, content, sendOptions, requestOptions);
-  }
-  return sender(sessionId, content, sendOptions);
-}
 
 /**
  * 已加载会话的元信息：当前已加载哪个会话、是否被续聊门禁拦截、拦截文案。
@@ -209,38 +109,6 @@ function loadedSessionMetaReducer(
       };
     case 'reset':
       return INITIAL_LOADED_SESSION_META;
-  }
-}
-
-/**
- * 上滑分页状态：是否还有更早消息、是否正在加载更早消息。两者同属一套翻页流程，
- * 切换会话时一起重置，用 reducer 单次 dispatch 收敛，避免级联重渲染。
- * 注意：与之并存的 hasMoreOlderRef / loadingOlderRef 仍由各自原有逻辑维护（供 scroll 事件同步读取）。
- */
-interface PaginationState {
-  hasMoreOlder: boolean;
-  loadingOlder: boolean;
-}
-
-type PaginationAction =
-  | { type: 'set-has-more'; value: boolean }
-  | { type: 'older-start' }
-  | { type: 'older-end' }
-  | { type: 'reset' };
-
-function paginationReducer(
-  state: PaginationState,
-  action: PaginationAction,
-): PaginationState {
-  switch (action.type) {
-    case 'set-has-more':
-      return { ...state, hasMoreOlder: action.value };
-    case 'older-start':
-      return { ...state, loadingOlder: true };
-    case 'older-end':
-      return { ...state, loadingOlder: false };
-    case 'reset':
-      return { hasMoreOlder: false, loadingOlder: false };
   }
 }
 
@@ -322,22 +190,14 @@ export function useChatMessages({
   const [processing, setProcessing] = useState(false);
   const [awaitingRefresh, setAwaitingRefresh] = useState(false);
   // WS 长时间静默(见 REPLY_SILENCE_THRESHOLD_MS)时置 true，驱动"回复较慢"提示 + 同步入口。
-  const [replySlow, setReplySlow] = useState(false);
   // 已加载会话元信息(loadedSessionId/continuationBlocked/continuationBlockMessage)合并到 reducer。
   const [
     { loadedSessionId, continuationBlocked, continuationBlockMessage },
     dispatchLoadedSessionMeta,
   ] = useReducer(loadedSessionMetaReducer, INITIAL_LOADED_SESSION_META);
   const [streamReconnectNonce, setStreamReconnectNonce] = useState(0);
-  // 上滑分页状态(hasMoreOlder/loadingOlder)合并到 reducer。
-  const [{ hasMoreOlder, loadingOlder }, dispatchPagination] = useReducer(
-    paginationReducer,
-    { hasMoreOlder: false, loadingOlder: false },
-  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const pollingVisitRef = useRef<number | null>(null);
-  const lastPollAtRef = useRef<number | null>(null);
   const lastStreamProgressAtRef = useRef<number | null>(null);
   const streamConnectedRef = useRef(false);
   const recoverRef = useRef<((id: string) => void) | undefined>(undefined);
@@ -354,16 +214,10 @@ export function useChatMessages({
   const sessionVisitRef = useRef(0);
   // 持有最新 messages 引用,供 loadOlderMessages 在闭包外读取最早一条做游标。
   const messagesRef = useRef<Message[]>([]);
-  // 加载更早消息的重入/可用状态镜像,供 scroll 事件同步读取。
-  const loadingOlderRef = useRef(false);
-  const hasMoreOlderRef = useRef(false);
-  // 上滑插入前记录的滚动几何,用于插入后把视口锚回原位,避免跳动。
-  const prependAnchorRef = useRef<{ height: number; top: number } | null>(null);
   const creatingRef = useRef(false);
   const disconnectStreamRef = useRef<(() => void) | null>(null);
   const sendAbortControllerRef = useRef<AbortController | null>(null);
   const interruptedStreamSessionRef = useRef<string | null>(null);
-  const localMessageSequenceRef = useRef(0);
   // 最近一次收到任意可识别 WS 流事件的时间戳；发送时先设一次初始值，
   // 覆盖"WS 还没收到任何事件"这种起始静默状态。配合下方静默检测判断要不要提示"回复较慢"。
   const lastStreamEventAtRef = useRef<number | null>(null);
@@ -432,102 +286,26 @@ export function useChatMessages({
     sessionsRef.current = sessions;
   }, [sessions]);
 
-  // 把最新的 messages / hasMoreOlder 同步到 ref,供 scroll 事件与翻页回调无闭包读取。
+  // Keep the latest cursor and the send boundary in sync.
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
 
-  useEffect(() => {
-    hasMoreOlderRef.current = hasMoreOlder;
-  }, [hasMoreOlder]);
-
-  /**
-   * 向更早翻页:以当前最早一条消息的 timestamp 作游标拉取上一页,前置插入。
-   *
-   * 通过 ref 读取重入/可用状态,可安全地由 scroll 事件高频触发。
-   */
-  const loadOlderMessages = useCallback(async () => {
-    const sessionId = activeSessionRef.current;
-    const visit = sessionVisitRef.current;
-    if (
-      !sessionId ||
-      historySessionRef.current !== sessionId ||
-      loadingOlderRef.current ||
-      !hasMoreOlderRef.current
-    ) {
-      return;
-    }
-    // 列表按时间升序,[0] 即最早一条;以其 timestamp 作 before 游标(后端 timestamp < before)。
-    const oldest = messagesRef.current[0];
-    if (!oldest) return;
-
-    loadingOlderRef.current = true;
-    dispatchPagination({ type: 'older-start' });
-
-    try {
-      const data = await chatSessionsApi.messages(
-        sessionId,
-        MESSAGE_PAGE_SIZE,
-        oldest.timestamp,
-        oldest.id,
-      );
-      if (
-        activeSessionRef.current !== sessionId ||
-        sessionVisitRef.current !== visit
-      )
-        return;
-      const olderMessages = [...data.messages].reverse();
-      if (olderMessages.length === 0) {
-        dispatchPagination({ type: 'set-has-more', value: false });
-        prependAnchorRef.current = null;
-        return;
-      }
-      const scrollElement = scrollRef.current;
-      prependAnchorRef.current = scrollElement
-        ? { height: scrollElement.scrollHeight, top: scrollElement.scrollTop }
-        : null;
-      setMessages((previous) => {
-        if (
-          activeSessionRef.current !== sessionId ||
-          sessionVisitRef.current !== visit
-        )
-          return previous;
-        // Keep overlapping pages idempotent without replacing the current live tail.
-        const existingIds = new Set(previous.map((message) => message.id));
-        const merged = olderMessages.filter(
-          (message) => !existingIds.has(message.id),
-        );
-        if (merged.length === 0) {
-          prependAnchorRef.current = null;
-          return previous;
-        }
-        const next = [...merged, ...previous];
-        messagesRef.current = next;
-        return next;
-      });
-      // 后端返回满一页即认为仍有更早消息。
-      dispatchPagination({
-        type: 'set-has-more',
-        value: olderMessages.length >= MESSAGE_PAGE_SIZE,
-      });
-    } catch {
-      if (
-        activeSessionRef.current === sessionId &&
-        sessionVisitRef.current === visit
-      ) {
-        prependAnchorRef.current = null;
-      }
-    } finally {
-      if (
-        activeSessionRef.current === sessionId &&
-        sessionVisitRef.current === visit
-      ) {
-        loadingOlderRef.current = false;
-        dispatchPagination({ type: 'older-end' });
-      }
-    }
-  }, []);
-
+  const {
+    hasMoreOlder,
+    loadingOlder,
+    prependAnchorRef,
+    loadOlderMessages,
+    resetPagination,
+    setHasMore,
+  } = useOlderMessages({
+    activeSessionRef,
+    sessionVisitRef,
+    historySessionRef,
+    messagesRef,
+    scrollRef,
+    setMessages,
+  });
   const {
     followNewReply,
     resetFollowing,
@@ -594,10 +372,7 @@ export function useChatMessages({
         // 仅在前台(切换/刷新)时据返回条数判断是否还有更早消息;
         // 后台轮询不改动该标记,避免大窗口刷新时误判。
         if (!isBackground) {
-          dispatchPagination({
-            type: 'set-has-more',
-            value: data.messages.length >= MESSAGE_PAGE_SIZE,
-          });
+          setHasMore(data.messages.length >= MESSAGE_PAGE_SIZE);
         }
 
         const nextMessages = [...data.messages].reverse();
@@ -740,6 +515,7 @@ export function useChatMessages({
     },
     [
       userId,
+      setHasMore,
       getActiveStreamingMessageIds,
       isStreamInterrupted,
       resetStreamingMessageRefs,
@@ -773,10 +549,7 @@ export function useChatMessages({
       transitionRun(selectedSession, 'idle', null);
       resetFollowing();
     }
-    lastPollAtRef.current = null;
-    loadingOlderRef.current = false;
-    prependAnchorRef.current = null;
-    dispatchPagination({ type: 'reset' });
+    resetPagination();
 
     if (selectedSession) {
       updateProcessing(false);
@@ -801,191 +574,30 @@ export function useChatMessages({
     loadMessages,
     selectedSession,
     selectedSessionRevision,
+    resetPagination,
     resetFollowing,
     transitionRun,
     updateAwaitingRefresh,
     updateProcessing,
   ]);
 
-  const pollMessages = useCallback(async () => {
-    const sessionId = selectedSession;
-    const visit = sessionVisitRef.current;
-    if (
-      !sessionId ||
-      sessionId !== activeSessionRef.current ||
-      pollingVisitRef.current === visit ||
-      document.visibilityState === 'hidden' ||
-      (!processingRef.current && !awaitingRefreshRef.current)
-    ) {
-      return;
-    }
-
-    const now = Date.now();
-    if (
-      !shouldPollChatMessages({
-        now,
-        lastPollAt: lastPollAtRef.current,
-        lastProgressAt: lastStreamProgressAtRef.current,
-        streamConnected: streamConnectedRef.current,
-      })
-    )
-      return;
-
-    lastPollAtRef.current = now;
-    pollingVisitRef.current = visit;
-    try {
-      await loadMessages(sessionId, { background: true });
-    } finally {
-      if (pollingVisitRef.current === visit) pollingVisitRef.current = null;
-    }
-  }, [loadMessages, selectedSession]);
-
-  useEffect(() => {
-    if (!selectedSession || (!processing && !awaitingRefresh)) return;
-
-    void pollMessages();
-
-    // Keep the recovery tick short; healthy streams only query on reconciliation.
-    const intervalId = window.setInterval(() => {
-      void pollMessages();
-    }, CHAT_POLL_INTERVAL_MS);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, [awaitingRefresh, selectedSession, pollMessages, processing]);
-
-  // WS 静默检测：仅在有请求在途时跑，每隔 REPLY_SILENCE_CHECK_INTERVAL_MS 检查一次
-  // 距最近一次收到流事件过去了多久，超过阈值就提示"回复较慢"；请求结束后自动清掉。
-  useEffect(() => {
-    if (!isPending) {
-      setReplySlow(false);
-      return;
-    }
-
-    const checkSilence = () => {
-      const lastAt = lastStreamEventAtRef.current ?? Date.now();
-      setReplySlow(Date.now() - lastAt >= REPLY_SILENCE_THRESHOLD_MS);
-    };
-    checkSilence();
-    const intervalId = window.setInterval(
-      checkSilence,
-      REPLY_SILENCE_CHECK_INTERVAL_MS,
-    );
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
-  }, [isPending]);
-
-  useEffect(() => {
-    if (!selectedSession) return;
-
-    const handleWindowFocus = () => {
-      void pollMessages();
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        void pollMessages();
-      }
-    };
-
-    window.addEventListener('focus', handleWindowFocus);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener('focus', handleWindowFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [selectedSession, pollMessages]);
-
-  const appendAssistantErrorMessage = useCallback(
-    (
-      sessionId: string,
-      content: string,
-      appendOptions?: { removeMessageIds?: string[] },
-    ) => {
-      const accountId =
-        sessionsRef.current.find((session) => session.id === sessionId)
-          ?.account_id ?? 'web';
-      if (activeSessionRef.current !== sessionId) return;
-      const messageId = `opt-error-${Date.now()}-${localMessageSequenceRef.current}`;
-      localMessageSequenceRef.current += 1;
-      const removeMessageIdSet = new Set(appendOptions?.removeMessageIds ?? []);
-
-      setMessages((previous) => {
-        const visibleMessages =
-          removeMessageIdSet.size > 0
-            ? previous.filter(
-                (message) =>
-                  !removeMessageIdSet.has(message.id) ||
-                  isThinkingMessage(message),
-              )
-            : previous;
-        const latestMessage = visibleMessages[visibleMessages.length - 1];
-
-        if (
-          latestMessage?.is_bot_message &&
-          latestMessage.metadata?.kind === 'error' &&
-          latestMessage.content === content
-        ) {
-          return visibleMessages.length === previous.length
-            ? previous
-            : visibleMessages;
-        }
-
-        return [
-          ...visibleMessages,
-          {
-            id: messageId,
-            account_id: accountId,
-            sender: '',
-            sender_name: '',
-            content,
-            timestamp: new Date().toISOString(),
-            is_from_me: true,
-            is_bot_message: true,
-            metadata: {
-              kind: 'error',
-              turn_complete: true,
-            },
-          },
-        ];
-      });
-    },
-    [],
-  );
-
-  const appendReconnectNoticeMessage = useCallback((sessionId: string) => {
-    if (activeSessionRef.current !== sessionId) return;
-    const accountId =
-      sessionsRef.current.find((session) => session.id === sessionId)
-        ?.account_id ?? 'web';
-    const messageId = `opt-reconnect-${Date.now()}-${localMessageSequenceRef.current}`;
-    localMessageSequenceRef.current += 1;
-
-    setMessages((previous) => {
-      const visibleMessages = withoutReconnectNoticeMessages(previous);
-      return [
-        ...visibleMessages,
-        {
-          id: messageId,
-          account_id: accountId,
-          sender: '',
-          sender_name: '',
-          content: AI_CHAT_RECONNECTING_MESSAGE,
-          timestamp: new Date().toISOString(),
-          is_from_me: true,
-          is_bot_message: true,
-          metadata: {
-            kind: 'reconnecting',
-          },
-        },
-      ];
-    });
-  }, []);
-
+  const { replySlow, setReplySlow } = useChatRecovery({
+    selectedSession,
+    selectedSessionRevision,
+    isPending,
+    processing,
+    awaitingRefresh,
+    activeSessionRef,
+    sessionVisitRef,
+    processingRef,
+    awaitingRefreshRef,
+    lastStreamProgressAtRef,
+    streamConnectedRef,
+    lastStreamEventAtRef,
+    loadMessages,
+  });
+  const { appendAssistantErrorMessage, appendReconnectNoticeMessage } =
+    useChatNotices(activeSessionRef, sessionsRef, setMessages);
   const applyStreamEvent = useCallback(
     (
       sessionId: string,
@@ -1650,25 +1262,7 @@ export function useChatMessages({
           error instanceof Error
             ? error.message
             : DEFAULT_AI_CHAT_ERROR_MESSAGE;
-        const messageId = `opt-send-error-${Date.now()}-${localMessageSequenceRef.current}`;
-        localMessageSequenceRef.current += 1;
-        setMessages((previous) => [
-          ...previous,
-          {
-            id: messageId,
-            account_id: 'web',
-            sender: '',
-            sender_name: '',
-            content: errorMessage,
-            timestamp: new Date().toISOString(),
-            is_from_me: true,
-            is_bot_message: true,
-            metadata: {
-              kind: 'error',
-              turn_complete: true,
-            },
-          },
-        ]);
+        appendAssistantErrorMessage(sendingSessionId, errorMessage);
         return false;
       } finally {
         finishAdmission();
@@ -1686,6 +1280,7 @@ export function useChatMessages({
     },
     [
       activeContinuationBlocked,
+      setReplySlow,
       appendAssistantErrorMessage,
       appendReconnectNoticeMessage,
       chatAvailable,
