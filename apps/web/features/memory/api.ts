@@ -1,4 +1,5 @@
 import type {
+  MemoryExcerpt,
   MemoryEvidenceDto,
   MemoryItemDto,
   MemoryItemStatus,
@@ -45,6 +46,11 @@ const options = (signal?: AbortSignal) => ({ signal, timeoutMs: 15_000 });
 const itemPath = (id: string) => `/api/memory/${encodeURIComponent(id)}`;
 
 export const memoryApi = {
+  turn: (request: string, signal?: AbortSignal) =>
+    requestJson<{ excerpts: MemoryExcerpt[] }>(
+      '/api/memory/turns/' + encodeURIComponent(request),
+      options(signal),
+    ),
   sessions: (
     filters: { cursor?: string; limit?: number } = {},
     signal?: AbortSignal,

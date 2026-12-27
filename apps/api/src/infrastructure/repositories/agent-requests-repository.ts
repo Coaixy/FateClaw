@@ -61,6 +61,7 @@ export function durableSubmissionInput(
     sessionBoardContexts: input.sessionBoardContexts,
     newChartPair: input.newChartPair,
     maxChargeCoins: input.maxChargeCoins,
+    skipMemory: input.skipMemory,
     piSessionBase: input.piSessionBase,
     userName: input.userName,
     assistantName: input.assistantName,
@@ -145,9 +146,10 @@ export async function admitAgentRequest(args: {
           409,
           'MEMORY.PREPARATION_CHANGED',
         );
-      if (args.input.memoryMode === 'disabled')
+      if (args.input.skipMemory || args.input.memoryMode === 'disabled')
         args.input.memoryScope = {
           ...args.input.memoryScope,
+          ...(args.input.skipMemory ? { ownerAudience: false } : {}),
           learningEnabled: false,
           recallEnabled: false,
           chatEditingEnabled: false,
@@ -212,7 +214,7 @@ export async function admitAgentRequest(args: {
         client,
       );
       await storeMessage(args.input.messageToPersist, client);
-      if (args.input.memoryScope)
+      if (args.input.memoryScope && !args.input.skipMemory)
         await captureMemorySource(client, {
           scope: args.input.memoryScope,
           requestId: args.requestId,

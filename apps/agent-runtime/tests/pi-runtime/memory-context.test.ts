@@ -127,9 +127,11 @@ function install(
     excerpts?: RequestMemoryExcerpts;
   } = {},
 ) {
+  const projected = vi.fn();
   const agent = {} as AgentSession['agent'];
   const excerpts = options.excerpts ?? new Map();
   installManagedMemoryProjection({
+    projected,
     agent,
     memory,
     scope: options.currentScope ?? scope,
@@ -139,6 +141,7 @@ function install(
   });
   return {
     excerpts,
+    projected,
     project: (messages: Messages) => agent.transformContext!(messages),
   };
 }
@@ -154,7 +157,7 @@ describe('managed memory provider projection', () => {
         { reference: automatic, text: 'CORE_BODY', label: 'Core' },
       ]),
     );
-    const { project } = install(memory);
+    const { project, projected } = install(memory);
     const messages = [
       ...history().slice(0, 1),
       readResult([{ kind: 'source', id: 'oldest', revision: 1 }]),
@@ -163,6 +166,9 @@ describe('managed memory provider projection', () => {
     const before = JSON.stringify(messages);
     const first = await project(messages);
     const second = await project(messages);
+    expect(projected).toHaveBeenCalledWith(
+      expect.arrayContaining([automatic, earlier]),
+    );
     expect(memory).toHaveBeenCalledOnce();
     expect(memory).toHaveBeenCalledWith(
       {

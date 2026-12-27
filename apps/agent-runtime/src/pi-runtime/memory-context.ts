@@ -117,6 +117,7 @@ export function installManagedMemoryProjection(options: {
   scope: MemoryRequestScope;
   query: string;
   requestScope: RequestScope;
+  projected?: (references: MemoryReference[]) => void;
   excerpts: RequestMemoryExcerpts;
 }): void {
   let prepared: { generation: number; completion: Promise<void> } | undefined;
@@ -255,6 +256,11 @@ export function installManagedMemoryProjection(options: {
         toolExcerpts.get(index) ?? [],
       );
     });
+    options.projected?.(
+      [...automatic, ...[...toolExcerpts.values()].flat()].map(
+        (x) => x.reference,
+      ),
+    );
     if (!automatic.length) return output;
     const context: ContextMessage = {
       role: 'user',

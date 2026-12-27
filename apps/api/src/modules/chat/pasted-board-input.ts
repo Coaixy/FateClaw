@@ -14,6 +14,7 @@ export type ChatInputKind = ChatInputKindDto;
 export type UserPastedBoardInput = UserPastedBoardInputDto;
 
 export interface NormalizedChatSessionMessageInput {
+  skipMemory?: boolean;
   maxChargeCoins?: number;
   expectedPool?: 'official' | 'benefit';
   content: string;
@@ -73,6 +74,11 @@ export function normalizeChatSessionMessageBody(
   }
 
   const typedBody = body as ChatSessionSendRequestDto;
+  if (
+    typedBody.skip_memory !== undefined &&
+    typeof typedBody.skip_memory !== 'boolean'
+  )
+    return { ok: false, statusCode: 400, error: '请检查本轮记忆设置' };
   const limit = typedBody.max_charge_coins;
   if (limit !== undefined && !validTurnLimit(limit))
     return {
@@ -123,6 +129,7 @@ export function normalizeChatSessionMessageBody(
       ok: true,
       data: {
         ...pastedBoardResult.data,
+        ...(typedBody.skip_memory ? { skipMemory: true } : {}),
         ...(limit !== undefined ? { maxChargeCoins: limit } : {}),
         ...(pool ? { expectedPool: pool } : {}),
         selectedBoardMessageId: trimOptionalString(
@@ -168,6 +175,7 @@ export function normalizeChatSessionMessageBody(
       typedBody.interactive_answer === true
         ? { interactiveAnswer: true }
         : {}),
+      ...(typedBody.skip_memory ? { skipMemory: true } : {}),
       ...(limit !== undefined ? { maxChargeCoins: limit } : {}),
       ...(pool ? { expectedPool: pool } : {}),
       pastedBoard: undefined,

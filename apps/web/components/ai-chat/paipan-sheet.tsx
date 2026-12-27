@@ -62,6 +62,7 @@ interface PaipanSheetProps {
   onClose: () => void;
   chooseFirst?: boolean;
   onPaste?: () => void;
+  memoryToggle?: React.ReactNode;
   onPair?: (pair: [string, string], title: string) => void;
   onBoards?: () => void;
   onReload?: () => void;
@@ -547,6 +548,7 @@ export function PaipanSheet({
   onClose,
   chooseFirst = false,
   onPaste,
+  memoryToggle,
   onPair,
   onBoards,
   onReload,
@@ -928,6 +930,7 @@ export function PaipanSheet({
             catalog={catalog}
             onChoose={(item) => dispatchSheet({ type: 'pick', item })}
             onPaste={onPaste}
+            memoryToggle={memoryToggle}
             onBoards={onBoards}
             onPair={canCommit ? onPair : undefined}
             onReload={onReload}

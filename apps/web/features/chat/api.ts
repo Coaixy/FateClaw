@@ -40,6 +40,7 @@ export type UserPastedBoardInput = UserPastedBoardInputDto;
 type NormalChatSessionSendOptions = {
   comparisonBoardMessageId?: string;
   newChartPair?: [string, string];
+  skipMemory?: boolean;
   maxChargeCoins?: number;
   selectedBoardMessageId?: string;
   inputKind?: 'normal';
@@ -50,6 +51,7 @@ type NormalChatSessionSendOptions = {
 };
 
 type UserPastedBoardChatSessionSendOptions = {
+  skipMemory?: boolean;
   maxChargeCoins?: number;
   selectedBoardMessageId?: string;
   inputKind: 'user_pasted_board';
@@ -292,6 +294,7 @@ export const chatSessionsApi = {
       }
       body = {
         content,
+        skip_memory: options?.skipMemory,
         max_charge_coins: options?.maxChargeCoins,
         selected_board_message_id: options.selectedBoardMessageId,
         input_kind: 'user_pasted_board',
@@ -300,6 +303,7 @@ export const chatSessionsApi = {
     } else {
       body = {
         content,
+        skip_memory: options?.skipMemory,
         max_charge_coins: options?.maxChargeCoins,
         selected_board_message_id: options?.selectedBoardMessageId,
         comparison_board_message_id: options?.comparisonBoardMessageId,

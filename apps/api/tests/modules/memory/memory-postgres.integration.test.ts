@@ -108,7 +108,7 @@ describe.skipIf(!connectionString)(
       CREATE TABLE users(id text PRIMARY KEY,soul_content text NOT NULL DEFAULT '',soul_edit_enabled boolean NOT NULL DEFAULT true,created_at timestamptz DEFAULT clock_timestamp());
       CREATE TABLE accounts(id text PRIMARY KEY,owner_id text REFERENCES users(id),soul_content text DEFAULT '',enabled boolean DEFAULT true,created_at timestamptz DEFAULT clock_timestamp());
       CREATE TABLE client_profiles(id text PRIMARY KEY,user_id text REFERENCES users(id),name text NOT NULL,deleted_at timestamptz);
-      CREATE TABLE chat_sessions(id text PRIMARY KEY,account_id text NOT NULL,user_id text REFERENCES users(id),client_id text REFERENCES client_profiles(id),deleted_at timestamptz,title text DEFAULT '未设置标题',model_pool_key text DEFAULT 'official',updated_at timestamptz DEFAULT clock_timestamp());
+      CREATE TABLE chat_sessions(id text PRIMARY KEY,share_token text,account_id text NOT NULL,user_id text REFERENCES users(id),client_id text REFERENCES client_profiles(id),deleted_at timestamptz,title text DEFAULT '未设置标题',model_pool_key text DEFAULT 'official',updated_at timestamptz DEFAULT clock_timestamp());
       CREATE TABLE messages(id text NOT NULL,account_id text NOT NULL,user_id text,sender text,sender_name text,content text NOT NULL,timestamp timestamptz NOT NULL,
         is_from_me boolean,is_bot_message boolean,tool_context jsonb,session_id text REFERENCES chat_sessions(id),metadata jsonb,deleted_at timestamptz,PRIMARY KEY(id,account_id));
       CREATE TABLE runtime_config(id text PRIMARY KEY,revision integer NOT NULL DEFAULT 1,updated_at timestamptz DEFAULT clock_timestamp());

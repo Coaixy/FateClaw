@@ -53,6 +53,7 @@ import {
 } from '@/features/chat/login-handoff';
 import { useBoardDraft } from '@/features/chat/hooks/use-board-draft';
 import { parseToolContext } from '@/features/chat/utils/tool-context';
+import { TurnMemory } from './turn-memory';
 import { BilledReply } from './billed-reply';
 import { OriginalBoard } from './original-board';
 import { BoardPicker } from './board-picker';
@@ -356,6 +357,13 @@ export function AiChatWorkspace() {
   const invalidLimit =
     maxChargeCoins !== undefined && !validTurnLimit(maxChargeCoins);
   const [receipt, setReceipt] = useState<{ request: string; reply: string }>();
+  const [memoryRequest, setMemoryRequest] = useState<string>();
+  const { input: memoryFlag, setInput: setMemoryFlag } = useChatDraft({
+    userId: user?.id,
+    sessionId: 'memory:skip:' + selectedSession,
+  });
+  const skipMemory =
+    memoryFlag === '1' || selectedSession.startsWith('session-temp-');
   const [original, setOriginal] = useState<string>();
   const [choosing, setChoosing] = useState(false);
   const [reload, setReload] = useState(0);
@@ -534,6 +542,7 @@ export function AiChatWorkspace() {
     previousScope.current = { selectedSession, userId: user?.id };
     setOriginal(undefined);
     setReceipt(undefined);
+    setMemoryRequest(undefined);
     setChoosing(false);
     dispatchPaipanSheetConfig({ type: 'close' });
     dispatchPasteChoice({ type: 'clear' });
@@ -733,12 +742,14 @@ export function AiChatWorkspace() {
                 ...(answerTo && questionAnswers ? { questionAnswers } : {}),
               }
             : {}),
+          skipMemory: skipMemory || undefined,
           maxChargeCoins,
           selectedBoardMessageId: selectedBoard?.id,
           comparisonBoardMessageId: selectedBoard?.compareId,
           newChartPair: selectedBoard?.newPair,
         });
         if (sent) {
+          setMemoryFlag('');
           setBoard(undefined);
           setChoosing(false);
         }
@@ -764,6 +775,8 @@ export function AiChatWorkspace() {
       pendingPreview,
       selectedBoard,
       maxChargeCoins,
+      skipMemory,
+      setMemoryFlag,
       invalidLimit,
       setBoard,
       replyId,
@@ -896,9 +909,14 @@ export function AiChatWorkspace() {
           try {
             const sent = await chatMessages.sendMessageWithOptions(
               content,
-              { ...options, maxChargeCoins },
+              {
+                ...options,
+                maxChargeCoins,
+                skipMemory: skipMemory || undefined,
+              },
               onRejected,
             );
+            if (sent) setMemoryFlag('');
             if (!sent && submission) restoreDraft(submission);
             return sent;
           } catch (error) {
@@ -918,6 +936,8 @@ export function AiChatWorkspace() {
       chatMessages,
       pastedBoardSheet.draftSource,
       maxChargeCoins,
+      skipMemory,
+      setMemoryFlag,
       invalidLimit,
       takeDraft,
       restoreDraft,
@@ -1271,6 +1291,7 @@ export function AiChatWorkspace() {
                 liveRequestId={chatMessages.liveRequestId}
                 newBoardId={newBoardId}
                 renderMessageContext={renderPastedBoardContext}
+                onOpenMemory={setMemoryRequest}
                 onOpenBoard={setOriginal}
                 onSelectBoard={!continuationBlocked ? onSelectBoard : undefined}
                 messages={displayMessages}
@@ -1343,6 +1364,7 @@ export function AiChatWorkspace() {
                 onClick={() => {
                   clearSend(user.id, selectedSession, pendingSend.id);
                   const o = pendingSend.options;
+                  if (o?.skipMemory) setMemoryFlag('1');
                   if (o?.inputKind === 'user_pasted_board') {
                     dispatchPastedBoard({
                       type: 'close',
@@ -1424,6 +1446,23 @@ export function AiChatWorkspace() {
             单轮上限已失效，请重新设置。
           </p>
         )}
+        {skipMemory && (
+          <div className="lf-recover text-xs text-muted">
+            <span>
+              {selectedSession.startsWith('session-temp-') ? (
+                '临时对话 · 记忆已关闭'
+              ) : (
+                <button
+                  type="button"
+                  className="py-2"
+                  onClick={() => setMemoryFlag('')}
+                >
+                  本轮不使用记忆 ×
+                </button>
+              )}
+            </span>
+          </div>
+        )}
         {selectedBoard === null && (
           <div className="lf-recover" role="alert">
             <span>请重新选择盘面</span>
@@ -1471,6 +1510,12 @@ export function AiChatWorkspace() {
           <p className="lf-disclaimer">{t('aiChat.composer.aiDisclaimer')}</p>
         )}
       </ComposerDock>
+      {memoryRequest && (
+        <TurnMemory
+          request={memoryRequest}
+          close={() => setMemoryRequest(undefined)}
+        />
+      )}
       {receipt && selectedSession && (
         <BilledReply
           key={receipt.request}
@@ -1521,6 +1566,20 @@ export function AiChatWorkspace() {
             handleClosePaipanSheet();
             handleOpenComposerPastedBoard();
           }}
+          memoryToggle={
+            user && !selectedSession.startsWith('session-temp-') ? (
+              <label className="col-span-full flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={skipMemory}
+                  onChange={(event) =>
+                    setMemoryFlag(event.target.checked ? '1' : '')
+                  }
+                />
+                本轮不读取或写入跨对话记忆
+              </label>
+            ) : undefined
+          }
           onPair={(newPair, title) => {
             handleClosePaipanSheet();
             setBoard({ newPair, title });

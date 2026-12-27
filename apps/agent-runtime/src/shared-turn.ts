@@ -300,6 +300,10 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
     board,
   );
   const excerpts: RequestMemoryExcerpts = new Map();
+  const referenced = new Map<
+    string,
+    import('@fateclaw/contracts/memory').MemoryReference
+  >();
   const opened = new Set<string>();
   const skills = turn.capabilities?.skills ?? [];
   const knowledge = {
@@ -453,6 +457,16 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       scope: memoryScope,
       query: turn.userMessage,
       requestScope: scope,
+      projected(refs) {
+        for (const { kind, id, revision, offset, limit } of refs)
+          referenced.set(JSON.stringify([kind, id, revision, offset, limit]), {
+            kind,
+            id,
+            revision,
+            offset,
+            limit,
+          });
+      },
       excerpts,
     });
     const response = await runAgentLoop(
@@ -524,6 +538,9 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
         steps,
         operations,
         questions: items,
+        ...(referenced.size
+          ? { memory_references: [...referenced.values()].slice(0, 100) }
+          : {}),
         ...(!question ? { reading: reading() } : {}),
         question_format: 'native',
       },

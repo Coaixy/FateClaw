@@ -71,6 +71,7 @@ export interface ToolResultPreviewDto {
 }
 
 export interface MessageMetadataDto {
+  skip_memory?: boolean;
   max_charge_coins?: number;
   metered_rates?: { input: number; output: number };
   usage?: {
@@ -78,6 +79,7 @@ export interface MessageMetadataDto {
     completionTokens?: number;
     totalTokens?: number;
   };
+  memory_references?: import('../memory/index.js').MemoryReference[];
   reading?: ReadingSource;
   submission_id?: string;
   question_format?: 'native';
@@ -334,6 +336,7 @@ export function validTurnLimit(value: unknown): value is number {
   );
 }
 export interface NormalChatSessionSendRequestDto {
+  skip_memory?: boolean;
   max_charge_coins?: number;
   comparison_board_message_id?: string;
   new_chart_pair?: [string, string];
@@ -348,6 +351,7 @@ export interface NormalChatSessionSendRequestDto {
 }
 
 export interface UserPastedBoardChatSessionSendRequestDto {
+  skip_memory?: boolean;
   max_charge_coins?: number;
   submission_id?: string;
   expected_pool?: 'benefit' | 'official';

@@ -114,6 +114,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   emptyStateMaxWidthClassName,
   readOnly = false,
   modern,
+  onOpenMemory,
   onOpenBoard,
   onSelectBoard,
   onRestoreQuestion,
@@ -142,6 +143,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   emptyStateMaxWidthClassName?: string;
   readOnly?: boolean;
   modern?: boolean;
+  onOpenMemory?: (request: string) => void;
   onOpenBoard?: (id: string) => void;
   onSelectBoard?: (id: string, title: string) => void;
   onRestoreQuestion?: (question: string) => void;
@@ -392,6 +394,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
                 basis={labels.get(
                   row.message.metadata?.reading?.boardMessageId ?? '',
                 )}
+                onOpenMemory={onOpenMemory}
                 onOpenBoard={onOpenBoard}
                 board={boards.get(row.message.id)}
                 reference={boards.get(
@@ -633,6 +636,7 @@ interface AiChatMessageRowProps {
   readOnly: boolean;
   modern?: boolean;
   hasProcessHeader?: boolean;
+  onOpenMemory?: (request: string) => void;
   onOpenBoard?: (id: string) => void;
   onSelectBoard?: (id: string, title: string) => void;
   retryBoard?: () => void;
@@ -650,6 +654,7 @@ function areMessageRowsEqual(
     previous.board === next.board &&
     previous.comparisonLabels === next.comparisonLabels &&
     previous.basis === next.basis &&
+    previous.onOpenMemory === next.onOpenMemory &&
     previous.onOpenBoard === next.onOpenBoard &&
     previous.reference === next.reference &&
     previous.sourceUser === next.sourceUser &&
@@ -683,6 +688,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
   readOnly,
   modern,
   hasProcessHeader,
+  onOpenMemory,
   onOpenBoard,
   onSelectBoard,
   retryBoard,
@@ -988,6 +994,22 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
               {comparisonLabels?.[i] || t('letfate.original')} ›
             </button>
           ))}
+        {modern &&
+          !readOnly &&
+          isBot &&
+          isFinalMessage &&
+          onOpenMemory &&
+          messageMetadata?.request_id &&
+          !!messageMetadata.memory_references?.length && (
+            <button
+              type="button"
+              className="my-1 block py-2 text-xs text-muted hover:text-ink"
+              onClick={() => onOpenMemory(messageMetadata.request_id!)}
+            >
+              本轮参考的记忆与来源（{messageMetadata.memory_references.length}）
+              ›
+            </button>
+          )}
         {!inlineStep && (
           <div className={modern ? 'lf-reply-meta' : 'contents'}>
             <MessageFooter

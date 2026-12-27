@@ -6,6 +6,7 @@ import {
 } from '@fateclaw/contracts/memory';
 
 import { logger } from '#infrastructure/logger';
+import { turnMemory } from '#modules/memory/references';
 import { MemoryError } from '#modules/memory/domain';
 import {
   clearMemory,
@@ -149,6 +150,9 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
       limit: query.limit,
     });
   });
+  app.get('/turns/:id', async (request) =>
+    turnMemory(request.user.userId, params.parse(request.params).id),
+  );
   app.get('/settings', async (request) => {
     empty.parse(request.query);
     return getMemorySettings(request.user.userId);

@@ -255,6 +255,7 @@ export async function freezeTurn(
     ...(input.messageToPersist.metadata as object),
     request_id: requestId,
     submission_id: input.submission?.id,
+    ...(input.skipMemory ? { skip_memory: true } : {}),
     ...(input.questionId ? { answer_to: input.questionId } : {}),
   };
   return {

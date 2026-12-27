@@ -239,6 +239,7 @@ export async function commitResult(
         ...(row.input.maxChargeCoins !== undefined
           ? { max_charge_coins: row.input.maxChargeCoins }
           : {}),
+        ...(row.input.skipMemory ? { skip_memory: true } : {}),
         metered_rates: {
           input: row.runtime.inputTokenPricePerMillionCoins,
           output: row.runtime.outputTokenPricePerMillionCoins,

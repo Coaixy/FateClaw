@@ -33,6 +33,7 @@ export function ChartCatalog({
   catalog,
   onChoose,
   onPaste,
+  memoryToggle,
   onPair,
   onBoards,
   onReload,
@@ -40,6 +41,7 @@ export function ChartCatalog({
   catalog: PaipanCatalogItem[];
   onChoose: (item: PaipanCatalogItem) => void;
   onPaste?: () => void;
+  memoryToggle?: React.ReactNode;
   onPair?: (pair: [string, string], title: string) => void;
   onBoards?: () => void;
   onReload?: () => void;
@@ -74,6 +76,7 @@ export function ChartCatalog({
           {t('letfate.paste')}
         </ActionRow>
       )}
+      {memoryToggle}
       {onPair && catalog.length > 0 && (
         <details className="col-span-full rounded-xl bg-surface-soft px-3 py-2 text-sm">
           <summary className="cursor-pointer py-1.5 font-medium">

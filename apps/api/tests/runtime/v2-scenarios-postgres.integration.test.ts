@@ -1,3 +1,4 @@
+import { turnMemory } from '#modules/memory/references';
 import { searchOwnedBoards } from '#modules/chat/board-search';
 import { createQuestionTool } from '../../../agent-runtime/src/pi-runtime/question-tool.js';
 import { currentCastFacts } from '../../../agent-runtime/src/pi-runtime/turn-prompt.js';
@@ -689,6 +690,44 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(takeLoginDraft(user)).toMatchObject({ question: text, previewId });
     expect(takeLoginDraft(user)).toBeNull();
     expect(await wallet()).toEqual([]);
+  });
+  it('rehydrates only the original active memory versions and honors one-turn opt-out', async () => {
+    user = 'mem-receipt-' + randomUUID();
+    await db.query(
+      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
+      [user],
+    );
+    await open(user);
+    await enable();
+    const item = await createManualMemory(user, { content: '我在苏州做设计' });
+    const row = await receive('我在哪工作');
+    const ref = { kind: 'item', id: item.id, revision: item.revision };
+    await finish(row, { ...answer(), metadata: { memory_references: [ref] } });
+    const result = await turnMemory(user, row.request_id);
+    expect(result.excerpts[0]?.text).toBe(item.content);
+    await expect(turnMemory('other', row.request_id)).rejects.toMatchObject({
+      statusCode: 404,
+    });
+    await forgetManualMemory(user, item.id, item.revision);
+    expect((await turnMemory(user, row.request_id)).excerpts).toEqual([]);
+    const off = await receive('我住在宁波', { skipMemory: true });
+    expect(off.memory_scope).toMatchObject({
+      learningEnabled: false,
+      recallEnabled: false,
+      chatEditingEnabled: false,
+      ownerAudience: false,
+    });
+    expect(
+      (
+        await db.query('SELECT id FROM memory_sources WHERE message_id=$1', [
+          off.user_message_id,
+        ])
+      ).rowCount,
+    ).toBe(0);
+    await finish(off);
+    const on = await receive('下轮恢复');
+    expect(on.memory_scope?.recallEnabled).toBe(true);
+    await finish(on);
   });
   example('M01', async ([text, , follow]) => {
     await enable(false);

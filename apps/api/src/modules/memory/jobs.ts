@@ -1083,6 +1083,7 @@ async function processBackfill(
      WHERE s.user_id=$1 AND s.deleted_at IS NULL AND m.deleted_at IS NULL AND m.content<>''
        -- Open API callers are not the owner, and a WeChat sender without its own scope must not
        -- fall back to the owner space that shared senders read.
+       AND COALESCE(m.metadata->>'skip_memory','false')<>'true'
        AND s.id NOT LIKE 'openapi:%' AND s.id NOT LIKE 'session-temp-%' AND historical_scope.id IS NOT NULL
        AND ($2::text[] IS NULL OR s.id=ANY($2::text[])) AND ($3::text IS NULL OR s.client_id=$3)
        AND m.timestamp>=COALESCE($4::timestamptz,'-infinity') AND m.timestamp<=LEAST(COALESCE($5::timestamptz,'infinity'),$6::timestamptz)
