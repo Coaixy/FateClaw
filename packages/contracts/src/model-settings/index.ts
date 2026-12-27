@@ -1,5 +1,6 @@
 /** The platform owns model configuration for every client. */
 
+export { measureContext, contextBudget } from './context-size.js';
 export { modelPoolCooldown, type ModelPoolCooldown } from './cooldown.js';
 export { isOpenCodeGoBaseUrl, openCodeGoHeaders } from './opencode-go.js';
 export {

@@ -232,6 +232,37 @@ async function pool(
 }
 
 describe('model pool transport', () => {
+  it('fits a Chinese prompt in a smaller context while passing separate credit protection to the host', async () => {
+    const base = await serve((_req, res) => reply(res));
+    const small = {
+      ...node('small', base),
+      contextWindowTokens: 8192,
+      maxOutputTokens: 2048,
+    };
+    const host = {
+      signal: new AbortController().signal,
+      beforeModel: vi.fn(),
+      afterModel: vi.fn(),
+      onContextOverflow: vi.fn(),
+    };
+    const { provider } = await pool([small], health(), {
+      host: host as unknown as TurnHost,
+    });
+    const result = await provider.modelRuntime.completeSimple(
+      provider.model,
+      {
+        messages: [
+          { role: 'user', content: '甲乙'.repeat(1350), timestamp: 1 },
+        ],
+      },
+      {},
+    );
+    expect(result.stopReason).toBe('stop');
+    const budget = host.beforeModel.mock.calls[0][0];
+    expect(budget.estimatedInput + budget.maxOutput).toBeLessThan(8192);
+    expect(budget.reserveInput).toBeGreaterThan(8100);
+    expect(host.onContextOverflow).not.toHaveBeenCalled();
+  });
   it('skips a small backup before claiming it and distinguishes all-small pools', async () => {
     const small = {
       ...node('small', ''),
@@ -252,7 +283,7 @@ describe('model pool transport', () => {
         provider.model,
         {
           messages: [
-            { role: 'user', content: 'a'.repeat(10000), timestamp: 1 },
+            { role: 'user', content: 'a'.repeat(40000), timestamp: 1 },
           ],
         },
         {},

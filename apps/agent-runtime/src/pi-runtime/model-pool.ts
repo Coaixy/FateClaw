@@ -9,6 +9,8 @@ import {
 } from '@earendil-works/pi-ai';
 import {
   classifyModelFailure,
+  measureContext,
+  contextBudget,
   formatModelFailure,
   isOpenCodeGoBaseUrl,
   type ModelFailure,
@@ -334,10 +336,7 @@ export function installModelPool(
         ...alternatives.filter((node) => !withoutThinking.has(node)),
         ...alternatives.filter((node) => withoutThinking.has(node)),
       ];
-      const estimatedInput =
-        Buffer.byteLength(JSON.stringify(context), 'utf8') +
-        256 +
-        16 * context.messages.length;
+      const size = measureContext(context);
       let overflows = 0;
       for (const node of candidates) {
         if (node.poolKey === 'benefit') continue;
@@ -349,6 +348,10 @@ export function installModelPool(
           });
           return;
         }
+        const { estimatedInput, reserveInput } = contextBudget(
+          size,
+          node.piApi,
+        );
         let maxOutput = Math.min(
           requestOptions?.maxTokens ?? 16384,
           node.maxOutputTokens ?? runtime.maxOutputTokens ?? 16384,
@@ -412,6 +415,7 @@ export function installModelPool(
               node,
               skillIds: [...(options.openedSkills ?? [])],
               estimatedInput,
+              reserveInput,
               maxOutput,
             });
             if (admitted === 'busy') {
@@ -580,6 +584,8 @@ export function installModelPool(
                 : 'internal',
             ],
           };
+          if (!aborted && modelFailure.kinds[0] === 'context')
+            options.host?.onContextOverflow?.();
           if (!aborted) failureKinds.add(modelFailure.kinds[0]);
           const retryable =
             (!options.host || startedAttempts.has(attemptId)) &&

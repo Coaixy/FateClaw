@@ -1032,6 +1032,9 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     await expect(beginAttempt(row, make(2500))).rejects.toMatchObject({
       reason: 'budget',
     });
+    await expect(
+      beginAttempt(row, { ...make(1000), reserveInput: 3000 }),
+    ).rejects.toMatchObject({ reason: 'budget' });
     const first = make(1000);
     expect(await beginAttempt(row, first)).toEqual({ maxOutput: 500 });
     await expect(beginAttempt(row, make(1))).rejects.toMatchObject({

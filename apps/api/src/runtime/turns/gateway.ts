@@ -70,9 +70,18 @@ export async function beginAttempt(
   const { attemptId, node, skillIds, estimatedInput, maxOutput } = options;
   const scope = row.memory_scope!;
   const price = row.runtime;
+  // Monetary exposure is intentionally independent from the eligibility estimate.
+  const reserveInput = Math.max(estimatedInput, options.reserveInput ?? 0);
+  if (
+    !Number.isSafeInteger(reserveInput) ||
+    !Number.isSafeInteger(estimatedInput) ||
+    estimatedInput < 0 ||
+    !Number.isSafeInteger(maxOutput)
+  )
+    throw new TurnRejected('budget');
   let cap =
     Math.ceil(
-      (estimatedInput * (price.inputTokenPricePerMillionCoins ?? 0) +
+      (reserveInput * (price.inputTokenPricePerMillionCoins ?? 0) +
         maxOutput * (price.outputTokenPricePerMillionCoins ?? 0)) /
         10000,
     ) / 100;
@@ -146,7 +155,7 @@ export async function beginAttempt(
       const remaining =
         Math.round(limit * 100) - Math.round(Number(current.held) * 100);
       const inputCost =
-        estimatedInput * (price.inputTokenPricePerMillionCoins ?? 0);
+        reserveInput * (price.inputTokenPricePerMillionCoins ?? 0);
       const outputRate = price.outputTokenPricePerMillionCoins ?? 0;
       const available = remaining * 10000 - inputCost;
       if (outputRate > 0)

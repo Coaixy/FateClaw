@@ -32,6 +32,7 @@ export interface TurnHost {
     attemptId: string;
     skillIds: string[];
     estimatedInput: number;
+    reserveInput?: number;
     maxOutput: number;
   }) => Promise<void | 'busy' | { maxOutput: number }>;
   afterModel: (data: {

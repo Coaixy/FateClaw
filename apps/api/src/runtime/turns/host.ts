@@ -144,6 +144,8 @@ export function createHost(row: SharedTurn, controller: AbortController) {
         model: data.node.model,
         provider: data.node.piApi,
       });
+      metrics.contextEstimate = data.estimatedInput;
+      metrics.reserveInput = data.reserveInput ?? data.estimatedInput;
       metrics.prepareMs ??= Date.now() - start;
       return approved;
     },
