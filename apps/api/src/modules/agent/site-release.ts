@@ -12,6 +12,7 @@ import { captureCapabilities } from './capabilities.js';
 import { preflightModels } from '#modules/system/model-preflight';
 import { getDefaultMaxOutputTokens } from '#shared/output-token-policy';
 import { resolveContextWindow } from '#shared/model-context-window';
+import { liveReleaseKey } from './release-identity.js';
 
 const label = z.string().trim().min(1).max(100);
 const text = z.string().trim().min(1).max(4000);
@@ -190,14 +191,62 @@ export async function publishRelease(raw: unknown) {
       throw Object.assign(new Error('存在未通过的模型场景'), {
         statusCode: 409,
       });
-    const c = c0;
+    const nextProfile = c0.profileRevision + 1;
+    await db.query(
+      'INSERT INTO agent_profiles(revision,profile) VALUES($1,$2)',
+      [nextProfile, JSON.stringify(input.profile)],
+    );
+    await db.query(
+      `UPDATE official_model_pool_settings
+       SET display_name=$1,thinking_level=$2,input_token_price_per_million_coins=$3,
+           output_token_price_per_million_coins=$4,primary_node_id=$5,
+           revision=revision+1,updated_at=now() WHERE id='default'`,
+      [
+        input.pool.displayName,
+        input.pool.thinking,
+        input.pool.input,
+        input.pool.output,
+        input.pool.primary,
+      ],
+    );
+    for (const node of input.pool.nodes) {
+      await db.query(
+        `UPDATE official_model_pool_nodes SET weight=$2 WHERE model_config_id=$1 AND pool_id='default'`,
+        [node.id, node.weight],
+      );
+      await db.query(
+        `UPDATE official_model_configs SET enabled=$2,updated_at=now() WHERE id=$1`,
+        [node.id, node.enabled],
+      );
+    }
+    for (const skill of input.skills)
+      await db.query(
+        `INSERT INTO skill_routing(skill_id,scope,priority,chart,aliases,is_default)
+       VALUES($1,$2,$3,$4,$5,$6)
+       ON CONFLICT(skill_id) DO UPDATE SET scope=EXCLUDED.scope,priority=EXCLUDED.priority,
+         chart=EXCLUDED.chart,aliases=EXCLUDED.aliases,is_default=EXCLUDED.is_default,
+         revision=skill_routing.revision+1`,
+        [
+          skill.id,
+          skill.scope,
+          skill.priority,
+          skill.chart,
+          skill.aliases,
+          skill.isDefault,
+        ],
+      );
+    const c = {
+      ...c0,
+      profileRevision: nextProfile,
+      pool: { ...c0.pool, revision: c0.pool.revision + 1 },
+    };
     const snapshot = {
       profile: input.profile,
       skills: input.skills,
       pool: input.pool,
       modelRevision: c.pool.revision,
     };
-    const stateKey = digest([snapshot, c.profileRevision]);
+    const stateKey = liveReleaseKey(c.caps, c.pool.revision);
     const {
       rows: [row],
     } = await db.query(
