@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { getOwnedOriginalBoard } from './chat-session-history.js';
 import { randomUUID } from 'node:crypto';
 
 import type {
@@ -43,6 +45,7 @@ const PREVIEW_ID_PATTERN =
 const PREVIEW_EXPIRED_MESSAGE = '预览结果已失效，请重新排盘';
 
 interface DirectPaipanPreviewRecord {
+  revisionSessionId?: string;
   previewId: string;
   userId: string | null;
   runtimeId: string;
@@ -215,12 +218,34 @@ export async function listDirectPaipanCatalogForOwnedUser(
  *          clientId 会随预览记录保存，提交为新会话时回填到会话。
  */
 export async function previewDirectPaipanForOwnedUser(args: {
+  revisionOf?: { sessionId: string; messageId: string };
   userId?: string;
   skill: string;
   input: Record<string, unknown>;
   clientId?: string;
 }): Promise<ServiceResult<PaipanPreviewResponseDto>> {
   const acceptedAt = new Date();
+  let parent: SkillContextEntryDto | undefined;
+  if (args.revisionOf !== undefined) {
+    const ref = args.revisionOf;
+    if (
+      !args.userId ||
+      !ref ||
+      typeof ref.sessionId !== 'string' ||
+      typeof ref.messageId !== 'string' ||
+      !ref.sessionId ||
+      !ref.messageId
+    )
+      return fail(400, '请先选择当前会话的原盘');
+    const result = await getOwnedOriginalBoard(
+      args.userId,
+      ref.sessionId,
+      ref.messageId,
+    );
+    if (!result.ok || result.data.entry.skill !== args.skill)
+      return fail(404, '找不到同一术数的原盘');
+    parent = result.data.entry;
+  }
   const runtimeId = args.userId
     ? getWebChatRuntimeId(args.userId)
     : getWebChatRuntimeId('public-preview');
@@ -243,6 +268,23 @@ export async function previewDirectPaipanForOwnedUser(args: {
       skillDir: args.skill,
       input: effectiveInput,
     });
+    if (parent && args.revisionOf) {
+      const previous = parent.chartInput ?? {},
+        next = execution.skillContextEntry.chartInput ?? {};
+      const changed = [
+        ...new Set([...Object.keys(previous), ...Object.keys(next)]),
+      ]
+        .filter((k) => !isDeepStrictEqual(previous[k], next[k]))
+        .sort();
+      if (!changed.length) return fail(400, '参数没有变化，可直接使用原盘。');
+      const parentId = args.revisionOf.messageId;
+      execution.skillContextEntry.revision = {
+        parentId,
+        rootId: parent.revision?.rootId ?? parentId,
+        generation: (parent.revision?.generation ?? 1) + 1,
+        changed,
+      };
+    }
     const previewId = randomUUID();
     const createdAt = new Date().toISOString();
     const expiresAt = new Date(
@@ -250,6 +292,7 @@ export async function previewDirectPaipanForOwnedUser(args: {
     ).toISOString();
 
     await storeDirectPaipanPreviewRecord({
+      revisionSessionId: args.revisionOf?.sessionId,
       previewId,
       userId: args.userId ?? null,
       runtimeId,
@@ -309,6 +352,18 @@ async function commitStoredPreview(
   if (preview.userId && preview.userId !== userId)
     return fail(403, '无权提交该预览结果');
 
+  const revision = preview.skillContextEntry.revision;
+  if (revision) {
+    if (!destination || destination !== preview.revisionSessionId)
+      return fail(409, '请在原会话保存修改后的盘面');
+    const result = await getOwnedOriginalBoard(
+      userId,
+      destination,
+      revision.parentId,
+    );
+    if (!result.ok || result.data.entry.skill !== preview.skill)
+      return fail(404, '原盘不可用');
+  }
   const accountId = preview.userId
     ? preview.runtimeId
     : getWebChatRuntimeId(userId);
@@ -322,6 +377,7 @@ async function commitStoredPreview(
   });
   const result = destination
     ? await appendDirectPaipanToSession({
+        parentId: revision?.parentId,
         previewId,
         sessionId,
         accountId,

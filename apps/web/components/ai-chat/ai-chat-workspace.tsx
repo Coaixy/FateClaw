@@ -51,9 +51,15 @@ import {
   clearLoginDraft,
 } from '@/features/chat/login-handoff';
 import { useBoardDraft } from '@/features/chat/hooks/use-board-draft';
+import { parseToolContext } from '@/features/chat/utils/tool-context';
 import { OriginalBoard } from './original-board';
 import { BoardPicker } from './board-picker';
-import type { QuestionResponse } from '@fateclaw/contracts/chat';
+import {
+  boardIdentity,
+  boardLabel,
+  type OriginalBoardDto,
+  type QuestionResponse,
+} from '@fateclaw/contracts/chat';
 import { QuestionCard } from './question-card';
 import {
   replySteps,
@@ -164,6 +170,7 @@ function paipanCatalogReducer(
 // ===== 排盘弹层开合配置 =====
 // 弹层模式、预选术数、是否锁定术数、预选客户 id 总是被同一个打开/关闭动作整体改写。
 type PaipanSheetConfigState = {
+  revision?: OriginalBoardDto;
   recovered?: GuestPreview;
   mode: PaipanSheetMode | null;
   skill: string | null;
@@ -172,7 +179,7 @@ type PaipanSheetConfigState = {
 
 type PaipanSheetConfigAction =
   | { type: 'openPreChat'; skill?: string; recovered?: GuestPreview }
-  | { type: 'openCurrentSession'; skill?: string }
+  | { type: 'openCurrentSession'; skill?: string; revision?: OriginalBoardDto }
   | { type: 'close' };
 
 const INITIAL_PAIPAN_SHEET_CONFIG_STATE: PaipanSheetConfigState = {
@@ -198,6 +205,7 @@ function paipanSheetConfigReducer(
       return {
         ...state,
         mode: 'current-session',
+        revision: action.revision,
         skill: action.skill ?? null,
         lockSkill: Boolean(action.skill),
       };
@@ -956,6 +964,21 @@ export function AiChatWorkspace() {
       setNewBoardId(result.resultMessage.id);
       touchSession(result.session.id, result.session);
       if (result.session.id === selectedSession) {
+        if (paipanSheetConfig.revision) {
+          const entry = parseToolContext(result.resultMessage.tool_context)[0];
+          if (entry)
+            setBoard({
+              id: result.resultMessage.id,
+              title: boardLabel({
+                ...boardIdentity(
+                  entry.skill,
+                  entry.artifactData,
+                  entry.artifactTitle,
+                ),
+                generation: entry.revision?.generation,
+              }),
+            });
+        }
         await chatMessages.refreshMessages();
         return;
       }
@@ -967,6 +990,8 @@ export function AiChatWorkspace() {
       selectedSession,
       user?.id,
       adoptDraft,
+      paipanSheetConfig.revision,
+      setBoard,
       setSelectedSession,
       touchSession,
     ],
@@ -1340,6 +1365,17 @@ export function AiChatWorkspace() {
           key={JSON.stringify([selectedSession, original])}
           sessionId={selectedSession}
           messageId={original}
+          open={setOriginal}
+          revise={
+            !continuationBlocked && !chatMessages.sending
+              ? (board) =>
+                  dispatchPaipanSheetConfig({
+                    type: 'openCurrentSession',
+                    skill: board.entry.skill,
+                    revision: board,
+                  })
+              : undefined
+          }
           close={() => setOriginal(undefined)}
           select={!continuationBlocked ? onSelectBoard : undefined}
         />
@@ -1351,6 +1387,7 @@ export function AiChatWorkspace() {
           catalog={paipanCatalogState.items}
           catalogLoading={paipanCatalogState.loading}
           sessionId={selectedSession || undefined}
+          revision={paipanSheetConfig.revision}
           initialSkill={paipanSheetConfig.skill}
           recovered={paipanSheetConfig.recovered}
           lockSkill={paipanSheetConfig.lockSkill}

@@ -192,10 +192,12 @@ export {
   type BoardIdentity,
 } from './board-identity.js';
 export interface OriginalBoardDto {
+  parent_input?: Record<string, unknown>;
   summary: SessionBoardSummaryDto;
   entry: SkillContextEntryDto;
 }
 export interface SessionBoardSummaryDto {
+  generation?: number;
   detail?: string;
   chart_time?: string;
   source_message_id: string;
@@ -343,7 +345,15 @@ export interface SkillParametersSchemaDto {
   examples?: SkillExamplePayloadDto[];
 }
 
+export interface BoardRevisionDto {
+  parentId: string;
+  rootId: string;
+  generation: number;
+  changed: string[];
+}
 export interface SkillContextEntryDto {
+  chartInput?: Record<string, unknown>;
+  revision?: BoardRevisionDto;
   skill: string;
   output: string;
   artifactType?: string;

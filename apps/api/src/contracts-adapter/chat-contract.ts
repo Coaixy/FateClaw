@@ -177,7 +177,15 @@ function shareableArtifacts(raw: string | null | undefined) {
           item.skill === 'visualization' ||
           item.skill.startsWith('user-pasted-board::')),
     );
-    return visible.length ? refreshChartText(JSON.stringify(visible)) : null;
+    return visible.length
+      ? refreshChartText(
+          JSON.stringify(
+            visible.map(
+              ({ chartInput: _input, revision: _revision, ...rest }) => rest,
+            ),
+          ),
+        )
+      : null;
   } catch (error) {
     if (error instanceof SyntaxError) return null;
     throw error;

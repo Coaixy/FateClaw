@@ -33,6 +33,9 @@ import {
   PAIPAN_FLOW_HELPERS,
   PAIPAN_SHEET_HELPERS,
 } from '@/components/ai-chat/paipan-sheet-helpers';
+import { type OriginalBoardDto } from '@fateclaw/contracts/chat';
+import { BoardRevision } from './board-revision';
+import { revisionDraft } from './paipan-sheet-helpers';
 import type { GuestPreview } from '@/features/chat/login-handoff';
 import {
   type PaipanCatalogItem,
@@ -53,6 +56,7 @@ interface PaipanSheetProps {
   sessionId?: string;
   initialSkill?: string | null;
   recovered?: GuestPreview;
+  revision?: OriginalBoardDto;
   lockSkill?: boolean;
   canCommit?: boolean;
   onClose: () => void;
@@ -536,6 +540,7 @@ export function PaipanSheet({
   sessionId,
   initialSkill,
   recovered,
+  revision,
   lockSkill = false,
   canCommit = true,
   onClose,
@@ -557,7 +562,17 @@ export function PaipanSheet({
           draft: recovered.draft,
           previewResult: recovered.previewResult,
         }
-      : INITIAL_PAIPAN_SHEET_STATE,
+      : revision
+        ? {
+            ...INITIAL_PAIPAN_SHEET_STATE,
+            selectedSkill: revision.entry.skill,
+            draft: revisionDraft(
+              revision.entry,
+              catalog.find((item) => item.skill === revision.entry.skill)
+                ?.parameters,
+            ),
+          }
+        : INITIAL_PAIPAN_SHEET_STATE,
   );
   const boardView = useRef<HTMLDivElement>(null);
 
@@ -585,7 +600,7 @@ export function PaipanSheet({
     [hiddenPaths, selectedCatalogItem],
   );
 
-  const [autopick, setAutopick] = useState(!recovered);
+  const [autopick, setAutopick] = useState(!recovered && !revision);
   useEffect(() => {
     if (!open) {
       dispatchSheet({ type: 'reset' });
@@ -645,6 +660,14 @@ export function PaipanSheet({
       const result = await paipanApi.preview({
         skill: selectedCatalogItem.skill,
         input: submitInput,
+        ...(revision && sessionId
+          ? {
+              revisionOf: {
+                sessionId,
+                messageId: revision.summary.source_message_id,
+              },
+            }
+          : {}),
       });
       dispatchSheet({
         type: 'previewSuccess',
@@ -813,7 +836,9 @@ export function PaipanSheet({
             }
           >
             {canCommit
-              ? t('letfate.keep')
+              ? revision
+                ? '保存为新版'
+                : t('letfate.keep')
               : t('aiChat.paipanSheet.actions.loginStartChat')}
           </Button>
         </>
@@ -860,8 +885,24 @@ export function PaipanSheet({
       footer={footer}
     >
       <div key={step} className="lf-sheet-step">
+        {revision && !preview && (
+          <p className="mb-3 rounded-xl bg-surface-soft p-3 text-sm leading-relaxed">
+            修改后将另存一版，原盘和已有解读保留。
+            {!revision.entry.chartInput
+              ? '旧盘未记录输入参数，请重新填写。'
+              : ['dayan', 'lueshifa'].includes(
+                    String(revision.entry.chartInput.method),
+                  )
+                ? '已沿用原爻码，如需重新起卦请更换方式。'
+                : ''}
+          </p>
+        )}
         {preview ? (
           <div className="lf-board-view" ref={boardView}>
+            <BoardRevision
+              before={revision?.entry.chartInput}
+              entry={preview.skillContextEntry}
+            />
             <ArtifactRenderer
               fitViewportHeight
               initialOpenLine={

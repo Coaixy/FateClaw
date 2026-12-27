@@ -25,11 +25,20 @@ vi.mock('#infrastructure/logger', () => ({
 }));
 vi.mock('#modules/chat/paipan-runtime', () => ({
   DirectPaipanError: class extends Error {},
-  executeDirectPaipan: async () => ({
+  isDirectPaipanSkill: (name: string) => name === 'iching-paipan',
+  executeDirectPaipan: async ({
+    input,
+  }: {
+    input: Record<string, unknown>;
+  }) => ({
     skill: { dir: 'iching-paipan' },
     requestSummary: 'Test board request',
     sessionTitle: 'Test chart',
-    skillContextEntry: { skill: 'iching-paipan', output: 'Test chart details' },
+    skillContextEntry: {
+      skill: 'iching-paipan',
+      output: 'Test chart details',
+      chartInput: input,
+    },
   }),
 }));
 
@@ -86,6 +95,76 @@ describe.skipIf(!databaseUrl)('direct paipan commit with PostgreSQL', () => {
     await getDbPool().query(
       "INSERT INTO users (id, created_at) VALUES ('owner', now()), ('other-user', now())",
     );
+  });
+
+  it('links immutable revisions, restricts parent visibility and prevents cross-session commits', async () => {
+    const saved = await commitDirectPaipanForOwnedUser(
+      'owner',
+      await previewRequest('owner'),
+    );
+    if (!saved.ok) throw Error(saved.error);
+    const original = saved.data.resultMessage;
+    const sessionId = saved.data.session.id;
+    const request = {
+      userId: 'owner',
+      skill: 'iching-paipan',
+      input: { datetime: '2026-02-20 10:20' },
+      revisionOf: { sessionId, messageId: original.id },
+    };
+    expect(
+      (
+        await previewDirectPaipanForOwnedUser({
+          ...request,
+          userId: 'other-user',
+        })
+      ).ok,
+    ).toBe(false);
+    expect(
+      (
+        await previewDirectPaipanForOwnedUser({
+          ...request,
+          skill: 'qimen-paipan',
+        })
+      ).ok,
+    ).toBe(false);
+    const preview = await previewDirectPaipanForOwnedUser(request);
+    if (!preview.ok) throw Error(preview.error);
+    const { previewId, skillContextEntry } = preview.data;
+    expect(skillContextEntry.revision).toEqual({
+      parentId: original.id,
+      rootId: original.id,
+      generation: 2,
+      changed: ['datetime'],
+    });
+    expect(
+      (
+        await commitDirectPaipanForOwnedUser('owner', {
+          target: 'new_session_from_preview',
+          previewId,
+        })
+      ).ok,
+    ).toBe(false);
+    const save = () =>
+      commitDirectPaipanForOwnedUser('owner', {
+        target: 'current_session',
+        previewId,
+        sessionId,
+      });
+    const child = await save();
+    if (!child.ok) throw Error(child.error);
+    expect(child.data.resultMessage.id).not.toBe(original.id);
+    expect(
+      JSON.parse(child.data.resultMessage.tool_context!)[0].revision,
+    ).toEqual(skillContextEntry.revision);
+    expect(await save()).toEqual(child);
+    expect(
+      (
+        await getDbPool().query(
+          'select tool_context from messages where id=$1',
+          [original.id],
+        )
+      ).rows[0].tool_context,
+    ).toBe(original.tool_context);
   });
 
   async function previewRequest(userId?: string) {

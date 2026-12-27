@@ -92,6 +92,7 @@ export async function paipanRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{
     Body: {
+      revisionOf?: { sessionId: string; messageId: string };
       skill?: string;
       input?: Record<string, unknown>;
       client_id?: string;
@@ -113,6 +114,7 @@ export async function paipanRoutes(app: FastifyInstance): Promise<void> {
 
       const userId = await resolveOptionalUserId(request);
       const result = await previewDirectPaipanForOwnedUser({
+        revisionOf: request.body?.revisionOf,
         userId,
         skill,
         input,

@@ -338,7 +338,7 @@ export function startChartCalculators() {
 async function executeInternalPaipan(args: {
   skill: PaipanRegistryEntry;
   input: Record<string, unknown>;
-}): Promise<unknown> {
+}) {
   if (!PAIPAN_SKILL_DIRS.has(args.skill.dir)) {
     throw new DirectPaipanError(
       'PAIPAN.SKILL_UNSUPPORTED',
@@ -379,9 +379,11 @@ async function executeInternalPaipan(args: {
     validatedInput.coinTosses = tosses;
   }
   try {
-    if (calculators)
-      return await calculators.compute(args.skill.dir, validatedInput);
-    return await args.skill.runner(validatedInput);
+    const chartInput = structuredClone(validatedInput);
+    const artifactData = calculators
+      ? await calculators.compute(args.skill.dir, validatedInput)
+      : await args.skill.runner(validatedInput);
+    return { artifactData, chartInput };
   } catch (error) {
     if (error instanceof DirectPaipanError) throw error;
     throw new DirectPaipanError(
@@ -414,7 +416,7 @@ export async function executeDirectPaipan(args: {
   const title = skill.name;
 
   void args.accountId;
-  const artifactData = await executeInternalPaipan({
+  const { artifactData, chartInput } = await executeInternalPaipan({
     skill,
     input: applyChartClock(skill.dir, args.input, acceptedAt),
   });
@@ -429,6 +431,7 @@ export async function executeDirectPaipan(args: {
       output,
       artifactType: `skill.${skill.dir}`,
       artifactTitle: title,
+      chartInput,
       artifactData,
     },
   };

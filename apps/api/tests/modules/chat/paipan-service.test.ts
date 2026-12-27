@@ -113,6 +113,7 @@ describe('previewDirectPaipanForOwnedUser', () => {
 
     expect(result.ok).toBe(true);
     expect(mockExecuteDirectPaipan).toHaveBeenCalledWith({
+      acceptedAt: expect.any(Date),
       accountId: 'web:user-1',
       userId: 'user-1',
       skillDir: 'iching-paipan',
@@ -142,6 +143,7 @@ describe('previewDirectPaipanForOwnedUser', () => {
 
     expect(result.ok).toBe(true);
     expect(mockExecuteDirectPaipan).toHaveBeenCalledWith({
+      acceptedAt: expect.any(Date),
       accountId: 'web:public-preview',
       userId: undefined,
       skillDir: 'iching-paipan',

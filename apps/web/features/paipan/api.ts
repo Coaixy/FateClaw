@@ -22,9 +22,10 @@ export type PaipanSchema = SkillParametersSchemaDto;
 export const paipanApi = {
   catalog: () => requestJson<PaipanCatalogItem[]>('/api/paipan/catalog'),
   preview: (input: {
+    revisionOf?: { sessionId: string; messageId: string };
     skill: string;
     input: Record<string, unknown>;
-    client_id?:string|null;
+    client_id?: string | null;
   }) =>
     requestJson<PaipanPreviewResponse>('/api/paipan/preview', {
       method: 'POST',

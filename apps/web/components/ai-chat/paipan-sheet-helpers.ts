@@ -1,4 +1,8 @@
-import { chartClock, chartInputIssue } from '@fateclaw/contracts/chat';
+import {
+  chartClock,
+  chartInputIssue,
+  type SkillContextEntryDto,
+} from '@fateclaw/contracts/chat';
 import { lineValue, readTosses } from './paipan-flows/coin-toss';
 import type { PaipanFlowHelpers } from '@/components/ai-chat/paipan-flows';
 import type { PaipanSchema } from '@/features/paipan/api';
@@ -509,6 +513,45 @@ function buildInitialDraftForSkill(
   return { ...base };
 }
 
+export function revisionDraft(
+  entry: SkillContextEntryDto,
+  schema?: PaipanSchema,
+) {
+  const prior = entry.chartInput;
+  const initial = buildInitialDraftForSkill(entry.skill, schema);
+  if (!prior) return initial;
+  const draft: Record<string, unknown> = {
+    ...initial,
+    ...prior,
+    $useCurrentTime: false,
+    $revision: true,
+  };
+  const raw = entry.artifactData as
+    | { yaoString?: string; input?: { hour?: number; minute?: number } }
+    | undefined;
+  if (entry.skill === 'liuren-paipan' && prior.method !== 'yuejiang') {
+    // Freeze the time actually drawn, including a random hour that had no seed.
+    delete draft.randomNumber;
+    draft.$liurenTimeMode = 'custom';
+    draft.timeMode = 'custom';
+    draft.hour = raw?.input?.hour ?? prior.hour;
+    draft.minute = raw?.input?.minute ?? prior.minute ?? 0;
+  }
+  if (entry.skill === 'bazi-paipan' || entry.skill === 'ziwei-paipan')
+    draft.gender = normalizeGenderValue(prior.gender);
+  if (entry.skill === 'iching-paipan' || entry.skill === 'jingzhan-paipan') {
+    if (Array.isArray(prior.coinTosses)) {
+      draft.$tosses = prior.coinTosses;
+      delete draft.coinTosses;
+      draft.method = 'coins';
+    } else if (['dayan', 'lueshifa'].includes(String(prior.method))) {
+      draft.method = 'manual';
+      draft.yao = raw?.yaoString;
+    }
+  }
+  return draft;
+}
+
 function buildSubmitInputForSkill(
   skillDir: string,
   input: Record<string, unknown>,
@@ -577,7 +620,7 @@ function buildSubmitInputForSkill(
     const method =
       typeof normalized.method === 'string' ? normalized.method : 'time';
     const useCurrentTime = getValueAtPath(input, ['$useCurrentTime']) !== false;
-    if (method !== 'time' || useCurrentTime) {
+    if ((method !== 'time' && !input.$revision) || useCurrentTime) {
       delete normalized.datetime;
     }
     if (method !== 'counts') {

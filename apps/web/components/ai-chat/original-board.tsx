@@ -1,4 +1,5 @@
 'use client';
+import { BoardRevision } from './board-revision';
 import { useEffect, useState } from 'react';
 import { boardLabel, type OriginalBoardDto } from '@fateclaw/contracts/chat';
 import { BottomSheet, Button, SheetActions } from '@fateclaw/chat-ui/ui';
@@ -10,11 +11,15 @@ export function OriginalBoard({
   sessionId,
   messageId,
   close,
+  revise,
+  open,
   select,
 }: {
   sessionId: string;
   messageId: string;
   close: () => void;
+  revise?: (source: OriginalBoardDto) => void;
+  open?: (id: string) => void;
   select?: (id: string, title: string) => void;
 }) {
   const { t } = useI18n();
@@ -48,6 +53,17 @@ export function OriginalBoard({
       footer={
         board && select ? (
           <SheetActions>
+            {revise && !board.entry.skill.startsWith('user-pasted-board::') && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  close();
+                  revise(board);
+                }}
+              >
+                修改参数
+              </Button>
+            )}
             <Button
               onClick={() => {
                 close();
@@ -69,6 +85,11 @@ export function OriginalBoard({
         </div>
       ) : board ? (
         <div className="lf-board-view" data-original-chart>
+          <BoardRevision
+            entry={board.entry}
+            before={board.parent_input}
+            open={open}
+          />
           <p className="mb-3 text-center text-sm text-muted">
             {[board.summary.detail, board.summary.chart_time]
               .filter(Boolean)

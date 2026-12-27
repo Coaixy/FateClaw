@@ -13,7 +13,10 @@ import {
   INITIAL_PAIPAN_SHEET_STATE as empty,
   paipanSheetReducer as reduce,
 } from '@/components/ai-chat/paipan-sheet-state';
-import { PAIPAN_SHEET_HELPERS as fields } from '@/components/ai-chat/paipan-sheet-helpers';
+import {
+  revisionDraft,
+  PAIPAN_SHEET_HELPERS as fields,
+} from '@/components/ai-chat/paipan-sheet-helpers';
 
 const six = { skill: 'iching-paipan', name: '六爻排盘', description: '' };
 const qi = { skill: 'qimen-paipan', name: '奇门遁甲排盘', description: '' };
@@ -38,6 +41,28 @@ describe('chart dialog', () => {
     expect(html.indexOf('六爻')).toBeLessThan(html.indexOf('奇门遁甲'));
     expect(html).toContain('粘贴盘面');
     expect(html).not.toMatch(/<input|<textarea|<select|八字|付费模型/);
+  });
+  it('revises a frozen chart without throwing the coins or drawing a random hour again', () => {
+    const draft = revisionDraft({
+      skill: six.skill,
+      output: '',
+      chartInput: { method: 'dayan', datetime: '2026-02-04 08:00' },
+      artifactData: { yaoString: '688878' },
+    });
+    expect(fields.buildSubmitInputForSkill(six.skill, draft)).toEqual({
+      datetime: '2026-02-04 08:00',
+      method: 'manual',
+      yao: '688878',
+    });
+    const next = revisionDraft({
+      skill: 'liuren-paipan',
+      output: '',
+      chartInput: { timeMode: 'random', solarDate: '2026-02-04' },
+      artifactData: { input: { hour: 21 } },
+    });
+    expect(
+      fields.buildSubmitInputForSkill('liuren-paipan', next),
+    ).toMatchObject({ timeMode: 'custom', hour: 21, solarDate: '2026-02-04' });
   });
   it('opens the coin tray for Liuyao without changing the Jingzhan default', () => {
     const first = reduce(empty, pick(six));

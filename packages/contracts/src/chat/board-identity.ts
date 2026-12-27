@@ -29,9 +29,15 @@ export interface BoardIdentity {
   title: string;
   detail?: string;
   chart_time?: string;
+  generation?: number;
 }
 export const boardLabel = (x: BoardIdentity) =>
-  join(x.title, x.detail, x.chart_time);
+  join(
+    x.title,
+    x.detail,
+    x.chart_time,
+    x.generation ? '第 ' + x.generation + ' 版' : '',
+  );
 
 /** The title is derived from stored facts only. No model text, question or pasted body is copied into a picker. */
 export function boardIdentity(

@@ -73,7 +73,10 @@ export function BoardPicker({
                   {i + 1}
                 </span>
                 <span className="min-w-0 text-left">
-                  <span className="block font-medium">{item.title}</span>
+                  <span className="block font-medium">
+                    {item.title}
+                    {item.generation ? ' · 第 ' + item.generation + ' 版' : ''}
+                  </span>
                   {item.detail && (
                     <small className="block text-muted">{item.detail}</small>
                   )}

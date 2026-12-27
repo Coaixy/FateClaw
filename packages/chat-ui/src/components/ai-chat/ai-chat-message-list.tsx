@@ -769,6 +769,18 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
                 onOpen={() => setOpenChart(true)}
               />
             )}
+            {onOpenBoard && !readOnly && (
+              <button
+                className="mt-1 px-1 py-2 text-xs text-muted hover:text-ink"
+                type="button"
+                onClick={() => onOpenBoard(message.id)}
+              >
+                {chart.revision
+                  ? '第 ' + chart.revision.generation + ' 版 · 查看变化与修改'
+                  : '查看原盘与修改参数'}{' '}
+                ›
+              </button>
+            )}
             {openChart && (
               <BottomSheet
                 open

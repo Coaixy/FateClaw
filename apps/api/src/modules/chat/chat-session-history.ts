@@ -88,6 +88,7 @@ export async function listOwnedChatSessionBoards(
     return [
       {
         source_message_id: board.sourceMessageId,
+        ...(board.generation ? { generation: board.generation } : {}),
         skill: board.skill,
         ...boardIdentity(board.skill, board.artifactData, board.artifactTitle),
         ...(board.createdAt ? { created_at: board.createdAt } : {}),
@@ -129,8 +130,33 @@ export async function getOwnedOriginalBoard(
     (item) => item.skill === board.skill,
   );
   if (!entry) return fail(404, '原盘不可用');
+  let parentInput: Record<string, unknown> | undefined;
+  if (entry.revision?.parentId) {
+    const parent = await getSessionMessageById(
+      session.account_id,
+      session.id,
+      entry.revision.parentId,
+    );
+    if (
+      parent &&
+      (
+        await filterSessionContextMessages({
+          scope,
+          sessionId,
+          accountId: session.account_id,
+          forInference: true,
+          messages: [parent],
+        })
+      ).length
+    )
+      parentInput = parseStoredSkillContext(parent.tool_context).find(
+        (x) => x.skill === entry.skill,
+      )?.chartInput;
+  }
   return ok({
+    parent_input: parentInput,
     summary: {
+      generation: board.generation,
       source_message_id: messageId,
       skill: board.skill,
       ...boardIdentity(board.skill, board.artifactData, board.artifactTitle),

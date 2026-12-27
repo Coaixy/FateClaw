@@ -9,6 +9,7 @@ export interface SessionBoardContextDto {
   sourceMessageId: string;
   source: 'official_paipan' | 'user_pasted_board';
   skill: string;
+  generation?: number;
   artifactTitle?: string;
   promptText: string;
   artifactData?: unknown;
@@ -63,6 +64,14 @@ export function parseStoredSkillContext(
             typeof entry.artifactTitle === 'string'
               ? entry.artifactTitle
               : undefined,
+          ...(entry.chartInput &&
+          typeof entry.chartInput === 'object' &&
+          !Array.isArray(entry.chartInput)
+            ? { chartInput: entry.chartInput as Record<string, unknown> }
+            : {}),
+          ...(entry.revision && typeof entry.revision === 'object'
+            ? { revision: entry.revision as SkillContextEntryDto['revision'] }
+            : {}),
           artifactData: entry.artifactData,
         },
       ];
@@ -131,6 +140,7 @@ function buildBoardContextFromEntry(
     return {
       sourceMessageId: message.id,
       source: 'official_paipan',
+      ...(entry.revision ? { generation: entry.revision.generation } : {}),
       skill: entry.skill,
       artifactTitle: entry.artifactTitle,
       promptText: finalPromptText,

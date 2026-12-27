@@ -109,9 +109,10 @@ async function saveBoardMessages(
   // Emit exactly the same authoritative message rows as a repeated preview commit.
   const {
     rows: [saved],
-  } = await db.query<DirectPaipanMessages>(
-    `SELECT row_to_json(q) AS "requestMessage",row_to_json(a) AS "resultMessage"
+  } = await db.query<DirectPaipanMessages & { session: ChatSession }>(
+    `SELECT row_to_json(q) AS "requestMessage",row_to_json(a) AS "resultMessage",row_to_json(c) AS session
    FROM messages q JOIN messages a ON a.session_id=q.session_id AND a.account_id=q.account_id
+   JOIN chat_sessions c ON c.id=q.session_id AND c.account_id=q.account_id
    WHERE q.session_id=$1 AND q.id=$2 AND a.id=$3 AND q.account_id=$4`,
     [
       session.id,
@@ -121,7 +122,7 @@ async function saveBoardMessages(
     ],
   );
   if (!saved) throw new Error('原盘未成功保存');
-  return { status: 'saved', data: { session, ...saved } };
+  return { status: 'saved', data: saved };
 }
 
 export async function createDirectPaipanFromPreview(input: {
@@ -164,6 +165,7 @@ export async function createDirectPaipanFromPreview(input: {
 }
 
 export async function appendDirectPaipanToSession(input: {
+  parentId?: string;
   previewId?: string;
   sessionId: string;
   userId: string;
@@ -191,6 +193,13 @@ export async function appendDirectPaipanToSession(input: {
       session.account_id !== input.accountId
     )
       return { status: 'forbidden' };
+    if (input.parentId) {
+      const parent = await db.query(
+        `SELECT id FROM messages WHERE id=$1 AND session_id=$2 AND account_id=$3 AND (user_id=$4 OR user_id IS NULL) AND deleted_at IS NULL AND tool_context IS NOT NULL FOR SHARE`,
+        [input.parentId, input.sessionId, input.accountId, input.userId],
+      );
+      if (!parent.rowCount) return { status: 'missing' };
+    }
     if (input.previewId) {
       const claimed = await db.query(
         `INSERT INTO direct_paipan_commits
