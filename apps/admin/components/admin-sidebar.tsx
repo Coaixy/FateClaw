@@ -49,6 +49,12 @@ const navItems = [
     requiredScopes: ['admin:*'],
   },
   {
+    href: '/operations',
+    label: '异常中心',
+    icon: CircleDot,
+    requiredScopes: ['admin:*'],
+  },
+  {
     href: '/system/agent',
     label: 'Agent 设置',
     icon: SlidersHorizontal,

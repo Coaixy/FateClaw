@@ -61,6 +61,7 @@ async function verifyFrame(db, row) {
 }
 
 const added = [
+  'ops_exception_followups',
   'site_releases',
   'provider_cost_evidence',
   'chart_bookmarks',
