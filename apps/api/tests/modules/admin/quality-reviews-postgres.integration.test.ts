@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { isolatedDatabase } from '../../isolated-db.js';
 import { listQuality, updateQuality } from '#modules/admin/quality-reviews';
-isolatedDatabase('quality review workflow', (db) => {
+isolatedDatabase('quality review workflow', (_db) => {
   it('seeds seven pending samples and excludes pending from reviewed counts', async () => {
     const all = await listQuality({ status: 'all' });
     expect(all.items).toHaveLength(7);

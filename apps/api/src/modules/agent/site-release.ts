@@ -5,7 +5,6 @@ import type {
   SitePlan,
   SiteReleaseList,
   SitePreview,
-  SiteRoute,
 } from '@fateclaw/contracts/agent';
 import { PI_THINKING_LEVELS } from '@fateclaw/contracts/agent';
 import { transaction } from '#infrastructure/transaction';
@@ -13,7 +12,6 @@ import { captureCapabilities } from './capabilities.js';
 import { preflightModels } from '#modules/system/model-preflight';
 import { getDefaultMaxOutputTokens } from '#shared/output-token-policy';
 import { resolveContextWindow } from '#shared/model-context-window';
-import { releaseKey } from './release-identity.js';
 
 const label = z.string().trim().min(1).max(100);
 const text = z.string().trim().min(1).max(4000);
@@ -192,8 +190,7 @@ export async function publishRelease(raw: unknown) {
       throw Object.assign(new Error('存在未通过的模型场景'), {
         statusCode: 409,
       });
-    const c = c0,
-      plan = input.pool as unknown as SitePlan;
+    const c = c0;
     const snapshot = {
       profile: input.profile,
       skills: input.skills,

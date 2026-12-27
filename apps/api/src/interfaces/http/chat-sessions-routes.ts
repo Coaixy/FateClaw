@@ -222,7 +222,7 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Params: { sessionId: string } }>(
     '/s/:sessionId/shares',
-    async (request, reply) => {
+    async (request, _reply) => {
       await request.requireAuth();
       return listShareLinks(request.user.userId, request.params.sessionId);
     },
