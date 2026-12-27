@@ -231,7 +231,14 @@ export type MatterChangeDto =
   | { action: 'pin'; title: string }
   | { action: 'append'; id: string; content: string }
   | { action: 'remove' };
+export interface ChartBookmarkDto {
+  tags: string[];
+  note: string;
+  revision: number;
+}
 export interface BoardSearchDto {
+  bookmarked?: boolean;
+  tag?: string;
   query?: string;
   skill?: string;
   from?: string;
@@ -239,6 +246,7 @@ export interface BoardSearchDto {
   before?: { at: string; id: string };
 }
 export interface BoardHitDto extends SessionBoardSummaryDto {
+  bookmark?: ChartBookmarkDto;
   session_id: string;
   session_title: string;
 }

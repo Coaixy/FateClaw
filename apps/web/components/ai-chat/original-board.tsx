@@ -1,4 +1,5 @@
 'use client';
+import { Bookmark } from './bookmark';
 import { BoardRevision } from './board-revision';
 import { useEffect, useState } from 'react';
 import { boardLabel, type OriginalBoardDto } from '@fateclaw/contracts/chat';
@@ -85,6 +86,9 @@ export function OriginalBoard({
         </div>
       ) : board ? (
         <div className="lf-board-view" data-original-chart>
+          {!sessionId.startsWith('session-temp-') && (
+            <Bookmark session={sessionId} id={messageId} />
+          )}
           <BoardRevision
             entry={board.entry}
             before={board.parent_input}

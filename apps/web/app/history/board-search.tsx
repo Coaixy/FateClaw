@@ -14,7 +14,14 @@ import { useI18n } from '@/lib/i18n';
 export function BoardSearch() {
   const { t, formatDate } = useI18n();
   const router = useRouter();
-  const [form, setForm] = useState({ query: '', skill: '', from: '', to: '' });
+  const [form, setForm] = useState({
+    query: '',
+    skill: '',
+    from: '',
+    to: '',
+    bookmarked: false,
+    tag: '',
+  });
   const [request, setRequest] = useState<BoardSearchDto>({});
   const [page, setPage] = useState<BoardSearchPageDto>();
   const [error, setError] = useState('');
@@ -52,6 +59,8 @@ export function BoardSearch() {
           e.preventDefault();
           setRequest({
             query: form.query.trim(),
+            bookmarked: form.bookmarked,
+            tag: form.tag.trim() || undefined,
             skill: form.skill || undefined,
             from: form.from || undefined,
             to: form.to || undefined,
@@ -63,6 +72,26 @@ export function BoardSearch() {
           value={form.query}
           onChange={(query) => setForm({ ...form, query: query.slice(0, 128) })}
         />
+        <div className="flex items-center gap-3">
+          <label className="flex shrink-0 items-center gap-1 text-sm">
+            <input
+              type="checkbox"
+              checked={form.bookmarked}
+              onChange={(e) =>
+                setForm({ ...form, bookmarked: e.target.checked })
+              }
+            />
+            只看收藏
+          </label>
+          <Input
+            className="min-w-0"
+            maxLength={24}
+            aria-label="按标签筛选"
+            placeholder="按标签筛选"
+            value={form.tag}
+            onChange={(e) => setForm({ ...form, tag: e.target.value })}
+          />
+        </div>
         <label className="text-sm text-muted">
           术数
           <select
@@ -124,7 +153,14 @@ export function BoardSearch() {
           }
         >
           <span className="block whitespace-normal break-words text-left text-sm leading-relaxed">
+            {item.bookmark ? '★ ' : ''}
             {boardLabel(item)}
+            {item.bookmark && (
+              <small className="line-clamp-2 block text-muted">
+                {item.bookmark.tags.map((x) => '#' + x).join(' ')}{' '}
+                {item.bookmark.note}
+              </small>
+            )}
           </span>
           <small className="block truncate text-left text-muted">
             {item.session_title} ·{' '}

@@ -1,6 +1,7 @@
 import { pendingSend, storeSend, ReceiptPending } from './utils/outbox';
 import { acknowledgeSubmission, beginSubmission } from './utils/submission';
 import type {
+  ChartBookmarkDto,
   MatterChangeDto,
   ReadingMatterDto,
   ChatInputKindDto,
@@ -136,7 +137,27 @@ export async function findReceipt(
     return (error as { status?: number })?.status === 404 ? null : undefined;
   }
 }
+const bookmarkPath = (session: string, id: string) =>
+  '/api/chat-sessions/s/' +
+  encodeURIComponent(session) +
+  '/boards/' +
+  encodeURIComponent(id) +
+  '/bookmark';
 export const chatSessionsApi = {
+  bookmark: (session: string, id: string, signal?: AbortSignal) =>
+    requestJson<{ bookmark: ChartBookmarkDto | null }>(
+      bookmarkPath(session, id),
+      { signal },
+    ),
+  changeBookmark: (
+    session: string,
+    id: string,
+    change: ChartBookmarkDto | { revision: number; remove: true },
+  ) =>
+    requestJson<SuccessResponse>(bookmarkPath(session, id), {
+      method: 'PUT',
+      body: JSON.stringify(change),
+    }),
   matters: (page: number, signal?: AbortSignal) =>
     requestJson<ReadingMatterDto[]>('/api/chat-sessions/matters?page=' + page, {
       signal,

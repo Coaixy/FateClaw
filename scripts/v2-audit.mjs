@@ -61,6 +61,7 @@ async function verifyFrame(db, row) {
 }
 
 const added = [
+  'chart_bookmarks',
   'reading_matters',
   'reading_updates',
   'chat_shares',

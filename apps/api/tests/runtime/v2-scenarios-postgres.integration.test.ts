@@ -1,5 +1,6 @@
 import { turnMemory } from '#modules/memory/references';
 import { getMatter, changeMatter, listMatters } from '#modules/chat/journal';
+import { changeBookmark } from '#modules/chat/bookmarks';
 import { searchOwnedBoards } from '#modules/chat/board-search';
 import { createQuestionTool } from '../../../agent-runtime/src/pi-runtime/question-tool.js';
 import { currentCastFacts } from '../../../agent-runtime/src/pi-runtime/turn-prompt.js';
@@ -1546,6 +1547,36 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
         comparisonBoardMessageId: 'missing',
       }),
     ).toMatchObject({ ok: false });
+    const note = { tags: ['求职', '复试'], note: '第二次笔试', revision: 0 };
+    expect(await changeBookmark('other', session, original, note)).toBe(false);
+    expect(await changeBookmark(user, session, original, note)).toBe(true);
+    expect(await changeBookmark(user, session, original, note)).toBe(false);
+    const marked = await searchOwnedBoards(user, {
+      tag: '复试',
+      query: '笔试',
+      bookmarked: true,
+    });
+    expect(marked).toMatchObject({
+      ok: true,
+      data: {
+        items: [
+          {
+            source_message_id: original,
+            bookmark: { revision: 1, note: note.note },
+          },
+        ],
+      },
+    });
+    expect(
+      await changeBookmark(user, session, original, {
+        remove: true,
+        revision: 1,
+      }),
+    ).toBe(true);
+    expect(await searchOwnedBoards(user, { bookmarked: true })).toMatchObject({
+      ok: true,
+      data: { items: [] },
+    });
     const cmp = await receive('对照', {
       selectedBoardMessageId: other,
       comparisonBoardMessageId: original,
