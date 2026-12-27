@@ -431,6 +431,9 @@ export function QuestionCard({
           {t('questions.draft')}
         </p>
       )}
+      {!more && (
+        <p className="lf-question-note">{t('letfate.questionPrice')}</p>
+      )}
       <footer>
         {previous !== undefined ? (
           <button type="button" onClick={() => move(previous)} disabled={busy}>

@@ -88,9 +88,12 @@ export function formatChatCostLabels(
 
   const data = metadata as {
     actual_charge_coins?: unknown;
+    usage?: { promptTokens?: number; completionTokens?: number };
     billing_status?: string;
   };
   const labels: string[] = [];
+  const input = data.usage?.promptTokens,
+    output = data.usage?.completionTokens;
   if (data.billing_status === 'pending' || data.billing_status === 'review')
     return [t?.('format.feePending') ?? '费用核对中'];
   if (data.billing_status === 'waived')
@@ -103,6 +106,19 @@ export function formatChatCostLabels(
   ) {
     const coins = formatCoins(data.actual_charge_coins, locale);
     labels.push(t?.('format.walletCharged', { coins }) ?? `积分实扣 ${coins}`);
+    if (
+      typeof input === 'number' &&
+      Number.isSafeInteger(input) &&
+      input >= 0 &&
+      typeof output === 'number' &&
+      Number.isSafeInteger(output) &&
+      output >= 0
+    ) {
+      labels.push(
+        t?.('format.meteredTokens', { input, output }) ??
+          `输入 ${input} · 输出 ${output} Token`,
+      );
+    }
   }
 
   return labels;

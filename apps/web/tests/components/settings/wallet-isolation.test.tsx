@@ -11,6 +11,16 @@ const api = vi.hoisted(() => ({
   rechargeOrders: vi.fn(),
   rechargeStats: vi.fn(),
 }));
+vi.mock('@/features/model-settings/api', () => ({
+  modelSettingsApi: {
+    overview: async () => ({
+      model: {
+        input_token_price_per_million_coins: 100,
+        output_token_price_per_million_coins: 500,
+      },
+    }),
+  },
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 let owner = 'buyer';
 vi.mock('@/features/auth/hooks/use-auth', () => ({
@@ -59,6 +69,9 @@ describe('independent wallet requests', () => {
     api.rechargeStats.mockRejectedValueOnce(new Error('503'));
     await show();
     expect(host.textContent).toContain('123.45');
+    expect(host.textContent).toContain('500.00 积分');
+    expect(host.textContent).toContain('百万 Token');
+    expect(host.textContent).toContain('手动排盘免费');
     expect(host.querySelector('.lf-total')?.textContent).toContain('—');
     await act(async () =>
       host.querySelector<HTMLButtonElement>('[role=alert] button')!.click(),

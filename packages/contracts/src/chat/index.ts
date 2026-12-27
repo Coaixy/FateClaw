@@ -71,6 +71,12 @@ export interface ToolResultPreviewDto {
 }
 
 export interface MessageMetadataDto {
+  metered_rates?: { input: number; output: number };
+  usage?: {
+    promptTokens?: number;
+    completionTokens?: number;
+    totalTokens?: number;
+  };
   reading?: ReadingSource;
   submission_id?: string;
   question_format?: 'native';

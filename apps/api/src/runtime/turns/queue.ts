@@ -236,6 +236,10 @@ export async function commitResult(
           ? { retry_board_message_id: lock.original }
           : {}),
         duration_ms: Math.max(0, Date.now() - row.created_at.getTime()),
+        metered_rates: {
+          input: row.runtime.inputTokenPricePerMillionCoins,
+          output: row.runtime.outputTokenPricePerMillionCoins,
+        },
         billing_status: !ok && outcome !== 'user_stop' ? 'waived' : 'pending',
         outcome,
       },

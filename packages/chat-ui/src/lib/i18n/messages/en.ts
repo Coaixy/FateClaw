@@ -1058,6 +1058,15 @@ export const enMessages = {
     chatService: 'Chat service',
     metered: 'Pay as you go',
     free: 'Daily allowance',
+    priceTitle: 'AI reading rates',
+    priceManual:
+      'Manual charts are free. AI readings, questions and follow-ups are metered per turn.',
+    priceRules:
+      'Input includes conversation history and tool results. A turn can include several successful calls. Service failures are waived. Stopping a reply bills confirmed usage.',
+    priceButton: 'AI rates',
+    questionPrice: 'Submitting starts another metered AI turn.',
+    priceLogin: 'Sign in to see current rates.',
+    noPrice: 'Rates unavailable',
     chargeNote: 'Uses credits based on usage',
     freeNote: 'Uses your daily allowance without charging credits',
     noCharge: 'No automatic charges when you run out',
@@ -1795,6 +1804,7 @@ export const enMessages = {
     chatDurationPrefix: 'Time',
     feePending: 'Checking charge',
     feeWaived: 'No charge',
+    meteredTokens: '{input} in · {output} out tokens',
     walletCharged: 'Credits charged {coins}',
     consumed: 'Used {coins}',
     today: 'Today',

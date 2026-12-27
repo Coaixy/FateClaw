@@ -211,7 +211,18 @@ describe('chat display message state helpers', () => {
   });
 
   it('formats assistant response billing breakdown labels', () => {
-    // 单层化后会员不再抵扣 AI 费用，breakdown 只剩"积分实扣"一条。
+    expect(
+      formatChatCostLabels({
+        usage: { promptTokens: 120, completionTokens: 30 },
+        actual_charge_coins: 0.03,
+      }),
+    ).toEqual(['积分实扣 0.03 积分', '输入 120 · 输出 30 Token']);
+    expect(
+      formatChatCostLabels({
+        billing_status: 'review',
+        actual_charge_coins: 0,
+      }),
+    ).toEqual(['费用核对中']);
     expect(
       formatChatCostLabels({
         actual_charge_coins: 0,

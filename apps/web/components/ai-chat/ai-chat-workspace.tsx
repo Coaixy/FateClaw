@@ -27,6 +27,7 @@ import {
   AiChatComposer,
   shouldSendOnEnter,
 } from '@/components/ai-chat/ai-chat-composer';
+import { MeteredPriceButton } from '@/components/settings/metered-pricing';
 import { useChatService } from '@/features/model-settings/use-chat-service';
 import { ChatLoadingState } from '@/components/chat/chat-loading-state';
 import { PaipanSheet } from '@/components/ai-chat/paipan-sheet';
@@ -493,7 +494,9 @@ export function AiChatWorkspace() {
         </button>
       )}
     </div>
-  ) : undefined;
+  ) : (
+    <MeteredPriceButton model={service.overview?.model} guest={!user} />
+  );
   const selectedSessionMessagesLoaded =
     !selectedSession || chatMessages.loadedSessionId === selectedSession;
   const continuationBlocked =

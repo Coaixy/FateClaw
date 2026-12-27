@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { modelSettingsApi } from '@/features/model-settings/api';
 import { billingApi } from '@/features/billing/api';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import {
@@ -77,7 +78,8 @@ export function useWalletOverview() {
   const ledger = useWalletPart(owner, token, billingApi.transactions);
   const orders = useWalletPart(owner, token, billingApi.rechargeOrders);
   const stats = useWalletPart(owner, token, billingApi.rechargeStats);
-  const parts = { status, ledger, orders, stats };
+  const pricing = useWalletPart(owner, token, modelSettingsApi.overview);
+  const parts = { status, ledger, orders, stats, pricing };
   return {
     owner,
     parts,

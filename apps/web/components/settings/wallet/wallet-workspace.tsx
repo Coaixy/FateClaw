@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/ui/mobile-layout';
 import { WorkspaceTabs } from '@/components/ui/workspace-tabs';
 import { useWalletOverview } from '@/features/billing/hooks/use-wallet-overview';
 import { useI18n } from '@/lib/i18n';
+import { MeteredPricing } from '../metered-pricing';
 import { WalletBalanceCard } from './wallet-balance-card';
 import { WalletRechargePanel } from './wallet-recharge-panel';
 import { WalletTransactionsPanel } from './wallet-transactions-panel';
@@ -75,6 +76,15 @@ export function WalletWorkspace() {
                 </p>
               )}
             </div>
+          )}
+          {notice(parts.pricing, t('letfate.priceTitle'))}
+          {parts.pricing.value && (
+            <section className="rounded-xl border border-hairline bg-surface-card p-4">
+              <h2 className="mb-2 text-sm font-medium">
+                {t('letfate.priceTitle')}
+              </h2>
+              <MeteredPricing model={parts.pricing.value.model} />
+            </section>
           )}
           <WorkspaceTabs
             key={owner}
