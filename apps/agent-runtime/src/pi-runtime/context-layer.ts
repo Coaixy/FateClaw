@@ -163,7 +163,7 @@ function renderBoardManifest(
     .join(' ');
   const direct =
     includeCurrent &&
-    board.isCurrent &&
+    (board.isCurrent || board.selectedByUser) &&
     board.source === 'official_paipan' &&
     ['iching-paipan', 'qimen-paipan'].includes(board.skill);
   const preview = truncatePreview(
@@ -193,9 +193,12 @@ function buildSessionBoardContextSection(
   const boards = buildVisibleSessionBoardContexts(input);
   if (boards.length === 0) return null;
   const current = boards.find((board) => board.isCurrent);
-  const binding = current?.selectedByUser
-    ? 'current=true 是用户明确选定的盘面，沿用这张盘。'
-    : 'current=true 表示最近使用的盘面，只有话题和对象相关时才引用。若用户要比较多张盘且指代含糊，先确认所指。';
+  const binding =
+    boards.filter((b) => b.selectedByUser).length === 2
+      ? '用户按顺序指定第 1 张为甲盘、第 2 张为乙盘。两张均是本轮只读依据，不得混用字段。'
+      : current?.selectedByUser
+        ? 'current=true 是用户明确选定的盘面，沿用这张盘。'
+        : 'current=true 表示最近使用的盘面，只有话题和对象相关时才引用。若用户要比较多张盘且指代含糊，先确认所指。';
   return createSection({
     id: 'session_board_manifest',
     title: '当前会话盘面清单',

@@ -656,6 +656,8 @@ export function AiChatWorkspace() {
               }
             : {}),
           selectedBoardMessageId: selectedBoard?.id,
+          comparisonBoardMessageId: selectedBoard?.compareId,
+          newChartPair: selectedBoard?.newPair,
         });
         if (sent) {
           setBoard(undefined);
@@ -1074,9 +1076,9 @@ export function AiChatWorkspace() {
     }
   };
   const onSelectBoard = useCallback(
-    (id: string, title: string) => {
+    (id: string, title: string, compareId?: string) => {
       setChoosing(false);
-      setBoard({ id, title });
+      setBoard({ id, title, compareId });
       chatMessages.inputRef.current?.focus({ preventScroll: true });
     },
     [setBoard, chatMessages.inputRef],
@@ -1265,7 +1267,18 @@ export function AiChatWorkspace() {
                     });
                   } else {
                     if (o?.selectedBoardMessageId)
-                      setBoard({ id: o.selectedBoardMessageId, title: '原盘' });
+                      setBoard({
+                        id: o.selectedBoardMessageId,
+                        compareId: o.comparisonBoardMessageId,
+                        title: o.comparisonBoardMessageId
+                          ? '甲盘 / 乙盘'
+                          : '原盘',
+                      });
+                    else if (o?.newChartPair)
+                      setBoard({
+                        newPair: o.newChartPair,
+                        title: o.newChartPair.join(' / '),
+                      });
                     setInput((current) =>
                       current && current !== pendingSend.content
                         ? pendingSend.content + '\n\n' + current
@@ -1335,7 +1348,12 @@ export function AiChatWorkspace() {
               aria-label={t('common.cancel') + ' · ' + selectedBoard.title}
               onClick={() => setBoard(undefined)}
             >
-              {t('letfate.saved')} · {selectedBoard.title} ×
+              {selectedBoard.newPair
+                ? '同轮新建'
+                : selectedBoard.compareId
+                  ? '对照'
+                  : t('letfate.saved')}{' '}
+              · {selectedBoard.title} ×
             </Button>
           </div>
         )}
@@ -1401,6 +1419,11 @@ export function AiChatWorkspace() {
           onPaste={() => {
             handleClosePaipanSheet();
             handleOpenComposerPastedBoard();
+          }}
+          onPair={(newPair, title) => {
+            handleClosePaipanSheet();
+            setBoard({ newPair, title });
+            chatMessages.inputRef.current?.focus();
           }}
           onBoards={
             selectedSession

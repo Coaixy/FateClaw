@@ -62,6 +62,7 @@ interface PaipanSheetProps {
   onClose: () => void;
   chooseFirst?: boolean;
   onPaste?: () => void;
+  onPair?: (pair: [string, string], title: string) => void;
   onBoards?: () => void;
   onReload?: () => void;
   onAuthRequired?: (preview?: GuestPreview) => void;
@@ -546,6 +547,7 @@ export function PaipanSheet({
   onClose,
   chooseFirst = false,
   onPaste,
+  onPair,
   onBoards,
   onReload,
   onAuthRequired,
@@ -927,6 +929,7 @@ export function PaipanSheet({
             onChoose={(item) => dispatchSheet({ type: 'pick', item })}
             onPaste={onPaste}
             onBoards={onBoards}
+            onPair={canCommit ? onPair : undefined}
             onReload={onReload}
           />
         ) : (

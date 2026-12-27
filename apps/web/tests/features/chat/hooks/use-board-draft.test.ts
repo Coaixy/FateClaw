@@ -32,3 +32,16 @@ it('restores the exact board beside its draft, never in a different scope', () =
   expect(parseBoardChoice('{')).toBeNull();
   expect(parseBoardChoice('')).toBeUndefined();
 });
+
+it('restores both bindings together and never silently falls back to one', () => {
+  const choice = { id: 'old', compareId: 'new', title: '甲乙' };
+  expect(parseBoardChoice(JSON.stringify(choice))).toEqual(choice);
+  expect(
+    parseBoardChoice(JSON.stringify({ ...choice, compareId: 'old' })),
+  ).toBeNull();
+  expect(
+    parseBoardChoice(JSON.stringify({ ...choice, newPair: [] })),
+  ).toBeNull();
+  const pair = { newPair: ['iching-paipan', 'bazi-paipan'], title: '双盘' };
+  expect(parseBoardChoice(JSON.stringify(pair))).toEqual(pair);
+});

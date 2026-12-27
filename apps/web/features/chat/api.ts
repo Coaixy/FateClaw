@@ -33,6 +33,8 @@ export type ChatInputKind = ChatInputKindDto;
 export type UserPastedBoardInput = UserPastedBoardInputDto;
 
 type NormalChatSessionSendOptions = {
+  comparisonBoardMessageId?: string;
+  newChartPair?: [string, string];
   selectedBoardMessageId?: string;
   inputKind?: 'normal';
   interactiveAnswer?: boolean;
@@ -253,6 +255,8 @@ export const chatSessionsApi = {
       body = {
         content,
         selected_board_message_id: options?.selectedBoardMessageId,
+        comparison_board_message_id: options?.comparisonBoardMessageId,
+        new_chart_pair: options?.newChartPair,
         input_kind: options?.inputKind,
         interactive_answer: options?.interactiveAnswer,
         question_id: options?.questionId,

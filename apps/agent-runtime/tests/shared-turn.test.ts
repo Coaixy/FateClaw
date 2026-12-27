@@ -597,3 +597,26 @@ it('keeps split protocol markers out of turn deltas and assistant messages', () 
   );
   expect(host.paipan).not.toHaveBeenCalled();
 });
+
+it('binds two selected sources without ever pointing the other board at a single line highlight', () => {
+  const input = turn('对比');
+  input.sessionBoardContexts = ['A', 'B'].map((id, i) => ({
+    sourceMessageId: id,
+    skill: 'qimen-paipan',
+    promptText: id,
+    source: 'official_paipan',
+    isCurrent: i === 0,
+    selectedByUser: true,
+  }));
+  const { host } = signals();
+  const events = turnEvents(input, host, {
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+  });
+  expect(events.reading().boardMessageIds).toEqual(['A', 'B']);
+  expect(events.reading().boardMessageId).toBeUndefined();
+  expect(
+    compileSharedPrompt(input, { materials: '', toolNames: [] }).systemPrompt,
+  ).toContain('甲盘与乙盘');
+});

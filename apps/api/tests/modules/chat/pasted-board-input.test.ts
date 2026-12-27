@@ -3,6 +3,23 @@ import { describe, expect, it } from 'vitest';
 import { normalizeChatSessionMessageBody } from '#modules/chat/pasted-board-input';
 
 describe('normalizeChatSessionMessageBody', () => {
+  it('checks both comparison identifiers and refuses mixed read/create requests', () => {
+    const pair = {
+      content: '对照',
+      selected_board_message_id: 'first',
+      comparison_board_message_id: 'second',
+    };
+    expect(normalizeChatSessionMessageBody(pair)).toMatchObject({
+      ok: true,
+      data: { comparisonBoardMessageId: 'second' },
+    });
+    for (const input of [
+      { ...pair, selected_board_message_id: 'second' },
+      { ...pair, new_chart_pair: ['bazi-paipan', 'ziwei-paipan'] },
+      { content: '双盘', new_chart_pair: ['bazi-paipan', 'missing'] },
+    ])
+      expect(normalizeChatSessionMessageBody(input).ok).toBe(false);
+  });
   it('marks answers without changing the user message', () => {
     expect(
       normalizeChatSessionMessageBody({

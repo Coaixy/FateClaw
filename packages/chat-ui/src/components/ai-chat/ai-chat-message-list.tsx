@@ -386,6 +386,9 @@ export const AiChatMessageList = memo(function AiChatMessageList({
               <AiChatMessageRow
                 key={row.message.id}
                 message={row.message}
+                comparisonLabels={row.message.metadata?.reading?.boardMessageIds?.map(
+                  (id) => labels.get(id) ?? '',
+                )}
                 basis={labels.get(
                   row.message.metadata?.reading?.boardMessageId ?? '',
                 )}
@@ -619,6 +622,7 @@ function shouldShowWalletRecovery(content: string) {
 interface AiChatMessageRowProps {
   message: QuestionDisplayMessage;
   board?: BoardBinding;
+  comparisonLabels?: string[];
   basis?: string;
   reference?: BoardBinding;
   sourceUser?: Message;
@@ -644,6 +648,7 @@ function areMessageRowsEqual(
     previous.message === next.message &&
     previous.live === next.live &&
     previous.board === next.board &&
+    previous.comparisonLabels === next.comparisonLabels &&
     previous.basis === next.basis &&
     previous.onOpenBoard === next.onOpenBoard &&
     previous.reference === next.reference &&
@@ -667,6 +672,7 @@ function areMessageRowsEqual(
 const AiChatMessageRow = memo(function AiChatMessageRow({
   message,
   board,
+  comparisonLabels,
   basis,
   reference,
   sourceUser,
@@ -965,6 +971,23 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
               {t('letfate.boardBasis')} · {basis || t('letfate.original')} ›
             </button>
           )}
+        {modern &&
+          !readOnly &&
+          onOpenBoard &&
+          isFinalMessage &&
+          !isErrorMessage &&
+          messageMetadata?.reading?.boardMessageIds?.map((id, i) => (
+            <button
+              key={id}
+              type="button"
+              className="my-1 block max-w-full rounded-lg bg-surface-soft px-3 py-2 text-left text-xs leading-relaxed text-muted hover:text-ink"
+              onClick={() => onOpenBoard(id)}
+            >
+              {t('letfate.boardBasis')} ·{' '}
+              {i === 0 ? '甲盘' : i === 1 ? '乙盘' : i + 1} ·{' '}
+              {comparisonLabels?.[i] || t('letfate.original')} ›
+            </button>
+          ))}
         {!inlineStep && (
           <div className={modern ? 'lf-reply-meta' : 'contents'}>
             <MessageFooter

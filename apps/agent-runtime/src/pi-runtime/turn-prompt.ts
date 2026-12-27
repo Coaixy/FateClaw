@@ -63,9 +63,15 @@ export function compileSharedPrompt(
     turn.questionReply?.length
       ? '最新用户消息是对上次问题卡的回答。answers 中 title 是先前的题目，answer 是用户实际选择或填写的值。结合原始请求继续操作，已有答案不重问。若选项中标出了具体时间，沿用该时间。'
       : '',
-    hasSelection(turn)
-      ? '本轮已指定或贴入原盘。只读该盘，不得重排或要求确认用哪张。'
-      : '',
+    turn.newChartPair
+      ? '用户已选择同轮新建两张独立盘面，按此顺序分别起盘并对照。盘种为 ' +
+        turn.newChartPair.join('、') +
+        '。先收齐两份必要参数。相同盘种须有不同输入，勿重复抽样。'
+      : turn.sessionBoardContexts?.filter((b) => b.selectedByUser).length === 2
+        ? '按指定顺序对照甲盘与乙盘，标明各自依据，只读两张原盘，不得重新起盘。'
+        : hasSelection(turn)
+          ? '本轮已指定或贴入原盘。只读该盘，不得重排或要求确认用哪张。'
+          : '',
     availableCharts.length
       ? '可用盘种为' +
         availableCharts.join('、') +
@@ -112,6 +118,17 @@ export function readingStyle(turn: TurnRequest) {
 export function currentCastFacts(
   turn: Pick<TurnRequest, 'sessionBoardContexts'>,
 ) {
+  const pair = turn.sessionBoardContexts?.filter((x) => x.selectedByUser);
+  if (pair?.length === 2)
+    return pair
+      .map((b, i) => {
+        const cast = readHexagram(b);
+        return cast
+          ? (i ? '乙盘' : '甲盘') + '【卦象】' + describeHexagram(cast)
+          : '';
+      })
+      .filter(Boolean)
+      .join('\n');
   const cast = readHexagram(
     turn.sessionBoardContexts?.find((b) => b.isCurrent),
   );

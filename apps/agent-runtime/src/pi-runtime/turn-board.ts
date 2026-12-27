@@ -15,6 +15,7 @@ import type {
 export interface TurnBoard {
   readonly readOnly: boolean;
   created?: SessionBoardContext;
+  drawn?: SessionBoardContext[];
   failed?: boolean;
   repeatedRejection?: boolean;
   paipan: PaipanCaller;
@@ -34,7 +35,9 @@ export function prepareTurnBoard(turn: TurnRequest, host: TurnHost): TurnBoard {
     input: Record<string, unknown>;
     result: Extract<PaipanResult, { ok: false }>;
   }> = [];
+  const drawn: SessionBoardContext[] = [];
   const state: TurnBoard = {
+    drawn,
     readOnly,
     async paipan(operation, signal) {
       if (operation.mode === 'catalog') {
@@ -62,7 +65,13 @@ export function prepareTurnBoard(turn: TurnRequest, host: TurnHost): TurnBoard {
           code: 'PAIPAN.SKILL_NOT_ENABLED',
           error: '该排盘方式未启用。',
         };
-      if (state.created || readOnly)
+      const pair = turn.newChartPair;
+      const slots = pair?.filter((x) => x === operation.skill).length ?? 1;
+      if (
+        readOnly ||
+        drawn.length >= (pair ? 2 : 1) ||
+        drawn.filter((x) => x.skill === operation.skill).length >= slots
+      )
         return {
           ok: false,
           code: 'PAIPAN.CALL_CONFLICT',
@@ -104,6 +113,8 @@ export function prepareTurnBoard(turn: TurnRequest, host: TurnHost): TurnBoard {
         )
           throw new Error('起卦结果与本轮请求不一致');
       }
+      if (!drawn.some((x) => x.sourceMessageId === board.sourceMessageId))
+        drawn.push(board);
       state.created = board;
       state.failed = false;
       return { ...saved, board };

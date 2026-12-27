@@ -215,6 +215,20 @@ async function prepareOwnedChatSessionTurn(
       );
       if (!selected) return fail(409, '原盘无法读取，请重新选择。');
       selected.selectedByUser = true;
+      if (input.comparisonBoardMessageId) {
+        const other = sessionBoardContexts.find(
+          (b) => b.sourceMessageId === input.comparisonBoardMessageId,
+        );
+        if (!other || other === selected)
+          return fail(409, '对照盘无法读取，请重新选择两张原盘。');
+        other.selectedByUser = true;
+        sessionBoardContexts.splice(
+          0,
+          sessionBoardContexts.length,
+          selected,
+          other,
+        );
+      }
     }
     return ok({
       userId,
@@ -273,6 +287,7 @@ async function dispatchPreparedChatTurn(
     pastedBoard: input.pastedBoard,
     history: [],
     sessionBoardContexts: prepared.sessionBoardContexts,
+    newChartPair: input.newChartPair,
     memoryScope: prepared.memoryScope,
     userName: WEB_CHAT_USER_NAME,
     assistantName: WEB_CHAT_ASSISTANT_NAME,

@@ -25,6 +25,7 @@ export interface SharedTurn extends DurableRequest {
     answered?: boolean;
     chart?: string;
     board?: string;
+    boards?: string[];
     boardOrigin?: 'created' | 'selected' | 'continued' | 'current';
   };
   metrics: Record<string, number>;
@@ -212,7 +213,8 @@ export async function commitResult(
         ? answer
         : {
             text:
-              outcome === 'invalid_output' && lock.created
+              (outcome === 'invalid_output' || outcome === 'invalid_chart') &&
+              lock.created
                 ? '盘面已保存，这次解读没有完成。可以直接说“解读这张盘”，不用重排。'
                 : failureMessages[outcome as keyof typeof failureMessages],
             publicReasonCode: outcome,

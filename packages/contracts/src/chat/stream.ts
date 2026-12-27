@@ -18,6 +18,7 @@ export interface ChatSessionStreamTicket {
 export interface ReadingSource {
   format: 'ink-v1';
   boardMessageId?: string;
+  boardMessageIds?: string[];
   userMessageId?: string;
 }
 

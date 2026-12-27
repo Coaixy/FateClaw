@@ -88,13 +88,21 @@ export function turnEvents(
   const reads = new Set<string>();
   function reading(): ReadingSource {
     const current = boards.find((entry) => entry.isCurrent);
-    const candidates = new Set(reads);
+    const candidates = new Set<string>();
+    const selected = boards
+      .filter((b) => b.selectedByUser)
+      .map((b) => b.sourceMessageId);
+    if (selected.length === 2) for (const id of selected) candidates.add(id);
+    for (const b of board?.drawn ?? []) candidates.add(b.sourceMessageId);
     if (board?.created) candidates.add(board.created.sourceMessageId);
+    if (selected.length !== 2 && !turn.newChartPair)
+      for (const id of reads) candidates.add(id);
     if (!candidates.size && current?.source === 'official_paipan')
       candidates.add(current.sourceMessageId);
-    // A comparison needs per-board citations. Until then, leave it as prose.
+    // Only a single source may drive automatic line/palace highlighting.
     return {
       format: 'ink-v1',
+      ...(candidates.size > 1 ? { boardMessageIds: [...candidates] } : {}),
       ...(candidates.size === 1 && turn.inputKind !== 'user_pasted_board'
         ? { boardMessageId: [...candidates][0] }
         : {}),
@@ -493,7 +501,10 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
     }
     // A failed create is not a delivered chart. A genuine question card
     // may still ask for a missing field, otherwise waive this turn.
-    if (board.failed && !question)
+    if (
+      (board.failed || (turn.newChartPair && board.drawn?.length === 1)) &&
+      !question
+    )
       return {
         ...base,
         status: 'error',

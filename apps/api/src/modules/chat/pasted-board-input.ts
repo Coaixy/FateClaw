@@ -1,3 +1,4 @@
+import { CHART_TITLES } from '@fateclaw/contracts/agent';
 import {
   isQuestionResponseList,
   type QuestionResponse,
@@ -17,6 +18,8 @@ export interface NormalizedChatSessionMessageInput {
   interactiveAnswer?: boolean;
   questionId?: string;
   questionAnswers?: QuestionResponse[];
+  comparisonBoardMessageId?: string;
+  newChartPair?: [string, string];
   selectedBoardMessageId?: string;
   inputKind: ChatInputKind;
   pastedBoard?: UserPastedBoardInput;
@@ -76,6 +79,32 @@ export function normalizeChatSessionMessageBody(
     return { ok: false, statusCode: 400, error: '未知消息输入类型' };
   }
 
+  const pair =
+    'new_chart_pair' in typedBody ? typedBody.new_chart_pair : undefined;
+  const compare =
+    'comparison_board_message_id' in typedBody
+      ? typedBody.comparison_board_message_id
+      : undefined;
+  const first = trimOptionalString(typedBody.selected_board_message_id);
+  if (
+    (typedBody.selected_board_message_id !== undefined &&
+      typeof typedBody.selected_board_message_id !== 'string') ||
+    (compare !== undefined &&
+      (!first ||
+        !trimOptionalString(compare) ||
+        compare.trim() === first ||
+        inputKind !== 'normal')) ||
+    (pair !== undefined &&
+      (!!first ||
+        inputKind !== 'normal' ||
+        !Array.isArray(pair) ||
+        pair.length !== 2 ||
+        pair.some(
+          (skill) =>
+            typeof skill !== 'string' || !Object.hasOwn(CHART_TITLES, skill),
+        )))
+  )
+    return { ok: false, statusCode: 400, error: '请重新选择要对照的两张盘。' };
   if (typedBody.input_kind === 'user_pasted_board') {
     const pastedBoardResult = normalizePastedBoard(
       (body as Record<string, unknown>).pasted_board,
@@ -115,6 +144,8 @@ export function normalizeChatSessionMessageBody(
     ok: true,
     data: {
       content,
+      ...(compare ? { comparisonBoardMessageId: compare.trim() } : {}),
+      ...(pair ? { newChartPair: pair } : {}),
       ...(typedBody.question_answers
         ? { questionAnswers: typedBody.question_answers }
         : {}),

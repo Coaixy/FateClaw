@@ -276,6 +276,8 @@ export interface UserPastedBoardInputDto {
 }
 
 export interface NormalChatSessionSendRequestDto {
+  comparison_board_message_id?: string;
+  new_chart_pair?: [string, string];
   submission_id?: string;
   expected_pool?: 'benefit' | 'official';
   content: string;

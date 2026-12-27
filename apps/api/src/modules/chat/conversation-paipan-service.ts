@@ -71,6 +71,7 @@ export async function executeConversationPaipan(
       }
 
       let proposed = operation.input;
+      let pair: string[] | undefined;
       const controlled =
         operation.skill === 'iching-paipan' ||
         operation.skill === 'qimen-paipan';
@@ -83,15 +84,18 @@ export async function executeConversationPaipan(
           owner.shared
             ? `SELECT created_at, input->>'inputKind'='user_pasted_board'
           OR input->'sessionBoardContexts' @> '[{"selectedByUser":true}]'::jsonb AS read_only,
-          decision->>'boardOrigin'='created' AS created, decision->>'chart' AS chart
+          decision->>'boardOrigin'='created' AS created, decision->>'chart' AS chart, input->'newChartPair' AS pair
           FROM agent_requests WHERE request_id=$1 AND execution_id=$2`
             : 'SELECT created_at FROM agent_requests WHERE request_id=$1 AND execution_id=$2',
           [request.requestId, request.executionId],
         );
+        pair = grant?.pair ?? undefined;
         if (
           !grant ||
           grant.read_only ||
-          (grant.created && grant.chart !== operation.skill)
+          (pair
+            ? !pair.includes(operation.skill)
+            : grant.created && grant.chart !== operation.skill)
         )
           return {
             ok: false,
@@ -110,20 +114,35 @@ export async function executeConversationPaipan(
           code: 'PAIPAN.SKILL_NOT_ENABLED',
           error: '此排盘本轮未启用',
         };
+      const inputHash = createHash('sha256')
+        .update(JSON.stringify([operation.skill, canonicalInput(proposed)]))
+        .digest('hex');
+      // Under the request lock, each requested system has one slot per
+      // occurrence. Identical calls replay the original receipt.
+      const sameSystem = pair?.length === 2 && pair[0] === pair[1];
+      if (pair) {
+        const { rows } = await db.query<{ fingerprint: string }>(
+          "SELECT fingerprint FROM conversation_actions WHERE request_id=$1 AND kind='chart'",
+          [request.requestId],
+        );
+        if (rows.length >= 2 && !rows.some((x) => x.fingerprint === inputHash))
+          return {
+            ok: false,
+            code: 'PAIPAN.CALL_CONFLICT',
+            error: '本轮两张盘面均已保存。',
+          };
+      }
       const messageId = `paipan-tool-${createHash('sha256')
         .update(
           JSON.stringify([
             accountId,
             request.requestId,
             controlled || owner.shared
-              ? { skill: operation.skill }
+              ? { skill: operation.skill, ...(sameSystem ? { inputHash } : {}) }
               : operation.toolCallId,
           ]),
         )
         .digest('hex')}`;
-      const inputHash = createHash('sha256')
-        .update(JSON.stringify([operation.skill, canonicalInput(proposed)]))
-        .digest('hex');
       const existing = await db.query<{
         tool_context: string;
         timestamp: Date;
@@ -200,13 +219,19 @@ export async function executeConversationPaipan(
         await db.query(
           `INSERT INTO conversation_actions(request_id,action_id,kind,fingerprint,result_id)
         VALUES($1,$2,'chart',$3,$4)`,
-          [request.requestId, 'chart:' + operation.skill, inputHash, messageId],
+          [
+            request.requestId,
+            'chart:' + operation.skill + (sameSystem ? ':' + inputHash : ''),
+            inputHash,
+            messageId,
+          ],
         );
         // Record the result in the same transaction as the action. Even
         // when a retry sees the same six lines this is a distinct board id.
         await db.query(
           `UPDATE agent_requests
-           SET decision = decision || jsonb_build_object('board',$2::text,'chart',$3::text,'boardOrigin','created')
+           SET decision = decision || jsonb_build_object('board',$2::text,'chart',$3::text,'boardOrigin','created','boards',
+              (SELECT jsonb_agg(result_id ORDER BY created_at,action_id) FROM conversation_actions WHERE request_id=$1 AND kind='chart'))
            WHERE request_id=$1`,
           [request.requestId, messageId, operation.skill],
         );

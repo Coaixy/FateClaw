@@ -1333,6 +1333,67 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(registered).toEqual(new Set(spec.cases.map((x) => x.id)));
   });
 
+  it('grants exactly two independent creations and compares the selected immutable sources only', async () => {
+    user = 'paired-' + randomUUID();
+    await db.query(
+      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
+      [user],
+    );
+    await open(user);
+    const pair = await receive('起两张六爻', {
+      newChartPair: ['iching-paipan', 'iching-paipan'],
+    });
+    expect(pair.input.newChartPair).toHaveLength(2);
+    const host = createHost(pair, new AbortController()).host;
+    const invoke = (yao: string) =>
+      host.paipan({
+        mode: 'create',
+        skill: 'iching-paipan',
+        input: { method: 'manual', yao },
+        toolCallId: randomUUID(),
+      });
+    const [a, b] = await Promise.all([invoke('688878'), invoke('786877')]);
+    if (!a.ok || a.mode !== 'create' || !b.ok || b.mode !== 'create')
+      throw Error('pair not saved');
+    expect(a.board.sourceMessageId).not.toBe(b.board.sourceMessageId);
+    expect(await invoke('688878')).toEqual(a);
+    expect(await invoke('888888')).toMatchObject({ ok: false });
+    expect((await finish(pair)).decision.boards).toHaveLength(2);
+    const original = a.board.sourceMessageId,
+      other = b.board.sourceMessageId;
+    expect(
+      await sendOwnedChatSessionMessage(user, session, {
+        inputKind: 'normal',
+        content: '对照',
+        selectedBoardMessageId: original,
+        comparisonBoardMessageId: 'missing',
+      }),
+    ).toMatchObject({ ok: false });
+    const cmp = await receive('对照', {
+      selectedBoardMessageId: other,
+      comparisonBoardMessageId: original,
+    });
+    expect(cmp.decision.boards).toEqual([other, original]);
+    expect(
+      cmp.input.sessionBoardContexts?.map((b) => [
+        b.sourceMessageId,
+        b.selectedByUser,
+      ]),
+    ).toEqual([
+      [other, true],
+      [original, true],
+    ]);
+    expect(
+      await createHost(cmp, new AbortController()).host.paipan({
+        mode: 'create',
+        skill: 'qimen-paipan',
+        input: {},
+        toolCallId: 'third',
+      }),
+    ).toMatchObject({ ok: false });
+    await finish(cmp);
+  });
+
   it('binds the new board to the requesting turn and keeps a chosen older cast for subsequent reads', async () => {
     user = 'cast-continuation-' + randomUUID();
     await db.query(

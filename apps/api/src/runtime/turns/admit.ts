@@ -91,7 +91,7 @@ export async function freezeTurn(
    AND coalesce(a.memory_scope->>'bindingRevision','1')=$9
    AND NOT EXISTS (SELECT 1 FROM agent_requests b WHERE b.session_id=q.session_id AND b.created_at>a.created_at)
    AND EXISTS(SELECT FROM messages m WHERE m.id=q.message_id AND m.session_id=q.session_id AND m.deleted_at IS NULL)
-   RETURNING q.items`,
+   RETURNING q.items,a.input->'newChartPair' AS pair`,
       [
         input.questionId,
         requestId,
@@ -106,6 +106,12 @@ export async function freezeTurn(
     );
     if (!claimed.rowCount)
       throw new SessionBillingConflict('这组问题已回答或已过期，请刷新对话。');
+    if (
+      !input.newChartPair &&
+      !input.sessionBoardContexts?.some((x) => x.selectedByUser) &&
+      claimed.rows[0].pair
+    )
+      input.newChartPair = claimed.rows[0].pair;
     const form = nativeChatQuestions(claimed.rows[0].items);
     const resolved =
       form &&
@@ -131,6 +137,20 @@ export async function freezeTurn(
       input.userMessage = resolved.values.join('\n');
     }
   }
+  if (input.newChartPair) {
+    if (
+      input.inputKind !== 'normal' ||
+      input.sessionBoardContexts?.some((x) => x.selectedByUser) ||
+      input.newChartPair.length !== 2 ||
+      input.newChartPair.some((skill) => !capabilities.charts.includes(skill))
+    )
+      throw new SessionBillingConflict('双盘中的排盘方式不可用，请重新选择。');
+    // A new pair never silently inherits a previous current chart.
+    input.sessionBoardContexts = [];
+  }
+  const selectedIds = input.sessionBoardContexts
+    ?.filter((x) => x.selectedByUser)
+    .map((x) => x.sourceMessageId);
   const manifest = {
     template: 12,
     profile: capabilities.profile.revision,
@@ -235,6 +255,7 @@ export async function freezeTurn(
     publication,
     answered: Boolean(input.questionId),
     profile: manifest.profile,
+    ...(selectedIds?.length === 2 ? { boards: selectedIds } : {}),
     chart: board?.skill,
     board: board?.sourceMessageId,
     boardOrigin: board
