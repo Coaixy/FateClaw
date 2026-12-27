@@ -41,6 +41,7 @@ vi.mock('@/features/billing/hooks/use-membership-overview', () => ({
 vi.mock('@/features/billing/hooks/use-wallet-overview', () => ({
   useWalletOverview: () => ({
     billingInfo: info,
+    parts: { status: {}, ledger: { value: [] }, orders: {}, stats: {} },
     transactions: [],
     rechargeOrders: [],
     rechargeStats: { total_recharge_coins: 100 },

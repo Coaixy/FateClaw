@@ -436,6 +436,8 @@ export const zhTWMessages = {
       chars: '{count} 字元',
     },
     wallet: {
+      sectionFailed: '{label}載入失敗',
+      lastLoaded: '目前顯示上次載入的資料。',
       title: '積分與帳單',
       availableBalance: '積分餘額',
       arrearsHint: '目前積分已欠費，補充積分後可繼續使用',

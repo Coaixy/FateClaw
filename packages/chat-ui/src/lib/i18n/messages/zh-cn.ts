@@ -436,6 +436,8 @@ export const zhCNMessages = {
       chars: '{count} 字符',
     },
     wallet: {
+      sectionFailed: '{label}加载失败',
+      lastLoaded: '当前显示上次加载的数据。',
       title: '积分与账单',
       availableBalance: '积分余额',
       arrearsHint: '当前积分已欠费，补充积分后可继续使用',

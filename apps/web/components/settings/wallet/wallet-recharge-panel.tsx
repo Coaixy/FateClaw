@@ -385,7 +385,7 @@ export function WalletRechargePanel({
       <div className="lf-total flex items-center justify-between gap-4 border-t border-hairline pt-2">
         <span className="ui-muted">
           {t('letfate.totalRecharge')} ·{' '}
-          {formatCoins(stats?.total_recharge_coins ?? 0, locale)}
+          {stats ? formatCoins(stats.total_recharge_coins, locale) : '—'}
         </span>
         <IconButton
           label={t('pages.wallet.refreshRecharge')}

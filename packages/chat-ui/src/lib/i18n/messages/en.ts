@@ -466,6 +466,8 @@ export const enMessages = {
       chars: '{count} chars',
     },
     wallet: {
+      sectionFailed: 'Could not load {label}.',
+      lastLoaded: 'Showing the last available data.',
       title: 'Credits & Billing',
       availableBalance: 'Credit balance',
       arrearsHint: 'Credit balance is in arrears. Add credits to continue.',
@@ -898,7 +900,8 @@ export const enMessages = {
   },
   questions: {
     originalAnswer: 'Original answer',
-    castRecovered: 'The previous reply was mistaken. You can cast here without birth details.',
+    castRecovered:
+      'The previous reply was mistaken. You can cast here without birth details.',
     stageLabel: 'Current stage',
     priorityLabel: 'Priorities',
     beforeSend: 'Before you send',
