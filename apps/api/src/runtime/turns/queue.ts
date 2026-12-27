@@ -22,7 +22,6 @@ export interface SharedTurn extends DurableRequest {
   started_at: Date;
   first_attempt_at: Date | null;
   decision: {
-    publication: string;
     workClass?: 'ordinary' | 'complex';
     reason: string;
     matched: string[];

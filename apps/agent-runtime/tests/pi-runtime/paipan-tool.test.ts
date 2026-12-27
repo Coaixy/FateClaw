@@ -64,7 +64,7 @@ describe('conversation paipan tool', () => {
     expect(created.details).toMatchObject({
       isError: false,
       board: { sourceMessageId: 'saved-board', promptText: '本卦：乾为天' },
-      interpretationGuidance: expect.stringContaining('不要使用六爻'),
+      interpretationGuidance: expect.stringContaining('与六爻纳甲分属不同方法'),
     });
     expect(paipan).toHaveBeenLastCalledWith(
       {

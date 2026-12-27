@@ -235,6 +235,7 @@ const ADMIN_SKILL_COLUMNS = `
   release.revision_id AS released_revision_id,trash.trashed_at,
   CASE WHEN s.user_id IS NULL THEN s.audit_metadata->>'import_scope' END AS import_scope,
   s.id, s.user_id, u.phone, s.skill_name, s.description,
+  LEFT(COALESCE(NULLIF(routing.scope, ''), release.description, s.description, ''), 350) AS catalogue_description,
   CASE WHEN r.id IS NULL THEN s.bundle_uri ELSE 'db://skill-content-revisions/' || r.id END AS bundle_uri,
   COALESCE(r.checksum, s.checksum) AS checksum, s.install_status,
   COALESCE(r.content_length, 0) AS content_length,
@@ -254,6 +255,7 @@ const ADMIN_SKILL_COLUMNS = `
 
 const ADMIN_SKILL_FROM = `FROM user_custom_skills s
   LEFT JOIN platform_skill_releases release ON release.skill_id=s.id
+  LEFT JOIN skill_routing routing ON routing.skill_id=s.id
   LEFT JOIN platform_skill_trash trash ON trash.skill_id=s.id
   LEFT JOIN users u ON u.id = s.user_id
   LEFT JOIN skill_content_revisions r ON r.skill_id = s.id AND r.id = s.current_revision_id
@@ -280,13 +282,13 @@ export async function getCustomSkillForAdmin(
   const { rows } = await pool.query(
     `SELECT ${ADMIN_SKILL_COLUMNS}, COALESCE(r.files, '[]'::jsonb) AS files,
        COALESCE((
-         SELECT jsonb_agg(to_jsonb(revision) ORDER BY revision.created_at DESC, revision.id DESC)
+         SELECT jsonb_agg(to_jsonb(history_row) ORDER BY history_row.created_at DESC, history_row.id DESC)
          FROM (
            SELECT history.id, history.created_at, history.format_version, history.checksum,
              jsonb_array_length(history.files) AS file_count, history.content_length
            FROM skill_content_revisions history WHERE history.skill_id = s.id
            ORDER BY history.created_at DESC, history.id DESC LIMIT 20
-         ) revision
+         ) history_row
        ), '[]'::jsonb) AS revisions
      ${ADMIN_SKILL_FROM}
      WHERE s.id = $1 AND s.deleted_at IS NULL AND trash.skill_id IS NULL`,

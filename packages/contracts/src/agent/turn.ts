@@ -16,6 +16,9 @@ import type {
 export interface TurnHost {
   onPoolBusy?: () => void;
   onContextOverflow?: () => void;
+  skillDocuments?: () => Promise<
+    { id: string; files: { path: string; content: string }[] }[]
+  >;
   readReference?: (
     ref: import('./index.js').OfficialSkillRef,
     path: string,

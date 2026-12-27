@@ -72,13 +72,12 @@ jobs:
           POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
           REDIS_PORT: ${{ job.services.redis.ports[6379] }}
         run: |
-          for database in durable runtime_durable frames paipan migration soul memory_test issues; do
+          for database in durable frames paipan migration soul memory_test issues; do
             docker exec "$POSTGRES_CONTAINER" createdb -U fateclaw_test "$database"
           done
           postgres_url="postgres://fateclaw_test:fateclaw_test@127.0.0.1:$POSTGRES_PORT"
           redis_url="redis://127.0.0.1:$REDIS_PORT"
           export FATECLAW_TEST_DURABLE_DATABASE_URL="$postgres_url/durable"
-          export FATECLAW_DURABLE_TEST_DATABASE_URL="$postgres_url/runtime_durable"
           export FATECLAW_TEST_FRAMES_DATABASE_URL="$postgres_url/frames"
           export FATECLAW_TEST_SECURITY_DATABASE_URL="$postgres_url/migration"
           export FATECLAW_TEST_ISSUES_DATABASE_URL="$postgres_url/issues"
@@ -97,33 +96,5 @@ jobs:
           export FATECLAW_TEST_WECHAT_ACCESS_DATABASE_URL="$postgres_url/memory_test"
           export FATECLAW_TEST_VISUALIZATION_DATABASE_URL="$postgres_url/migration"
           export FATECLAW_TEST_REDIS_URL="$redis_url/2"
-          export FATECLAW_TEST_SCHEDULER_REDIS_URL="$redis_url/3"
           export FATECLAW_TEST_PAIPAN_REDIS_URL="$redis_url/4"
-          pnpm exec vitest run --maxWorkers=1 \
-            apps/api/tests/infrastructure/agent-requests-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/user-deletion-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/issues-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/security-boundaries-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/migrations-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/pi-session-frames-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/registration-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/runtime-config-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/service-status-postgres.integration.test.ts \
-            apps/api/tests/infrastructure/skill-bundles-postgres.integration.test.ts \
-            apps/api/tests/modules/announcements/announcements-postgres.integration.test.ts \
-            apps/api/tests/modules/memory/memory-management-postgres.integration.test.ts \
-            apps/api/tests/modules/memory/memory-postgres.integration.test.ts \
-            apps/api/tests/modules/memory/memory-worker-postgres.integration.test.ts \
-            apps/api/tests/modules/memory/scope-management-postgres.integration.test.ts \
-            apps/api/tests/modules/chat/conversation-visualization-postgres.integration.test.ts \
-            apps/api/tests/modules/chat/session-context-access-postgres.integration.test.ts \
-            apps/api/tests/modules/chat/wechat-session-access-postgres.integration.test.ts \
-            apps/api/tests/modules/chat/paipan-commit-postgres.integration.test.ts \
-            apps/api/tests/runtime/agent-scheduler.integration.test.ts \
-            apps/api/tests/runtime/ai-chat-delivery.integration.test.ts \
-            apps/api/tests/runtime/reliable-ai-chat-outbox.integration.test.ts \
-            apps/api/tests/runtime/paipan-tool.integration.test.ts \
-            apps/agent-runtime/tests/durable-postgres.integration.test.ts \
-            apps/agent-runtime/tests/model-pool-postgres.integration.test.ts \
-            apps/agent-runtime/tests/redis.integration.test.ts \
-            apps/agent-runtime/tests/soul-postgres.integration.test.ts
+          pnpm exec vitest run --maxWorkers=1 .integration.test.ts

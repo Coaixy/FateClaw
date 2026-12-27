@@ -7,9 +7,8 @@ import {
   endBackgroundAttempt,
 } from '#modules/billing/model-attempts';
 import { randomUUID } from 'node:crypto';
-import type { AgentProfile } from '@fateclaw/contracts/agent';
+import { SHOUYI_PROMPT } from '@fateclaw/contracts/agent';
 import { getDbPool } from '#infrastructure/db-pool';
-import { readProfile } from './capabilities.js';
 import { resolveOfficialLlmRuntime } from '#modules/system/system-config';
 import {
   defaultTextRunner,
@@ -38,10 +37,7 @@ export async function previewReading(
     (reference && !rows.some((x) => x.path === reference))
   )
     return null;
-  const [profile, runtime] = await Promise.all([
-    readProfile(),
-    resolveOfficialLlmRuntime(),
-  ]);
+  const runtime = await resolveOfficialLlmRuntime();
   const node = runtime?.poolNodes?.[0];
   if (!node || !runtime) throw new Error('未配置对话模型');
   const source = rows.map((x) => x.path + '\n' + x.content).join('\n');
@@ -54,11 +50,7 @@ export async function previewReading(
   let usage,
     success = false;
   const systemPrompt = [
-    profile.identity,
-    profile.instructions,
-    profile.style,
-    profile.interpretation,
-    profile.tools,
+    SHOUYI_PROMPT,
     '这是单项技能试读。依据下列资料和用户提供的事实回答，不调用外部工具，不虚构排盘。缺少资料时说明缺什么。',
     source.slice(0, limit),
   ].join('\n');
@@ -109,15 +101,6 @@ export async function previewReading(
       outcome: success ? 'success' : 'failure',
     });
   }
-}
-export async function saveProfile({ revision, ...profile }: AgentProfile) {
-  const { rowCount } = await getDbPool().query(
-    `INSERT INTO agent_profiles(revision,profile)
- SELECT $1::int+1,$2::jsonb WHERE $1=(SELECT max(revision) FROM agent_profiles)
- ON CONFLICT DO NOTHING`,
-    [revision, JSON.stringify(profile)],
-  );
-  return rowCount ? { ...profile, revision: revision + 1 } : null;
 }
 export async function skillActivity(id: string) {
   const db = getDbPool();

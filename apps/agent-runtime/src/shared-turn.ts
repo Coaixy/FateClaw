@@ -27,13 +27,12 @@ import {
   buildVisibleSessionBoardContexts,
 } from '#agent/pi-runtime/context-layer';
 import {
-  compileSharedPrompt,
-  currentCastFacts,
-  readingStyle,
+  turnInstructions,
   questionBlockReason,
 } from '#agent/pi-runtime/turn-prompt';
 import { createTurnProvider } from '#agent/pi-runtime/connection';
 import { createPiCustomTools } from '#agent/pi-runtime/tools';
+import { createSkillSearch } from '#agent/pi-runtime/tools/skill-search';
 import { soulToolsAvailable } from '#agent/pi-runtime/tools/soul-tool';
 import {
   checkChartClaims,
@@ -41,7 +40,11 @@ import {
 } from '@fateclaw/contracts/chat';
 import { fitTurnHistory } from '#agent/pi-runtime/turn-history';
 import { turnReads } from '#agent/pi-runtime/turn-reads';
-import { prepareTurnBoard } from '#agent/pi-runtime/turn-board';
+import {
+  hasSelectedBoard,
+  isReadOnlyTurn,
+  prepareTurnBoard,
+} from '#agent/pi-runtime/turn-board';
 import { createQuestionTool } from '#agent/pi-runtime/question-tool';
 import { buildToolProgressMessage } from '#agent/pi-runtime/progress-messages';
 import { installManagedMemoryProjection } from '#agent/pi-runtime/memory-context';
@@ -54,37 +57,13 @@ import {
 import type { RequestMemoryExcerpts } from './memory-client.js';
 
 export function allowTurnTool(turn: TurnRequest, tool: { name: string }) {
-  if (tool.name === 'create_paipan' && turn.chartMode === 'read') return false;
+  if (tool.name === 'create_paipan')
+    return !isReadOnlyTurn(turn) && !!turn.capabilities?.charts.length;
+  if (tool.name === 'ask_user')
+    return !turn.formChart && !hasSelectedBoard(turn);
   if (['remember_memory', 'forget_memory', 'update_memory'].includes(tool.name))
     return tool.name === turn.memoryAction + '_memory';
   return true;
-}
-
-export function turnInstructions(
-  turn: TurnRequest,
-  materials: string,
-  tools: { name: string; promptGuidelines?: readonly string[] }[],
-  timestamp: number,
-) {
-  const { systemPrompt, prompts } = compileSharedPrompt(turn, {
-    materials,
-    toolNames: tools.map((tool) => tool.name),
-  });
-  return [
-    systemPrompt,
-    ...prompts,
-    currentCastFacts(turn),
-    '当前北京时间为 ' +
-      new Date(timestamp).toLocaleString('zh-CN', {
-        timeZone: 'Asia/Shanghai',
-        hour12: false,
-      }) +
-      '。这是请求时间，用于当前时刻和相对日期，不可用于补全缺失的年份。',
-    ...tools.flatMap((tool) => tool.promptGuidelines ?? []),
-    readingStyle(turn),
-  ]
-    .filter(Boolean)
-    .join('\n\n');
 }
 
 export function historyToMessages(
@@ -314,6 +293,7 @@ export function turnEvents(
   }
   return {
     emit,
+    action,
     close: stream.close,
     reading,
     check,
@@ -352,21 +332,33 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
   scope.requestId = requestId;
   scope.shared = true;
   const board = prepareTurnBoard(turn, host);
-  const { emit, close, invalidOutput, reading, check, missingChart } =
+  const { emit, action, close, invalidOutput, reading, check, missingChart } =
     turnEvents(turn, host, usage, board);
   const excerpts: RequestMemoryExcerpts = new Map();
   const referenced = new Map<
     string,
     import('@fateclaw/contracts/memory').MemoryReference
   >();
-  const opened = new Set<string>();
+  const usedSkills = new Set<string>();
   const skills = turn.capabilities?.skills ?? [];
+  const search =
+    host.skillDocuments && skills.length
+      ? createSkillSearch(
+          skills,
+          host.skillDocuments,
+          usedSkills,
+          (turn.sessionBoardContexts ?? [])
+            .filter((b) => b.selectedByUser || b.isCurrent)
+            .map((b) => b.skill),
+        )
+      : undefined;
   const knowledge = {
     requestId,
     executionId,
     accountId,
     skills,
-    opened,
+    opened: usedSkills,
+    search,
     readReference: host.readReference,
   };
   try {
@@ -386,11 +378,17 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       turn.memoryAction === 'soul' &&
       soulToolsAvailable(turn) &&
       (await soulStore.canEdit(accountId));
-    const ctx = await buildSharedMaterials({
-      input: turn,
-      runtime: { deps: { soulStore } },
-      soulEditEnabled,
-    });
+    const [ctx, matches] = await Promise.all([
+      buildSharedMaterials({
+        input: turn,
+        runtime: { deps: { soulStore } },
+        soulEditEnabled,
+      }),
+      search?.suggest(turn.userMessage, (status) =>
+        action('grep', 'topic-' + executionId, status),
+      ),
+    ]);
+    host.signal.throwIfAborted();
     const tools = createPiCustomTools({
       knowledge,
       requestScope: scope,
@@ -433,17 +431,22 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       question = text;
       items = q;
     });
+    const activeTools = allowTurnTool(turn, ask)
+      ? [...coreTools, ask]
+      : coreTools;
     const timestamp = turn.acceptedAtMs ?? Date.now();
     const instructions = turnInstructions(
       turn,
-      ctx.materials,
-      tools,
+      [ctx.materials, matches && '## 与问题相关的资料\n' + matches]
+        .filter(Boolean)
+        .join('\n\n'),
+      activeTools,
       timestamp,
     );
     const primary = await createTurnProvider(llmRuntime, sessionId);
     installModelPool(primary, llmRuntime, {
       host,
-      openedSkills: opened,
+      openedSkills: usedSkills,
       answerSessionId: sessionId,
       routingSessionId: sessionId,
     });
@@ -473,7 +476,7 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
                 role: 'system',
                 timestamp: Date.now(),
                 content:
-                  '本轮工具调用已结束。只用已经取得的真实结果简短回答。没有取得结果时说明未完成和仍缺的信息。不要输出工具标签、调用参数或虚构结果。',
+                  '本轮工具调用已结束。已有的结果仍可用于回答。未成功的操作没有产生可用结果。',
               },
             ],
           };
@@ -517,7 +520,7 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       user: turn.questionReply?.length
         ? JSON.stringify({ answers: turn.questionReply })
         : turn.userMessage,
-      tools: [...coreTools, ask].map(({ name, description, parameters }) => ({
+      tools: activeTools.map(({ name, description, parameters }) => ({
         name,
         description,
         parameters,
@@ -538,7 +541,7 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
           { role: 'system', content: fitted.system, timestamp },
           ...fitted.history,
         ],
-        tools: [...coreTools, ask],
+        tools: activeTools,
       },
       config,
       (event) => {

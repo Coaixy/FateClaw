@@ -147,14 +147,11 @@
 | 模块 | 主要接口 |
 | --- | --- |
 | [服务与模型](../apps/api/src/interfaces/http/admin-system-routes.ts) | `GET /stats`、`GET /status`、`GET /runtime-status`、`GET /system-config`。模型用 `POST /system-config/model/preflight`、`PUT /system-config/model` |
-| [联合发布](../apps/api/src/modules/agent/site-release.ts) | `GET /site-releases`、`POST /site-releases/preview`、`POST /site-releases/publish` |
-| [角色与技能路由](../apps/api/src/interfaces/http/admin-agent-routes.ts) | `GET /agent`、`PUT /agent`。在 `/skills/custom/:id` 下用 `GET /activity`、`PUT /routing`、`POST /preview`、`POST /rollback` |
-| [排盘和解读资料](../apps/api/src/interfaces/http/admin-skills-routes.ts) | `GET /skills/global`、`POST /skills/global/:name/enable` 或 `disable`。`GET /skills/custom`、`POST /skills/drafts`、`GET /skills/trash`。对 `/skills/custom/:id` 读取、删除，或在其下 `PUT /release`、`POST /restore` |
+| [目录简介与试读](../apps/api/src/interfaces/http/admin-agent-routes.ts) | 在 `/skills/custom/:id` 下用 `GET /activity`、`PUT /routing`、`POST /preview`、`POST /rollback` |
+| [排盘和解读资料](../apps/api/src/interfaces/http/admin-skills-routes.ts) | `GET /skills/global`、`POST /skills/global/:name/enable` 或 `disable`。`GET /skills/custom` 返回目录简介 `catalogue_description` 和原始描述 `description`。`POST /skills/drafts`、`GET /skills/trash`。对 `/skills/custom/:id` 读取、删除，或在其下 `PUT /release`、`POST /restore` |
 | [长期记忆](../apps/api/src/interfaces/http/admin-memory-routes.ts) | `GET /memory`、`PUT /memory/policy`、`POST /memory/jobs/:id/retry` |
 | [用户](../apps/api/src/interfaces/http/admin-users-routes.ts) | `GET /users`、`POST /users`。在 `/users/:id` 下用 `POST /password`、`POST /balance/grant`、`POST /balance/adjust`，查询 `GET /transactions` 和 `GET /balance/grants` |
 | [消息与日志](../apps/api/src/interfaces/http/admin-conversation-routes.ts) | `GET /messages`、`GET /chat-sessions`、`GET /chat-sessions/:sessionId`、`GET /logs`、`GET /logs/:logId`、`GET /logs/by-request/:requestId` |
 | [计费](../apps/api/src/interfaces/http/admin-billing-routes.ts) | `GET /billing/recharge-orders`、`GET /billing/wallet-transactions`、`GET /billing/reservations`、`POST /billing/reconcile`。充值配置用 `GET`、`PUT /recharge-config` |
 | [成本](../apps/api/src/interfaces/http/admin-agent-routes.ts) | `GET /provider-costs/estimate` 获取人民币估算。`GET /provider-costs`、`GET /provider-costs/review`、`PUT /provider-costs/:id`、`POST /provider-costs/evidence` 和 `POST /provider-costs/withdraw` 用于独立的采购核对 |
-| [运营](../apps/api/src/interfaces/http/admin-routes.ts) | `GET /operations/metrics`、`GET` 和 `PATCH /operations/exceptions`、`GET` 和 `PATCH /operations/quality` |
-
-联合发布先读取当前 `version`，再提交 `version`、`label` 和 `plan` 或 `restore` 其中之一进行预检。将通过预检的同一份输入连同 `confirm` 提交发布，成功后读取 `released`。`restore` 使用历史发布编号。字段约束见[发布请求结构](../apps/api/src/modules/agent/release-config.ts)。
+| [运营](../apps/api/src/interfaces/http/admin-routes.ts) | `GET /operations/metrics`、`GET` 和 `PATCH /operations/exceptions` |

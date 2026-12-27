@@ -191,34 +191,8 @@ describe('createApiServer auth guard', () => {
     expect(logs).not.toContain('synthetic-private-search');
   });
 
-  it('returns JSON 404 for retired case dataset endpoints', async () => {
-    expect(app.hasRoute({ method: 'GET', url: '/api/bazi-cases' })).toBe(false);
-
-    for (const url of [
-      '/api/bazi-cases',
-      '/api/bazi-cases/',
-      '/api/bazi-cases/overview',
-      '/api/bazi-cases/1',
-    ]) {
-      const response = await app.inject({ method: 'GET', url });
-
-      expect(response.statusCode).toBe(404);
-      expect(response.headers['content-type']).toContain('application/json');
-      expect(response.json()).toMatchObject({ error: 'Not Found' });
-    }
-  });
-
-  it.each([
-    '/api/public/announcements',
-    '/api/public/announcements/active',
-    '/api/public/announcements/retired-announcement',
-  ])('returns JSON 404 for the retired public endpoint %s', async (url) => {
-    expect(
-      app.hasRoute({ method: 'GET', url: '/api/public/announcements/:slug' }),
-    ).toBe(false);
-
-    const response = await app.inject({ method: 'GET', url });
-
+  it('returns a JSON 404 for an unknown API path instead of serving the web app', async () => {
+    const response = await app.inject({ url: '/api/unknown/1' });
     expect(response.statusCode).toBe(404);
     expect(response.headers['content-type']).toContain('application/json');
     expect(response.json()).toMatchObject({ error: 'Not Found' });

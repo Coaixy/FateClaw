@@ -61,6 +61,25 @@ export function createHost(row: SharedTurn, controller: AbortController) {
     onContextOverflow() {
       rejection = 'context_limit';
     },
+    async skillDocuments() {
+      signal.throwIfAborted();
+      const { rows } = await getDbPool().query(
+        `SELECT s.id, r.files
+         FROM agent_requests a
+         CROSS JOIN LATERAL jsonb_to_recordset(a.input->'capabilities'->'skills')
+           AS ref(id text, revision text, checksum text, generation uuid)
+         JOIN platform_skill_releases p ON p.skill_id=ref.id AND p.generation=ref.generation
+         JOIN user_custom_skills s ON s.id=p.skill_id AND s.deleted_at IS NULL AND s.install_status='installed'
+         JOIN skill_content_revisions r ON r.skill_id=s.id AND r.id=ref.revision AND r.checksum=ref.checksum
+         WHERE a.request_id=$1 AND a.execution_id=$2 AND a.execution_epoch=$3 AND a.account_id=$4
+           AND a.engine='shared' AND a.state='running' AND a.cancel_requested_at IS NULL
+           AND a.lease_until>clock_timestamp() AND a.deadline_at>clock_timestamp()
+           AND NOT EXISTS (SELECT FROM platform_skill_trash t WHERE t.skill_id=s.id)`,
+        [requestId, executionId, epoch, accountId],
+      );
+      signal.throwIfAborted();
+      return rows;
+    },
     signal,
     publish(event) {
       if (signal.aborted) return;

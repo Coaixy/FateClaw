@@ -18,6 +18,7 @@ export function turnReads() {
         name,
         String(args.path).trim(),
         String(args.query).trim(),
+        args.page ?? 1,
       ]);
     if (name === 'create_paipan' && args.mode === 'catalog')
       return JSON.stringify(['catalog', args.skill ?? '']);

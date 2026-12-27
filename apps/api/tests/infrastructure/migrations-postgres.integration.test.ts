@@ -701,6 +701,12 @@ describe.skipIf(!connectionString)(
             )
           ).rows[0].name,
         ).toBeNull();
+        const retired = await client.query(
+          `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
+           AND relname IN ('agent_profiles', 'agent_publications', 'site_releases',
+           'shared_release_requests', 'reading_quality_samples', 'reading_quality_reviews')`,
+        );
+        expect(retired.rows).toEqual([]);
         const afterUpgrade = await readSeedFingerprints(client);
         for (const table of preservedTables) {
           expect(afterUpgrade[table]).toBe(beforeUpgrade[table]);

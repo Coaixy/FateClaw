@@ -46,7 +46,7 @@
 | `MAX_OVERDRAFT_COINS` | 默认 50 积分。限制结算时可形成的欠费深度，负值或非有限数回退到默认值 |
 | `LETFATE_RECOVERY` | 正常运行时不设置。`read-only` 进入[只读维护模式](database-migrations.md#只读维护) |
 
-并发数、调用次数和超时由[共享执行器](architecture.md#容量与时限)控制。修改后台模型或资料按[发布规则](operations.md#联合发布与回退)生效。
+并发数、调用次数和超时由[共享执行器](architecture.md#容量与时限)控制。保存模型设置后，新请求会使用更新后的模型和单价。解读资料在[技能页](operations.md#管理解读资料和记忆)发布后生效。
 
 ## 前端构建
 

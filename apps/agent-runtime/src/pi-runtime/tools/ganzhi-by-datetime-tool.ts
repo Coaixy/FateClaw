@@ -193,10 +193,9 @@ export function createPiGanzhiByDatetimeTool(
     promptSnippet:
       'Use get_ganzhi_by_datetime for deterministic calendar conversion and GanZhi data of a specific date/time.',
     promptGuidelines: [
-      '调用前先把用户日期整理成明确的 year/month/day/hour/minute/second，并设置 inputCalendar。',
-      '用户给农历生日、闰月或阴历日期时，设置 inputCalendar=lunar；闰月设置 isLeapMonth=true。',
-      '用户没有给时辰时可省略 hour，工具会按 00:00:00 计算并在结果中体现。',
-      '需要真实当前时间的干支时，先调用 get_current_time 获取当前日期时间。',
+      '输入由 inputCalendar、year、month、day 和可选的 hour、minute、second 组成。公历用 gregorian，农历用 lunar，闰月另带 isLeapMonth=true。',
+      '可用于换算农历生日、对照公历和节气、检查特定时刻的干支。没有时辰时计算会采用 00:00:00，这是计算默认值，不能据此认定某人的出生时刻。',
+      '这是历法换算，不会在会话里创建盘面。',
     ],
     parameters: ganzhiByDatetimeParamsSchema,
     executionMode: 'sequential',

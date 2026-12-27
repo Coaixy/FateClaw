@@ -7,7 +7,6 @@ it('limits the result panel to the scenario outcomes', () => {
     <ModelPreflightResult
       report={{
         ok: false,
-        profile: 1,
         checks: ['日常问候', '带盘解读', '结构化补问', '长对话'].map(
           (label, i) => ({
             label,

@@ -200,10 +200,9 @@ export async function getConversationLogSummaries(
   if (filters.source === 'tools') conditions.push(tools);
   if (filters.source === 'text') conditions.push('NOT ' + tools);
   const rules: string[] = [];
-  const beforeValidation = `(SELECT id FROM agent_publications WHERE manifest->'template' < '8'::jsonb)`;
   const invalidText = `f.content ~* $${params.push(TOOL_MARKUP_PATTERN)}`;
   if (filters.result === 'failed' || filters.result === 'success') {
-    const malformed = `(a.outcome='success' AND a.decision->>'publication' IN ${beforeValidation} AND EXISTS (
+    const malformed = `(a.outcome='success' AND EXISTS (
       SELECT FROM agent_result_deliveries d
       JOIN chat_sessions s ON s.id=a.session_id AND s.account_id=a.account_id AND s.deleted_at IS NULL
       JOIN messages f ON f.id=d.final_message_id AND f.account_id=d.account_id AND f.session_id=s.id
@@ -254,11 +253,11 @@ export async function getConversationLogSummaries(
      )
      SELECT l.*, s.id AS session_id, right(u.phone,4) AS phone_suffix,
        left(q.content,96) AS question, left(f.content,240) AS reply,
-       CASE WHEN r.outcome='success' AND r.decision->>'publication' IN ${beforeValidation}
+       CASE WHEN r.outcome='success'
          THEN ${invalidText} ELSE false END AS invalid_reply,
        coalesce((SELECT count(distinct event->>'tool_call_id')::int FROM turn_steps t WHERE t.request_id=l.request_id
          AND t.event->>'tool_name'<>'consider_answer' HAVING count(*)>0),l.legacy_tools) AS tool_call_count,
-       r.decision->>'release' AS site_release,r.decision->>'publication' AS publication, r.decision->>'chart' AS chart, r.outcome AS reason,(r.decision->>'profile')::int AS profile_revision,
+       r.decision->>'chart' AS chart, r.outcome AS reason,
        (SELECT count(*)::int FROM conversation_actions c WHERE c.request_id=l.request_id AND c.kind='chart') AS boards,
        (SELECT count(*)::int FROM agent_skill_reads z WHERE z.request_id=l.request_id) AS reads,
        ARRAY(SELECT DISTINCT name FROM agent_skill_reads z WHERE z.request_id=l.request_id) AS techniques,

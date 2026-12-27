@@ -23,7 +23,7 @@ import {
   compareTables,
   inspectBusinessData,
 } from './v2-migration-report.mjs';
-import { auditV2 } from './v2-audit.mjs';
+import { auditV2, removedIn128 } from './v2-audit.mjs';
 import {
   BASELINES,
   MIGRATIONS,
@@ -158,7 +158,7 @@ export async function loadCopy(db, scratch, source) {
 export async function rehearseMigration(db, scratch, source) {
   const start = await loadCopy(db, scratch, source);
   const tables = (await inventory(db)).filter(
-    (t) => t.name !== 'schema_migrations',
+    (t) => t.name !== 'schema_migrations' && !removedIn128.has(t.name),
   );
   const before = await readonly(db, (c) => tableSignatures(c, tables));
   const migrationRows = (

@@ -139,7 +139,6 @@ export interface ModelCheckNode {
   output: number;
 }
 export interface ModelPreflight {
-  profile: number;
   ok: boolean;
   checks: Array<{
     label: string;

@@ -110,7 +110,7 @@ export default function SkillsPage() {
         (filter === 'enabled'
           ? !!s.released_revision_id
           : origin(s) === filter)) &&
-      [s.skill_name, s.description, origin(s)]
+      [s.skill_name, s.catalogue_description, origin(s)]
         .join(' ')
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -245,8 +245,10 @@ export default function SkillsPage() {
                       <span className="agent-tag warm">新版待应用</span>
                     )}
                   </h3>
-                  {s.description && (
-                    <p className="line-clamp-2">{s.description}</p>
+                  {s.catalogue_description && (
+                    <p className="line-clamp-2 whitespace-pre-line">
+                      {s.catalogue_description}
+                    </p>
                   )}
                   <small>
                     {s.user_id ? '原件 ' + s.id.slice(0, 8) + ' · ' : ''}

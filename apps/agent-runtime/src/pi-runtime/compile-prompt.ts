@@ -1,4 +1,4 @@
-import { DEFAULT_AGENT_PROFILE } from '@fateclaw/contracts/agent';
+import { SHOUYI_PROMPT } from '@fateclaw/contracts/agent';
 import type { ContainerInput } from '#agent/types';
 import { soulToolsAvailable } from '#agent/pi-runtime/tools/soul-tool';
 
@@ -61,13 +61,8 @@ function buildPiSystemPrompt(
   )?.trim();
   const memoryScope = containerInput.memoryScope;
   const soulTools = soulToolsAvailable(containerInput);
-  const profile = containerInput.capabilities?.profile ?? DEFAULT_AGENT_PROFILE;
   return [
-    profile.identity,
-    profile.instructions,
-    profile.style,
-    profile.interpretation,
-    profile.tools,
+    SHOUYI_PROMPT,
     '只在用户发来消息时回应。不要主动联系、跟进、安排提醒或承诺推送。用户要求定时联系时，明确告诉对方你不会主动发提醒。',
     '普通聊天和知识提问无需起盘。会话中有多张盘而指代不清时，先询问要看哪张。盘面已经生成时，只查阅当次盘面，没有新授权不得重摇。',
     paipanEnabled

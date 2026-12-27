@@ -111,7 +111,7 @@ describe('createPiSessionContext', () => {
     expect(context.prompt).not.toContain('id="active_board_context"');
     expect(context.prompt).toContain('id="session_board_manifest"');
     expect(context.prompt).toContain('本会话包含 2 个已授权盘面');
-    expect(context.prompt).toContain('必须先调用 get_session_board');
+    expect(context.prompt).toContain('get_session_board 的 detail 模式');
     expect(context.prompt).toContain(
       '<board index="1" current="true" source="official_paipan"',
     );
@@ -185,7 +185,7 @@ describe('createPiSessionContext', () => {
 
     expect(context.prompt).toContain('id="session_board_manifest"');
     expect(context.prompt).toContain('previewTruncated=true');
-    expect(context.prompt).toContain('必须先调用 get_session_board');
+    expect(context.prompt).toContain('get_session_board 的 detail 模式');
     expect(context.prompt).toContain('长盘面开头');
     expect(context.prompt).not.toContain('中段唯一内容不应进入 system prompt');
   });

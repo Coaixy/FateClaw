@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { readV2Source } from './v2-read-source.mjs';
 import { prepareSkillContent } from '../packages/contracts/dist/skills/content.js';
+import catalogue from './v2-skill-catalogue.json' with { type: 'json' };
 
 export async function importSkills(db, scope) {
   if (scope !== 'public') throw new Error('Unknown import scope');
@@ -55,11 +56,6 @@ export async function importSkills(db, scope) {
           edited++;
           continue;
         }
-        if (previous.audit_metadata.import_checksum === content.checksum) {
-          unchanged++;
-          continue;
-        }
-        updated++;
       } else {
         await local.query(
           `INSERT INTO user_custom_skills(id,user_id,skill_name,dir_name,install_status,enabled,visibility)
@@ -68,6 +64,19 @@ export async function importSkills(db, scope) {
         );
         inserted++;
       }
+      const entry = catalogue[row.skill_name];
+      if (entry?.checksum === content.checksum) {
+        await local.query(
+          `INSERT INTO skill_routing(skill_id,scope,priority,chart,aliases)
+           VALUES ($1,$2,50,$3,$4) ON CONFLICT (skill_id) DO NOTHING`,
+          [id, entry.scope, entry.chart, entry.aliases],
+        );
+      }
+      if (previous?.audit_metadata.import_checksum === content.checksum) {
+        unchanged++;
+        continue;
+      }
+      if (previous) updated++;
       const revision = randomUUID();
       await local.query(
         `INSERT INTO skill_content_revisions(id,skill_id,format_version,checksum,files,content_length)

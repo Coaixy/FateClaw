@@ -21,7 +21,6 @@ import {
   Puzzle,
   ScrollText,
   Bot,
-  SlidersHorizontal,
   ChartNoAxesCombined,
   Brain,
   ReceiptText,
@@ -37,18 +36,6 @@ import { useIssueAwaitingCount } from '@/lib/use-issue-awaiting';
 
 const navItems = [
   {
-    href: '/system/releases',
-    label: '联合发布',
-    icon: BadgeCheck,
-    requiredScopes: ['admin:*'],
-  },
-  {
-    href: '/operations/quality',
-    label: '质量评测',
-    icon: BadgeCheck,
-    requiredScopes: ['admin:*'],
-  },
-  {
     href: '/operations/metrics',
     label: '运营数据',
     icon: ChartNoAxesCombined,
@@ -58,12 +45,6 @@ const navItems = [
     href: '/operations',
     label: '异常中心',
     icon: CircleDot,
-    requiredScopes: ['admin:*'],
-  },
-  {
-    href: '/system/agent',
-    label: 'Agent 设置',
-    icon: SlidersHorizontal,
     requiredScopes: ['admin:*'],
   },
   {
@@ -194,13 +175,7 @@ export function AdminSidebar({ session }: { session: AdminSession }) {
     { name: '工作台', paths: ['/overview', '/operations/metrics'] },
     {
       name: 'AI 能力',
-      paths: [
-        '/system/releases',
-        '/system/agent',
-        '/skills',
-        '/system/models',
-        '/system/memory',
-      ],
+      paths: ['/system/models', '/skills', '/system/memory'],
     },
     {
       name: '业务管理',
@@ -214,13 +189,7 @@ export function AdminSidebar({ session }: { session: AdminSession }) {
     },
     {
       name: '运营管理',
-      paths: [
-        '/operations',
-        '/operations/quality',
-        '/announcements',
-        '/issues',
-        '/logs',
-      ],
+      paths: ['/operations', '/announcements', '/issues', '/logs'],
     },
     { name: '系统', paths: ['/status'] },
   ];

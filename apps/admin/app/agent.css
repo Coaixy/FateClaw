@@ -823,13 +823,10 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.owner-card h2,
-.owner-instruction b {
+.owner-card h2 {
   display: flex;
   align-items: center;
   gap: 9px;
-}
-.owner-card h2 {
   font: 600 19px var(--font-display);
   color: var(--color-ink);
 }
@@ -840,28 +837,24 @@
 .owner-card summary {
   cursor: pointer;
 }
-.owner-instruction,
 .owner-rate {
   display: grid;
-  align-items: start;
-  grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr);
+  align-items: end;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 22px;
   border-top: 1px solid var(--color-hairline-soft);
   margin-top: 20px;
   padding-top: 20px;
 }
-.owner-instruction b,
 .owner-rate b,
 .owner-version b {
   font-weight: 600;
   color: var(--color-ink);
   font-size: 14px;
 }
-.owner-instruction b svg,
 .owner-card h2 svg {
   color: var(--jade-rich);
 }
-.owner-instruction small,
 .owner-rate small,
 .owner-version small {
   display: block;
@@ -869,21 +862,6 @@
   font-size: 12px;
   line-height: 1.65;
   margin-top: 5px;
-}
-.owner-instruction textarea {
-  border: 1px solid var(--color-hairline);
-  border-radius: 12px;
-  padding: 12px 15px;
-  width: 100%;
-  font-size: 14px;
-  line-height: 1.8;
-  background: var(--color-canvas);
-  resize: vertical;
-  color: var(--color-ink);
-}
-.owner-instruction textarea:focus {
-  outline: 2px solid var(--jade-rich);
-  outline-offset: 1px;
 }
 .owner-version {
   margin: 12px 0;
@@ -894,10 +872,6 @@
   line-height: 1.85;
   font-size: 14px;
   margin: 7px 0;
-}
-.owner-rate {
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: end;
 }
 .owner-rate input,
 .owner-rate .agent-field {
@@ -917,10 +891,6 @@
   justify-content: start;
 }
 @media (max-width: 740px) {
-  .owner-instruction {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 11px;
-  }
   .owner-rate {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;

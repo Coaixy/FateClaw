@@ -2,7 +2,7 @@
 
 [迁移与回退](../database-migrations.md) · [执行架构](../architecture.md) · [核对脚本](../../scripts/v2-audit.mjs)
 
-排查表数量差异时，先看 `schema_migrations` 最后一条记录。下列 89 个表名对应 `0114` 的核对清单，含一个仅在早期联调库存在的对象。`0115` 至 `0127` 另有 18 张新增表。全新安装到 `0127` 的常规库应有 106 张 `public` 顶级表。视图和分区子表另计。
+排查表数量差异时，先看 `schema_migrations` 最后一条记录。下列 89 个表名对应 `0114` 的核对清单，含一个仅在早期联调库存在的对象。`0115` 至 `0127` 另有 18 张新增表。`0128` 移除 5 张表，全新安装到 `0128` 的常规库应有 101 张 `public` 顶级表。视图和分区子表另计。
 
 `pnpm v2 audit` 读取下表前两列。新增表由脚本按版本核对。报告中的 `unlisted` 是未列入清单的表，`missing` 是当前版本缺少的表，`pending` 是尚待迁移的表。发现差异先核对迁移账本和目标库。
 
@@ -46,7 +46,7 @@
 
 | 表名 | 用途 | 核对内容 |
 | --- | --- | --- |
-| agent_profiles | 在线 | 助手指令及修订 |
+| agent_profiles | 已移除 | `0128` 删除，助手身份和风格写在系统提示词里 |
 | skill_global_config | 在线 | 全站排盘开关 |
 | user_custom_skills | 在线 | 站点草稿与历史资料归属，保留原作者 |
 | skill_content_revisions | 在线 | 内容文件、修订和校验值 |
@@ -139,9 +139,10 @@
 | `0120` | `chat_shares` 保存分享范围、时效和撤销状态 |
 | `0121–0122` | `reading_matters`、`reading_updates` 和 `chart_bookmarks` 保存事项、后续记录与原盘书签 |
 | `0123` | `provider_cost_evidence` 记录人工凭证，`provider_cost_ledger` 视图汇总采购依据 |
-| `0124` | `site_releases` 保存联合版本快照与回退来源 |
+| `0124` | `site_releases` 保存配置版本快照与回退来源 |
 | `0125` | `ops_exception_followups` 保存异常状态、跟进人和备注 |
 | `0126` | `reading_quality_samples`、`reading_quality_reviews` 分开存放固定样例与人工评审 |
 | `0127` | `provider_usage` 增加估算依据，`provider_public_estimates` 视图生成 DeepSeek 人民币估算 |
+| `0128` | 移除 `agent_profiles`、`agent_publications`、`site_releases`、`reading_quality_samples` 和 `reading_quality_reviews` |
 
 迁移清单见 [manifest.ts](../../apps/api/src/infrastructure/migrations/manifest.ts)。演练时同时检查归属、订单、结算、资料授权和交付结果。表数一致只能说明清单覆盖相符。

@@ -29,21 +29,38 @@ describe('published skill catalogue', () => {
     expect(b).toContain('别名 飞宫');
     expect(b).not.toContain('默认');
   });
-  it('retains stable K ids and never reorders or hides alternatives based on a previous read', () => {
-    const lines = skillCatalogue(skills, [second.id, 'withdrawn']);
-    expect(lines[0]).toContain('K1/SKILL.md');
-    expect(lines[1]).toContain('K2/SKILL.md');
+  it('places related methods together without changing which file each K path opens', () => {
+    const mixed = [
+      first,
+      method('鸣法', { chart: 'qimen-paipan', references: ['入门.md'] }),
+      second,
+      method('通论', { chart: undefined }),
+    ];
+    const lines = skillCatalogue(mixed, [second.id, 'withdrawn']);
+    expect(lines).toHaveLength(mixed.length);
+    expect(lines[0]).toContain('## 紫微斗数');
+    expect(lines[0]).toContain('白派紫微飞星 · K1/SKILL.md');
+    expect(lines[1]).toContain('白派飞宫紫微斗数 · K3/SKILL.md');
     expect(lines[1]).toContain('推荐');
-    expect(lines).toHaveLength(2);
+    expect(lines[2]).toContain('鸣法 · K2/SKILL.md');
+    expect(lines[2]).toContain('K2/入门.md');
+    expect(lines[3]).toContain('通论 · K4/SKILL.md');
+    expect(mixed.map((s) => s.name)).toEqual([
+      first.name,
+      '鸣法',
+      second.name,
+      '通论',
+    ]);
     expect(skillCatalogue([first], [second.id])[0]).not.toContain('推荐');
   });
-  it('keeps scope bounded and maps reference paths to the right entry', () => {
+  it('keeps multiline descriptions quoted and bounded without splitting Unicode characters', () => {
     const lines = skillCatalogue([
-      first,
-      { ...second, scope: 'x'.repeat(300), references: ['章节.md'] },
+      { ...first, scope: '飞星与四化\r\n  \n## 资料中的章节' },
+      { ...second, scope: '文'.repeat(349) + '𠮷末' },
     ]);
-    expect(lines[1]).toContain('K2/章节.md');
-    expect(lines[1]).not.toContain('x'.repeat(101));
+    expect(lines[0]).toContain('\n> 飞星与四化\n> ## 资料中的章节');
+    expect(lines[1]).toContain('文'.repeat(349) + '𠮷');
+    expect(lines[1]).not.toContain('末');
     expect(skillCatalogue([])).toEqual([]);
   });
 });

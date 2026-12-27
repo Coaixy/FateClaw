@@ -52,6 +52,7 @@ curl -fsS http://localhost:3000/api/paipan/catalog
 | 目的 | 命令 |
 | --- | --- |
 | 类型、Lint、API 格式 | `pnpm run typecheck`、`pnpm lint`、`pnpm run format:check` |
+| 只检查改动的模块 | 给 Vitest 传测试文件或目录，例如 `pnpm exec vitest run apps/agent-runtime/tests/shared-turn.test.ts` |
 | 默认测试 | `pnpm test`。依赖专用数据库变量的集成用例会跳过 |
 | 浏览器环境下的组件测试 | `pnpm exec vitest run --project dom`。需要 DOM 的文件在 [Vitest 配置](../vitest.config.ts)中登记 |
 | 构建后端与两个静态站 | `pnpm run build:all` |
@@ -62,13 +63,14 @@ curl -fsS http://localhost:3000/api/paipan/catalog
 
 [验证脚本](../scripts/v2-verify.sh)需要 Bash、`lsof`、PostgreSQL 工具（含 `initdb`、`pg_ctl`、`createdb`、`psql`）和 `redis-server`。以能运行 `initdb` 的普通用户执行。可执行文件可以在 `PATH`，也可以放在 `.fateclaw/v2-local/pg/bin/` 和 `.fateclaw/v2-local/redis-server`。只安装 Docker 容器内的数据库，宿主机上仍会缺这些命令。
 
-```bash
-pnpm v2 test
-pnpm v2 test apps/api/tests/runtime/v2-scenarios-postgres.integration.test.ts
-pnpm v2 verify
-```
+| 需要验证的范围 | 命令 |
+| --- | --- |
+| 对话场景 | `pnpm v2 test apps/api/tests/runtime/v2-scenarios-postgres.integration.test.ts` |
+| 只跑集成测试，范围与 [CI](../.github/workflows/ci.yml) 一致 | `pnpm v2 test .integration.test.ts` |
+| 全量回归，包含上述两项 | `pnpm v2 test` |
+| 打包后启动、排盘和执行器恢复 | `pnpm v2 verify` |
 
-按顺序运行。测试创建临时 PostgreSQL 和 Redis，使用 55484、56484 端口，另预留 3654 给打包验证。测试结束会关闭并清理临时服务。`verify` 解包后复用工作区依赖，检查就绪、排盘、共享执行器异常退出后的接管和单次交付。生产机器的依赖安装仍要按[部署指南](deployment-split.md)单独验证。
+按需选择命令，同一时间运行一条。脚本创建临时 PostgreSQL 和 Redis，使用 55484、56484 端口，另预留 3654 给打包验证。测试结束会关闭并清理临时服务。`verify` 解包后复用工作区依赖，检查就绪、排盘、共享执行器异常退出后的接管和单次交付。生产机器的依赖安装仍要按[部署指南](deployment-split.md)单独验证。
 
 迁移演练使用 `pnpm v2 migrate-check --demo` 和 `pnpm v2 rollback-check --demo`，适用版本和验收条件见[数据库迁移](database-migrations.md)。
 
@@ -94,6 +96,6 @@ pnpm v2 status
 | 运行文件与日志 | `.fateclaw/v2-local/runtime/`、`.fateclaw/v2-local/logs/` |
 
 - 改动前端后执行 `pnpm v2 refresh web` 或 `pnpm v2 refresh admin`。改动后端用 `pnpm v2 refresh api`。涉及协议时用 `pnpm v2 refresh all`。更新后端会检查在途请求并先备份本机库。
-- `pnpm v2 import-skills public` 会备份联调库，再从配置源导入符合条件的公开资料。核对草稿和内容后，在管理站单独发布。
+- `pnpm v2 import-skills public` 会备份联调库，再从配置源导入符合条件的公开资料。名称和内容校验值都与[技能目录](../scripts/v2-skill-catalogue.json)一致时，自动补齐缺失的目录记录，保留已有设置。核对草稿和内容后，在管理站单独发布。
 - `pnpm v2 audit` 只读核对本机表清单、发布目录、历史会话链及账本。`pnpm v2 backup` 保存数据库快照，`pnpm v2 rehearse` 在临时库还原并校验。
 - `pnpm v2 down` 停止服务。若提示仍有排队或执行中的请求，等它们结束后重试。重启沿用原数据，保管好整个 `.fateclaw/v2-local/` 目录。

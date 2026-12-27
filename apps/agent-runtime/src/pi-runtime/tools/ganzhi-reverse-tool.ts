@@ -171,9 +171,8 @@ export function createPiGanzhiReverseTool(
     promptSnippet:
       'Use reverse_ganzhi to search Gregorian dates/times from GanZhi pillars.',
     promptGuidelines: [
-      '必须提供 startYear/endYear；范围越小结果越可靠、输出越短。',
-      '只有年/月/日三柱时返回公历日期；同时提供时柱时返回具体公历时间。',
-      '不要用本工具做无界历史搜索。',
+      'year、month、day 填对应的干支，指定 startYear 到 endYear 的公历范围，跨度最多 240 年。另有时柱时可填 hour。',
+      '三柱可查候选公历日期，四柱可查候选日期和时刻。干支有周期性，同一组合可能有多个匹配。用户知道的大致年代有助于区分候选。',
     ],
     parameters: ganzhiReverseParamsSchema,
     executionMode: 'sequential',

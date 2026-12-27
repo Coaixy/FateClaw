@@ -26,7 +26,7 @@ flowchart LR
 
 每个 API 实例用 `fork` 启动一个[共享执行进程](../apps/api/src/app/executor.ts)。该进程连接同一套数据库与 Redis，加载 [Agent 单轮引擎](../apps/agent-runtime/src/shared-turn.ts)，并拥有自己的排盘线程池。进程退出后，API 会尝试重新启动它。部署时只启动 API 入口。
 
-[运行包筛选脚本](../scripts/v2-runtime-files.mjs)从 API、执行器和工作线程等入口追踪编译依赖。旧账号常驻进程、旧队列处理器和离线会话归档代码仍有历史测试，生产运行包不加载这些入口。
+[运行包筛选脚本](../scripts/v2-runtime-files.mjs)从 API、执行器和工作线程等入口追踪编译依赖。生产运行包不加载旧账号常驻进程、旧队列处理器和离线会话归档入口。
 
 ## 从发送到交付
 
@@ -37,6 +37,21 @@ flowchart LR
 5. **保存结果。** 正文流经[工具标记检查](../packages/contracts/src/chat/model-output.ts)。混入内部调用标记的答复会被拦截，文本里的动作不会获得执行权限。完成的结果先写入 `result_ready`，再由[交付逻辑](../apps/api/src/runtime/turns/deliver.ts)保存最终消息和回执，进入结算。
 6. **核账。** 计费按请求汇总，供应商用量按尝试记录。用户主动停止时只结算已确认用量，系统失败轮次免收用户费用。核对扣款看 `billing_request_reservations` 和 `wallet_transactions`，核对调用看 `provider_usage`。一次回答可以对应多次调用。
 
+## 守义收到的内容
+
+[单轮提示词](../apps/agent-runtime/src/pi-runtime/turn-prompt.ts)把以下内容组成系统消息。模型自行判断是否调用工具、查阅哪些资料、如何组织回答。
+
+| 部分 | 内容来源 |
+| --- | --- |
+| 守义 | [内置人设](../packages/contracts/src/agent/prompt.ts)描述守义的性格、专业背景和与人交谈的方式 |
+| 本轮工具 | [可用工具](../apps/agent-runtime/src/pi-runtime/tools.ts)各自说明用途、参数、返回值和实际影响。模型同时收到对应的结构化参数定义 |
+| 解读技能 | [Skill 目录](../packages/contracts/src/agent/routing.ts)按盘种并列展示用途、常见问法和别名。入口编号对应本轮原始清单的位置，分组不会改变读取目标。模型按需查阅正文，默认项和推荐项供参考 |
+| 本轮上下文 | 受理时间、当前可用的盘种、用户指定的盘面和已授权的个人偏好等。长对话还可能带有早期摘录 |
+
+对于「财运」「工作」「感情」等常见问法，[主题检索](../apps/agent-runtime/src/pi-runtime/tools/skill-search.ts)在首次请求模型前把日常说法扩展为资料里的近义词，搜索本轮可用的 Markdown 正文。按标题、章节、段落及已有盘面排序，每份资料选一条线索，最多 12 条、1,800 字符。用户的问题、盘种和工具选择保持独立。关键词只用于找资料，模型可以继续跨书搜索、打开原文或直接回答。
+
+近期问答和本次用户输入作为独立消息传入。用户提交问题卡时，模型会收到原题和对应答案。工具的实际访问权限由服务端核验。
+
 ## 排盘和资料
 
 | 操作 | 约束 |
@@ -44,7 +59,7 @@ flowchart LR
 | 手动预览 | [预览服务](../apps/api/src/modules/chat/paipan-service.ts)调用本站启用的算法，结果临时放在 Redis。用户登录并确认后才把盘面写入会话 |
 | 对话排盘 | [对话排盘服务](../apps/api/src/modules/chat/conversation-paipan-service.ts)核对请求和盘种，按动作回执防止重试产生重复盘面。选定原盘或粘贴已有盘面时遵守本轮只读限制 |
 | 补问 | [问题卡](../apps/agent-runtime/src/pi-runtime/question-tool.ts)可收集分支答案。提交时校验题号、选项和时效，同一张卡只能消费一次 |
-| 查阅技能 | [能力清单](../apps/api/src/modules/agent/capabilities.ts)固定本轮可见的修订和路由。[资料工具](../apps/agent-runtime/src/pi-runtime/tools/official-knowledge.ts)先读 `SKILL.md`，再读该技能下的参考文件。撤下后会重新核验访问权 |
+| 查阅技能 | [能力清单](../apps/api/src/modules/agent/capabilities.ts)固定本轮可见的修订。[资料工具](../apps/agent-runtime/src/pi-runtime/tools/official-knowledge.ts)可直接打开检索命中的章节。查阅同书其他文件时从 `SKILL.md` 进入。检索、读取和向模型发送资料时均核验访问权 |
 | 个人资料 | 记忆检索、写入和个人设定分别受授权限制。临时会话和站长试读不使用用户的长期资料。详见[记忆与隐私](memory.md) |
 
 ## 容量与时限

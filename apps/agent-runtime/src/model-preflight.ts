@@ -10,15 +10,13 @@ import {
   type ModelPreflight,
 } from '@fateclaw/contracts/model-settings';
 import { createRequestScope } from './request-scope.js';
-import { buildSessionBoardContextSection } from '#agent/pi-runtime/context-layer';
+import { sharedBoardMaterials } from '#agent/pi-runtime/context-layer';
 import { createQuestionTool } from '#agent/pi-runtime/question-tool';
+import { turnInstructions } from '#agent/pi-runtime/turn-prompt';
 import { fitTurnHistory } from '#agent/pi-runtime/turn-history';
 import { createPiCustomTools } from '#agent/pi-runtime/tools';
-import {
-  allowTurnTool,
-  historyToMessages,
-  turnInstructions,
-} from './shared-turn.js';
+import { MAX_TOPIC_CONTEXT } from '#agent/pi-runtime/tools/skill-search';
+import { allowTurnTool, historyToMessages } from './shared-turn.js';
 
 function forbidden(): never {
   throw new Error('配置预检禁止工具执行');
@@ -152,19 +150,26 @@ export function checkModelWindows(
       soulStore: { read: forbidden, canEdit: forbidden, update: forbidden },
       recordExecution: forbidden,
     }).filter((t) => allowTurnTool(turn, t));
+    const ask = createQuestionTool(forbidden);
+    const activeTools = allowTurnTool(turn, ask) ? [...tools, ask] : tools;
     const system = turnInstructions(
       turn,
-      buildSessionBoardContextSection(turn, true)?.content ?? '',
-      tools,
+      [
+        sharedBoardMaterials(turn),
+        turn.chartMode === 'read' && capabilities.skills.length
+          ? '## 与问题相关的资料\n' + '文'.repeat(MAX_TOPIC_CONTEXT)
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      activeTools,
       Date.UTC(2026, 0, 1),
     );
-    const defs = [...tools, createQuestionTool(forbidden)].map(
-      ({ name, description, parameters }) => ({
-        name,
-        description,
-        parameters,
-      }),
-    );
+    const defs = activeTools.map(({ name, description, parameters }) => ({
+      name,
+      description,
+      parameters,
+    }));
     const user = turn.questionReply
       ? JSON.stringify({ answers: turn.questionReply })
       : turn.userMessage;
@@ -201,7 +206,6 @@ export function checkModelWindows(
   });
   return {
     ok: checks.every((x) => x.ok),
-    profile: capabilities.profile.revision,
     checks,
   };
 }

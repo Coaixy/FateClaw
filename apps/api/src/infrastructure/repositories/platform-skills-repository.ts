@@ -35,7 +35,7 @@ async function withLockedSkill<T>(
   }
 }
 
-export async function withdrawRelease(db: import('pg').PoolClient, id: string) {
+async function withdrawRelease(db: import('pg').PoolClient, id: string) {
   const {
     rows: [release],
   } = await db.query(

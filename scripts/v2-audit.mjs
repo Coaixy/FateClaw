@@ -57,6 +57,14 @@ async function verifyFrame(db, row) {
   }
 }
 
+export const removedIn128 = new Set([
+  'agent_profiles',
+  'agent_publications',
+  'site_releases',
+  'reading_quality_samples',
+  'reading_quality_reviews',
+]);
+
 const added = [
   'reading_quality_samples',
   'reading_quality_reviews',
@@ -117,13 +125,15 @@ export async function auditV2(db) {
   const objects =
     await read(`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace
    AND relkind IN('r','p') AND NOT relispartition ORDER BY relname`);
-  const unlisted = objects
-    .filter((x) => !dispositions[x.relname])
-    .map((x) => x.relname);
   const currentVersion = Number(
     (await read('SELECT left(max(id),4)::int AS v FROM schema_migrations'))[0]
       ?.v,
   );
+  if (currentVersion >= 128)
+    for (const table of removedIn128) delete dispositions[table];
+  const unlisted = objects
+    .filter((x) => !dispositions[x.relname])
+    .map((x) => x.relname);
   const increments = {
     120: ['chat_shares'],
     121: ['reading_matters', 'reading_updates'],

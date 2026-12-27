@@ -623,7 +623,15 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
       async function publish(name: string, alias: string) {
         const id = await saveSiteSkillDraft({
           name,
-          files: [{ path: 'SKILL.md', content: '测试资料' }],
+          files: [
+            { path: 'SKILL.md', content: '测试资料' },
+            {
+              path: 'chapters/money.md',
+              content:
+                '# ' + name + '求财篇\n## 占讨债\n有借有还\n\n该章末尾的原文',
+            },
+            { path: 'other.md', content: '不相关的全文' },
+          ],
         });
         const {
           rows: [data],
@@ -743,14 +751,6 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
       await dbPool.query(
         `UPDATE messages SET content=$2 WHERE id=(SELECT final_message_id FROM agent_result_deliveries WHERE request_id=$1)`,
         [legacy, raw],
-      );
-      await dbPool.query(
-        `WITH old AS (
-          INSERT INTO agent_publications(id,profile_revision,manifest)
-          VALUES('old-template',1,'{"template":7}') RETURNING id
-        ) UPDATE agent_requests SET decision=jsonb_set(decision,'{publication}',to_jsonb(old.id))
-          FROM old WHERE request_id=$1`,
-        [legacy],
       );
       const oldReceipt = (
         await app.inject({ url: snapshotUrl, headers })
@@ -998,9 +998,46 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
         'UPDATE chat_sessions SET memory_context_generation=memory_context_generation+1 WHERE id=$1',
         [sessionId],
       );
-      await submit('清理后新对话');
+      const topic = await submit('财运');
       const cleared = (await claimTurn())!;
       expect((await loadTurnHistory(cleared)).history).toEqual([]);
+      const start = requests.length;
+      script.push(
+        { name: 'read', args: { path: 'K1/chapters/money.md' } },
+        { name: 'grep', args: { query: '回款' } },
+        '查到了求财与回款的资料。',
+      );
+      await executeTurn(cleared, runSharedTurn);
+      const searched = (await takeResult())!;
+      expect(searched.outcome).toBe('success');
+      const stepNames = (
+        await dbPool.query(
+          `SELECT event->>'tool_name' AS name FROM turn_steps
+        WHERE request_id=$1 AND event->>'tool_status'='completed' ORDER BY step_no`,
+          [topic],
+        )
+      ).rows.map((row) => row.name);
+      expect(stepNames).toEqual(['grep', 'read', 'grep']);
+      await deliverTurn(searched);
+      const initial = requests[start].messages;
+      expect(initial.at(-1)).toMatchObject({ role: 'user', content: '财运' });
+      const guide = JSON.stringify(initial.filter((m) => m.role === 'system'));
+      expect(guide).toContain('独立解读乙求财篇');
+      expect(guide).not.toMatch(/独立解读甲求财篇|不相关的全文|该章末尾的原文/);
+      expect(JSON.stringify(requests[start + 1].messages.at(-1))).toContain(
+        '该章末尾的原文',
+      );
+      expect(JSON.stringify(requests[start + 2].messages.at(-1))).toContain(
+        '占讨债',
+      );
+      expect(
+        (
+          await dbPool.query(
+            'SELECT 1 FROM conversation_actions WHERE request_id=$1',
+            [topic],
+          )
+        ).rowCount,
+      ).toBe(0);
     } finally {
       provider.closeAllConnections();
       provider.close();

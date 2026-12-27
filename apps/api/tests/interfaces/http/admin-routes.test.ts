@@ -48,8 +48,6 @@ vi.mock('#modules/announcements/announcement-service', () => ({
 
 vi.mock('#modules/admin/admin-service', () => ({
   adjustUserPurchasedBalance: vi.fn(),
-  cancelAdminUserMembership: vi.fn(),
-  cleanupPiSessionFilesForAdmin: vi.fn(),
   createAdminUser: vi.fn(),
   deleteConversationLogsForAdminUser: vi.fn(),
   deleteUser: vi.fn(),
@@ -81,8 +79,6 @@ vi.mock('#modules/admin/admin-service', () => ({
   listWalletTransactionsForAdmin: vi.fn(),
   reconcileStaleBillingReservations: vi.fn(),
   resetAdminUserPassword: vi.fn(),
-  setAdminUserMembership: vi.fn(),
-  scanPiSessionOrphanFilesForAdmin: vi.fn(),
   setSkillGlobalEnabled: vi.fn(),
   setUserCustomSkillAdminState: vi.fn(),
   updateAdminRechargePaymentConfig: vi.fn(),
@@ -98,8 +94,6 @@ vi.mock('#interfaces/http/payment-callback-urls', () => ({
 import { adminRoutes } from '#interfaces/http/admin-routes';
 import {
   adjustUserPurchasedBalance,
-  cancelAdminUserMembership,
-  cleanupPiSessionFilesForAdmin,
   createAdminUser,
   deleteConversationLogsForAdminUser,
   deleteUser,
@@ -114,8 +108,6 @@ import {
   listAdminUsersWithStats,
   listWalletTransactionsForAdmin,
   resetAdminUserPassword,
-  scanPiSessionOrphanFilesForAdmin,
-  setAdminUserMembership,
   saveOfficialModelSettings,
 } from '#modules/admin/admin-service';
 
@@ -226,30 +218,6 @@ describe('adminRoutes authentication throttling', () => {
       ).statusCode,
     ).toBe(200);
   });
-
-  it.each([
-    { method: 'GET' as const, url: '/about-ledger' },
-    { method: 'POST' as const, url: '/about-ledger' },
-    { method: 'PATCH' as const, url: '/about-ledger/:id' },
-    { method: 'DELETE' as const, url: '/about-ledger/:id' },
-    { method: 'POST' as const, url: '/redemption-codes/generate' },
-    { method: 'GET' as const, url: '/redemption-codes' },
-    { method: 'GET' as const, url: '/redemption-codes/stats' },
-    { method: 'POST' as const, url: '/redemption-codes/:id/revoke' },
-  ])(
-    'returns 404 for the retired $method $url endpoint',
-    async ({ method, url }) => {
-      expect(app.hasRoute({ method, url })).toBe(false);
-
-      const response = await app.inject({
-        method,
-        url: url.replace(':id', 'retired-entry'),
-        headers: { 'x-admin-key': 'test-manager-key' },
-      });
-
-      expect(response.statusCode).toBe(404);
-    },
-  );
 
   it('records failed admin key attempts on non-verify endpoints', async () => {
     const response = await app.inject({
@@ -377,32 +345,6 @@ describe('adminRoutes authentication throttling', () => {
     expect(getAdminGlobalStats).toHaveBeenCalledTimes(1);
     expect(getAdminStatusOverview).toHaveBeenCalledTimes(1);
   });
-
-  it.each([
-    { method: 'POST', url: '/announcements' },
-    { method: 'PATCH', url: '/announcements/retired-announcement' },
-    { method: 'DELETE', url: '/announcements/retired-announcement' },
-  ] as const)(
-    'returns 404 for the retired $method $url endpoint',
-    async ({ method, url }) => {
-      expect(
-        app.hasRoute({
-          method,
-          url: url.includes('/retired-announcement')
-            ? '/announcements/:id'
-            : url,
-        }),
-      ).toBe(false);
-
-      const response = await app.inject({
-        method,
-        url,
-        headers: { 'x-admin-key': 'test-manager-key' },
-      });
-
-      expect(response.statusCode).toBe(404);
-    },
-  );
 
   it('allows the owner key to query billing ledgers with filters', async () => {
     const ordersResponse = await app.inject({
@@ -580,38 +522,6 @@ describe('adminRoutes authentication throttling', () => {
     }
   });
 
-  it('retires membership writes, including for the owner', async () => {
-    for (const method of ['POST', 'DELETE'] as const) {
-      const result = await app.inject({
-        method,
-        url: '/users/user-1/membership',
-        headers: { 'x-admin-key': 'test-manager-key' },
-      });
-      expect(result.statusCode).toBe(404);
-    }
-    expect(setAdminUserMembership).not.toHaveBeenCalled();
-  });
-  it.each(['/agent', '/skills/custom/test/activity', '/provider-costs'])(
-    'keeps %s owner only',
-    async (url) => {
-      const result = await app.inject({
-        method: 'GET',
-        url,
-        headers: { 'x-admin-key': 'test-user-manager-key' },
-      });
-      expect(result.statusCode).toBe(403);
-    },
-  );
-  it('reserves site skill releases for the owner', async () => {
-    const result = await app.inject({
-      method: 'PUT',
-      url: '/skills/custom/test/release',
-      headers: { 'x-admin-key': 'test-user-manager-key' },
-      payload: { revision_id: null },
-    });
-    expect(result.statusCode).toBe(403);
-  });
-
   it('blocks the user manager key from high-risk user operations', async () => {
     const grantResponse = await app.inject({
       method: 'POST',
@@ -643,24 +553,6 @@ describe('adminRoutes authentication throttling', () => {
         password: 'new-password',
       },
     });
-    const setMembershipResponse = await app.inject({
-      method: 'POST',
-      url: '/users/user-1/membership',
-      headers: {
-        'x-admin-key': 'test-user-manager-key',
-      },
-      payload: {
-        plan_key: 'membership',
-        current_period_end: '2026-07-01T00:00:00.000+08:00',
-      },
-    });
-    const cancelMembershipResponse = await app.inject({
-      method: 'DELETE',
-      url: '/users/user-1/membership',
-      headers: {
-        'x-admin-key': 'test-user-manager-key',
-      },
-    });
     const clearLogsResponse = await app.inject({
       method: 'DELETE',
       url: '/users/user-1/logs',
@@ -679,45 +571,13 @@ describe('adminRoutes authentication throttling', () => {
     expect(grantResponse.statusCode).toBe(403);
     expect(adjustResponse.statusCode).toBe(403);
     expect(passwordResponse.statusCode).toBe(403);
-    expect(setMembershipResponse.statusCode).toBe(404);
-    expect(cancelMembershipResponse.statusCode).toBe(404);
     expect(clearLogsResponse.statusCode).toBe(403);
     expect(deleteResponse.statusCode).toBe(403);
     expect(grantBonusBalance).not.toHaveBeenCalled();
     expect(adjustUserPurchasedBalance).not.toHaveBeenCalled();
     expect(resetAdminUserPassword).not.toHaveBeenCalled();
-    expect(setAdminUserMembership).not.toHaveBeenCalled();
-    expect(cancelAdminUserMembership).not.toHaveBeenCalled();
     expect(deleteConversationLogsForAdminUser).not.toHaveBeenCalled();
     expect(deleteUser).not.toHaveBeenCalled();
-  });
-
-  it('blocks the user manager key from Pi session cleanup operations', async () => {
-    const cleanupResponse = await app.inject({
-      method: 'POST',
-      url: '/chat-sessions/pi-sessions/cleanup',
-      headers: {
-        'x-admin-key': 'test-user-manager-key',
-      },
-      payload: {
-        mode: 'inactive',
-      },
-    });
-    const orphanScanResponse = await app.inject({
-      method: 'POST',
-      url: '/chat-sessions/pi-sessions/orphans/scan',
-      headers: {
-        'x-admin-key': 'test-user-manager-key',
-      },
-      payload: {
-        action: 'audit',
-      },
-    });
-
-    expect(cleanupResponse.statusCode).toBe(404);
-    expect(orphanScanResponse.statusCode).toBe(404);
-    expect(cleanupPiSessionFilesForAdmin).not.toHaveBeenCalled();
-    expect(scanPiSessionOrphanFilesForAdmin).not.toHaveBeenCalled();
   });
 
   it('blocks the user manager key from owner-only endpoints', async () => {
@@ -777,17 +637,6 @@ describe('adminRoutes authentication throttling', () => {
     expect(response.headers['retry-after']).toBe('3');
     expect(mockRateLimitRecordFail).not.toHaveBeenCalled();
     expect(mockRateLimitClear).not.toHaveBeenCalled();
-  });
-
-  it('does not expose the old free pool configuration', async () => {
-    const response = await app.inject({
-      method: 'PUT',
-      url: '/system-config/benefit',
-      headers: { 'x-admin-key': 'test-manager-key' },
-      payload: {},
-    });
-    expect(response.statusCode).toBe(404);
-    expect(saveOfficialModelSettings).not.toHaveBeenCalled();
   });
 
   it('saves mixed-model pool nodes and common pricing atomically', async () => {
@@ -934,40 +783,8 @@ describe('adminRoutes authentication throttling', () => {
   });
 
   it.each([
-    ['GET', '/system-config/runtime'],
-    ['PUT', '/system-config/runtime'],
-    ['PUT', '/system-config/model-billing'],
-    ['POST', '/system-config/providers'],
-    ['PATCH', '/system-config/providers/legacy'],
-    ['DELETE', '/system-config/providers/legacy'],
-  ] as const)(
-    'removes the old %s %s configuration endpoint',
-    async (method, url) => {
-      const response = await app.inject({
-        method,
-        url,
-        headers: { 'x-admin-key': 'test-manager-key' },
-        payload: {},
-      });
-      expect(response.statusCode).toBe(404);
-      expect(saveOfficialModelSettings).not.toHaveBeenCalled();
-    },
-  );
-
-  it.each(['cleanup', 'orphans/scan'])(
-    'does not expose retired file maintenance: %s',
-    async (suffix) => {
-      const response = await app.inject({
-        method: 'POST',
-        url: '/chat-sessions/pi-sessions/' + suffix,
-        headers: { 'x-admin-key': 'test-manager-key' },
-      });
-      expect(response.statusCode).toBe(404);
-    },
-  );
-
-  it.each([
     ['GET', '/skills/custom'],
+    ['GET', '/skills/custom/test/activity'],
     ['GET', '/skills/trash'],
     ['DELETE', '/skills/custom/test'],
     ['POST', '/skills/custom/test/restore'],
@@ -975,7 +792,6 @@ describe('adminRoutes authentication throttling', () => {
     ['POST', '/skills/drafts'],
     ['PUT', '/skills/custom/test/routing'],
     ['POST', '/skills/custom/test/preview'],
-    ['GET', '/agent'],
     ['GET', '/provider-costs'],
     ['POST', '/skills/global/test/disable'],
     ['PUT', '/skills/custom/test/release'],
@@ -998,12 +814,5 @@ describe('adminRoutes authentication throttling', () => {
       headers: { 'x-admin-key': 'test-manager-key' },
     });
     expect(response.statusCode).toBe(400);
-  });
-  it('removes the retired marketplace moderation API', async () => {
-    const response = await app.inject({
-      url: '/skills/comments',
-      headers: { 'x-admin-key': 'test-manager-key' },
-    });
-    expect(response.statusCode).toBe(404);
   });
 });

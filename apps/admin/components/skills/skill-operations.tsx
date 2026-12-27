@@ -45,7 +45,6 @@ const routeLabels = {
 };
 type Preview = {
   replay?: {
-    profile: number;
     route: keyof typeof routeLabels;
     matched: string[];
     files: string[];
@@ -142,20 +141,15 @@ export function SkillOperations({
       <section className="desk-panel agent-row owner-actions">
         <div className="agent-copy">
           <h3>
-            <SlidersHorizontal size={16} /> 调用设置
+            <SlidersHorizontal size={16} /> 目录简介
           </h3>
-          <p>
-            {data
-              ? '优先级 ' +
-                data.priority +
-                ' · ' +
-                (data.scope || '沿用技能描述')
-              : '加载中'}
+          <p className="whitespace-pre-line">
+            {data ? data.scope || '沿用技能描述' : '加载中'}
           </p>
         </div>
         <div className="agent-toolbar">
           <button className="desk-button" onClick={() => setPanel('routing')}>
-            适用范围
+            编辑简介
           </button>
           <button className="desk-button" onClick={() => setPanel('activity')}>
             <FileClock size={15} />
@@ -178,7 +172,7 @@ export function SkillOperations({
         <SidePanel
           title={
             {
-              routing: '适用范围',
+              routing: '编辑目录简介',
               preview: '试读草稿',
               activity: '调用与版本',
             }[panel]
@@ -198,6 +192,21 @@ export function SkillOperations({
             ) : panel === 'routing' ? (
               <>
                 <label className="desk-field">
+                  这份资料擅长什么
+                  <textarea
+                    placeholder="可留空，默认使用技能描述"
+                    value={route.scope}
+                    maxLength={350}
+                    rows={5}
+                    onChange={(e) =>
+                      setRoute({ ...route, scope: e.target.value })
+                    }
+                  />
+                  <small className="desk-muted">
+                    写明资料能帮用户了解哪些事。比如只说「财运」，也可以从收入、积蓄、生意或回款去理解。
+                  </small>
+                </label>
+                <label className="desk-field">
                   适用盘种
                   <select
                     value={route.chart}
@@ -210,7 +219,7 @@ export function SkillOperations({
                       })
                     }
                   >
-                    <option value="">由 Agent 根据名称和简介选择</option>
+                    <option value="">不限盘种</option>
                     {Object.entries(CHART_TITLES).map(([code, label]) => (
                       <option key={code} value={code}>
                         {label}
@@ -230,7 +239,7 @@ export function SkillOperations({
                     <span>
                       设为该盘种的默认解读
                       <small>
-                        替换原默认流派。用户点名其他流派时，按用户指定的方法解读。
+                        会替换原来的默认标记，供守义选用资料时参考。
                       </small>
                     </span>
                   </label>
@@ -243,23 +252,11 @@ export function SkillOperations({
                     onChange={(e) => setNames(e.target.value)}
                   />
                   <small className="desk-muted">
-                    用顿号或逗号分隔，最多 12 个。别名会随技能目录提供给 Agent。
+                    可留空。用顿号或逗号分隔，最多 12 个。
                   </small>
                 </label>
-                <label className="desk-field">
-                  适合解读哪些问题
-                  <textarea
-                    placeholder="留空时使用技能描述"
-                    value={route.scope}
-                    maxLength={350}
-                    rows={5}
-                    onChange={(e) =>
-                      setRoute({ ...route, scope: e.target.value })
-                    }
-                  />
-                </label>
                 <label className="agent-field">
-                  优先级 · {route.priority}
+                  目录排序 · {route.priority}
                   <input
                     type="range"
                     min={0}
@@ -271,7 +268,7 @@ export function SkillOperations({
                   />
                 </label>
                 <p className="desk-muted">
-                  同一领域内，数值越大越优先。用户指定流派时优先遵循用户的选择。
+                  同一盘种下，数值越大越靠前。守义根据对话自行选择要查阅的资料。
                 </p>
                 <button
                   className="desk-button solid"
@@ -295,11 +292,11 @@ export function SkillOperations({
                       setNames(next.aliases.join('、'));
                       setRoute(next);
                       setPanel(undefined);
-                      toast('success', '调用设置已保存');
+                      toast('success', '目录简介已保存');
                     })
                   }
                 >
-                  保存设置
+                  保存简介
                 </button>
               </>
             ) : panel === 'preview' ? (
@@ -419,10 +416,7 @@ export function SkillOperations({
                             <b>{result.replay.estimatedCoins.toFixed(2)}</b>
                           </span>
                         </div>
-                        <small>
-                          指令第 {result.replay.profile} 版 ·{' '}
-                          {routeLabels[result.replay.route]}
-                        </small>
+                        <small>{routeLabels[result.replay.route]}</small>
                         <strong>
                           {result.replay.matched.join('、') ||
                             '本次未选择解读资料'}

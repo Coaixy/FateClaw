@@ -163,7 +163,7 @@ function sync(part) {
     if (part !== 'all' && part !== app) continue;
     const dest = join(runtime, 'apps', app, 'out/');
     mkdirSync(dest, { recursive: true });
-    run('rsync', ['-a', join(project, 'apps', app, 'out/'), dest]);
+    run('rsync', ['-a', '--delete', join(project, 'apps', app, 'out/'), dest]);
   }
 }
 

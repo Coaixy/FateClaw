@@ -98,7 +98,7 @@ export function createPiCustomTools(
         excerpts: options.memoryExcerpts ?? new Map(),
       }),
     );
-  if (options.knowledge) {
+  if (options.knowledge?.skills.length) {
     tools.push(
       ...officialKnowledgeTools(options, {
         ...options.knowledge,

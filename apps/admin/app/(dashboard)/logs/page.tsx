@@ -174,15 +174,6 @@ function LogCard({ summary: log }: { summary: ConversationLogSummary }) {
             )}
           </div>
           <div className="log-facts">
-            {log.site_release && (
-              <span className="break-all">联合版本 {log.site_release}</span>
-            )}
-            {log.publication && (
-              <span className="break-all">发布记录 {log.publication}</span>
-            )}
-            {log.profile_revision && (
-              <span>指令第 {log.profile_revision} 版</span>
-            )}
             {log.queue_ms != null && <span>等待 {log.queue_ms} ms</span>}
             {log.first_answer_ms != null && (
               <span>首段正文 {durationLabel(log.first_answer_ms)}</span>

@@ -43,14 +43,24 @@ isolatedDatabase('isolated model configuration preflight', (db) => {
     expect(JSON.stringify(result)).not.toMatch(/test-do-not-copy|127.0.0.1/);
     expect((await db().query('SELECT * FROM provider_usage')).rowCount).toBe(0);
   });
-  it('counts profile changes and compacts old history for constrained nodes', async () => {
+  it('uses built-in instructions and compacts old history for constrained nodes', async () => {
     const caps = await captureCapabilities(db());
     const before = await preflightModels([node(32768)], caps);
     expect(before.ok).toBe(true);
     expect(before.checks[3].retained).toBeLessThan(24);
     const more = await preflightModels([node(32768)], {
       ...caps,
-      profile: { ...caps.profile, style: '长指令'.repeat(1000) },
+      skills: [
+        {
+          id: 'skill',
+          revision: 'rev',
+          checksum: 'test',
+          generation: 'test',
+          name: '试读',
+          scope: '技能适用范围'.repeat(50),
+          priority: 50,
+        },
+      ],
     });
     expect(more.checks[0].nodes[0].estimated).toBeGreaterThan(
       before.checks[0].nodes[0].estimated,

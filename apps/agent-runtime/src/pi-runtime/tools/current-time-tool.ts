@@ -133,9 +133,9 @@ export function createPiCurrentTimeTool(
     promptSnippet:
       'Use get_current_time when the answer depends on the real current time.',
     promptGuidelines: [
-      '需要精确时间、其他时区或历法时使用本工具。按当前时间排盘可直接省略时间字段。',
-      'timezone 必须是 IANA 时区名称；不确定用户时区时使用默认 Asia/Shanghai。',
-      '需要当前农历、节气、今日干支或当前八字时，设置 includeCalendar=true。',
+      '请求受理时间已经在本轮上下文中。这个工具适合查询调用当下的准确时间、异地时区或历法信息。',
+      'timezone 接受 IANA 时区名，默认 Asia/Shanghai。例如 Asia/Tokyo 可取得东京当地日期和时间。includeCalendar=true 会附上农历、节气和干支。',
+      '排盘引擎中的「现在」取请求受理时间。两者有时会跨过午夜或时辰交界。',
     ],
     parameters: currentTimeParamsSchema,
     executionMode: 'sequential',

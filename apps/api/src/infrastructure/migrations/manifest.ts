@@ -1,3 +1,4 @@
+import { simplifyAgentMigration } from '#infrastructure/migrations/versions/0128-simplify-agent';
 import { deepseekEstimatesMigration } from '#infrastructure/migrations/versions/0127-deepseek-estimates';
 import { qualityReviewsMigration } from '#infrastructure/migrations/versions/0126-quality-reviews';
 import { opsExceptionsMigration } from '#infrastructure/migrations/versions/0125-ops-exceptions';
@@ -120,6 +121,7 @@ export const MIGRATIONS: readonly DatabaseMigration[] = [
   opsExceptionsMigration,
   qualityReviewsMigration,
   deepseekEstimatesMigration,
+  simplifyAgentMigration,
 ];
 
 export const BASELINES: readonly DatabaseBaseline[] = [currentSchemaBaseline];

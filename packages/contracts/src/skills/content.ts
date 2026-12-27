@@ -156,10 +156,18 @@ export function readSkillMarkdownMetadata(
 ): { name: string; description: string } {
   const frontmatter = skillMd.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   const metadata: Record<string, string> = {};
-  for (const line of frontmatter?.[1].split(/\r?\n/) ?? []) {
-    const match = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+  const lines = frontmatter?.[1].split(/\r?\n/) ?? [];
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
     if (!match) continue;
     const raw = match[2].trim();
+    if (match[1] === 'description' && /^[|>][+-]?(?:\s+#.*)?$/.test(raw)) {
+      const block: string[] = [];
+      while (i + 1 < lines.length && /^(?:[ \t]|$)/.test(lines[i + 1]))
+        block.push(lines[++i].trim());
+      metadata.description = block.join(raw.startsWith('|') ? '\n' : ' ');
+      continue;
+    }
     if (
       (raw.startsWith('"') && raw.endsWith('"')) ||
       (raw.startsWith("'") && raw.endsWith("'"))

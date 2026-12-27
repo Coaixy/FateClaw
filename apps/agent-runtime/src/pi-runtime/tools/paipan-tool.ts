@@ -1,3 +1,4 @@
+import { CHART_TITLES } from '@fateclaw/contracts/agent';
 import { manualYaoCode } from '@fateclaw/contracts/agent/paipan';
 import { defineTool } from './define-tool.js';
 import { type ToolDefinition } from '@earendil-works/pi-coding-agent';
@@ -16,6 +17,42 @@ import {
 } from './tool-execution.js';
 import { buildSessionBoardDetail } from './session-board-tool.js';
 import { toJsonOutput } from './param-utils.js';
+
+const chartNotes: Record<keyof typeof CHART_TITLES, string> = {
+  'bazi-paipan':
+    '以出生公历日期 solarDate（YYYY-MM-DD）、hour、minute 和性别 gender（男或女）排四柱、大运与流年。minute 默认 0，子时划分和起运算法可选。',
+  'ziwei-paipan':
+    '用出生公历日期 solarDate（YYYY-MM-DD）、hour、minute 和性别 gender（男或女）排十二宫与星曜。minute 默认 0，闰月处理等选项见 catalog。',
+  'iching-paipan':
+    '六爻纳甲盘有本卦、变卦、爻位、六亲和世应等信息。世爻标记所处的位置，动爻标记发生变化的爻，两种属性可以落在同一爻上。',
+  'jingzhan-paipan':
+    '周易经占提供卦象、取辞依据和卦爻辞，适合从经文和爻变的关系理解这一卦。',
+  'qimen-paipan':
+    '九宫中可以对照门、星、神和天干。默认转盘，鸣法飞盘用 panType="鸣法"。当前转盘可传 input={}，指定时刻用 solarDate（YYYY-MM-DD）、hour、minute。',
+  'meihua-paipan':
+    '可查看本卦、互卦、变卦与体用关系。method=time 可配 datetime。counts 以 upper、lower 取数，moving 默认取两数之和。trigrams 接受 upperTrigram、lowerTrigram 和动爻位置 movingLine（1 至 6）。',
+  'liuren-paipan':
+    '公历时间法用 method=time，可按现在或指定的 solarDate、hour、minute 起课。古籍式用 method=yuejiang，填月将 yueJiang、占时 shiChen、日干支 riGanZhi，可选月令 yueLing。这两套参数各自独立。',
+};
+
+function chartGuide(charts = Object.keys(chartNotes)) {
+  const notes = charts.flatMap((id) => {
+    const key = id as keyof typeof chartNotes;
+    return Object.hasOwn(chartNotes, key)
+      ? [CHART_TITLES[key] + ' ' + id + ' · ' + chartNotes[key]]
+      : [];
+  });
+  const casts = charts.filter(
+    (id) => id === 'iching-paipan' || id === 'jingzhan-paipan',
+  );
+  if (casts.length)
+    notes.push(
+      casts.map((id) => CHART_TITLES[id]).join('与') +
+        '的起卦方式由 method 指定。dayan 是大衍随机代摇，lueshifa 是略筮，time 是时间起卦。指定时间用 datetime（YYYY-MM-DD HH:mm）。',
+      '手摇用 method=manual，yao 从初爻到上爻依次记录六个爻值（6 老阴、7 少阳、8 少阴、9 老阳）。三数起卦用 method=three，numbers 放三个正整数。已知两个数时只缺第三个。array 是另一种数字数组法，接受至少两个正整数。',
+    );
+  return notes;
+}
 
 function parameters(charts?: string[]) {
   return Type.Object(
@@ -85,7 +122,7 @@ function parameters(charts?: string[]) {
           {
             additionalProperties: true,
             description:
-              '按盘种填写字段，其他可用字段见 catalog。未指定时间的奇门盘传 {}，后端使用本轮受理时间。具体月日缺少年份时暂停创建，使用 ask_user 的 year 输入框，禁止假设为今年。',
+              '按盘种填写字段，完整参数见 catalog。用户已提交完整表单时可传 {}，服务端直接使用表单原值。',
           },
         ),
       ),
@@ -105,19 +142,14 @@ export function createPiPaipanTool(
     name: 'create_paipan',
     label: 'create_paipan',
     description:
-      '生成真实盘面并保存到本次对话。已知参数直接用 mode=create。mode=catalog 只查询可用参数。仅在用户要求新盘时创建，跟进解读用 get_session_board。',
+      '查询排盘参数，或按用户的起盘请求调用本站计算引擎。新增盘面会写入当前会话，已有盘面可由 get_session_board 查阅。',
     promptSnippet:
       'Use create_paipan to create a chart when requested. Discover parameters only if needed.',
     promptGuidelines: [
-      '用户明确起盘就调用 create_paipan，mode=create，填对应 skill 和 input。普通请求无需先查目录、时间、旧盘或再次确认。只有不确定字段名或用法才查该盘种的 catalog。',
-      '奇门 qimen-paipan 的默认盘式是转盘，鸣法飞盘用 panType="鸣法"。未指定时间或选择现在时省略时间字段，input={} 即可。已指定年月日则传 solarDate="YYYY-MM-DD"、hour、minute。',
-      '用户给出具体月日和时分但未说明年份时，绝不能采用当前年份、猜测最近日期或先排再问。先调用 ask_user，参数 {"questions":[{"title":"要排哪一年的盘？","field":"year"}]}，收到年份后结合原日期时间和盘式直接起盘。',
-      '六爻 iching-paipan、经占 jingzhan-paipan 传 method。明确要求随机代摇用 dayan，指定略筮用 lueshifa。手摇用 manual 和从初到上的六位爻码 yao。',
-      '六爻报数默认用 three，numbers 必须恰好三个正整数。已给一或两个数时保留已有数字，用 ask_user 只补问缺的，不可改选其他算法、猜补数字或直接起卦。仅用户明确指定数字数组起卦才用 array。',
-      '起卦方式未选且没要求随机时调用 ask_user。分支示例 {"questions":[{"title":"怎么起卦？","options":["报三个数","大衍法","略筮法"]},{"title":"请报三个数？","field":"numbers","when":{"question":1,"options":[1]}}]}。',
-      '梅花 meihua-paipan、大六壬 liuren-paipan 支持默认按当前时间起盘。八字 bazi-paipan、紫微 ziwei-paipan 用公历 solarDate、hour、minute 和 gender。只用用户已提供或授权的出生资料，缺少必要信息时用 ask_user。',
-      '六爻和经占直接引用 board.facts 的卦名、爻位和对应数值，禁止根据数字串或表格行序重新推算。六爻的本卦世应与动爻分开读取。用户只问取辞时只报应取的卦、爻和对应原文。需要正文以外的引擎字段才调用 get_session_board 的 detail。',
-      '成功后用返回的盘面事实答复，不再起盘或追问方式。没有拿到成功回执不能声称已起盘。字段错误请根据反馈修正，重复确认不能修正参数。',
+      'mode=catalog 返回本站启用的盘种及参数说明，指定 skill 可单独查看一种，无创建动作。mode=create 接受 skill 和 input，在会话里新增并保存一张盘。用户在问起法、引用例句或已取消时，没有新建授权。',
+      '创建成功会返回 saved 和 board，盘面卡由客户端展示。board.facts、promptText 和原始字段可作为解读依据。一次创建对应一次结果，原盘可以重复查阅。双盘请求有两个独立的输入位置。',
+      '支持按现在起盘的方法省略时间字段时，由服务端使用本轮受理时刻。指定日期时需要完整公历年月日和对应时刻。出生时间、所问事件的日期和起盘时刻可以不同。',
+      ...chartGuide(options.charts),
     ],
     parameters: parameters(options.charts),
     executionMode: 'sequential',

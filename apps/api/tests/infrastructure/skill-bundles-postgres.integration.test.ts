@@ -1,9 +1,5 @@
-import { captureCapabilities, readProfile } from '#modules/agent/capabilities';
-import {
-  configureSkill,
-  saveProfile,
-  skillActivity,
-} from '#modules/agent/owner-service';
+import { captureCapabilities } from '#modules/agent/capabilities';
+import { configureSkill, skillActivity } from '#modules/agent/owner-service';
 import { rollBackRelease } from '#infrastructure/repositories/platform-skills-repository';
 import { lookupSkill } from '../../../agent-runtime/src/pi-runtime/tools/official-knowledge.js';
 import { costReport, setRate } from '#modules/billing/provider-costs';
@@ -121,6 +117,15 @@ describe.skipIf(!connectionString)(
         priority: 87,
         scope: '六爻',
       });
+      const listed = (await getCustomSkillsForAdmin({})).find(
+        (skill) => skill.id === id,
+      );
+      expect(listed?.catalogue_description).toBe(caps.skills[0].scope);
+      expect(listed?.description).not.toBe('六爻');
+      expect((await getCustomSkillForAdmin(id))?.revisions[0]).toMatchObject({
+        id: revision,
+        file_count: 2,
+      });
       expect(JSON.stringify(caps)).not.toContain('只读参考内容');
       const access = {
         requestId: randomUUID(),
@@ -180,13 +185,7 @@ describe.skipIf(!connectionString)(
       expect(await lookupSkill(access, caps.skills[0], 'SKILL.md')).toEqual([]);
       await setPlatformSkillRelease(id, null);
     });
-    it('preserves owner instruction revisions and freezes supplier costs for every call', async () => {
-      const before = await readProfile();
-      expect(
-        await saveProfile({ ...before, identity: '测试角色' }),
-      ).toMatchObject({ revision: before.revision + 1 });
-      expect(await saveProfile(before)).toBeNull();
-      expect((await captureCapabilities(db)).profile.identity).toBe('测试角色');
+    it('freezes supplier costs for every call', async () => {
       await db.query(`INSERT INTO provider_rates(model_id,input_rate,output_rate) VALUES ('abc',10,20);
       INSERT INTO provider_usage(id,model_id,purpose,input_tokens,output_tokens,usage_known) VALUES
       ('test','abc','preview',100000,200000,true),('missing','unknown','preview',100,200,true),

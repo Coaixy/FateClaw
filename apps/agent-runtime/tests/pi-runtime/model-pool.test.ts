@@ -1,9 +1,5 @@
 import { getDefaultAgentRuntimeDeps } from '#agent/deps';
-import {
-  DEFAULT_AGENT_PROFILE,
-  type TurnHost,
-  type TurnRequest,
-} from '@fateclaw/contracts/agent';
+import type { TurnHost, TurnRequest } from '@fateclaw/contracts/agent';
 import { runSharedTurn } from '#agent/shared-turn';
 import {
   databaseModelPoolHealth,
@@ -1192,8 +1188,6 @@ describe('V2 provider tools and board receipts', () => {
     'get_current_time',
     'get_ganzhi_by_datetime',
     'reverse_ganzhi',
-    'read',
-    'grep',
     'render_visualization',
     'create_paipan',
     'get_session_board',
@@ -1236,7 +1230,6 @@ describe('V2 provider tools and board receipts', () => {
       capabilities: {
         charts: ['iching-paipan', 'bazi-paipan'],
         skills: [],
-        profile: DEFAULT_AGENT_PROFILE,
       },
       memoryScope: {
         ownerUserId: 'a',
@@ -1453,11 +1446,15 @@ describe('V2 provider tools and board receipts', () => {
       expect(bodies).toHaveLength(2);
       expect(JSON.stringify(bodies[0].messages)).toContain('起一个奇门盘');
       const sent = JSON.stringify(bodies[0]);
-      expect(sent).toContain('不再推荐起盘或索取生辰');
-      expect(sent).toContain('取消起盘仅表示不新建盘面');
+      expect(sent).toContain('answers');
+      expect(sent).toContain('## create_paipan');
+      expect(JSON.stringify(bodies[0].messages)).not.toMatch(
+        /bazi-paipan|iching-paipan|## read\b|## grep\b/,
+      );
+      expect(sent).toContain('## render_visualization');
       expect(sent).toContain('原样插入返回的 reference');
-      expect(sent).toContain('不要在回答中直接输出 Mermaid');
-      expect(sent).toContain('Vega-Lite 只用内联 data.values');
+      expect(sent).toContain('Vega-Lite');
+      expect(sent).toContain('data.values');
       for (const value of [
         '哪种盘式？',
         '转盘',
@@ -1742,6 +1739,7 @@ describe('V2 provider tools and board receipts', () => {
         scope: '解读',
       },
     ];
+    const withSkills = [...fixedTools, 'read', 'grep'].sort();
     for (const text of [
       '你好',
       '东京现在是白天吗',
@@ -1755,14 +1753,17 @@ describe('V2 provider tools and board receipts', () => {
         { ...turn, userMessage: text },
         { ...host, readReference },
       );
-      expect(toolsOf(bodies.at(-1)!).sort()).toEqual(fixedTools);
-      expect(JSON.stringify(bodies.at(-1))).toContain('测试资料');
+      expect(toolsOf(bodies.at(-1)!).sort()).toEqual(withSkills);
+      const sent = JSON.stringify(bodies.at(-1));
+      expect(sent).toContain('测试资料 · K1/SKILL.md');
+      for (const tool of withSkills) expect(sent).toContain('## ' + tool);
+      expect(sent).not.toMatch(/三小段|点题的一句话|首段用|答复前核对/);
       expect(JSON.stringify(bodies.at(-1))).not.toContain(
         'unrequested chapter text',
       );
     }
     const all = [
-      ...fixedTools,
+      ...withSkills,
       'read_soul',
       'search_memory',
       'get_memory_source',
@@ -1807,7 +1808,7 @@ describe('V2 provider tools and board receipts', () => {
       { ...host, readReference },
     );
     expect(toolsOf(bodies.at(-1)!).sort()).toEqual(
-      [...fixedTools, 'read_soul', 'search_memory', 'get_memory_source'].sort(),
+      [...withSkills, 'read_soul', 'search_memory', 'get_memory_source'].sort(),
     );
   });
   it('recovers when the provider asks again and attempts a second chart after a successful draw', async () => {

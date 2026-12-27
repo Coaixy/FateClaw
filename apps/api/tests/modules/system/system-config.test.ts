@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BENEFIT_POLICY } from '@fateclaw/contracts/model-settings';
 vi.mock('#modules/system/model-preflight', () => ({
-  preflightModels: vi.fn(async () => ({ ok: true, profile: 1, checks: [] })),
+  preflightModels: vi.fn(async () => ({ ok: true, checks: [] })),
 }));
 const entitlement = vi.hoisted(() => vi.fn());
 vi.mock('#modules/billing/wallet', () => ({

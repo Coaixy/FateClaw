@@ -20,15 +20,13 @@ const readSoulParamsSchema = Type.Object({});
 
 const editSoulParamsSchema = Type.Object({
   baseHash: Type.String({
-    description:
-      '调用 read_soul 后得到的 sha256；用于避免覆盖用户刚在 Dashboard 或其他请求中修改过的 Soul。',
+    description: 'read_soul 返回的 sha256，用于识别并发修改。',
   }),
   newContent: Type.String({
-    description: '新的完整 Soul 内容。必须完整覆盖旧 Soul，不能只传局部片段。',
+    description: '修改后的个人设定全文。',
   }),
   reason: Type.String({
-    description:
-      '本次编辑 Soul 的原因；应对应用户本轮明确提出的记住、修改或删除要求。',
+    description: '用户本轮希望如何调整个人设定。',
   }),
 });
 
@@ -106,17 +104,12 @@ export function createPiSoulReadTool(
     name: 'read_soul',
     label: 'read_soul',
     description: soulEditEnabled
-      ? '读取当前用户唯一的 Soul（Dashboard 维护的长期记忆、人格、表达偏好和长期背景），并返回 sha256 供后续 edit_soul 校验。'
-      : '读取当前用户唯一的 Soul（Dashboard 维护的长期记忆、人格、表达偏好和长期背景）。当前用户关闭了对话编辑 Soul。',
-    promptSnippet: soulEditEnabled
-      ? 'Use read_soul before editing the user Soul, or when the user asks to inspect their Soul.'
-      : 'Use read_soul when the user asks to inspect their Soul. Soul editing is disabled for this user.',
+      ? '读取用户在个人设定中写下的称呼、语言和表达偏好，并返回编辑时所需的 sha256。'
+      : '读取用户的个人设定全文，包括希望使用的称呼、语言和表达偏好。本轮只读。',
+    promptSnippet: 'Read personal communication preferences.',
     promptGuidelines: [
-      'Soul 是用户唯一长期记忆/人格配置；不要把它叫成另一套 memory 或 persona。',
-      soulEditEnabled
-        ? '编辑 Soul 前必须先调用 read_soul，并把返回的 sha256 作为 edit_soul.baseHash。'
-        : '当前用户关闭了对话编辑 Soul；本轮不会提供 edit_soul，不能声称已保存、修改或删除长期记忆。',
-      '只有用户明确要求查看 Soul 时才展示全文；普通回答优先使用 system prompt 中已注入的 Soul。',
+      '个人设定可以帮助你理解用户希望怎样交流。当前消息也可能提出仅限这一次的要求。',
+      '通常已有个人设定预览。预览截断或用户想核对原文时，可以在这里读全文。它与跨对话的事件记忆分开存放。',
     ],
     parameters: readSoulParamsSchema,
     executionMode: 'sequential',
@@ -171,14 +164,12 @@ export function createPiSoulEditTool(
     name: 'edit_soul',
     label: 'edit_soul',
     description:
-      '在用户本轮明确要求记住、修改或删除 Soul 时，完整覆盖当前用户唯一的 Soul。',
+      '按用户本轮明确提出的长期偏好变更，更新个人设定。新设定会在后续对话中生效。',
     promptSnippet:
-      'Use edit_soul only after read_soul and only for an explicit user request to remember, update, or delete Soul content.',
+      'Update explicitly requested long-term communication preferences.',
     promptGuidelines: [
-      '只有用户本轮明确要求“记住、保存、修改、删除、以后都按这个来”等长期记忆管理时，才可调用 edit_soul。',
-      '不要把普通对话、一次性上下文、工具结果、验证码、密钥、支付信息或其他敏感信息写入 Soul。',
-      '必须先 read_soul，再用 read_soul.sha256 作为 baseHash；newContent 必须是完整 Soul。',
-      'edit_soul 更新的是后续请求会注入 system prompt 的 Dashboard Soul；当前轮如需遵循新内容，应基于工具返回结果继续回答。',
+      'read_soul 返回的 sha256 对应 baseHash。newContent 是保留其他设定后的完整新文本，reason 记录这次调整的缘由。发生版本冲突时可重新读取。',
+      '这项操作会覆盖个人设定全文。临时要求、事件记录和验证码、密钥、支付信息等敏感内容不属于表达偏好。',
     ],
     parameters: editSoulParamsSchema,
     executionMode: 'sequential',

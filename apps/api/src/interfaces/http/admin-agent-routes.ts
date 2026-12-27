@@ -1,17 +1,10 @@
-import {
-  releaseOverview,
-  previewRelease,
-  publishRelease,
-} from '#modules/agent/site-release';
 import { replayReading } from '#modules/agent/replay';
 import { CHART_TITLES } from '@fateclaw/contracts/agent';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { agentProfile } from '#modules/agent/capabilities';
 import {
   configureSkill,
   previewReading,
-  saveProfile,
   skillActivity,
 } from '#modules/agent/owner-service';
 import {
@@ -27,39 +20,11 @@ import { getDbPool } from '#infrastructure/db-pool';
 
 const text = z.string().trim().min(1).max(4000);
 const version = z.number().int().positive().max(2147483646);
-const profile = z.strictObject({
-  identity: text,
-  instructions: text,
-  style: text,
-  tools: text,
-  interpretation: text,
-  revision: version,
-});
 const rate = z.number().finite().min(0).max(100000000);
 type ById = { Params: { id: string } };
 export async function adminAgentRoutes(app: FastifyInstance) {
   app.addHook('onRequest', async (_, reply) => {
     reply.header('Cache-Control', 'private, no-store');
-  });
-  app.get('/site-releases', async () => releaseOverview());
-  app.post('/site-releases/preview', async (req) => previewRelease(req.body));
-  app.post('/site-releases/publish', async (req) => publishRelease(req.body));
-  app.get('/agent', async () => {
-    const { rows } = await getDbPool().query(
-      'SELECT revision,profile,created_at FROM agent_profiles ORDER BY revision DESC LIMIT 20',
-    );
-    return {
-      current: agentProfile(rows[0]),
-      history: rows.map((row) => ({
-        profile: agentProfile(row),
-        created: row.created_at,
-      })),
-    };
-  });
-  app.put('/agent', async (req, reply) => {
-    const input = profile.parse(req.body);
-    const saved = await saveProfile(input);
-    return saved ?? reply.code(409).send({ error: '设置已更新，请刷新后核对' });
   });
   app.get<ById>(
     '/skills/custom/:id/activity',

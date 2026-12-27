@@ -1,9 +1,7 @@
-import { createPiResourceLoader } from '#agent/pi-runtime/resource-loader';
-import { DEFAULT_AGENT_PROFILE } from '@fateclaw/contracts/agent';
-import type { ContainerInput } from '#agent/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequestScope } from '#agent/request-scope';
 import { officialKnowledgeTools } from '#agent/pi-runtime/tools/official-knowledge';
+import { createSkillSearch } from '#agent/pi-runtime/tools/skill-search';
 const query = vi.hoisted(() => vi.fn());
 vi.mock('#agent/agent-db', () => ({ getAgentDbPool: () => ({ query }) }));
 function setup() {
@@ -47,6 +45,94 @@ beforeEach(() =>
     .mockResolvedValue({ rows: [{ path: 'SKILL.md', body: '正文' }] }),
 );
 describe('official skill tools', () => {
+  it('finds everyday topics across books, paginates all matches and only opens the exact hits', async () => {
+    const requestScope = createRequestScope();
+    requestScope.shared = true;
+    const skills = ['甲', '乙'].map((name) => ({
+      id: name,
+      name,
+      revision: 'v1',
+      generation: 'g',
+      checksum: 'c',
+      priority: 50,
+      scope: '',
+    }));
+    const load = vi.fn(async () => [
+      {
+        id: '甲',
+        files: Array.from({ length: 26 }, (_, i) => ({
+          path: 'docs/' + i + '.md',
+          content: '# 例' + i + '\n提到财帛',
+        })),
+      },
+      {
+        id: '乙',
+        files: [
+          {
+            path: 'money.md',
+            content: '# 求财\n## 占借财\n借款举例\n## 占讨债\n应收举例',
+          },
+          { path: 'secret.md', content: '别的章节' },
+        ],
+      },
+      { id: '撤下', files: [{ path: 'hidden.md', content: '# 财运\n不显示' }] },
+    ]);
+    const used = new Set<string>();
+    const search = createSkillSearch(skills, load, used, []);
+    const progress = vi.fn();
+    expect(await search.suggest('你好', progress)).toBe('');
+    expect(load).not.toHaveBeenCalled();
+    expect(progress).not.toHaveBeenCalled();
+    const initial = await search.suggest('财运', progress);
+    expect(initial).toContain('K2/money.md');
+    expect(initial).not.toMatch(/hidden|别的章节/);
+    expect(used).toEqual(new Set(['甲', '乙']));
+    const readReference = vi.fn(async () => [
+      { path: 'money.md', body: '原文' },
+    ]);
+    const [read, grep] = officialKnowledgeTools(
+      { requestScope, recordExecution: vi.fn() },
+      {
+        accountId: 'a',
+        requestId: 'r',
+        executionId: 'e',
+        skills,
+        search,
+        readReference,
+      },
+    );
+    const invoke = async (tool: typeof read, args: object) =>
+      (
+        await tool.execute(
+          'call',
+          args as never,
+          undefined,
+          undefined,
+          undefined as never,
+        )
+      ).details as { isError: boolean; output: string };
+    expect((await invoke(read, { path: 'K2/secret.md' })).isError).toBe(true);
+    expect(readReference).not.toHaveBeenCalled();
+    expect((await invoke(read, { path: 'K2/money.md' })).output).toContain(
+      '原文',
+    );
+    expect(readReference).toHaveBeenCalledWith(
+      skills[1],
+      'money.md',
+      undefined,
+    );
+    const first = await invoke(grep, { query: '财运' });
+    const second = await invoke(grep, { query: '财运', page: 2 });
+    const paths = [
+      ...(first.output + '\n' + second.output).matchAll(/> (K\d+\/\S+\.md) ·/g),
+    ].map((m) => m[1]);
+    expect(new Set(paths).size).toBe(27);
+    expect(paths[0]).toBe('K2/money.md');
+    expect(await search.suggest('对方欠的钱怎么追回来', progress)).toContain(
+      '占讨债',
+    );
+    expect(await search.suggest('我能借钱吗', progress)).toContain('占借财');
+  });
   it.each([
     'SKILL.md',
     'K0/SKILL.md',
@@ -124,42 +210,4 @@ describe('official skill tools', () => {
     expect(failed.output).not.toContain('database');
     expect((await run('read', 'K2/SKILL.md')).output).toContain('正文');
   });
-});
-
-it('uses the owner profile and a directory without injecting hardcoded interpretation tables or discovering local skills', () => {
-  const profile = {
-    ...DEFAULT_AGENT_PROFILE,
-    identity: '站长设定的角色',
-    style: '独立风格',
-  };
-  const loader = createPiResourceLoader({
-    containerInput: {
-      accountId: 'web:reader',
-      capabilities: {
-        profile,
-        skills: [
-          {
-            name: '解读方法',
-            scope: '适用于测试',
-            id: 's',
-            checksum: 'c',
-            revision: 'v',
-            generation: 'g',
-            priority: 30,
-          },
-        ],
-        charts: [],
-      },
-    } as ContainerInput,
-  });
-  expect(loader.getSystemPrompt()).toContain(profile.identity);
-  expect(loader.getSystemPrompt()).toContain(profile.style);
-  expect(loader.getSystemPrompt()).not.toContain(
-    DEFAULT_AGENT_PROFILE.identity,
-  );
-  expect(loader.getSystemPrompt()).not.toContain('六十甲子纳音');
-  expect(loader.getSkills().skills).toEqual([]);
-  expect(loader.getAppendSystemPrompt().join(' ')).toContain(
-    'K1/SKILL.md · 解读方法 · 适用于测试',
-  );
 });

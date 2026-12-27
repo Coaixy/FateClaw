@@ -112,6 +112,7 @@ export interface AdminSkillRevisionDto {
 }
 
 export interface AdminCustomSkillSummaryDto {
+  catalogue_description: string;
   trashed_at?: string | null;
   import_scope?: 'public' | null;
   released_revision_id?: string | null;

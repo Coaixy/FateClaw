@@ -19,12 +19,20 @@ export interface TurnBoard {
   paipan: PaipanCaller;
 }
 
+export function hasSelectedBoard(turn: TurnRequest) {
+  return (
+    turn.inputKind === 'user_pasted_board' ||
+    !!turn.sessionBoardContexts?.some((board) => board.selectedByUser)
+  );
+}
+
+export function isReadOnlyTurn(turn: TurnRequest) {
+  return turn.chartMode === 'read' || hasSelectedBoard(turn);
+}
+
 export function prepareTurnBoard(turn: TurnRequest, host: TurnHost): TurnBoard {
   const charts = turn.capabilities?.charts ?? [];
-  const readOnly =
-    turn.chartMode === 'read' ||
-    turn.inputKind === 'user_pasted_board' ||
-    !!turn.sessionBoardContexts?.some((b) => b.selectedByUser);
+  const readOnly = isReadOnlyTurn(turn);
   const refused: Array<{
     skill: string;
     input: Record<string, unknown>;

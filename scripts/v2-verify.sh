@@ -44,7 +44,7 @@ initdb -U letfatetest -D "$tmp/db" --pwfile="$tmp/db.pass" --auth-host=scram-sha
 pg_ctl -D "$tmp/db" -l "$tmp/pg.log" -o "-c timezone=UTC -p 55484 -h 127.0.0.1 -k $tmp" -w start
 redis-server --bind 127.0.0.1 --port 56484 --dir "$tmp" --save '' --appendonly no >"$tmp/redis.log" 2>&1 &
 redis_pid=$!
-for database in durable runtime_durable frames paipan migration soul memory_test issues;do
+for database in durable frames paipan migration soul memory_test issues;do
   createdb -h "$tmp" -p 55484 -U letfatetest "$database"
 done
 kill -0 "$redis_pid"
@@ -55,7 +55,6 @@ if [ "$mode" = test ];then
   export FATECLAW_TEST_SECURITY_DATABASE_URL="$postgres_url/migration"
   export FATECLAW_TEST_ISSUES_REDIS_URL="$redis_url/5"
   export FATECLAW_TEST_DURABLE_DATABASE_URL="$postgres_url/durable"
-  export FATECLAW_DURABLE_TEST_DATABASE_URL="$postgres_url/runtime_durable"
   export FATECLAW_TEST_FRAMES_DATABASE_URL="$postgres_url/frames"
   export FATECLAW_TEST_MIGRATIONS_DATABASE_URL="$postgres_url/migration"
   export FATECLAW_TEST_DATABASE_URL="$postgres_url/soul"
@@ -71,7 +70,6 @@ if [ "$mode" = test ];then
   export FATECLAW_TEST_WECHAT_ACCESS_DATABASE_URL="$postgres_url/memory_test"
   export FATECLAW_TEST_VISUALIZATION_DATABASE_URL="$postgres_url/migration"
   export FATECLAW_TEST_REDIS_URL="$redis_url/2"
-  export FATECLAW_TEST_SCHEDULER_REDIS_URL="$redis_url/3"
   export FATECLAW_TEST_PAIPAN_REDIS_URL="$redis_url/4"
   if [ "$#" -gt 0 ];then shift;fi
   if [ "$#" -eq 0 ];then

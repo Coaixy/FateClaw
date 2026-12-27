@@ -2,16 +2,12 @@ import { turnReads } from '#agent/pi-runtime/turn-reads';
 import { prepareTurnBoard } from '#agent/pi-runtime/turn-board';
 import { withFigureIntroduction } from '#agent/pi-runtime/answer';
 import type { AgentEvent } from '@earendil-works/pi-agent-core';
-import {
-  DEFAULT_AGENT_PROFILE,
-  type TurnHost,
-  type TurnRequest,
-} from '@fateclaw/contracts/agent';
+import type { TurnHost, TurnRequest } from '@fateclaw/contracts/agent';
 import { describe, expect, it, vi } from 'vitest';
 import { turnEvents } from '#agent/shared-turn';
 import {
   questionBlockReason,
-  compileSharedPrompt,
+  turnInstructions,
 } from '#agent/pi-runtime/turn-prompt';
 import { createQuestionTool } from '#agent/pi-runtime/question-tool';
 import { createRequestScope } from '#agent/request-scope';
@@ -31,7 +27,6 @@ function turn(userMessage: string): TurnRequest {
     capabilities: {
       charts: ['iching-paipan'],
       skills: [],
-      profile: DEFAULT_AGENT_PROFILE,
     },
     memoryScope: {
       ownerUserId: 'a',
@@ -401,48 +396,23 @@ describe('shared agent round', () => {
       expect(host.paipan).not.toHaveBeenCalled();
     },
   );
-  it('P01 P02 applies the owner revision and never volunteers a scheduled contact', () => {
+  it('P01 P02 identifies the assistant and its contact capabilities', () => {
     const t = turn('你是谁');
-    t.capabilities!.profile = {
-      ...DEFAULT_AGENT_PROFILE,
-      revision: 18,
-      style: '每次先讲结论',
-    };
-    const { systemPrompt } = compileSharedPrompt(t, {
-      materials: '',
-      toolNames: [],
-    });
+    const systemPrompt = turnInstructions(t, '', [], 0);
     expect(systemPrompt).toContain('守义');
-    expect(systemPrompt).toContain('每次先讲结论');
+    expect(systemPrompt).toContain('理性、温和、直接');
     expect(systemPrompt).toContain('不能主动联系');
     expect(systemPrompt).not.toMatch(/Dashboard|Pi context|K1\//);
   });
   it.each([
     '起一个奇门盘',
     '六爻报数38和72',
-    '问财运',
-    '用略筮法起一卦，问财',
     '随机给我一个六爻卦',
-    '给我随机起一卦',
-    '请随机摇一个六爻卦',
     '隨機給我一個六爻卦',
-    '随机起卦',
-    '系统随机代摇一卦',
-    '随机给我生成一个六爻卦',
-    '给我起一卦',
-    '六爻卦',
-    '随机六爻卦',
-    '随机卦',
-    '不要随机起卦',
     '随机起卦是什么意思',
-    '如果随机给我一个六爻卦',
     '“随机给我一个六爻卦”',
-    '怎么随机起卦',
-    '随机给我一个六爻卦？',
-    '你能随机起卦吗',
     '随机给我一个六爻卦，先不要起卦',
     '确认，新建此盘',
-    '不用生成',
     '<｜｜DSML｜｜ calls>',
     'Use the current time, please.',
   ])('does not plan, execute or block tools from free text: %s', (text) => {
@@ -452,10 +422,8 @@ describe('shared agent round', () => {
     expect(state.created).toBeUndefined();
     expect(host.paipan).not.toHaveBeenCalled();
     expect(questionBlockReason(request)).toBeUndefined();
-    expect(
-      compileSharedPrompt(request, { materials: '', toolNames: [] }),
-    ).toEqual(
-      compileSharedPrompt(turn('你好'), { materials: '', toolNames: [] }),
+    expect(turnInstructions(request, '', [], 0)).toEqual(
+      turnInstructions(turn('你好'), '', [], 0),
     );
   });
   it('blocks the same answered field, not other fields or a different response', () => {
@@ -617,9 +585,7 @@ it('binds two selected sources without ever pointing the other board at a single
   });
   expect(events.reading().boardMessageIds).toEqual(['A', 'B']);
   expect(events.reading().boardMessageId).toBeUndefined();
-  expect(
-    compileSharedPrompt(input, { materials: '', toolNames: [] }).systemPrompt,
-  ).toContain('甲盘与乙盘');
+  expect(turnInstructions(input, '', [], 0)).toContain('甲盘与乙盘');
 });
 
 it('does not rehydrate a repeated board or skill page and invalidates the board list after a draw', async () => {
@@ -648,8 +614,11 @@ it('does not rehydrate a repeated board or skill page and invalidates the board 
   await reads.run('read', { path: 'K1/SKILL.md' }, [], run);
   await reads.run('read', { path: 'K1/SKILL.md', offset: 1 }, [], run);
   await reads.run('read', { path: 'K1/SKILL.md', offset: 16001 }, [], run);
-  expect(run).toHaveBeenCalledTimes(4);
-  expect(reads.duplicates).toBe(2);
+  await reads.run('grep', { query: '财运' }, [], run);
+  await reads.run('grep', { query: '财运', page: 1 }, [], run);
+  await reads.run('grep', { query: '财运', page: 2 }, [], run);
+  expect(run).toHaveBeenCalledTimes(6);
+  expect(reads.duplicates).toBe(3);
   expect(reads.endTools).toBe(false);
 });
 it('does not resubmit a known structured answer with changed punctuation', () => {

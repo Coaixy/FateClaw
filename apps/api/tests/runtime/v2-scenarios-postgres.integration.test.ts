@@ -35,8 +35,6 @@ import {
   listMemory,
   updateMemorySettings,
 } from '#modules/memory/service';
-import { readProfile } from '#modules/agent/capabilities';
-import { saveProfile } from '#modules/agent/owner-service';
 import {
   claimTurn,
   commitResult,
@@ -55,7 +53,7 @@ import {
   takeLoginDraft,
 } from '../../../web/features/chat/login-handoff.js';
 import {
-  compileSharedPrompt,
+  turnInstructions,
   questionBlockReason,
 } from '../../../agent-runtime/src/pi-runtime/turn-prompt.js';
 import { modelSettingsRoutes } from '#interfaces/http/model-settings-routes';
@@ -998,21 +996,27 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     );
   });
   example('P01', async () => {
-    const profile = await readProfile();
-    expect(profile.identity).toContain('守义');
-    await saveProfile({ ...profile, style: '测试风格' });
     const row = await receive('你叫什么？');
-    expect(row.input.capabilities?.profile).toMatchObject({
-      revision: profile.revision + 1,
-      style: '测试风格',
-    });
+    const systemPrompt = turnInstructions(
+      row.input as Parameters<typeof turnInstructions>[0],
+      '',
+      [],
+      0,
+    );
+    expect(systemPrompt).toContain('守义');
+    expect(systemPrompt).toContain('理性、温和、直接');
+    expect(row.input.capabilities).not.toHaveProperty('profile');
+    expect(row.decision).not.toHaveProperty('publication');
+    expect(row.decision).not.toHaveProperty('release');
     await finish(row);
   });
   example('P02', async ([text]) => {
     const row = await receive(text);
-    const { systemPrompt } = compileSharedPrompt(
-      row.input as Parameters<typeof compileSharedPrompt>[0],
-      { materials: '', toolNames: [] },
+    const systemPrompt = turnInstructions(
+      row.input as Parameters<typeof turnInstructions>[0],
+      '',
+      [],
+      0,
     );
     expect(systemPrompt).toContain('不能主动联系');
     await finish(row);

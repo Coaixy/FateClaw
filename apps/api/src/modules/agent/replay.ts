@@ -107,6 +107,15 @@ export async function replayReading(
       outputTokens += data.output;
       await endBackgroundAttempt(data.attemptId, data);
     },
+    async skillDocuments() {
+      signal.throwIfAborted();
+      for (const ref of skills) await active(ref);
+      const { rows } = await db.query(
+        'SELECT skill_id AS id, files FROM skill_content_revisions WHERE id=ANY($1::text[])',
+        [skills.map((s) => s.revision)],
+      );
+      return rows;
+    },
     async readReference(ref, path, term) {
       if (!skills.some((s) => s.id === ref.id && s.revision === ref.revision))
         return [];
@@ -261,7 +270,6 @@ export async function replayReading(
     truncated,
     usage: { inputTokens, outputTokens },
     replay: {
-      profile: caps.profile.revision,
       route: selected.size ? 'agent' : 'none',
       chart: boards.keys().next().value,
       matched: [...selected],

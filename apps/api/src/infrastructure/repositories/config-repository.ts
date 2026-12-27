@@ -169,7 +169,7 @@ export interface PlatformModelConfigInput {
   enabled?: boolean;
 }
 
-export function defaultAuthMode(piApi: ModelProviderType): ModelAuthModeDto {
+function defaultAuthMode(piApi: ModelProviderType): ModelAuthModeDto {
   return piApi === 'anthropic-messages'
     ? 'anthropic_api_key'
     : piApi === 'google-generative-ai'
@@ -183,18 +183,7 @@ export async function savePlatformModelConfig(
   return transaction((db) => writeModelConfig(db, input));
 }
 
-export function readModelConfig(
-  db: DbQueryable,
-): Promise<PlatformModelSettings> {
-  return readPlatformModelSettings(
-    db,
-    false,
-    'official',
-    localCredentials.get(getDbPool()),
-  );
-}
-
-export async function writeModelConfig(
+async function writeModelConfig(
   client: PoolClient,
   input: PlatformModelConfigInput,
 ): Promise<PlatformModelSettings> {

@@ -1,10 +1,8 @@
-import { liveReleaseKey } from '#modules/agent/release-identity';
 import { TurnRejected } from './failures.js';
 import { applyChartClock } from '#modules/chat/chart-input';
 import { getPaipanRegistryEntry } from '#modules/chat/paipan-registry';
 import { normalizeChartParameters } from '#modules/chat/paipan-runtime';
 import { chartField, questionChartInput } from '@fateclaw/contracts/chat';
-import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { LlmRuntimeSnapshot } from '@fateclaw/contracts/agent';
 import {
@@ -224,30 +222,6 @@ export async function freezeTurn(
   const selectedIds = input.sessionBoardContexts
     ?.filter((x) => x.selectedByUser)
     .map((x) => x.sourceMessageId);
-  const release = (
-    await db.query<{ id: string }>(
-      'SELECT id FROM site_releases WHERE state_key=$1',
-      [liveReleaseKey(capabilities, runtime.poolRevision)],
-    )
-  ).rows[0]?.id;
-  const manifest = {
-    release,
-    template: 12,
-    profile: capabilities.profile.revision,
-    skills: capabilities.skills,
-    charts: capabilities.charts.slice().sort(),
-    modelRevision: runtime.poolRevision,
-    modelIds: runtime.poolNodes?.map((n) => [n.modelConfigId, n.revision]),
-    inputRate: runtime.inputTokenPricePerMillionCoins,
-    outputRate: runtime.outputTokenPricePerMillionCoins,
-  };
-  const publication = createHash('sha256')
-    .update(JSON.stringify(manifest))
-    .digest('hex');
-  await db.query(
-    'INSERT INTO agent_publications(id,profile_revision,manifest) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
-    [publication, manifest.profile, manifest],
-  );
   let board = input.sessionBoardContexts?.find((x) => x.isCurrent);
   const previous =
     board && input.inputKind === 'normal'
@@ -328,8 +302,6 @@ export async function freezeTurn(
     ...(input.questionId ? { answer_to: input.questionId } : {}),
   };
   return {
-    publication,
-    release,
     workClass:
       board ||
       input.formChart ||
@@ -343,7 +315,6 @@ export async function freezeTurn(
     chartMode: input.chartMode,
     memoryAction: input.memoryAction,
     answered: Boolean(input.questionId),
-    profile: manifest.profile,
     ...(selectedIds?.length === 2 ? { boards: selectedIds } : {}),
     chart: board?.skill,
     board: board?.sourceMessageId,

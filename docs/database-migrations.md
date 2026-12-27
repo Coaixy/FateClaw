@@ -12,7 +12,7 @@
 | 没有迁移记录，但已有非扩展、非迁移账本的业务对象 | 启动中止。先找回与库匹配的账本和备份，查明数据库来源 |
 | 有迁移记录 | 保留现有记录，按清单逐个执行缺少的迁移。每个迁移与对应账本记录一起提交 |
 
-当前快照覆盖到 [0077](../apps/api/src/infrastructure/migrations/baselines/0077-current-schema.ts)。当前清单末项为 `0127_deepseek_estimates`。核对实际安装时读取完整编号，旧账本可能还含早期合并前的编号。
+当前快照覆盖到 [0077](../apps/api/src/infrastructure/migrations/baselines/0077-current-schema.ts)。当前清单末项为 [`0128_simplify_agent`](../apps/api/src/infrastructure/migrations/versions/0128-simplify-agent.ts)，会删除助手配置、整站发布和人工评测使用的五张表。核对实际安装时读取完整编号，旧账本可能还含早期合并前的编号。
 
 ```sql
 SELECT id, description, applied_at
@@ -27,7 +27,7 @@ LIMIT 10;
 
 1. **确认来源。** 记录迁移账本、应用构建版本、模型配置、已发布资料和余额。检查旧队列、未完成请求、待支付订单、待结算记录、退款与未到期权益。先在副本中排查异常。
 2. **保存一致的备份。** 暂停新写入，等在途业务处理完，停止旧执行进程。保存 PostgreSQL 自定义格式备份、必要的 Redis 状态、旧会话与资料文件、环境配置及配套应用包。备份放在代码仓库之外，先验证能还原。
-3. **验证升级。** 在隔离副本运行下方演练，检查原表投影、账本、提交归属、资料授权、原盘、外键、索引和历史帧。保留问题记录。旧表仍在的原因见[数据清单](letfate/v2-data-plan.md)。
+3. **验证升级。** 在隔离副本运行下方演练，检查仍在用的表、账本、提交归属、资料授权、原盘、外键、索引和历史帧。保留问题记录。旧表仍在的原因见[数据清单](letfate/v2-data-plan.md)。
 4. **切换。** 在维护窗口内再次核对停写点和最终备份。先启动一份新 API 执行迁移，检查就绪和共享执行器，再切换配套的用户站、管理站。按[上线验收](deployment-split.md#上线验收)检查。
 5. **决定是否开放写入。** 若出现重复扣费、归属错误、权限越界或无法恢复的交付，继续维护。重新开放写入后发生问题，要保留最新消息、订单和钱包记录，避免用切换前的备份覆盖它们。
 
@@ -81,7 +81,7 @@ LETFATE_RECOVERY=read-only node --env-file=/etc/fateclaw/recovery.env apps/api/d
 
 ```bash
 pnpm run build:backend
-node scripts/generate-database-baseline.mjs apps/api/src/infrastructure/migrations/baselines/0127-current-schema.sql
+node scripts/generate-database-baseline.mjs apps/api/src/infrastructure/migrations/baselines/0128-current-schema.sql
 ```
 
 [生成器](../scripts/generate-database-baseline.mjs)在临时容器重放迁移，只导出结构和默认种子。为快照增加读取模块，填好 `throughMigrationId`，再注册到 `BASELINES`。对照空库初始化与历史逐项升级后的表、列、默认值、约束、触发器、索引和默认配置。

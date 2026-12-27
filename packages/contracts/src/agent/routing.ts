@@ -15,18 +15,43 @@ export function skillCatalogue(
   suggestions: string[] = [],
 ) {
   const suggested = new Set(suggestions);
-  return skills.map((s, i) =>
-    [
-      'K' + (i + 1) + '/SKILL.md',
-      s.name,
-      (s.chart && CHART_TITLES[s.chart as keyof typeof CHART_TITLES]) || '',
-      s.scope.replaceAll('\n', ' ').trim().slice(0, 100),
-      s.aliases?.length ? '别名 ' + s.aliases.join('、') : '',
-      s.isDefault ? '本盘种默认' : '',
-      suggested.has(s.id) ? '推荐' : '',
-      ...(s.references ?? []).map((path) => 'K' + (i + 1) + '/' + path),
-    ]
+  const groups = new Map<string, string[]>();
+  for (const [index, skill] of skills.entries()) {
+    // read and grep resolve K numbers against the original capability snapshot.
+    const key = 'K' + (index + 1);
+    const chart =
+      skill.chart && Object.hasOwn(CHART_TITLES, skill.chart)
+        ? CHART_TITLES[skill.chart as keyof typeof CHART_TITLES]
+        : '不限盘种';
+    const entries = groups.get(chart) ?? [];
+    const scope = Array.from(skill.scope.trim())
+      .slice(0, 350)
+      .join('')
+      .split(/\r\n?|\n|\u2028|\u2029/u)
+      .map((line) => line.replace(/\s+/gu, ' ').trim())
       .filter(Boolean)
-      .join(' · '),
-  );
+      .map((line) => '> ' + line);
+    const labels = [
+      skill.aliases?.length && '别名 ' + skill.aliases.join('、'),
+      skill.isDefault && '本盘种默认',
+      suggested.has(skill.id) && '推荐',
+    ].filter(Boolean);
+    entries.push(
+      [
+        !entries.length && '## ' + chart + '\n',
+        '### ' +
+          skill.name.replace(/\s+/gu, ' ').trim() +
+          ' · ' +
+          key +
+          '/SKILL.md',
+        labels.join(' · ').replace(/\s+/gu, ' '),
+        ...scope,
+        ...(skill.references ?? []).map((path) => key + '/' + path),
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+    groups.set(chart, entries);
+  }
+  return [...groups.values()].flat();
 }

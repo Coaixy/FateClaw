@@ -64,11 +64,32 @@ describe('skill content protocol', () => {
     expect(() =>
       prepareSkillContent([{ path: 'docs/file.md', content: '' }]),
     ).toThrow('SKILL.md');
+  });
+
+  it('reads inline, literal and folded skill descriptions without including the next field or body', () => {
     expect(
       readSkillMarkdownMetadata(
         '---\nname: "Skill"\ndescription: "Desc"\n---\n',
         'Fallback',
       ),
     ).toEqual({ name: 'Skill', description: 'Desc' });
+    for (const [marker, separator] of [
+      ['|-', '\n'],
+      ['>', ' '],
+    ]) {
+      const entry = [
+        '---',
+        'description: ' + marker,
+        '  两干组合速查',
+        '  「乙加丙是什么格？」',
+        'name: 格局',
+        '---',
+        '# 章节正文',
+      ].join('\r\n');
+      expect(readSkillMarkdownMetadata(entry, '')).toEqual({
+        name: '格局',
+        description: '两干组合速查' + separator + '「乙加丙是什么格？」',
+      });
+    }
   });
 });
