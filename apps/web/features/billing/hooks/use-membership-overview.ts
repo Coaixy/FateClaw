@@ -15,7 +15,7 @@ async function fetchMembershipOverviewSnapshot() {
 /**
  * 会员中心数据 Hook。
  *
- * @returns 会员订阅状态、汇总用量、加载态和刷新函数。
+ * @returns 服务权益状态、汇总用量、加载态和刷新函数。
  */
 export function useMembershipOverview() {
   const [billingInfo, setBillingInfo] = useState<BillingStatus | null>(null);
