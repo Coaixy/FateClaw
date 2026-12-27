@@ -101,7 +101,7 @@ describe('chatSessionsApi.send', () => {
           submission_id: 'd8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
-        timeoutMs: 90_000,
+        timeoutMs: 15_000,
         headers: {
           'x-no-compression': '1',
         },
@@ -124,7 +124,7 @@ describe('chatSessionsApi.send', () => {
           submission_id: 'd8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
-        timeoutMs: 90_000,
+        timeoutMs: 15_000,
         headers: {
           'x-no-compression': '1',
         },
@@ -145,7 +145,7 @@ describe('chatSessionsApi.send', () => {
           submission_id: 'd8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
-        timeoutMs: 90_000,
+        timeoutMs: 15_000,
         headers: {
           'x-no-compression': '1',
         },
@@ -169,7 +169,7 @@ describe('chatSessionsApi.send', () => {
           submission_id: 'd8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
-        timeoutMs: 90_000,
+        timeoutMs: 15_000,
         headers: {
           'x-no-compression': '1',
         },
@@ -378,3 +378,40 @@ function assertChatSessionSendOptionsTypes() {
     pastedBoard,
   });
 }
+
+it('stops after bounded receipt lookups and reuses the saved board and ID on explicit retry', async () => {
+  const { pendingSend, ReceiptPending } =
+    await import('@/features/chat/utils/outbox');
+  const fail = Object.assign(new Error('offline'), { status: 0 });
+  const missing = Object.assign(new Error('missing'), { status: 404 });
+  const options = { selectedBoardMessageId: 'first' };
+  const send = () =>
+    chatSessionsApi.send('isolated', '看原盘', options, { userId: 'u' });
+  requestJsonMock
+    .mockReset()
+    .mockRejectedValueOnce(fail)
+    .mockRejectedValue(missing);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const check = expect(send()).rejects.toBeInstanceOf(ReceiptPending);
+    for (let i = 0; i < 20 && requestJsonMock.mock.calls.length < 2; i++)
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(2000);
+    await check;
+    expect(requestJsonMock).toHaveBeenCalledTimes(4);
+    const saved = pendingSend('u', 'isolated')!;
+    expect(saved.options).toEqual(options);
+    expect(pendingSend('another', 'isolated')).toBeUndefined();
+    requestJsonMock
+      .mockRejectedValueOnce(missing)
+      .mockResolvedValueOnce({ accepted: true, request_id: 'done' });
+    await send();
+    expect(
+      JSON.parse(String(requestJsonMock.mock.calls.at(-1)?.[1]?.body))
+        .submission_id,
+    ).toEqual(saved.id);
+    expect(pendingSend('u', 'isolated')).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
+});

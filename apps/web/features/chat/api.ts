@@ -1,3 +1,4 @@
+import { pendingSend, storeSend, ReceiptPending } from './utils/outbox';
 import { acknowledgeSubmission, beginSubmission } from './utils/submission';
 import type {
   ChatInputKindDto,
@@ -101,6 +102,26 @@ export function clearChatSessionsCache() {
   chatSessionListRequestCache.clear();
 }
 
+export async function findReceipt(
+  session: string,
+  id: string,
+  signal?: AbortSignal,
+) {
+  const path =
+    '/api/chat-sessions/s/' +
+    encodeURIComponent(session) +
+    '/messages/receipts/' +
+    encodeURIComponent(id);
+  try {
+    const r = await requestJson<ChatSessionSendResponseDto>(path, {
+      signal,
+      timeoutMs: 2500,
+    });
+    return r.accepted && r.request_id ? r : undefined;
+  } catch (error) {
+    return (error as { status?: number })?.status === 404 ? null : undefined;
+  }
+}
 export const chatSessionsApi = {
   readListSnapshot: chatSessionListRequestCache.peek,
   list: () =>
@@ -233,12 +254,31 @@ export const chatSessionsApi = {
       };
     }
 
-    const submissionId = await beginSubmission(
-      requestOptions?.userId,
-      sessionId,
-      JSON.stringify(body),
-    );
-    if (submissionId) body.submission_id = submissionId;
+    const owner = requestOptions?.userId;
+    const before = pendingSend(owner, sessionId);
+    if (
+      before &&
+      (before.content !== content ||
+        JSON.stringify(before.options) !== JSON.stringify(options))
+    )
+      throw new ReceiptPending();
+    const submissionId =
+      before?.id ??
+      (await beginSubmission(
+        requestOptions?.userId,
+        sessionId,
+        JSON.stringify(body),
+      ));
+    if (submissionId) {
+      body.submission_id = submissionId;
+      if (owner)
+        storeSend(owner, sessionId, {
+          id: submissionId,
+          content,
+          options,
+          created: before?.created ?? Date.now(),
+        });
+    }
     const fetchOptions: Parameters<typeof requestJson>[1] = {
       method: 'POST',
       body: JSON.stringify(body),
@@ -248,7 +288,7 @@ export const chatSessionsApi = {
       },
       // 纵深防御兜底，不是本次卡死场景的根因修复——正常情况下这个请求会很快
       // 返回（后端排队即提前 accept），真正长时间无响应更可能是连接层面异常。
-      timeoutMs: 90_000,
+      timeoutMs: 15_000,
     };
 
     if (requestOptions?.signal) {
@@ -258,6 +298,19 @@ export const chatSessionsApi = {
     const path = `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/messages`;
     const clear = () =>
       acknowledgeSubmission(requestOptions?.userId, sessionId, submissionId);
+    if (before) {
+      // An explicit retry may POST only the same id, and only after a negative receipt.
+      const receipt = await findReceipt(
+        sessionId,
+        before.id,
+        requestOptions?.signal,
+      );
+      if (receipt) {
+        clear();
+        return receipt;
+      }
+      if (receipt === undefined) throw new ReceiptPending();
+    }
     try {
       const received = await requestJson<ChatSessionSendResponseDto>(
         path,
@@ -273,15 +326,20 @@ export const chatSessionsApi = {
         !requestOptions?.signal?.aborted &&
         (!status || status >= 500)
       ) {
-        // Only look up the existing submission when acknowledgement was lost.
-        const receipt = await requestJson<ChatSessionSendResponseDto>(
-          path + '/receipts/' + submissionId,
-          { signal: requestOptions?.signal, timeoutMs: 5000 },
-        ).catch(() => null);
-        if (receipt?.accepted && receipt.request_id) {
-          clear();
-          return receipt;
+        for (const wait of [0, 400, 1200]) {
+          if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+          if (requestOptions?.signal?.aborted) break;
+          const receipt = await findReceipt(
+            sessionId,
+            submissionId,
+            requestOptions?.signal,
+          );
+          if (receipt) {
+            clear();
+            return receipt;
+          }
         }
+        if (owner) throw new ReceiptPending();
       }
       throw error;
     } finally {

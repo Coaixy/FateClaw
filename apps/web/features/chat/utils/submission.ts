@@ -1,5 +1,4 @@
-// The server owns the actual message. The tab only needs a receipt key and
-// a digest to distinguish a retry from the user's next deliberate message.
+import { clearSend } from './outbox';
 type Pending = { id: string; digest: string; created: number };
 const pending = new Map<string, Pending>();
 function read(key: string) {
@@ -20,6 +19,7 @@ export function acknowledgeSubmission(
   id: string | undefined,
 ) {
   if (!user || !id) return;
+  clearSend(user, session, id);
   const key = keyFor(user, session);
   if (read(key)?.id !== id) return;
   pending.delete(key);

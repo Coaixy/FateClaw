@@ -17,6 +17,7 @@ import {
   type ChatSessionStreamEvent,
   type Message,
 } from '../api';
+import { ReceiptPending } from '../utils/outbox';
 import { acknowledgeSubmission } from '../utils/submission';
 import { replayCursor, type TurnEvent } from '../utils/turn-replay';
 import { openChatStream } from '../utils/chat-stream';
@@ -1550,6 +1551,19 @@ export function useChatMessages({
           return true;
         } catch (error) {
           finishAdmission();
+          if (error instanceof ReceiptPending) {
+            if (isCurrentOperation()) {
+              submissionBoundaryRef.current = null;
+              updateAwaitingRefresh(false);
+              updateProcessing(false);
+              setMessages((previous) =>
+                previous.filter((row) => row.id !== optimisticUser.id),
+              );
+              transitionRun(sessionId, 'idle', null);
+            }
+            // The recovery panel owns this exact envelope, including a pasted board.
+            return true;
+          }
           if (!isCurrentOperation())
             return isRecoverableChatSendInterruption(error);
           if (abortController.signal.aborted) {

@@ -58,7 +58,9 @@ import {
 import { renderPastedBoardContext } from './pasted-board-context';
 import { Welcome } from './letfate-landscape';
 import { Button, IconButton } from '@fateclaw/chat-ui/ui';
-import { type ChatSession } from '@/features/chat/api';
+import { type ChatSession, findReceipt } from '@/features/chat/api';
+import { usePendingSend, clearSend } from '@/features/chat/utils/outbox';
+import { acknowledgeSubmission } from '@/features/chat/utils/submission';
 import { useChatMessages } from '@/features/chat/hooks/use-chat-messages';
 import {
   useChatDraft,
@@ -378,6 +380,21 @@ export function AiChatWorkspace() {
     createSession: createSessionWithDraft,
     touchSession,
   });
+  const pendingSend = usePendingSend(user?.id, selectedSession);
+  const awaitingReceipt = !!pendingSend && !chatMessages.sending;
+  const refreshChat = chatMessages.refreshMessages;
+  useEffect(() => {
+    if (!user?.id || !awaitingReceipt || !pendingSend) return;
+    const controller = new AbortController();
+    void findReceipt(selectedSession, pendingSend.id, controller.signal).then(
+      (receipt) => {
+        if (!receipt || controller.signal.aborted) return;
+        acknowledgeSubmission(user.id, selectedSession, pendingSend.id);
+        void refreshChat();
+      },
+    );
+    return () => controller.abort();
+  }, [awaitingReceipt, pendingSend, user?.id, selectedSession, refreshChat]);
   const selectedSessionInfo = sessions.find(
     (entry) => entry.id === selectedSession,
   );
@@ -543,6 +560,7 @@ export function AiChatWorkspace() {
       let responding = Boolean(answer);
       if (
         !text ||
+        awaitingReceipt ||
         chatMessages.sending ||
         pendingPreview ||
         !selectedSessionMessagesLoaded
@@ -605,6 +623,7 @@ export function AiChatWorkspace() {
     },
     [
       chatAvailable,
+      awaitingReceipt,
       chatMessages,
       selectedSessionMessagesLoaded,
       pendingPreview,
@@ -1013,7 +1032,9 @@ export function AiChatWorkspace() {
           <IconButton
             label={t('letfate.tools')}
             aria-haspopup="dialog"
-            disabled={pastedBoardDisabled || Boolean(pendingPreview)}
+            disabled={
+              awaitingReceipt || pastedBoardDisabled || Boolean(pendingPreview)
+            }
             onClick={() =>
               selectedSession ? openCurrentSessionPaipan() : openPreChatPaipan()
             }
@@ -1027,6 +1048,7 @@ export function AiChatWorkspace() {
       hasMessages={!showCenteredComposer}
       modelControl={modelControl}
       sendDisabled={
+        awaitingReceipt ||
         selectedBoard === null ||
         !selectedSessionMessagesLoaded ||
         service.blocked ||
@@ -1145,6 +1167,55 @@ export function AiChatWorkspace() {
             select={onSelectBoard}
             close={() => setChoosing(false)}
           />
+        )}
+        {awaitingReceipt && pendingSend && user && (
+          <section className="lf-clarify" aria-label="核对发送状态">
+            <strong>尚未确认收到消息</strong>
+            <p className="line-clamp-2 break-all">{pendingSend.content}</p>
+            <div className="lf-recover">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  clearSend(user.id, selectedSession, pendingSend.id);
+                  const o = pendingSend.options;
+                  if (o?.inputKind === 'user_pasted_board') {
+                    dispatchPastedBoard({
+                      type: 'close',
+                      retained: o.pastedBoard,
+                    });
+                    dispatchPastedBoard({
+                      type: 'open',
+                      draft: o.pastedBoard.content,
+                      source: 'composer',
+                    });
+                  } else {
+                    if (o?.selectedBoardMessageId)
+                      setBoard({ id: o.selectedBoardMessageId, title: '原盘' });
+                    setInput((current) =>
+                      current && current !== pendingSend.content
+                        ? pendingSend.content + '\n\n' + current
+                        : pendingSend.content,
+                    );
+                  }
+                }}
+              >
+                取回原文
+              </Button>
+              <Button
+                type="button"
+                disabled={service.blocked || !selectedSessionMessagesLoaded}
+                onClick={() =>
+                  void chatMessages.sendMessageWithOptions(
+                    pendingSend.content,
+                    pendingSend.options,
+                  )
+                }
+              >
+                核对并重试
+              </Button>
+            </div>
+          </section>
         )}
         {pendingPreview && (
           <div className="lf-recover">
