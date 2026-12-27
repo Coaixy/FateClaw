@@ -653,6 +653,37 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     );
     await finish(row);
   });
+  it('waives conflicting marked assertions without delivering them and retains the exact original for a retry', async () => {
+    user = 'fact-' + randomUUID();
+    await db.query(
+      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
+      [user],
+    );
+    await open(user);
+    const castTurn = await receive('六爻');
+    const board = await cast(castTurn);
+    await finish(castTurn);
+    const row = await receive('解读', {
+      selectedBoardMessageId: board.sourceMessageId,
+    });
+    await charge(row);
+    const result = await finish(row, {
+      ...answer('本卦为**风雷益**。'),
+      metadata: {
+        reading: { format: 'ink-v1', boardMessageId: board.sourceMessageId },
+      },
+    });
+    expect(result.outcome).toBe('fact_conflict');
+    expect(result.result?.metadata).toMatchObject({
+      billing_status: 'waived',
+      fact_field: '本卦',
+      retry_board_message_id: board.sourceMessageId,
+    });
+    expect(
+      (await readTurn(user, session, row.request_id))?.message?.content,
+    ).not.toContain('风雷益');
+    expect(await wallet()).toEqual([]);
+  });
   example('R02', async ([text]) => {
     const row = await receive(text);
     const host = createHost(row, new AbortController());

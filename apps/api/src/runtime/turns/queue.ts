@@ -1,5 +1,8 @@
 import {
   hasToolMarkup,
+  checkChartClaims,
+  CHART_CONFLICT_MESSAGE,
+  type ReadingSource,
   INVALID_OUTPUT_MESSAGE,
 } from '@fateclaw/contracts/chat';
 import { randomUUID } from 'node:crypto';
@@ -133,6 +136,7 @@ export type FailureReason =
   | 'context_limit'
   | 'budget'
   | 'invalid_chart'
+  | 'fact_conflict'
   | 'invalid_output';
 const failureMessages: Record<FailureReason | 'user_stop', string> = {
   interrupted: '这次解读中途断开，已保存的盘面仍可使用。本次不扣积分。',
@@ -144,6 +148,7 @@ const failureMessages: Record<FailureReason | 'user_stop', string> = {
   budget: '本轮预计用量超出可用余额或单轮上限，已停止解读。本次不扣积分。',
   invalid_chart: '这次没有生成新盘，请检查排盘信息后再试。本次不扣积分。',
   invalid_output: INVALID_OUTPUT_MESSAGE,
+  fact_conflict: CHART_CONFLICT_MESSAGE,
   user_stop: '已停止回复。',
 };
 
@@ -172,6 +177,16 @@ export async function commitResult(
       answer?.publicReasonCode === 'invalid_output' ||
       hasToolMarkup(answer?.text ?? '') ||
       answer?.assistantMessages?.some(hasToolMarkup);
+    const evidence = answer?.metadata as
+      { reading?: ReadingSource; fact_field?: string } | undefined;
+    const conflict =
+      answer?.publicReasonCode === 'fact_conflict' ||
+      (answer?.status === 'success' &&
+        checkChartClaims(
+          answer.text ?? '',
+          evidence?.reading,
+          row.input.sessionBoardContexts ?? [],
+        ));
     const outcome = lock.cancel_requested_at
       ? lock.stopped === 'true'
         ? 'user_stop'
@@ -180,11 +195,13 @@ export async function commitResult(
         ? 'timeout'
         : malformed
           ? 'invalid_output'
-          : answer?.status === 'success'
-            ? 'success'
-            : answer?.publicReasonCode === 'invalid_chart'
-              ? 'invalid_chart'
-              : reason;
+          : conflict
+            ? 'fact_conflict'
+            : answer?.status === 'success'
+              ? 'success'
+              : answer?.publicReasonCode === 'invalid_chart'
+                ? 'invalid_chart'
+                : reason;
     // A dispatch without a receipt is not evidence of no spend. It remains
     // visible for provider reconciliation and must never initiate a replay.
     await db.query(
@@ -232,6 +249,14 @@ export async function commitResult(
       usage,
       metadata: {
         ...(ok ? (answer?.metadata as object) : {}),
+        ...(outcome === 'fact_conflict'
+          ? {
+              fact_field:
+                typeof conflict === 'object'
+                  ? conflict.field
+                  : evidence?.fact_field,
+            }
+          : {}),
         ...(!ok && lock.original
           ? { retry_board_message_id: lock.original }
           : {}),

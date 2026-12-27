@@ -35,6 +35,10 @@ import {
 import { createTurnProvider } from '#agent/pi-runtime/connection';
 import { createPiCustomTools } from '#agent/pi-runtime/tools';
 import { soulToolsAvailable } from '#agent/pi-runtime/tools/soul-tool';
+import {
+  checkChartClaims,
+  CHART_CONFLICT_MESSAGE,
+} from '@fateclaw/contracts/chat';
 import { fitTurnHistory } from '#agent/pi-runtime/turn-history';
 import { turnReads } from '#agent/pi-runtime/turn-reads';
 import { prepareTurnBoard } from '#agent/pi-runtime/turn-board';
@@ -94,10 +98,10 @@ export function turnEvents(
     const selected = boards
       .filter((b) => b.selectedByUser)
       .map((b) => b.sourceMessageId);
-    if (selected.length === 2) for (const id of selected) candidates.add(id);
+    for (const id of selected) candidates.add(id);
     for (const b of board?.drawn ?? []) candidates.add(b.sourceMessageId);
     if (board?.created) candidates.add(board.created.sourceMessageId);
-    if (selected.length !== 2 && !turn.newChartPair)
+    if (!selected.length && !turn.newChartPair && !board?.created)
       for (const id of reads) candidates.add(id);
     if (!candidates.size && current?.source === 'official_paipan')
       candidates.add(current.sourceMessageId);
@@ -139,6 +143,19 @@ export function turnEvents(
       }),
     );
   };
+  // Assertions may cross arbitrary token boundaries. An official chart
+  // response is released only after the complete assertion can be checked.
+  const sources = () => [
+    ...boards,
+    ...(board?.drawn ?? (board?.created ? [board.created] : [])),
+  ];
+  const check = (text: string) => checkChartClaims(text, reading(), sources());
+  const missingChart = () =>
+    (turn.newChartPair && (board?.drawn?.length ?? 0) < 2) ||
+    ((turn.formChart || turn.chartMode === 'new') && !board?.created);
+  const guarded = () =>
+    !!missingChart() ||
+    sources().some((b) => b.artifactData && b.source === 'official_paipan');
   function publishText(delta: string) {
     if (!delta || board?.failed) return;
     snapshot += delta;
@@ -177,8 +194,10 @@ export function turnEvents(
           action('consider_answer', 'analysis-' + index, 'completed');
           considering = false;
         }
-        if (chunk.type === 'text_delta' && chunk.delta)
-          publishText(output.push(chunk.delta));
+        if (chunk.type === 'text_delta' && chunk.delta) {
+          const part = output.push(chunk.delta);
+          if (!guarded()) publishText(part);
+        }
         break;
       }
       case 'turn_end': {
@@ -193,7 +212,16 @@ export function turnEvents(
             .map((x) => x.text)
             .join('');
           if (board?.failed || output.invalid || hasToolMarkup(text)) break;
-          publishText(output.finish());
+          if (guarded()) {
+            output.finish();
+            if (
+              missingChart() ||
+              check(text) ||
+              event.message.content.some((x) => x.type === 'toolCall')
+            )
+              break;
+            publishText(text);
+          } else publishText(output.finish());
           if (
             text.trim() &&
             !event.message.content.some((x) => x.type === 'toolCall')
@@ -263,11 +291,16 @@ export function turnEvents(
     emit,
     close: stream.close,
     reading,
+    check,
+    missingChart,
     invalidOutput: () => output.invalid,
   };
 }
 
 export const runSharedTurn: RunSharedTurn = async (turn, host) => {
+  // A direct selection scopes both the prompt and the board reader.
+  const selected = turn.sessionBoardContexts?.filter((b) => b.selectedByUser);
+  if (selected?.length) turn = { ...turn, sessionBoardContexts: selected };
   const {
     requestId,
     executionId,
@@ -295,12 +328,8 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
   scope.requestId = requestId;
   scope.shared = true;
   const board = prepareTurnBoard(turn, host);
-  const { emit, close, invalidOutput, reading } = turnEvents(
-    turn,
-    host,
-    usage,
-    board,
-  );
+  const { emit, close, invalidOutput, reading, check, missingChart } =
+    turnEvents(turn, host, usage, board);
   const excerpts: RequestMemoryExcerpts = new Map();
   const referenced = new Map<
     string,
@@ -542,12 +571,19 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
         usage,
       };
     }
+    const conflict = !question && check(text);
+    if (conflict)
+      return {
+        ...base,
+        status: 'error',
+        publicReasonCode: 'fact_conflict',
+        text: CHART_CONFLICT_MESSAGE,
+        usage,
+        metadata: { fact_field: conflict.field, reading: reading() },
+      };
     // A failed create is not a delivered chart. A genuine question card
     // may still ask for a missing field, otherwise waive this turn.
-    if (
-      (board.failed || (turn.newChartPair && board.drawn?.length === 1)) &&
-      !question
-    )
+    if ((board.failed || missingChart()) && !question)
       return {
         ...base,
         status: 'error',

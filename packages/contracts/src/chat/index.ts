@@ -12,6 +12,11 @@ export {
   formatChartAnswer,
   type QuestionField,
 } from './form-fields.js';
+export {
+  checkChartClaims,
+  CHART_CONFLICT_MESSAGE,
+  type ChartConflict,
+} from './fact-check.js';
 export type { ReadingSource } from './stream.js';
 export {
   questionPath,

@@ -666,3 +666,59 @@ it('does not resubmit a known structured answer with changed punctuation', () =>
     questionBlockReason(t, undefined, [{ title: '提供日期 ?', options: [] }]),
   ).toContain('已经回答');
 });
+
+it('does not stream a split conflicting palace claim or retain it as an assistant message', () => {
+  const { host } = signals();
+  const t = turn('值使');
+  t.sessionBoardContexts = [
+    {
+      source: 'official_paipan',
+      skill: 'qimen-paipan',
+      sourceMessageId: 'q',
+      promptText: '开门在坎',
+      isCurrent: true,
+      artifactData: { 值符值使: { 值使门宫: ['开', '坎'] } },
+    },
+  ];
+  const events = turnEvents(t, host, {
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+  });
+  for (const delta of ['值使在**', '兑七宫**。'])
+    events.emit({
+      type: 'message_update',
+      assistantMessageEvent: { type: 'text_delta', delta },
+    } as AgentEvent);
+  events.emit({
+    type: 'turn_end',
+    message: {
+      role: 'assistant',
+      content: [{ type: 'text', text: '值使在**兑七宫**。' }],
+    },
+  } as AgentEvent);
+  expect(events.check('值使在**兑七宫**。')?.field).toBe('值使');
+  events.close();
+  expect(JSON.stringify(host.publish.mock.calls)).not.toContain('兑七宫');
+});
+
+it('withholds assertions about a requested new chart without a receipt', () => {
+  const { host } = signals();
+  const t = turn('起一张盘');
+  t.chartMode = 'new';
+  const events = turnEvents(t, host, {
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+  });
+  events.emit({
+    type: 'turn_end',
+    message: {
+      role: 'assistant',
+      content: [{ type: 'text', text: '虚构的新盘' }],
+    },
+  } as AgentEvent);
+  expect(events.missingChart()).toBe(true);
+  events.close();
+  expect(JSON.stringify(host.publish.mock.calls)).not.toContain('虚构的新盘');
+});
