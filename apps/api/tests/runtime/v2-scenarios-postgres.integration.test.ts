@@ -1206,6 +1206,51 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(done.outcome).toBe('model_config');
     expect(await wallet()).toEqual([]);
   });
+  it('prioritizes ordinary turns, promotes old complex work, and reserves two live slots across owners', async () => {
+    const send = async (complex: boolean) => {
+      user = 'queue-' + randomUUID();
+      await db.query(
+        'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
+        [user],
+      );
+      await open(user);
+      const result = await sendOwnedChatSessionMessage(user, session, {
+        inputKind: 'normal',
+        content: complex ? '一'.repeat(1201) : '短问题',
+      });
+      if (!result.ok) throw new Error(result.error);
+      return result.data.request_id;
+    };
+    const complex = [];
+    for (let i = 0; i < 7; i++) complex.push(await send(true));
+    const ordinary = await send(false);
+    const first = (await claimTurn())!;
+    expect(first.request_id).toBe(ordinary);
+    expect(first.decision.workClass).toBe('ordinary');
+    await finish(first);
+    const short = await send(false);
+    await db.query(
+      "UPDATE agent_requests SET created_at=now()-interval '16 seconds' WHERE request_id=$1",
+      [complex[0]],
+    );
+    const promoted = (await claimTurn())!;
+    expect(promoted.request_id).toBe(complex[0]);
+    expect(promoted.decision.workClass).toBe('complex');
+    const running = [promoted, (await claimTurn())!];
+    expect(running[1].request_id).toBe(short);
+    for (let i = 0; i < 5; i++) running.push((await claimTurn())!);
+    expect(
+      running.filter((x) => x.decision.workClass === 'complex'),
+    ).toHaveLength(6);
+    expect(await claimTurn()).toBeUndefined();
+    const extra = await send(false);
+    const headroom = (await claimTurn())!;
+    expect(headroom.request_id).toBe(extra);
+    for (const row of [...running, headroom]) await finish(row);
+    const last = (await claimTurn())!;
+    expect(last.decision.workClass).toBe('complex');
+    await finish(last);
+  });
   example('B03', async ([text, again]) => {
     const row = await receive(text);
     await charge(row, 'failure');

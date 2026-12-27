@@ -23,6 +23,7 @@ export interface SharedTurn extends DurableRequest {
   first_attempt_at: Date | null;
   decision: {
     publication: string;
+    workClass?: 'ordinary' | 'complex';
     reason: string;
     matched: string[];
     answered?: boolean;
@@ -36,6 +37,9 @@ export interface SharedTurn extends DurableRequest {
   result: ResponseIpcPayload | null;
 }
 export const MAX_ACTIVE_TURNS = 8;
+// Two slots stay available for short turns. After 15 seconds, oldest-first
+// promotion overrides class and owner preference, within the hard limits.
+export const MAX_COMPLEX_TURNS = 6;
 
 export async function activeRequest(
   sessionId: string,
@@ -84,21 +88,33 @@ export async function claimTurn(): Promise<SharedTurn | undefined> {
       rows: [row],
     } = await db.query<SharedTurn>(
       `WITH busy AS MATERIALIZED (
-   SELECT owner_user_id,count(*) n FROM agent_requests WHERE engine='shared' AND state='running'
+   SELECT owner_user_id,count(*) n,count(*) FILTER(WHERE decision->>'workClass'='complex') heavy
+    FROM agent_requests WHERE engine='shared' AND state='running'
     AND lease_until>now() GROUP BY owner_user_id
+  ), occupancy AS MATERIALIZED (
+    SELECT coalesce(sum(n),0) live,coalesce(sum(heavy),0) heavy,
+     (SELECT count(*) FROM provider_usage WHERE purpose<>'chat' AND attempt_status='dispatching'
+      AND created_at>now()-interval '8 minutes') background FROM busy
   ), candidate AS (
    SELECT a.request_id FROM agent_requests a LEFT JOIN busy b ON b.owner_user_id=a.owner_user_id
+   CROSS JOIN occupancy o
    WHERE a.engine='shared' AND (a.state='queued' OR (a.state='running' AND (a.lease_until IS NULL OR a.lease_until<=now())))
-   AND coalesce(b.n,0)<2 AND coalesce((SELECT sum(n) FROM busy),0)<$1
+   AND coalesce(b.n,0)<2 AND o.live<$1
+   AND (a.cancel_requested_at IS NOT NULL OR a.deadline_at<=now() OR a.first_attempt_at IS NOT NULL OR (
+     o.live+o.background<$1 AND (a.decision->>'workClass' IS DISTINCT FROM 'complex' OR o.heavy+o.background<$4)
+   ))
    ORDER BY (a.cancel_requested_at IS NOT NULL OR a.deadline_at<=now() OR a.first_attempt_at IS NOT NULL) DESC,
-    CASE WHEN a.created_at<now()-interval '30 seconds' THEN 0 ELSE coalesce(b.n,0) END,a.created_at,a.request_id
+    (a.created_at<=now()-interval '15 seconds') DESC,
+    CASE WHEN a.created_at<=now()-interval '15 seconds' THEN 0 ELSE coalesce(b.n,0) END,
+    CASE WHEN a.created_at<=now()-interval '15 seconds' THEN 0 WHEN a.decision->>'workClass'='complex' THEN 1 ELSE 0 END,
+    a.created_at,a.request_id
    FOR UPDATE OF a SKIP LOCKED LIMIT 1
   ) UPDATE agent_requests a SET state='running',execution_epoch=a.execution_epoch+1,
    execution_id=$2,lease_owner=$3,lease_until=now()+interval '60 seconds',
    started_at=coalesce(a.started_at,clock_timestamp()),updated_at=now(),
    metrics=a.metrics||jsonb_build_object('queueMs',floor(extract(epoch FROM (coalesce(a.started_at,clock_timestamp())-a.created_at))*1000))
    FROM candidate c WHERE a.request_id=c.request_id RETURNING a.*`,
-      [MAX_ACTIVE_TURNS, randomUUID(), REQUEST_OWNER],
+      [MAX_ACTIVE_TURNS, randomUUID(), REQUEST_OWNER, MAX_COMPLEX_TURNS],
     );
     return row;
   });

@@ -40,6 +40,7 @@ import { getMemoryRuntimePolicy } from './policy.js';
 import {
   assertMemoryBudgetOpen,
   reserveMemoryBudget,
+  releaseUnsentMemoryBudget,
   settleMemoryBudget,
   type MemoryBudgetReservation,
 } from './budget.js';
@@ -396,6 +397,13 @@ async function budgeted<T extends MemoryModelResult>(
   try {
     result = await run(reservation.id);
   } catch (error) {
+    if (
+      error instanceof MemoryModelError &&
+      error.code === 'MEMORY.CAPACITY_BUSY'
+    ) {
+      await releaseUnsentMemoryBudget(reservation);
+      throw error;
+    }
     await settleMemoryBudget(reservation, {
       purpose,
       modelConfigId:
@@ -1248,13 +1256,18 @@ async function failJob(
       code,
     );
   const budget = code === 'MEMORY.BUDGET_EXHAUSTED';
+  const busy = code === 'MEMORY.CAPACITY_BUSY';
   const retry =
-    !stale && !configuration && (budget || job.attempts < policy.max_attempts);
-  const delay = budget
-    ? Date.parse(
-        `${new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}T00:00:00Z`,
-      ) - Date.now()
-    : Math.min(60_000, 1000 * 2 ** Math.max(0, job.attempts - 1));
+    !stale &&
+    !configuration &&
+    (budget || busy || job.attempts < policy.max_attempts);
+  const delay = busy
+    ? 5000
+    : budget
+      ? Date.parse(
+          `${new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}T00:00:00Z`,
+        ) - Date.now()
+      : Math.min(60_000, 1000 * 2 ** Math.max(0, job.attempts - 1));
   await getDbPool().query(
     `UPDATE memory_jobs SET state=$3,error_code=$4,lease_token=NULL,lease_until=NULL,
      next_attempt_at=clock_timestamp()+$5::int*interval '1 millisecond',
@@ -1266,7 +1279,7 @@ async function failJob(
       stale ? 'skipped' : retry ? 'pending' : 'failed',
       code,
       delay,
-      budget,
+      budget || busy,
     ],
   );
 }

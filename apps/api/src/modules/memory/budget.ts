@@ -162,6 +162,25 @@ async function settleStoredMemoryBudget(
   return true;
 }
 
+// Only release a reservation rejected *before* dispatch. Never turn a lost
+// provider receipt into free usage or reclaim a reservation twice.
+export async function releaseUnsentMemoryBudget(
+  reservation: MemoryBudgetReservation,
+) {
+  await withMemoryTransaction(async (db) => {
+    await db.query(
+      `WITH released AS (
+      DELETE FROM memory_budget_reservations r WHERE r.id=$1 AND r.state='pending'
+        AND NOT EXISTS(SELECT 1 FROM provider_usage WHERE id='memory:'||r.id)
+        AND NOT EXISTS(SELECT 1 FROM memory_usage WHERE id=r.id)
+        RETURNING day,purpose,reserved_tokens
+    ) UPDATE memory_daily_budgets b SET reserved_tokens=greatest(0,b.reserved_tokens-r.reserved_tokens),
+      calls=greatest(0,b.calls-1) FROM released r WHERE b.day=r.day AND b.purpose=r.purpose`,
+      [reservation.id],
+    );
+  });
+}
+
 export async function settleMemoryBudget(
   reservation: MemoryBudgetReservation,
   result: MemoryBudgetSettlement,

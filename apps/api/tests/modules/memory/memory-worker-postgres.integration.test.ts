@@ -898,6 +898,33 @@ describe.skipIf(!connectionString)(
       });
     });
 
+    it('returns a busy background extraction to the queue without a charge, receipt or spent retry', async () => {
+      await turn('我喜欢清晨散步。');
+      const job = await nextJob('extract');
+      const { MemoryModelError } = await import('#modules/memory/model-client');
+      await processMemoryJob(job, policy, {
+        processors: {
+          extract: async () => {
+            throw new MemoryModelError('MEMORY.CAPACITY_BUSY', 'busy');
+          },
+        },
+      });
+      const { rows } = await getDbPool().query(
+        `SELECT state,attempts,error_code,next_attempt_at>now() AS delayed,
+         (SELECT count(*)::int FROM memory_usage WHERE job_id=$1) AS receipts,
+         (SELECT sum(reserved_tokens+used_tokens+calls)::int FROM memory_daily_budgets) AS reserved
+         FROM memory_jobs WHERE id=$1`,
+        [job.id],
+      );
+      expect(rows[0]).toEqual({
+        state: 'pending',
+        attempts: 0,
+        error_code: 'MEMORY.CAPACITY_BUSY',
+        delayed: true,
+        receipts: 0,
+        reserved: 0,
+      });
+    });
     it('reclaims an expired lease, settles its abandoned reservation conservatively, and rejects duplicate old completions', async () => {
       await turn('我喜欢清晨散步。');
       const old = await nextJob('extract');

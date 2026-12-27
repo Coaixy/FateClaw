@@ -346,13 +346,22 @@ export async function runMemoryText(
       );
       signal.throwIfAborted();
       if (args.attemptId && args.purpose === 'memory.extract') {
-        const { startBackgroundAttempt } =
+        const { startBackgroundAttempt, BackgroundBusy } =
           await import('#modules/billing/model-attempts');
-        await startBackgroundAttempt(
-          'memory:' + args.attemptId,
-          connection,
-          'memory',
-        );
+        try {
+          await startBackgroundAttempt(
+            'memory:' + args.attemptId,
+            connection,
+            'memory',
+          );
+        } catch (error) {
+          if (error instanceof BackgroundBusy)
+            throw new MemoryModelError(
+              'MEMORY.CAPACITY_BUSY',
+              '前台会话繁忙，稍后继续。',
+            );
+          throw error;
+        }
         signal.throwIfAborted();
       }
       const result = await (args.runner ?? defaultTextRunner)({

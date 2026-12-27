@@ -331,6 +331,16 @@ export async function freezeTurn(
   };
   return {
     publication,
+    // Decide from the authorized request shape, never by guessing intent from prose.
+    workClass:
+      board ||
+      input.formChart ||
+      input.newChartPair ||
+      input.chartMode === 'new' ||
+      input.inputKind === 'user_pasted_board' ||
+      input.userMessage.length > 1200
+        ? 'complex'
+        : 'ordinary',
     maxChargeCoins: input.maxChargeCoins,
     chartMode: input.chartMode,
     memoryAction: input.memoryAction,

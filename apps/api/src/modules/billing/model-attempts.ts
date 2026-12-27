@@ -4,6 +4,12 @@ import type { PoolClient } from 'pg';
 import { getDbPool } from '#infrastructure/db-pool';
 import { transaction } from '#infrastructure/transaction';
 
+export class BackgroundBusy extends Error {
+  constructor() {
+    super('前台会话正在使用模型，请稍后重试。');
+  }
+}
+
 type BackgroundPurpose = 'preview' | 'memory' | 'health';
 type NodeRef = Pick<RuntimeModelPoolNode, 'modelConfigId'> & {
   revision?: number;
@@ -20,10 +26,18 @@ export async function checkCapacity(
   await db.query(
     "SELECT pg_advisory_xact_lock(hashtext('letfate:provider-capacity'))",
   );
+  // Make foreground claims and background registration see each other even
+  // if both workers wake together. Neither lock is held during provider I/O.
+  if (purpose !== 'chat')
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('letfate:claim'))");
   const {
     rows: [current],
   } = await db.query(
     `SELECT n.revision, n.cooldown_until>now() AS paused,
+    CASE WHEN $3::boolean THEN
+      (SELECT count(*)::int FROM agent_requests WHERE engine='shared' AND
+        (state='queued' OR (state='running' AND lease_until>now())))
+      ELSE 0 END AS foreground,
     (SELECT count(*)::int FROM provider_usage u LEFT JOIN official_model_configs x ON x.id=u.model_id
        WHERE u.attempt_status='dispatching' AND u.created_at>now()-interval '8 minutes'
        AND (u.model_id=m.id OR (nullif(x.api_key_secret_key,'')=m.api_key_secret_key)
@@ -35,13 +49,16 @@ export async function checkCapacity(
     JOIN official_model_pool_settings p ON p.id=n.pool_id
   WHERE n.model_config_id=$1 AND n.pool_id='default' AND m.enabled AND p.enabled
     AND ($2::integer IS NULL OR n.revision=$2) FOR SHARE OF n,m,p`,
-    [node.modelConfigId, node.revision ?? null],
+    [node.modelConfigId, node.revision ?? null, purpose !== 'chat'],
   );
   if (!current) return 'missing';
   if (
     current.paused ||
     current.used >= 8 ||
-    (purpose !== 'chat' && (current.used >= 6 || current.background >= 2))
+    (purpose !== 'chat' &&
+      (current.used >= 6 ||
+        current.background >= 2 ||
+        current.foreground + current.background >= 6))
   )
     return 'busy';
   return { revision: Number(current.revision) };
@@ -59,8 +76,7 @@ export async function startBackgroundAttempt(
     const capacity = await checkCapacity(db, node, purpose);
     if (capacity === 'missing')
       throw new Error('该节点已更改或停用，请刷新后重试。');
-    if (capacity === 'busy')
-      throw new Error('该节点正在处理其他任务，请稍后重试。');
+    if (capacity === 'busy') throw new BackgroundBusy();
     const result = await db.query(
       `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known,attempt_status,model_revision)
     VALUES($1,$2,$3,$4,0,0,false,'dispatching',$5) ON CONFLICT DO NOTHING`,
