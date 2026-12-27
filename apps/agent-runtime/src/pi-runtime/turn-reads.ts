@@ -29,6 +29,7 @@ export function turnReads() {
         'board',
         drawn.map((b) => b.sourceMessageId),
         args.mode ?? '',
+        args.page ?? 1,
         args.index,
         args.sourceMessageId,
         args.skill,

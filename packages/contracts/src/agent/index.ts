@@ -11,6 +11,7 @@ export function agentResultQueue(accountId: string): string {
 }
 
 export interface HistoryMessage {
+  contextPriority?: number;
   role: 'user' | 'assistant';
   content: string;
   timestamp?: string;

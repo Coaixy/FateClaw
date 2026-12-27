@@ -4,7 +4,10 @@ import { createRequestScope } from '#agent/request-scope';
 import type { AgentRuntimeDeps } from '#agent/deps';
 import type { ContainerInput, LlmRuntimeSnapshot } from '#agent/types';
 import type { RequestRuntime } from '#agent/runtime';
-import { createPiSessionContext } from '#agent/pi-runtime/context-layer';
+import {
+  buildSharedMaterials,
+  createPiSessionContext,
+} from '#agent/pi-runtime/context-layer';
 
 const llmRuntime: LlmRuntimeSnapshot = {
   source: 'custom',
@@ -263,4 +266,24 @@ describe('createPiSessionContext', () => {
       ]),
     );
   });
+});
+
+it('bounds unrelated board manifests while retaining a selected source outside the first page', async () => {
+  const input = createInput();
+  input.sessionBoardContexts = Array.from({ length: 80 }, (_, i) => ({
+    source: 'official_paipan',
+    sourceMessageId: 'board-' + i,
+    skill: 'bazi-paipan',
+    promptText: '正文' + i + '。' + '甲'.repeat(900),
+    isCurrent: i === 70,
+    selectedByUser: i === 70,
+  }));
+  const result = await buildSharedMaterials({
+    input,
+    runtime: createRuntime(),
+    soulEditEnabled: false,
+  });
+  expect(result.materials).toContain('正文70。');
+  expect(result.materials).not.toContain('正文69。');
+  expect(result.materials.length).toBeLessThan(6000);
 });

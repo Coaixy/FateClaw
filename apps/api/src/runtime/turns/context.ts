@@ -9,6 +9,7 @@ import { getDbPool } from '#infrastructure/db-pool';
 import type { SharedTurn } from './queue.js';
 
 interface Pair {
+  priority?: number;
   id: string;
   question: string;
   answer: string;
@@ -28,7 +29,18 @@ export function projectHistory(pairs: Pair[], budget = 16000) {
   const history: HistoryMessage[] = [];
   let used = 0;
   const previous: Pair[] = [];
-  for (const pair of pairs) {
+  const retained: Pair[] = [];
+  const compact = (text: string, n: number) =>
+    text.length <= n
+      ? text
+      : text.slice(0, Math.floor(n * 0.65) - 2) +
+        '…' +
+        text.slice(-Math.floor(n * 0.35));
+  // The unanswered form's parent and a cited chart's supporting exchange
+  // win space first. Restore chronology after selection.
+  for (const pair of pairs
+    .slice()
+    .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))) {
     if (hasToolMarkup(pair.answer)) continue;
     let answer = visible(pair.answer),
       question = pair.question.trim();
@@ -51,21 +63,40 @@ export function projectHistory(pairs: Pair[], budget = 16000) {
       if (choice) question = choice.content;
     }
     if (!answer || !question) continue;
-    const size = answer.length + question.length;
-    if (previous.length || used + size > budget || history.length >= 32) {
+    const remaining = budget - used;
+    if (remaining < 48 || retained.length >= 16) {
       previous.push({ ...pair, question, answer });
       continue;
     }
-    used += size;
-    history.unshift(
+    const size = question.length + answer.length;
+    const target = Math.min(
+      remaining,
+      Math.max(800, Math.floor(budget * 0.42)),
+    );
+    if (size > target) {
+      const qSize = Math.min(
+        question.length,
+        Math.max(Math.floor(target * 0.5), target - answer.length),
+      );
+      question = compact(question, qSize);
+      answer = compact(answer, target - question.length);
+    }
+    retained.push({ ...pair, question, answer });
+    used += question.length + answer.length;
+  }
+  for (const pair of retained
+    .reverse()
+    .sort((a, b) => a.asked.getTime() - b.asked.getTime())) {
+    history.push(
       {
         role: 'user',
-        content: question,
+        ...(pair.priority ? { contextPriority: pair.priority } : {}),
+        content: pair.question,
         timestamp: new Date(pair.asked).toISOString(),
       },
       {
         role: 'assistant',
-        content: answer,
+        content: pair.answer,
         timestamp: new Date(pair.answered).toISOString(),
       },
     );
@@ -80,7 +111,8 @@ export function projectHistory(pairs: Pair[], budget = 16000) {
         '\n曾回复 ' +
         visible(p.answer).slice(0, 160),
     )
-    .join('\n');
+    .join('\n')
+    .slice(-Math.max(1, Math.min(3000, Math.floor(budget * 0.2))));
   return { history, summary, covered: previous[0]?.id };
 }
 
@@ -99,10 +131,15 @@ export async function loadTurnHistory(row: SharedTurn) {
     String(scope.bindingRevision ?? 1),
     row.created_at,
     row.request_id,
+    row.input.sessionBoardContexts
+      ?.filter((b) => b.isCurrent || b.selectedByUser)
+      .map((b) => b.sourceMessageId) ?? [],
   ];
   const { rows } = await getDbPool().query<Pair>(
     `
    SELECT f.id,u.content question,f.content answer,u.timestamp asked,f.timestamp answered,
+    CASE WHEN form.answered_by=$10 THEN 2
+      WHEN (a.decision->>'board'=ANY($11::text[]) OR (a.decision->'boards') ?| $11::text[]) THEN 1 ELSE 0 END AS priority,
     form.items,reply.metadata->'question_path' AS selected,reply.content AS reply,parent.items AS parent_items
    FROM agent_requests a JOIN chat_sessions c ON c.id=a.session_id AND c.user_id=a.owner_user_id AND c.account_id=a.account_id
    JOIN messages u ON u.id=a.user_message_id AND u.account_id=c.account_id AND u.session_id=c.id
@@ -126,7 +163,7 @@ export async function loadTurnHistory(row: SharedTurn) {
      (src.snapshot->>'actorKey'=$4 AND src.snapshot->>'ownerUserId'=$2 AND src.snapshot->>'audienceKey'=$5
      AND src.snapshot->>'contextAudience'=$6 AND src.snapshot->>'contextGeneration'=$7
      AND coalesce(src.snapshot->>'bindingRevision','1')=$8))
-   ORDER BY a.created_at DESC,a.request_id LIMIT 64`,
+   ORDER BY priority DESC,a.created_at DESC,a.request_id LIMIT 64`,
     args,
   );
   const { history, summary, covered } = projectHistory(

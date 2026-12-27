@@ -440,6 +440,39 @@ describe('createPiCustomTools', () => {
     ).toEqual(board.artifactData);
   });
 
+  it('pages old boards without renumbering and exposes the remainder of long chart results', async () => {
+    const source = Array.from({ length: 17 }, (_, i) => ({
+      ...createSessionBoardFixtures()[0],
+      sourceMessageId: 'board-' + i,
+      promptText: '中'.repeat(4000) + '尾页',
+    }));
+    const tool = createTools({
+      sessionBoards: source,
+      recordExecution: vi.fn(),
+    }).find((t) => t.name === 'get_session_board')!;
+    const run = async (args: object) =>
+      (
+        await tool.execute(
+          'read',
+          args,
+          undefined,
+          undefined,
+          undefined as never,
+        )
+      ).details;
+    expect(await run({ mode: 'list' })).toMatchObject({
+      total: 17,
+      nextPage: 2,
+    });
+    expect(await run({ mode: 'list', page: 2 })).toMatchObject({
+      boards: expect.arrayContaining([
+        expect.objectContaining({ index: 13, sourceMessageId: 'board-12' }),
+      ]),
+    });
+    expect(await run({ mode: 'detail', index: 13, page: 2 })).toMatchObject({
+      board: { promptText: '尾页', sourceMessageId: 'board-12' },
+    });
+  });
   it('adds one session board tool for listing and reading visible boards', async () => {
     const recordExecution = vi.fn();
     const tools = createTools({
