@@ -43,6 +43,17 @@ export const adminSystemApi = {
       '/api/admin/system-config/model/' + encodeURIComponent(id) + '/key',
       { signal, cache: 'no-store' },
     ),
+  preflightModelSettings: (data: AdminModelSettingsUpdate) =>
+    adminRequest<import('@fateclaw/contracts/model-settings').ModelPreflight>(
+      '/api/admin/system-config/model/preflight',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...data,
+          nodes: data.nodes.map(({ api_key: _, ...node }) => node),
+        }),
+      },
+    ),
   updateModelSettings: (data: AdminModelSettingsUpdate) =>
     adminRequest<AdminSystemConfigOverview>('/api/admin/system-config/model', {
       method: 'PUT',

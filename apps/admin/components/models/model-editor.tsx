@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { ModelPreflightResult } from './model-preflight';
+import type { ModelPreflight } from '@fateclaw/contracts/model-settings';
 import { Cable, Save, Trash2 } from 'lucide-react';
 import {
   admin,
@@ -48,6 +50,14 @@ export function ModelEditor({
         weight: 1,
       },
   );
+  const [checked, review] = useState<{
+    draft: typeof draft;
+    node: NodeInput;
+    remove: boolean;
+    report: ModelPreflight;
+  }>();
+  const current =
+    checked?.draft === draft && checked.node === node ? checked : undefined;
   const savedId = original?.has_secret ? original.id : undefined;
   const [savedKey, setSavedKey] = useState<string | null>(savedId ? null : '');
   const [keyError, setKeyError] = useState('');
@@ -109,6 +119,11 @@ export function ModelEditor({
     setError('');
     setBusy(true);
     try {
+      if (!current || current.remove !== remove || !current.report.ok) {
+        const report = await admin.preflightModelSettings(next);
+        review({ report, draft, node, remove });
+        return;
+      }
       if (
         remove &&
         !(await confirm({
@@ -408,6 +423,7 @@ export function ModelEditor({
             <span role="alert">{error}</span>
           </AdminAlert>
         )}
+        {current && <ModelPreflightResult report={current.report} />}
         <div className="agent-toolbar model-save">
           {original && !original.is_primary ? (
             <button
@@ -417,7 +433,7 @@ export function ModelEditor({
               onClick={() => void save(true)}
             >
               <Trash2 size={15} />
-              移除节点
+              {current?.remove && current.report.ok ? '确认移除' : '预检移除'}
             </button>
           ) : (
             <span />
@@ -436,13 +452,19 @@ export function ModelEditor({
               className="desk-button solid"
               disabled={
                 busy ||
-                !changed ||
+                (current?.report.ok && !current.remove && !changed) ||
                 loadingKey ||
                 (index !== 'pool' && needsKey && !keyValue.trim())
               }
             >
               <Save size={15} />
-              {busy ? '保存中…' : creating ? '创建模型' : '保存'}
+              {busy
+                ? '处理中…'
+                : !current || current.remove || !current.report.ok
+                  ? '检查配置'
+                  : creating
+                    ? '确认创建'
+                    : '确认保存'}
             </button>
           </div>
         </div>

@@ -187,7 +187,7 @@ function renderBoardManifest(
     .join('\n');
 }
 
-function buildSessionBoardContextSection(
+export function buildSessionBoardContextSection(
   input: ContainerInput,
   summarizeHistory = false,
 ): PiContextSection | null {

@@ -1,3 +1,4 @@
+import { preflightModels } from './model-preflight.js';
 import {
   getPlatformModelSettings,
   getPlatformModelRuntimeSettings,
@@ -270,6 +271,18 @@ function normalizeOfficialBaseUrl(value: string | null): string | null {
 export async function saveOfficialModelSettings(
   input: AdminModelSettingsUpdateDto & { actor?: string },
 ): Promise<AdminModelSettingsOverviewDto> {
+  // Check URL syntax first, then run all four request shapes on the server
+  // even when a client bypasses the interactive preview.
+  for (const node of input.nodes) normalizeOfficialBaseUrl(node.base_url);
+  const check = await preflightModels(input.nodes);
+  if (!check.ok)
+    throw new ModelConfigurationError(
+      '没有可容纳以下场景的启用节点，请增大上下文窗口或精简指令。' +
+        check.checks
+          .filter((c) => !c.ok)
+          .map((c) => c.label)
+          .join('、'),
+    );
   const updated = await savePlatformModelConfig({
     poolKey: 'official',
     revision: input.revision,

@@ -1,3 +1,4 @@
+import { preflightModels } from '#modules/system/model-preflight';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -177,6 +178,14 @@ export async function adminSystemRoutes(app: FastifyInstance): Promise<void> {
       return key;
     },
   );
+  app.post('/system-config/model/preflight', async (request, reply) => {
+    const parsed = OfficialModelSettingsSchema.safeParse(request.body);
+    if (!parsed.success)
+      return reply
+        .code(400)
+        .send({ error: parsed.error.issues[0]?.message || '请检查模型配置' });
+    return preflightModels(parsed.data.nodes);
+  });
   app.put('/system-config/model', async (request, reply) => {
     const parsed = OfficialModelSettingsSchema.safeParse(request.body, {
       error: () => '模型配置参数不正确',

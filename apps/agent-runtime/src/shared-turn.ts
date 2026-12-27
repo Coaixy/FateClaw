@@ -53,9 +53,43 @@ import {
 } from '#agent/pi-runtime/answer';
 import type { RequestMemoryExcerpts } from './memory-client.js';
 
+export function allowTurnTool(turn: TurnRequest, tool: { name: string }) {
+  if (tool.name === 'create_paipan' && turn.chartMode === 'read') return false;
+  if (['remember_memory', 'forget_memory', 'update_memory'].includes(tool.name))
+    return tool.name === turn.memoryAction + '_memory';
+  return true;
+}
+
+export function turnInstructions(
+  turn: TurnRequest,
+  materials: string,
+  tools: { name: string; promptGuidelines?: readonly string[] }[],
+  timestamp: number,
+) {
+  const { systemPrompt, prompts } = compileSharedPrompt(turn, {
+    materials,
+    toolNames: tools.map((tool) => tool.name),
+  });
+  return [
+    systemPrompt,
+    ...prompts,
+    currentCastFacts(turn),
+    '当前北京时间为 ' +
+      new Date(timestamp).toLocaleString('zh-CN', {
+        timeZone: 'Asia/Shanghai',
+        hour12: false,
+      }) +
+      '。这是请求时间，用于当前时刻和相对日期，不可用于补全缺失的年份。',
+    ...tools.flatMap((tool) => tool.promptGuidelines ?? []),
+    readingStyle(turn),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+}
+
 export function historyToMessages(
   turn: Pick<TurnRequest, 'history'>,
-  model: Model<Api>,
+  model: Pick<Model<Api>, 'api' | 'provider' | 'id'>,
 ): Message[] {
   return turn.history.map((item) => {
     const timestamp = Date.parse(item.timestamp ?? '') || 0;
@@ -381,21 +415,7 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       memory: host.memory,
       memoryExcerpts: excerpts,
       recordExecution() {},
-    }).filter((tool) => {
-      if (tool.name === 'create_paipan' && turn.chartMode === 'read')
-        return false;
-      if (
-        ['remember_memory', 'forget_memory', 'update_memory'].includes(
-          tool.name,
-        )
-      )
-        return tool.name === turn.memoryAction + '_memory';
-      return true;
-    });
-    const { systemPrompt, prompts } = compileSharedPrompt(turn, {
-      materials: ctx.materials,
-      toolNames: tools.map((tool) => tool.name),
-    });
+    }).filter((tool) => allowTurnTool(turn, tool));
     let question: string | undefined, items: ChatQuestion[] | undefined;
     let operations = 0,
       steps = 0,
@@ -425,21 +445,12 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       items = q;
     });
     const timestamp = turn.acceptedAtMs ?? Date.now();
-    const instructions = [
-      systemPrompt,
-      ...prompts,
-      currentCastFacts(turn),
-      '当前北京时间为 ' +
-        new Date(timestamp).toLocaleString('zh-CN', {
-          timeZone: 'Asia/Shanghai',
-          hour12: false,
-        }) +
-        '。这是请求时间，用于当前时刻和相对日期，不可用于补全缺失的年份。',
-      ...tools.flatMap((tool) => tool.promptGuidelines ?? []),
-      readingStyle(turn),
-    ]
-      .filter(Boolean)
-      .join('\n\n');
+    const instructions = turnInstructions(
+      turn,
+      ctx.materials,
+      tools,
+      timestamp,
+    );
     const primary = await createTurnProvider(llmRuntime, sessionId);
     installModelPool(primary, llmRuntime, {
       host,

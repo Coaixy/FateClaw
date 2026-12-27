@@ -134,3 +134,21 @@ export interface RuntimeModelPoolNode {
   baseUrl?: string;
   poolKey?: ModelPoolKey;
 }
+
+export interface ModelCheckNode {
+  name: string;
+  protocol: ModelPiApiDto;
+  window: number;
+  output: number;
+}
+export interface ModelPreflight {
+  profile: number;
+  ok: boolean;
+  checks: Array<{
+    label: string;
+    pairs: number;
+    retained: number;
+    ok: boolean;
+    nodes: Array<ModelCheckNode & { estimated: number; fits: boolean }>;
+  }>;
+}
