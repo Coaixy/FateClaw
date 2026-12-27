@@ -223,7 +223,7 @@ function PassageTable({ data }: { data: LiurenData }) {
   ];
 
   return (
-    <div className="mx-auto grid w-full max-w-[34rem] grid-cols-[repeat(5,minmax(3.1rem,1fr))] items-center gap-x-3 gap-y-1.5 text-center">
+    <div className="mx-auto grid w-full max-w-[34rem] grid-cols-5 items-center gap-x-1 @[360px]/artifact:gap-x-3 gap-y-1.5 text-center">
       {['昼将', '夜将', '六亲', '遁干', '三传'].map((label) => (
         <div
           key={label}
@@ -295,7 +295,7 @@ function CourseTable({ data }: { data: LiurenData }) {
 
   return (
     <div className="mx-auto w-full max-w-[34rem]">
-      <div className="grid grid-cols-[3rem_repeat(4,minmax(3.7rem,1fr))] gap-x-3 gap-y-1.5 text-center">
+      <div className="grid grid-cols-[2.25rem_repeat(4,minmax(0,1fr))] gap-x-1 @[360px]/artifact:grid-cols-[3rem_repeat(4,minmax(0,1fr))] @[360px]/artifact:gap-x-3 gap-y-1.5 text-center">
         {rows.map((row) => (
           <Fragment key={row.label}>
             <div className="text-left text-[12px] font-semibold text-muted @[480px]/artifact:text-[13px]">
