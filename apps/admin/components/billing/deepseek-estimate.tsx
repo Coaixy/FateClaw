@@ -14,7 +14,6 @@ import {
 import { Figures, Segments } from '@/components/ui/workspace';
 import { CostTrend } from './cost-trend';
 import { cny, calls, percent, service, shortDate } from './cost-values';
-export { cny } from './cost-values';
 
 const palette = [
   'var(--jade-rich)',

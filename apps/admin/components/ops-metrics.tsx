@@ -10,7 +10,7 @@ import {
 import { adminRequest } from '@/lib/admin-api';
 import { Figures, PageHeading } from '@/components/ui/workspace';
 import { AdminAlert, AdminLoadingState } from '@/components/ui/admin-states';
-import { cny } from './billing/deepseek-estimate';
+import { cny } from './billing/cost-values';
 type Metrics = {
   estimate: { total: number | null };
   turns: number;
@@ -99,7 +99,7 @@ export function OpsMetrics() {
               {
                 label: '每轮预估成本',
                 icon: ReceiptText,
-                value: cny(m.avg_turn_cny),
+                value: cny(m.avg_turn_cny, true),
               },
             ]}
           />
@@ -138,7 +138,7 @@ export function OpsMetrics() {
                 总额<b>{cny(m.estimate.total)}</b>
               </span>
               <span>
-                每次调用<b>{cny(m.avg_provider_cost)}</b>
+                每次调用<b>{cny(m.avg_provider_cost, true)}</b>
               </span>
             </div>
           </section>

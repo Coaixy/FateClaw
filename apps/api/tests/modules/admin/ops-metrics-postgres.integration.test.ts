@@ -57,6 +57,7 @@ isolatedDatabase(
       expect(second).not.toHaveProperty('disclaimer');
       expect(second.avg_turn_cny).toBeCloseTo(second.avg_provider_cost! * 2, 7);
       expect((await opsMetrics(7)).first_answers).toBe(1);
+      expect((await opsMetrics(1)).turns).toBe(1);
     });
   },
 );

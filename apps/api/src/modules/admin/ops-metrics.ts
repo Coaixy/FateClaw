@@ -21,15 +21,15 @@ export async function opsMetrics(days: number) {
     CASE WHEN jsonb_typeof(a.metrics->'firstAnswerMs')='number' THEN (a.metrics->>'firstAnswerMs')::float8 END AS first_ms
    FROM agent_requests a WHERE a.engine='shared' AND a.created_at<=now()
  ), turns AS (
-   SELECT * FROM ranked WHERE created_at>=now()-$1::int*interval '1 day'
+   SELECT * FROM ranked WHERE day>=(now() AT TIME ZONE 'Asia/Shanghai')::date-($1::int-1)
  ), first_success AS (
-   SELECT owner_user_id,min(day) AS cohort,min(created_at) AS first_at
+   SELECT owner_user_id,min(day) AS cohort
    FROM ranked WHERE ok GROUP BY owner_user_id
  ), returns AS (
    SELECT f.owner_user_id,f.cohort,bool_or(r.day=f.cohort+1) AS d1,bool_or(r.day=f.cohort+7) AS d7,
       (now() AT TIME ZONE 'Asia/Shanghai')::date-f.cohort AS age
    FROM first_success f JOIN ranked r USING(owner_user_id)
-   WHERE f.first_at>=now()-$1::int*interval '1 day' AND r.ok GROUP BY f.owner_user_id,f.cohort
+   WHERE f.cohort>=(now() AT TIME ZONE 'Asia/Shanghai')::date-($1::int-1) AND r.ok GROUP BY f.owner_user_id,f.cohort
  ), retention AS (
    SELECT count(*) FILTER(WHERE age>1)::int AS eligible_1,count(*) FILTER(WHERE age>1 AND d1)::int AS retained_1,
           count(*) FILTER(WHERE age>7)::int AS eligible_7,count(*) FILTER(WHERE age>7 AND d7)::int AS retained_7 FROM returns
