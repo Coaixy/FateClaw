@@ -617,6 +617,42 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(accept).toHaveBeenCalledOnce();
     expect(await wallet()).toEqual([-0.03]);
   });
+  it('binds a chart form to the stored question and uses its inputs even if the model proposes other values', async () => {
+    user = 'form-' + randomUUID();
+    await db.query(
+      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
+      [user],
+    );
+    await open(user);
+    const prompt = await receive('填写盘面参数');
+    const card = await ask(prompt, [
+      { title: '请填写手动六爻？', field: 'iching-paipan' },
+    ]);
+    const questionAnswers = [
+      {
+        question: 1,
+        options: [],
+        text: JSON.stringify({ method: 'manual', yao: '688878' }),
+      },
+    ];
+    const opts = { ...respond(card.request_id), questionAnswers };
+    expect(
+      (
+        await sendOwnedChatSessionMessage(user, session, {
+          content: '参数不符',
+          inputKind: 'normal',
+          ...opts,
+        })
+      ).ok,
+    ).toBe(false);
+    const row = await receive('六爻 · 方式 手动录入，爻码 688878', opts);
+    expect(row.input.formChart?.input.yao).toBe('688878');
+    const board = await cast(row, { method: 'manual', yao: '786877' });
+    expect((board.artifactData as { yaoString: string }).yaoString).toBe(
+      '688878',
+    );
+    await finish(row);
+  });
   example('R02', async ([text]) => {
     const row = await receive(text);
     const host = createHost(row, new AbortController());

@@ -1,6 +1,10 @@
 'use client';
 
+import { ChartAnswer } from './chart-answer';
+import type { PaipanCatalogItem } from '@/features/paipan/api';
 import {
+  chartField,
+  formatChartAnswer,
   validQuestionNumber,
   type QuestionResponse,
 } from '@fateclaw/contracts/chat';
@@ -88,6 +92,7 @@ function readDraft(raw: string, steps: Step[]): CardDraft {
 
 export function QuestionCard({
   steps,
+  catalog,
   animate = false,
   userId,
   draftId,
@@ -100,6 +105,7 @@ export function QuestionCard({
   followOnMount,
   loggedIn,
 }: {
+  catalog?: PaipanCatalogItem[];
   steps: Step[];
   animate?: boolean;
   userId?: string;
@@ -137,6 +143,13 @@ export function QuestionCard({
   const nextIndex = path[position + 1];
   const more = nextIndex !== undefined;
   const year = step.field === 'year';
+  const dateType =
+    step.field === 'date' || step.field === 'time'
+      ? step.field
+      : step.field === 'datetime'
+        ? 'datetime-local'
+        : undefined;
+  const numeric = year || step.field === 'number' || step.field === 'yao';
   const numbers = step.field === 'numbers';
   const scrolls =
     !step.multiple &&
@@ -167,7 +180,9 @@ export function QuestionCard({
       ? t('questions.invalidNumber')
       : year && answer.text && !ready
         ? t('questions.invalidYear')
-        : '');
+        : step.field && answer.text && !ready
+          ? '请检查该项的格式和取值。'
+          : '');
   const showProgress = path.length > 1;
 
   useLayoutEffect(() => {
@@ -260,7 +275,11 @@ export function QuestionCard({
       ref={panel}
       aria-labelledby={id}
       onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
+        if (
+          !event.currentTarget.contains(event.target as Node) ||
+          event.nativeEvent.isComposing
+        )
+          return;
         if (event.key === 'Escape') {
           event.preventDefault();
           close();
@@ -319,11 +338,44 @@ export function QuestionCard({
       {previous !== undefined && !numbers && (
         <p className="lf-question-prior">
           {t('questions.prior', {
-            answer: answerText(steps[previous], answers[previous]),
+            answer: chartField(steps[previous].field)
+              ? formatChartAnswer(steps[previous].field, answers[previous].text)
+              : answerText(steps[previous], answers[previous]),
           })}
         </p>
       )}
-      {numbers ? (
+      {chartField(step.field) ? (
+        <ChartAnswer
+          key={index}
+          skill={step.field}
+          item={catalog?.find((item) => item.skill === step.field)}
+          value={answer.text}
+          disabled={busy}
+          change={(text) => change({ choices: [], text })}
+        />
+      ) : step.field === 'gender' ? (
+        <div
+          className="flex flex-wrap gap-3"
+          role="radiogroup"
+          aria-labelledby={id}
+        >
+          {['男', '女'].map((value) => (
+            <label
+              key={value}
+              className="flex min-h-11 items-center gap-2 rounded-xl border border-hairline px-4"
+            >
+              <input
+                type="radio"
+                name={id}
+                disabled={busy}
+                checked={answer.text === value}
+                onChange={() => change({ text: value, choices: [] })}
+              />
+              {value}
+            </label>
+          ))}
+        </div>
+      ) : numbers ? (
         <>
           <p className="lf-question-note">{t('questions.numbersHint')}</p>
           <div className="lf-question-numbers">
@@ -408,13 +460,30 @@ export function QuestionCard({
             <PencilLine size={16} aria-hidden="true" />
             <input
               disabled={busy}
+              type={dateType ?? 'text'}
+              min={
+                dateType === 'date'
+                  ? '1900-01-01'
+                  : dateType === 'datetime-local'
+                    ? '1900-01-01T00:00'
+                    : undefined
+              }
+              max={
+                dateType === 'date'
+                  ? '2100-12-31'
+                  : dateType === 'datetime-local'
+                    ? '2100-12-31T23:59'
+                    : undefined
+              }
               value={answer.text}
               ref={custom}
               autoComplete="off"
-              inputMode={year ? 'numeric' : 'text'}
-              maxLength={year ? 4 : 500}
+              inputMode={dateType ? undefined : numeric ? 'numeric' : 'text'}
+              maxLength={
+                year ? 4 : step.field === 'yao' ? 6 : numeric ? 9 : 500
+              }
               placeholder={customLabel}
-              aria-label={customLabel}
+              aria-label={step.field && !year ? step.title : customLabel}
               onChange={(e) =>
                 change({
                   text: e.target.value,

@@ -65,6 +65,8 @@ export function answerText(step: Step, answer?: Answer) {
     .map((i) => step.options[i]?.label)
     .filter(Boolean);
   const text = answer.text.trim();
+  if (step.field && step.field !== 'year')
+    return validQuestionField(step.field, text) ? text : '';
   if (step.field === 'year') {
     const value = (labels[0] || text).normalize('NFKC');
     return validQuestionField('year', value) ? value : '';

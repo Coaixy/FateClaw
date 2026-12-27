@@ -307,3 +307,33 @@ it('focuses the direct reply path without closing or submitting the bound card',
     await unmount();
   }
 });
+
+it('collects a calendar date, civil time and gender with distinct validated controls', async () => {
+  const { inputs, fill, click, go, send, unmount } = await mount(
+    [
+      { title: '出生日期？', field: 'date', options: [] },
+      { title: '出生时间？', field: 'time', options: [] },
+      { title: '性别？', field: 'gender', options: [] },
+    ],
+    true,
+  );
+  try {
+    expect(inputs()[0].type).toBe('date');
+    await fill(inputs()[0], '2026-02-29');
+    expect(go().disabled).toBe(true);
+    await fill(inputs()[0], '2024-02-29');
+    await click(go());
+    expect(inputs()[0].type).toBe('time');
+    await fill(inputs()[0], '00:00');
+    await click(go());
+    await click(inputs()[1]);
+    await click(go());
+    expect(send).toHaveBeenCalledWith(expect.stringContaining('2024-02-29'), [
+      { question: 1, options: [], text: '2024-02-29' },
+      { question: 2, options: [], text: '00:00' },
+      { question: 3, options: [], text: '女' },
+    ]);
+  } finally {
+    await unmount();
+  }
+});

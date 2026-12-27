@@ -1,3 +1,9 @@
+import {
+  chartField,
+  questionChartInput,
+  formatChartAnswer,
+} from './form-fields.js';
+import { validChartDate, chartInputIssue } from './chart-validation.js';
 import type { ChatQuestion } from './questions.js';
 
 /** The model, the saved form, and HTTP answers all use 1-based numbers. */
@@ -97,7 +103,21 @@ export function validQuestionNumber(value: string) {
 export function validQuestionField(
   field: ChatQuestion['field'],
   value: string,
-) {
+): boolean {
+  if (chartField(field)) return !!questionChartInput(field, value);
+  if (field === 'date')
+    return (
+      validChartDate(value) && value >= '1900-01-01' && value <= '2100-12-31'
+    );
+  if (field === 'time') return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+  if (field === 'datetime')
+    return (
+      validQuestionField('date', value.slice(0, 10)) &&
+      !chartInputIssue('', { datetime: value })
+    );
+  if (field === 'gender') return value === '男' || value === '女';
+  if (field === 'number') return validQuestionNumber(value);
+  if (field === 'yao') return /^[6789]{6}$/.test(value);
   if (field === 'numbers') {
     const parts = value.split(' ');
     return parts.length === 3 && parts.every(validQuestionNumber);
@@ -135,7 +155,8 @@ export function resolveQuestionAnswers(
       .join('、');
     if (!text || !validQuestionField(q.field, text)) return;
     values.push(text);
-    parts.push(path.length === 1 ? text : q.title + ' ' + text);
+    const shown = chartField(q.field) ? formatChartAnswer(q.field, text) : text;
+    parts.push(path.length === 1 ? shown : q.title + ' ' + shown);
   }
   return { path, content: parts.join('\n'), values };
 }

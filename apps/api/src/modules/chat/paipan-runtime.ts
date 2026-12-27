@@ -335,7 +335,7 @@ export function startChartCalculators() {
   };
 }
 
-async function executeInternalPaipan(args: {
+export function normalizeChartParameters(args: {
   skill: PaipanRegistryEntry;
   input: Record<string, unknown>;
 }) {
@@ -378,6 +378,13 @@ async function executeInternalPaipan(args: {
       );
     validatedInput.coinTosses = tosses;
   }
+  return validatedInput;
+}
+async function executeInternalPaipan(args: {
+  skill: PaipanRegistryEntry;
+  input: Record<string, unknown>;
+}) {
+  const validatedInput = normalizeChartParameters(args);
   try {
     const chartInput = structuredClone(validatedInput);
     const artifactData = calculators

@@ -25,6 +25,7 @@ export function questionBlockReason(
   created?: TurnBoard['created'],
   questions: ChatQuestion[] = [],
 ) {
+  if (turn.formChart) return '用户已填写完整表单，请直接使用此表单生成盘面。';
   if (created)
     return '本轮排盘已经完成。请使用刚才的结果直接回答，不要重排或再次确认。';
   if (hasSelection(turn)) return '用户已选定原盘，请直接使用当前盘面。';
@@ -60,6 +61,11 @@ export function compileSharedPrompt(
     '只在缺少必要信息时用 ask_user 提问。不同路径用 when 设置分支，最多三题。仅在按生辰排命盘的分支询问生辰和性别。已有盘面等用户发来。仅当用户提出宽泛主题且尚未选择路径时，可提供起卦、按生辰排盘、贴已有盘面、直接聊等路径，避免先要求个人资料。不要在正文中罗列待回答的问题或选项，不要让用户选择模型、计价或内部工具。',
     '用户已选择直接聊时，用现有信息直接回答原问题，给出一个具体可用的建议，不列问卷，不在结尾要求补充资料。除非用户主动改变主意，不再推荐起盘或索取生辰。',
     '用户取消起盘且没有其他问题时，只简短确认，例如「好的，这次不排盘。」到此结束。取消起盘仅表示不新建盘面，不代表删除聊天记录或免除本轮费用。不要承诺不留记录、已删除、已退款或免费。',
+    turn.formChart
+      ? '用户已填写并提交 ' +
+        turn.formChart.skill +
+        ' 结构化表单，使用 create_paipan 一次生成。服务端按原表单执行，不能换术数或修改参数。'
+      : '',
     turn.questionReply?.length
       ? '最新用户消息是对上次问题卡的回答。answers 中 title 是先前的题目，answer 是用户实际选择或填写的值。结合原始请求继续操作，已有答案不重问。若选项中标出了具体时间，沿用该时间。'
       : '',

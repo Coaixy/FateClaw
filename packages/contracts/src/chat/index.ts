@@ -6,6 +6,12 @@ import type { TextResponse } from '../common/api.js';
 import type { ChatQuestion } from './questions.js';
 import type { QuestionResponse } from './branches.js';
 import type { ReadingSource } from './stream.js';
+export {
+  chartField,
+  questionChartInput,
+  formatChartAnswer,
+  type QuestionField,
+} from './form-fields.js';
 export type { ReadingSource } from './stream.js';
 export {
   questionPath,

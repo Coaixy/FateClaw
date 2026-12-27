@@ -1017,6 +1017,7 @@ export function AiChatWorkspace() {
         userId={user?.id}
         draftId={JSON.stringify([selectedSession, questionId])}
         animate={questionId === chatMessages.liveRequestId}
+        catalog={paipanCatalogState.items}
         steps={questions}
         followOnMount={chatMessages.followingLatest}
         disabled={authLoading || Boolean(chatAvailable && service.blocked)}

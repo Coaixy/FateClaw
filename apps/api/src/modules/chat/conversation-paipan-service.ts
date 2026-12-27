@@ -84,7 +84,7 @@ export async function executeConversationPaipan(
           owner.shared
             ? `SELECT created_at, input->>'inputKind'='user_pasted_board'
           OR input->'sessionBoardContexts' @> '[{"selectedByUser":true}]'::jsonb AS read_only,
-          decision->>'boardOrigin'='created' AS created, decision->>'chart' AS chart, input->'newChartPair' AS pair
+          decision->>'boardOrigin'='created' AS created, decision->>'chart' AS chart, input->'newChartPair' AS pair,input->'formChart' AS form
           FROM agent_requests WHERE request_id=$1 AND execution_id=$2`
             : 'SELECT created_at FROM agent_requests WHERE request_id=$1 AND execution_id=$2',
           [request.requestId, request.executionId],
@@ -93,6 +93,7 @@ export async function executeConversationPaipan(
         if (
           !grant ||
           grant.read_only ||
+          (grant.form && grant.form.skill !== operation.skill) ||
           (pair
             ? !pair.includes(operation.skill)
             : grant.created && grant.chart !== operation.skill)
@@ -102,11 +103,9 @@ export async function executeConversationPaipan(
             code: 'PAIPAN.CALL_CONFLICT',
             error: '已有指定或已保存的盘面，请读取原盘。',
           };
-        proposed = chartToolInput(
-          operation.skill,
-          operation.input,
-          grant.created_at,
-        );
+        proposed = grant.form
+          ? grant.form.input
+          : chartToolInput(operation.skill, operation.input, grant.created_at);
       }
       if (owner.charts && !owner.charts.includes(operation.skill))
         return {

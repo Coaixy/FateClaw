@@ -60,6 +60,10 @@ interface PaipanSheetProps {
   catalogLoading: boolean;
   preferenceOwner?: string;
   sessionId?: string;
+  collect?: {
+    initial?: Record<string, unknown>;
+    onInput: (input: Record<string, unknown>) => void;
+  };
   initialSkill?: string | null;
   recovered?: GuestPreview;
   revision?: OriginalBoardDto;
@@ -547,6 +551,7 @@ export function PaipanSheet({
   catalogLoading,
   sessionId,
   preferenceOwner,
+  collect,
   initialSkill,
   recovered,
   revision,
@@ -625,11 +630,19 @@ export function PaipanSheet({
       dispatchSheet({
         type: 'pick',
         item,
-        preferences: readPreferences(preferenceOwner, item),
+        preferences: collect?.initial ?? readPreferences(preferenceOwner, item),
       });
     }
     setAutopick(false);
-  }, [open, catalog, initialSkill, chooseFirst, autopick, preferenceOwner]);
+  }, [
+    open,
+    catalog,
+    initialSkill,
+    chooseFirst,
+    autopick,
+    preferenceOwner,
+    collect,
+  ]);
 
   const handleChange = (path: string[], value: unknown) => {
     dispatchSheet({ type: 'changeDraft', path, value });
@@ -670,6 +683,14 @@ export function PaipanSheet({
       return;
     }
 
+    if (collect) {
+      if (JSON.stringify(submitInput).length > 500) {
+        toast('error', '参数过长，请减少可选参数。');
+        return;
+      }
+      collect.onInput(submitInput);
+      return;
+    }
     dispatchSheet({ type: 'setSubmitting', value: true });
     try {
       const result = await paipanApi.preview({
@@ -904,7 +925,7 @@ export function PaipanSheet({
           loading={sheet.submitting}
           onClick={() => void handlePreview()}
         >
-          {t('letfate.' + action)}
+          {collect ? '带入问题卡' : t('letfate.' + action)}
         </Button>
       )}
     </SheetActions>

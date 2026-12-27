@@ -1,3 +1,8 @@
+import {
+  isQuestionField,
+  chartField,
+  type QuestionField,
+} from './form-fields.js';
 import { validCondition, type QuestionCondition } from './branches.js';
 /** The original Markdown remains readable on older clients and in shared conversations. */
 export interface ChatQuestion {
@@ -6,7 +11,7 @@ export interface ChatQuestion {
   options: { label: string; detail?: string }[];
   multiple?: boolean;
   /** Explicit control requested by ask_user, independent of the title. */
-  field?: 'numbers' | 'year';
+  field?: QuestionField;
   when?: QuestionCondition;
 }
 
@@ -68,7 +73,10 @@ export function nativeChatQuestions(
     const field = item.field === 'text' ? undefined : item.field;
     if (
       field !== undefined &&
-      (!['numbers', 'year'].includes(field) || item.multiple || options.length)
+      (!isQuestionField(field) ||
+        item.multiple ||
+        options.length ||
+        (chartField(field) && result.some((q) => chartField(q.field))))
     )
       return;
     if (

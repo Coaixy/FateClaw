@@ -1,3 +1,7 @@
+import { applyChartClock } from '#modules/chat/chart-input';
+import { getPaipanRegistryEntry } from '#modules/chat/paipan-registry';
+import { normalizeChartParameters } from '#modules/chat/paipan-runtime';
+import { chartField, questionChartInput } from '@fateclaw/contracts/chat';
 import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { LlmRuntimeSnapshot } from '@fateclaw/contracts/agent';
@@ -87,6 +91,7 @@ export async function freezeTurn(
   // outstanding question carries server-verified fields into this turn.
   const rawQuestion = input.messageToPersist.content;
   delete input.questionReply;
+  delete input.formChart;
   if (input.questionId) {
     const claimed = await db.query(
       `UPDATE turn_questions q SET answered_by=$2 FROM agent_requests a
@@ -129,7 +134,49 @@ export async function freezeTurn(
       (!resolved || resolved.content !== rawQuestion)
     )
       throw new SessionBillingConflict('问题卡已变化，请重新确认你的选择。');
+    if (
+      form?.some((q) => q.field && !['numbers', 'year'].includes(q.field)) &&
+      !resolved
+    )
+      throw new SessionBillingConflict('请使用当前问题卡填写有效参数。');
     if (form && resolved) {
+      for (const [i, index] of resolved.path.entries()) {
+        const field = form[index].field;
+        if (!chartField(field)) continue;
+        const skill = getPaipanRegistryEntry(field);
+        const raw = questionChartInput(field, resolved.values[i]);
+        if (
+          !raw ||
+          !skill ||
+          !capabilities.charts.includes(field) ||
+          input.newChartPair ||
+          input.sessionBoardContexts?.some((b) => b.selectedByUser)
+        )
+          throw new SessionBillingConflict('表单不可用，请重新选择排盘方式。');
+        try {
+          const keys = skill.parameters?.properties ?? {};
+          if (
+            Object.keys(raw).some(
+              (k) =>
+                !Object.hasOwn(keys, k) &&
+                !(
+                  k === 'coinTosses' &&
+                  ['iching-paipan', 'jingzhan-paipan'].includes(field)
+                ),
+            )
+          )
+            throw new Error('unknown field');
+          const normalized = normalizeChartParameters({
+            skill,
+            input: applyChartClock(field, raw, new Date()),
+          });
+          input.formChart = { skill: field, input: normalized };
+        } catch {
+          throw new SessionBillingConflict(
+            '排盘参数无效，请检查日期、时间和起盘方式。',
+          );
+        }
+      }
       input.messageToPersist.metadata = {
         ...(input.messageToPersist.metadata as object),
         question_path: resolved.path,

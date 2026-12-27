@@ -180,3 +180,32 @@ describe('conditional question paths', () => {
     },
   );
 });
+
+it.each([
+  'bazi-paipan',
+  'ziwei-paipan',
+  'iching-paipan',
+  'jingzhan-paipan',
+  'qimen-paipan',
+  'liuren-paipan',
+  'meihua-paipan',
+])('accepts a structured, visible %s answer', (field) => {
+  const q = nativeChatQuestions([{ field, title: '填写排盘参数' }])!;
+  const text = JSON.stringify(
+    field === 'bazi-paipan' || field === 'ziwei-paipan'
+      ? { gender: '女', solarDate: '2000-02-29', hour: 22 }
+      : field === 'iching-paipan' || field === 'jingzhan-paipan'
+        ? { method: 'manual', yao: '688878' }
+        : {},
+  );
+  const result = resolveQuestionAnswers(q, [
+    { question: 1, options: [], text },
+  ]);
+  expect(result?.values).toEqual([text]);
+  expect(result?.content).not.toContain('{');
+  expect(
+    resolveQuestionAnswers(q, [
+      { question: 1, options: [], text: '{"datetime":"2026-02-29 12:00"}' },
+    ]),
+  ).toBeUndefined();
+});

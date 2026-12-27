@@ -176,6 +176,7 @@ export interface AgentCapabilities {
 }
 
 export interface AgentRequestData {
+  formChart?: { skill: string; input: Record<string, unknown> };
   skipMemory?: boolean;
   maxChargeCoins?: number;
   newChartPair?: [string, string];

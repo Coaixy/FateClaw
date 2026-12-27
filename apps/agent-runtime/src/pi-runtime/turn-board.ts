@@ -65,6 +65,15 @@ export function prepareTurnBoard(turn: TurnRequest, host: TurnHost): TurnBoard {
           code: 'PAIPAN.SKILL_NOT_ENABLED',
           error: '该排盘方式未启用。',
         };
+      if (turn.formChart) {
+        if (turn.formChart.skill !== operation.skill)
+          return {
+            ok: false,
+            code: 'PAIPAN.CALL_CONFLICT',
+            error: '请使用用户填写的排盘表单。',
+          };
+        operation = { ...operation, input: turn.formChart.input };
+      }
       const pair = turn.newChartPair;
       const slots = pair?.filter((x) => x === operation.skill).length ?? 1;
       if (
