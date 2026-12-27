@@ -559,6 +559,7 @@ function buildSubmitInputForSkill(
     const useCurrentTime = getValueAtPath(input, ['$useCurrentTime']) !== false;
     if (method === 'coins') {
       normalized.method = 'manual';
+      normalized.coinTosses = readTosses(input);
       normalized.yao = readTosses(input).map(lineValue).join('');
     } else if (method !== 'manual') {
       delete normalized.yao;

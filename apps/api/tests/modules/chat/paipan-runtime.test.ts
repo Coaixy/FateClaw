@@ -186,3 +186,36 @@ it.each(['qimen', 'liuren', 'bazi', 'ziwei', 'iching', 'jingzhan', 'meihua'])(
     ).rejects.toMatchObject({ statusCode: 400 });
   },
 );
+
+it('retains actual coin tosses and distinguishes reported inputs that produce the same code', async () => {
+  const run = async (input: Record<string, unknown>) =>
+    (
+      await executeDirectPaipan({
+        accountId: 'web:demo',
+        skillDir: 'iching-paipan',
+        input,
+      })
+    ).skillContextEntry;
+  const coinTosses = Array.from({ length: 6 }, () => [2, 2, 3]);
+  const result = await run({ method: 'manual', yao: '777777', coinTosses });
+  expect(result.output).toContain('电子摇卦');
+  expect(result.artifactData).toMatchObject({
+    castSource: 'coins',
+    method: 'manual',
+    coinTosses,
+  });
+  await expect(
+    run({ method: 'manual', yao: '888888', coinTosses }),
+  ).rejects.toMatchObject({ statusCode: 400 });
+  for (const numbers of [
+    [38, 72, 19],
+    [46, 80, 25],
+  ]) {
+    const entry = await run({ method: 'three', numbers });
+    expect(entry.artifactData).toMatchObject({
+      yaoString: '688878',
+      castNumbers: numbers,
+    });
+    expect(entry.output).toContain(numbers.join('、'));
+  }
+});

@@ -42,6 +42,7 @@ export function hexagramName(raw: unknown) {
 }
 
 const methodNames = {
+  coins: '电子摇卦',
   lueshifa: '略筮法',
   dayan: '大衍法',
   three: '三数起卦',
@@ -90,6 +91,8 @@ export function readHexagram(board?: SessionBoardContext) {
   const data = board.artifactData as
     | {
         method?: string;
+        castSource?: string;
+        castNumbers?: number[];
         yaoString?: string;
         dongYaoCount?: number;
         benGua?: Gua;
@@ -144,7 +147,10 @@ export function readHexagram(board?: SessionBoardContext) {
   );
   if (shi.length !== 1 || ying.length !== 1) return;
   return {
-    method: castMethodName(data.method),
+    method: castMethodName(data.castSource ?? data.method),
+    ...(Array.isArray(data.castNumbers)
+      ? { castNumbers: data.castNumbers }
+      : {}),
     code,
     name,
     changed,
@@ -161,6 +167,9 @@ export function describeHexagram(cast: Hexagram) {
   const { method, code, name, changed, moving, shi, ying, liuyao } = cast;
   return [
     method ? '起卦方式为' + method + '。' : '',
+    cast.castNumbers?.length
+      ? '原始报数为 ' + cast.castNumbers.join('、') + '。'
+      : '',
     '爻码自下而上为 ' + code + '。本卦为' + name + '。',
     // Spell out each verified position. The formatter displays its rows
     // top-down, whereas the compact cast code starts at the bottom.

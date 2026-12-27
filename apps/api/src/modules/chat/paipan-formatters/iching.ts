@@ -1,3 +1,4 @@
+import { castMethodName } from '@fateclaw/contracts/chat';
 import {
   DI_ZHI,
   getWuXingRelation,
@@ -311,7 +312,12 @@ export const formatIchingPaipan: PaipanFormatter = (artifactData) => {
   const moves = movingPositions(benGua);
   const lines: string[] = [];
 
+  const method = castMethodName(root.castSource ?? root.method);
   pushSection(lines, '起卦概要', [
+    method ? `起卦方式：${method}` : undefined,
+    Array.isArray(root.castNumbers)
+      ? '原始报数：' + root.castNumbers.join('、')
+      : undefined,
     formatQueryTime(recordField(root, 'queryTime'))
       ? `起卦时间：${formatQueryTime(recordField(root, 'queryTime'))}`
       : undefined,

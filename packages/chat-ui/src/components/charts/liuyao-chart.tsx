@@ -18,6 +18,8 @@ interface GanZhi {
 
 interface LiuyaoData {
   method?: string;
+  castSource?: string;
+  castNumbers?: number[];
   queryTime?: {
     year: number;
     month: number;
@@ -227,6 +229,8 @@ export default function LiuyaoChart({
   const tuanCi = benGua.tuanCi?.replace(/^彖[︰：:]\s*/, '');
   const meta = [
     castTime(data.queryTime),
+    data.castSource === 'coins' ? '电子摇卦' : undefined,
+    Array.isArray(data.castNumbers) ? data.castNumbers.join(' / ') : undefined,
     method === 'manual' && yaoString
       ? '爻码 ' + yaoString
       : formatMethod(method),

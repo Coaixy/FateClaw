@@ -65,6 +65,7 @@ describe('electronic coin casting', () => {
     expect(helpers.buildSubmitInputForSkill(skill, draft)).toEqual({
       method: 'manual',
       yao: '678978',
+      coinTosses: rolls,
       datetime: draft.datetime,
     });
     expect(

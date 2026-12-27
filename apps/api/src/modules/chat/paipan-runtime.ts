@@ -353,6 +353,31 @@ async function executeInternalPaipan(args: {
     args.input,
     args.skill.parameters,
   );
+  if (
+    ['iching-paipan', 'jingzhan-paipan'].includes(args.skill.dir) &&
+    args.input.coinTosses !== undefined
+  ) {
+    const tosses = args.input.coinTosses;
+    if (
+      validatedInput.method !== 'manual' ||
+      !Array.isArray(tosses) ||
+      tosses.length !== 6 ||
+      !tosses.every(
+        (row, i) =>
+          Array.isArray(row) &&
+          row.length === 3 &&
+          row.every((n) => n === 2 || n === 3) &&
+          row.reduce((a, b) => a + b, 0) ===
+            Number(String(validatedInput.yao)[i]),
+      )
+    )
+      throw new DirectPaipanError(
+        'PAIPAN.PARAM_INVALID',
+        '铜钱结果与爻码不一致，请检查六次摇卦。',
+        400,
+      );
+    validatedInput.coinTosses = tosses;
+  }
   try {
     if (calculators)
       return await calculators.compute(args.skill.dir, validatedInput);

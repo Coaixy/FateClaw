@@ -156,11 +156,15 @@ export const formatJingzhanPaipan: PaipanFormatter = (artifactData) => {
   const benGua = recordField(root, 'benGua');
   const moves = movingPositions(benGua);
   const reading = jingzhanLines(moves);
-  const method = castMethodName(root.method) ?? textField(root, 'method');
+  const method =
+    castMethodName(root.castSource ?? root.method) ?? textField(root, 'method');
   const lines: string[] = [];
 
   pushSection(lines, '起卦概要', [
     method ? `起卦方式：${method}` : undefined,
+    Array.isArray(root.castNumbers)
+      ? '原始报数：' + root.castNumbers.join('、')
+      : undefined,
     formatQueryTime(recordField(root, 'queryTime'))
       ? `起卦时间：${formatQueryTime(recordField(root, 'queryTime'))}`
       : undefined,

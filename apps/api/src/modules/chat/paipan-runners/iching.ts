@@ -31,6 +31,9 @@ interface IchingInput {
 
 export type IchingPaipanResult = PanResult & {
   method: IchingMethod;
+  castSource: IchingMethod | 'coins';
+  coinTosses?: number[][];
+  castNumbers?: number[];
 };
 
 function parseDatetime(value: string | undefined): Date {
@@ -127,6 +130,11 @@ export async function runIchingPaipan(
   return {
     method,
     ...pan,
+    castSource: input.coinTosses ? 'coins' : method,
+    ...(input.coinTosses ? { coinTosses: input.coinTosses as number[][] } : {}),
+    ...(method === 'array' || method === 'three'
+      ? { castNumbers: [...(input.numbers as number[])] }
+      : {}),
     explanation: verse
       ? '一爻动，以本卦动爻爻辞为准。' + verse
       : pan.explanation,

@@ -12,6 +12,8 @@ import { ChartDetails } from './chart-details';
 
 interface JingzhanData {
   method?: string;
+  castSource?: string;
+  castNumbers?: number[];
   benGua: IchingGua;
   zhiGua: IchingGua;
   huGua?: IchingGua;
@@ -163,7 +165,10 @@ export default function JingzhanChart({ data }: { data: JingzhanData }) {
       {method && (
         <div className="px-3 @[480px]/artifact:px-4 py-2 border-b border-hairline-soft bg-surface-soft flex flex-col gap-0.5">
           <div className="text-[11px] @[480px]/artifact:text-xs text-muted">
-            起卦方式　{castMethodName(method) ?? method}
+            起卦方式　{castMethodName(data.castSource ?? method) ?? method}
+            {Array.isArray(data.castNumbers)
+              ? '　' + data.castNumbers.join(' / ')
+              : null}
           </div>
         </div>
       )}
