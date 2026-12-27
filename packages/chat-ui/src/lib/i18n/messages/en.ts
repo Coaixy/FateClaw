@@ -1136,6 +1136,7 @@ export const enMessages = {
     expire: 'The preview expired. Check your inputs before casting again.',
     keep: 'Use in chat',
     ask: 'Ask Shouyi',
+    boardBasis: 'Chart used',
     useBoard: 'Ask about this chart',
     noMatches: 'No matching chats',
     zone: 'UTC+8',

@@ -1,3 +1,5 @@
+import { boardIdentity, type OriginalBoardDto } from '@fateclaw/contracts/chat';
+import { parseStoredSkillContext } from './active-board-context.js';
 import { projectQuestionStatus } from './question-status.js';
 import { prepareMemoryAdmissionScope } from '#modules/memory/repository';
 import { filterSessionContextMessages } from './session-context-access.js';
@@ -87,13 +89,55 @@ export async function listOwnedChatSessionBoards(
       {
         source_message_id: board.sourceMessageId,
         skill: board.skill,
-        title: board.artifactTitle?.trim() || board.skill,
+        ...boardIdentity(board.skill, board.artifactData, board.artifactTitle),
         ...(board.createdAt ? { created_at: board.createdAt } : {}),
       },
     ];
   });
 
   return ok({ boards });
+}
+
+export async function getOwnedOriginalBoard(
+  userId: string,
+  sessionId: string,
+  messageId: string,
+): Promise<ServiceResult<OriginalBoardDto>> {
+  const result = await getOwnedSession(userId, sessionId);
+  if (!result.ok) return fail(404, '原盘不可用');
+  const session = result.data;
+  const row = await getSessionMessageById(
+    session.account_id,
+    session.id,
+    messageId,
+  );
+  if (!row) return fail(404, '原盘不可用');
+  const scope = await prepareMemoryAdmissionScope({
+    ownerUserId: userId,
+    sessionId,
+  });
+  const visible = await filterSessionContextMessages({
+    scope,
+    sessionId,
+    accountId: session.account_id,
+    forInference: true,
+    messages: [row],
+  });
+  const board = buildSessionBoardContexts(visible)[0];
+  if (!board) return fail(404, '原盘不可用');
+  const entry = parseStoredSkillContext(row.tool_context).find(
+    (item) => item.skill === board.skill,
+  );
+  if (!entry) return fail(404, '原盘不可用');
+  return ok({
+    summary: {
+      source_message_id: messageId,
+      skill: board.skill,
+      ...boardIdentity(board.skill, board.artifactData, board.artifactTitle),
+      created_at: board.createdAt,
+    },
+    entry: { ...entry, output: board.promptText },
+  });
 }
 
 export async function getOwnedChatSessionQueryProcessSource(

@@ -241,6 +241,7 @@ async function frame() {
     for (const cb of batch) cb(1);
   });
 }
+const openSource = vi.fn();
 async function render(
   run: (
     host: HTMLElement,
@@ -256,6 +257,7 @@ async function render(
         <I18nProvider locale="zh-CN">
           <AiChatMessageList
             modern
+            onOpenBoard={openSource}
             messages={messages}
             liveRequestId={live ? 'turn' : undefined}
             loading={false}
@@ -282,6 +284,23 @@ async function render(
     host.remove();
   }
 }
+
+it('opens the cited source even if another chart follows or the original page is not loaded', async () => {
+  await render(async (host, show) => {
+    await show([user, chart, { ...chart, id: 'other' }, response('答复')]);
+    const basis = () =>
+      Array.from(host.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('本轮依据'),
+      )!;
+    expect(basis().textContent).toContain('阳四局下');
+    basis().click();
+    expect(openSource).toHaveBeenLastCalledWith('q');
+    await show([user, chart, response('答复', false, 'previous-page')]);
+    expect(basis().textContent).not.toContain('阳四局下');
+    basis().click();
+    expect(openSource).toHaveBeenLastCalledWith('previous-page');
+  });
+});
 
 it('replays only on request and keeps the same board and selected palace across the final swap', async () => {
   await render(async (host, show) => {

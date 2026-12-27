@@ -3,7 +3,10 @@ import { ActionRow, Button } from '@fateclaw/chat-ui/ui';
 import { useState, useEffect } from 'react';
 import { chatSessionsApi } from '@/features/chat/api';
 import { useI18n } from '@/lib/i18n';
-import type { SessionBoardSummaryDto } from '@fateclaw/contracts/chat';
+import {
+  boardLabel,
+  type SessionBoardSummaryDto,
+} from '@fateclaw/contracts/chat';
 
 export function BoardPicker({
   sessionId,
@@ -20,6 +23,7 @@ export function BoardPicker({
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let current = true;
+    setItems(undefined);
     setError('');
     void chatSessionsApi
       .boards(sessionId)
@@ -63,26 +67,37 @@ export function BoardPicker({
           {items.map((item, i) => (
             <li key={item.source_message_id}>
               <ActionRow
-                onClick={() => select(item.source_message_id, item.title)}
+                onClick={() => select(item.source_message_id, boardLabel(item))}
               >
                 <span className="text-muted tabular-nums text-xs mr-2">
                   {i + 1}
                 </span>
-                <span className="truncate">{item.title}</span>
-                {item.created_at && (
-                  <time
-                    className="ml-2 text-muted text-xs"
-                    dateTime={item.created_at}
-                  >
-                    {formatDate(item.created_at, {
-                      year: 'numeric',
-                      month: 'short',
-                      day: 'numeric',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </time>
-                )}
+                <span className="min-w-0 text-left">
+                  <span className="block font-medium">{item.title}</span>
+                  {item.detail && (
+                    <small className="block text-muted">{item.detail}</small>
+                  )}
+                  {item.chart_time ? (
+                    <small className="block text-muted">
+                      {item.chart_time}
+                    </small>
+                  ) : (
+                    item.created_at && (
+                      <time
+                        className="ml-2 text-muted text-xs"
+                        dateTime={item.created_at}
+                      >
+                        {formatDate(item.created_at, {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </time>
+                    )
+                  )}
+                </span>
               </ActionRow>
             </li>
           ))}

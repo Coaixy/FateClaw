@@ -29,6 +29,7 @@ import { getWebChatRuntimeId } from './web-chat-runtime.js';
 export {
   getOwnedChatSessionMessages,
   getOwnedChatSessionQueryProcessSource,
+  getOwnedOriginalBoard,
   listOwnedChatSessionBoards,
 } from './chat-session-history.js';
 export {

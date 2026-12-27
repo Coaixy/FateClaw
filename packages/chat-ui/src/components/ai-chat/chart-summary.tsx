@@ -1,69 +1,52 @@
-import {
-  hexagramName,
-  castMethodName,
-  movingLineNames,
-} from '@fateclaw/contracts/chat';
+import { boardIdentity } from '@fateclaw/contracts/chat';
 import { ChevronRight } from 'lucide-react';
 import { ChartGlyph } from '../ui/chart-glyph';
 
-type Fields = Record<string, unknown>;
-const record = (x: unknown): Fields =>
-  x && typeof x === 'object' && !Array.isArray(x) ? (x as Fields) : {};
-const text = (x: unknown) => (typeof x === 'string' ? x : '');
-export function chartSummary(skill: string, raw: unknown, title: string) {
-  const data = record(raw);
-  const yao = text(data.yaoString);
-  if (
-    (skill === 'iching-paipan' || skill === 'jingzhan-paipan') &&
-    /^[6789]{6}$/.test(yao)
-  ) {
-    const start = hexagramName(data.benGua),
-      end = hexagramName(data.zhiGua);
-    const moving = movingLineNames(yao);
-    const method = castMethodName(data.method);
-    const movement = moving.length ? moving.join('、') + '动' : '静卦';
-    const month = text(record(data.ganZhiMonth).gz);
-    const day = text(record(data.ganZhiDay).gz);
-    const calendar = [
-      month && month + '月',
-      day && day + '日',
-      text(data.dayKong) && '旬空 ' + data.dayKong,
+function calendarDetail(skill: string, raw: unknown) {
+  const d = raw as
+    | {
+        ganZhiMonth?: { gz?: string };
+        ganZhiDay?: { gz?: string };
+        dayKong?: string;
+        干支?: string;
+        值符值使?: { 值符星宫?: string[]; 值使门宫?: string[] };
+      }
+    | undefined;
+  const text = (x: unknown) => (typeof x === 'string' ? x : '');
+  if (skill === 'qimen-paipan') {
+    const pair = (p: unknown) =>
+      Array.isArray(p) && p.length === 2 && p.every(text) ? p.join(' · ') : '';
+    return [
+      text(d?.干支),
+      pair(d?.值符值使?.值符星宫),
+      pair(d?.值符值使?.值使门宫),
     ]
       .filter(Boolean)
-      .join(' ');
-    return {
-      title: start
-        ? end && end !== start
-          ? start + ' → ' + end
-          : start
-        : title,
-      yao,
-      detail: [
-        method,
-        movement,
-        skill === 'iching-paipan' && calendar ? calendar : yao,
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    };
+      .join('　');
   }
-  if (skill === 'qimen-paipan' && text(data.排局)) {
-    const markers = record(data.值符值使);
-    const star = markers.值符星宫,
-      door = markers.值使门宫;
-    const label = (pair: unknown) =>
-      Array.isArray(pair) && pair.length === 2 && pair.every((x) => text(x))
-        ? pair.join(' · ')
-        : '';
-    return {
-      title: [text(data.盘式), text(data.排局)].filter(Boolean).join(' · '),
-      detail: [text(data.干支), label(star), label(door)]
-        .filter(Boolean)
-        .join('　'),
-      yao: '',
-    };
-  }
-  return { title, detail: '', yao: '' };
+  if (skill !== 'iching-paipan') return '';
+  const month = text(d?.ganZhiMonth?.gz),
+    day = text(d?.ganZhiDay?.gz),
+    empty = text(d?.dayKong);
+  return [month && month + '月', day && day + '日', empty && '旬空 ' + empty]
+    .filter(Boolean)
+    .join(' ');
+}
+export function chartSummary(skill: string, raw: unknown, title: string) {
+  const identity = boardIdentity(skill, raw, title);
+  const code = (raw as { yaoString?: unknown } | null)?.yaoString;
+  return {
+    title: identity.title,
+    detail: [
+      identity.detail,
+      calendarDetail(skill, raw) ||
+        (typeof code === 'string' && /^[6789]{6}$/.test(code) ? code : ''),
+      identity.chart_time,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    yao: typeof code === 'string' && /^[6789]{6}$/.test(code) ? code : '',
+  };
 }
 
 export function ChartSummary({

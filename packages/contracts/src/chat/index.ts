@@ -185,7 +185,18 @@ export interface SessionMessageListResponseDto {
   continuation_block_message?: string;
 }
 
+export {
+  boardLabel,
+  boardIdentity,
+  type BoardIdentity,
+} from './board-identity.js';
+export interface OriginalBoardDto {
+  summary: SessionBoardSummaryDto;
+  entry: SkillContextEntryDto;
+}
 export interface SessionBoardSummaryDto {
+  detail?: string;
+  chart_time?: string;
   source_message_id: string;
   skill: string;
   title: string;

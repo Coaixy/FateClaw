@@ -5,6 +5,7 @@ import type {
   QuestionResponse,
   ChatSessionDto,
   ChatSessionStreamTicket,
+  OriginalBoardDto,
   SessionBoardListResponseDto,
   ChatSessionShareResponseDto,
   ChatSessionSendRequestDto,
@@ -209,6 +210,11 @@ export const chatSessionsApi = {
         timeoutMs: 15_000,
       },
     ),
+  board: (sessionId: string, messageId: string) =>
+    requestJson<OriginalBoardDto>(
+      `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/boards/${encodeURIComponent(messageId)}`,
+    ),
+
   boards: (sessionId: string) =>
     requestJson<SessionBoardListResponseDto>(
       `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/boards`,

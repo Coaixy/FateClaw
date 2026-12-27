@@ -1095,6 +1095,7 @@ export const zhCNMessages = {
     expire: '盘面预览已过期，请核对参数后再起盘。',
     keep: '带入对话',
     ask: '问守义',
+    boardBasis: '本轮依据',
     useBoard: '用此盘追问',
     noMatches: '没有找到对话',
     zone: '北京时间',

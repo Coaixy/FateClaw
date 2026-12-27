@@ -45,7 +45,11 @@ import { ArtifactRenderer } from '../chat/artifact-renderer';
 import { ChatLoadingState } from '../chat/chat-loading-state';
 import { CollapsibleMessage } from '../chat/collapsible-message';
 import { MessageFooter } from '../chat/message-footer';
-import type { MessageDto as Message } from '@fateclaw/contracts/chat';
+import {
+  boardIdentity,
+  boardLabel,
+  type MessageDto as Message,
+} from '@fateclaw/contracts/chat';
 import type {
   ToolResultItemDto,
   ToolResultPreviewDto,
@@ -110,6 +114,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   emptyStateMaxWidthClassName,
   readOnly = false,
   modern,
+  onOpenBoard,
   onSelectBoard,
   onRestoreQuestion,
   questionCard,
@@ -137,6 +142,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   emptyStateMaxWidthClassName?: string;
   readOnly?: boolean;
   modern?: boolean;
+  onOpenBoard?: (id: string) => void;
   onSelectBoard?: (id: string, title: string) => void;
   onRestoreQuestion?: (question: string) => void;
   questionCard?: React.ReactNode;
@@ -158,7 +164,8 @@ export const AiChatMessageList = memo(function AiChatMessageList({
         message.tool_context,
       ]),
   );
-  const { visualizationEntries, boards } = useMemo(() => {
+  const { visualizationEntries, boards, labels } = useMemo(() => {
+    const labels = new Map<string, string>();
     const boards = new Map<string, BoardBinding>();
     const entries = new Map<
       string,
@@ -171,6 +178,17 @@ export const AiChatMessageList = memo(function AiChatMessageList({
     ][]) {
       for (const entry of parseToolContext(raw)) {
         if (modern && kind === 'board_result' && !boards.has(id)) {
+          if (PAIPAN_SKILLS.has(entry.skill))
+            labels.set(
+              id,
+              boardLabel(
+                boardIdentity(
+                  entry.skill,
+                  entry.artifactData,
+                  entry.artifactTitle,
+                ),
+              ),
+            );
           const data = boardData(entry);
           if (data) boards.set(id, { id, data, terms: boardTerms(data) });
         }
@@ -179,7 +197,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
         if (artifact) entries.set(artifact.id, entry);
       }
     }
-    return { visualizationEntries: entries, boards };
+    return { visualizationEntries: entries, boards, labels };
   }, [visualizationContexts, modern]);
   const visualizationContext = useMemo(
     () => ({ entries: visualizationEntries, pending: sending }),
@@ -329,6 +347,10 @@ export const AiChatMessageList = memo(function AiChatMessageList({
               <AiChatMessageRow
                 key={row.message.id}
                 message={row.message}
+                basis={labels.get(
+                  row.message.metadata?.reading?.boardMessageId ?? '',
+                )}
+                onOpenBoard={onOpenBoard}
                 board={boards.get(row.message.id)}
                 reference={boards.get(
                   row.message.metadata?.reading?.boardMessageId ?? '',
@@ -557,6 +579,7 @@ function shouldShowWalletRecovery(content: string) {
 interface AiChatMessageRowProps {
   message: QuestionDisplayMessage;
   board?: BoardBinding;
+  basis?: string;
   reference?: BoardBinding;
   sourceUser?: Message;
   live: boolean;
@@ -566,6 +589,7 @@ interface AiChatMessageRowProps {
   readOnly: boolean;
   modern?: boolean;
   hasProcessHeader?: boolean;
+  onOpenBoard?: (id: string) => void;
   onSelectBoard?: (id: string, title: string) => void;
   restoreQuestion?: () => void;
   renderMessageContext?: (message: Message) => React.ReactNode;
@@ -579,6 +603,8 @@ function areMessageRowsEqual(
     previous.message === next.message &&
     previous.live === next.live &&
     previous.board === next.board &&
+    previous.basis === next.basis &&
+    previous.onOpenBoard === next.onOpenBoard &&
     previous.reference === next.reference &&
     previous.sourceUser === next.sourceUser &&
     previous.questionCard === next.questionCard &&
@@ -599,6 +625,7 @@ function areMessageRowsEqual(
 const AiChatMessageRow = memo(function AiChatMessageRow({
   message,
   board,
+  basis,
   reference,
   sourceUser,
   live,
@@ -608,6 +635,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
   readOnly,
   modern,
   hasProcessHeader,
+  onOpenBoard,
   onSelectBoard,
   restoreQuestion,
   renderMessageContext,
@@ -716,7 +744,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
                           // Restore focus before selecting the chart so the input
                           // can request the mobile keyboard in this tap.
                           flushSync(() => setOpenChart(false));
-                          onSelectBoard(message.id, info.title);
+                          onSelectBoard(message.id, boardLabel(info));
                         }}
                       >
                         {t('letfate.useBoard')}
@@ -865,6 +893,22 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
           </div>
         )}
 
+        {modern &&
+          !readOnly &&
+          onOpenBoard &&
+          isFinalMessage &&
+          !isErrorMessage &&
+          messageMetadata?.reading?.boardMessageId && (
+            <button
+              type="button"
+              className="my-1 block max-w-full rounded-lg bg-surface-soft px-3 py-2 text-left text-xs leading-relaxed text-muted hover:text-ink"
+              onClick={() =>
+                onOpenBoard(messageMetadata.reading!.boardMessageId!)
+              }
+            >
+              {t('letfate.boardBasis')} · {basis || t('letfate.original')} ›
+            </button>
+          )}
         {!inlineStep && (
           <div className={modern ? 'lf-reply-meta' : 'contents'}>
             <MessageFooter

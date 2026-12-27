@@ -15,6 +15,7 @@ import {
   listArchivedChatSessionsForOwnedUser,
   listChatSessionsByClientForOwnedUser,
   listChatSessionsForOwnedUser,
+  getOwnedOriginalBoard,
   listOwnedChatSessionBoards,
   renameOwnedChatSession,
   restoreOwnedArchivedChatSession,
@@ -215,6 +216,21 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     }
     return result.data;
   });
+
+  app.get<{ Params: { sessionId: string; messageId: string } }>(
+    '/s/:sessionId/boards/:messageId',
+    async (request, reply) => {
+      await request.requireAuth();
+      const result = await getOwnedOriginalBoard(
+        request.user.userId,
+        request.params.sessionId,
+        request.params.messageId,
+      );
+      if (!result.ok)
+        return reply.code(result.statusCode).send({ error: result.error });
+      return result.data;
+    },
+  );
 
   // GET /api/chat-sessions/s/:sessionId/boards — List selectable board summaries.
   app.get<{

@@ -51,6 +51,7 @@ import {
   clearLoginDraft,
 } from '@/features/chat/login-handoff';
 import { useBoardDraft } from '@/features/chat/hooks/use-board-draft';
+import { OriginalBoard } from './original-board';
 import { BoardPicker } from './board-picker';
 import type { QuestionResponse } from '@fateclaw/contracts/chat';
 import { QuestionCard } from './question-card';
@@ -331,6 +332,7 @@ export function AiChatWorkspace() {
     userId: user?.id,
     sessionId: 'dismissed-question:' + selectedSession,
   });
+  const [original, setOriginal] = useState<string>();
   const [choosing, setChoosing] = useState(false);
   const [reload, setReload] = useState(0);
   const [pendingPreview, setPendingPreview] = useState<string>();
@@ -466,6 +468,7 @@ export function AiChatWorkspace() {
       dispatchPastedBoard({ type: 'close' });
     createdForPaste.current = null;
     previousScope.current = { selectedSession, userId: user?.id };
+    setOriginal(undefined);
     setChoosing(false);
     dispatchPaipanSheetConfig({ type: 'close' });
     dispatchPasteChoice({ type: 'clear' });
@@ -1153,6 +1156,7 @@ export function AiChatWorkspace() {
                 liveRequestId={chatMessages.liveRequestId}
                 newBoardId={newBoardId}
                 renderMessageContext={renderPastedBoardContext}
+                onOpenBoard={setOriginal}
                 onSelectBoard={!continuationBlocked ? onSelectBoard : undefined}
                 messages={displayMessages}
                 questionCard={card}
@@ -1302,6 +1306,7 @@ export function AiChatWorkspace() {
             <Button
               variant="secondary"
               type="button"
+              className="whitespace-normal text-xs leading-relaxed"
               aria-label={t('common.cancel') + ' · ' + selectedBoard.title}
               onClick={() => setBoard(undefined)}
             >
@@ -1330,6 +1335,15 @@ export function AiChatWorkspace() {
           <p className="lf-disclaimer">{t('aiChat.composer.aiDisclaimer')}</p>
         )}
       </ComposerDock>
+      {original && selectedSession && (
+        <OriginalBoard
+          key={JSON.stringify([selectedSession, original])}
+          sessionId={selectedSession}
+          messageId={original}
+          close={() => setOriginal(undefined)}
+          select={!continuationBlocked ? onSelectBoard : undefined}
+        />
+      )}
       {paipanSheetConfig.mode !== null && (
         <PaipanSheet
           open={paipanSheetConfig.mode !== null}

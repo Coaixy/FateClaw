@@ -1095,6 +1095,7 @@ export const zhTWMessages = {
     expire: '盤面預覽已過期，請核對參數後再起盤。',
     keep: '帶入對話',
     ask: '問守義',
+    boardBasis: '本輪依據',
     useBoard: '用此盤追問',
     noMatches: '沒有找到對話',
     zone: '北京時間',

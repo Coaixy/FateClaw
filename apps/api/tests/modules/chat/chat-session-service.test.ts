@@ -239,6 +239,7 @@ import {
   cancelOwnedChatSessionMessage,
   getOwnedChatSessionMessages,
   getSharedChatSessionByShareToken,
+  getOwnedOriginalBoard,
   listOwnedChatSessionBoards,
   restoreOwnedArchivedChatSession,
   sendOwnedChatSessionMessage,
@@ -551,6 +552,29 @@ describe('chat-session-service selected board context', () => {
     );
   });
 
+  it('retrieves a single scoped original even outside the loaded message page', async () => {
+    mockGetSessionMessageById
+      .mockResolvedValueOnce({
+        id: 'old',
+        tool_context: JSON.stringify([
+          { skill: 'user-pasted-board::六爻', output: '原文' },
+        ]),
+      })
+      .mockResolvedValueOnce(undefined);
+    expect(
+      await getOwnedOriginalBoard('user-1', 'session-1', 'old'),
+    ).toMatchObject({
+      ok: true,
+      data: {
+        entry: { output: '原文' },
+        summary: { title: '自贴盘面 · 六爻' },
+      },
+    });
+    expect(
+      await getOwnedOriginalBoard('user-1', 'session-1', 'missing'),
+    ).toMatchObject({ ok: false, statusCode: 404 });
+  });
+
   it('lists unique selectable board summaries newest first without board contents', async () => {
     const oldEntry = {
       skill: 'bazi-paipan',
@@ -589,7 +613,7 @@ describe('chat-session-service selected board context', () => {
           {
             source_message_id: 'board-new',
             skill: 'user-pasted-board::qimen',
-            title: 'user-pasted-board::qimen',
+            title: '自贴盘面 · qimen',
             created_at: '2026-04-26T10:00:00.000Z',
           },
           {
