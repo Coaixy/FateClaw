@@ -1105,6 +1105,8 @@ export const zhCNMessages = {
     expire: '盘面预览已过期，请核对参数后再起盘。',
     keep: '带入对话',
     ask: '问守义',
+    firstBoard: '甲盘',
+    secondBoard: '乙盘',
     boardBasis: '本轮依据',
     useBoard: '用此盘追问',
     noMatches: '没有找到对话',
@@ -1333,6 +1335,7 @@ export const zhCNMessages = {
             lunar_sect2: '农历流派二',
           },
         },
+        decadeCount: { label: '大运步数', placeholder: '11' },
         include: {
           label: '盘面内容',
           description: '默认会返回完整内容，一般不用改。',

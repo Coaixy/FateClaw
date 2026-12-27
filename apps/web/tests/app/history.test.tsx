@@ -27,7 +27,6 @@ vi.mock('@/features/chat/api', () => ({
   chatSessionsApi: {
     readListSnapshot: vi.fn(),
     searchBoards: vi.fn(),
-    matters: vi.fn(),
     list: vi.fn(),
     archived: vi.fn(),
     archive: vi.fn(),
@@ -368,6 +367,7 @@ it('opens the precise original even when the session is outside the current hist
     ],
   });
   await mount();
+  expect(container.textContent).not.toContain('事项');
   await click('盘面');
   expect(container.textContent).toContain('水地比 · 初爻动');
   await act(async () =>
@@ -376,28 +376,4 @@ it('opens the precise original even when the session is outside the current hist
       .click(),
   );
   expect(push).toHaveBeenCalledWith('/ai-chat?sid=past#board=original');
-});
-
-it('keeps later results separate and links to the original reply and chart', async () => {
-  vi.mocked(chatSessionsApi.matters).mockResolvedValue([
-    {
-      title: '复试',
-      request_id: 'req',
-      session_id: 's',
-      reply_id: 'a',
-      board_ids: ['b'],
-      pinned: true,
-      created_at: '2026-03-01T00:00:00Z',
-      question: '问题',
-      answer: '解读',
-      updates: [
-        { id: 'one', content: '局势已变', created_at: '2026-03-02T00:00:00Z' },
-      ],
-    },
-  ]);
-  await mount();
-  await click('事项');
-  expect(container.textContent).toContain('局势已变');
-  expect(container.querySelector('a[href*="receipt=req"]')).toBeTruthy();
-  expect(container.querySelector('a[href*="board=b"]')).toBeTruthy();
 });

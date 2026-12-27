@@ -361,12 +361,52 @@ it('opens the cited source even if another chart follows or the original page is
         b.textContent?.includes('本轮依据'),
       )!;
     expect(basis().textContent).toContain('阳四局下');
+    expect(basis().querySelector('.lf-basis-time')?.textContent).toBe(
+      '2026-12-26 23:30',
+    );
     basis().click();
     expect(openSource).toHaveBeenLastCalledWith('q');
     await show([user, chart, response('答复', false, 'previous-page')]);
     expect(basis().textContent).not.toContain('阳四局下');
     basis().click();
     expect(openSource).toHaveBeenLastCalledWith('previous-page');
+  });
+});
+
+it('keeps compared charts distinct and folds raw usage under the charge', async () => {
+  await render(async (host, show) => {
+    const second = {
+      ...message('second', 'board_result'),
+      tool_context: JSON.stringify([
+        { skill: 'jingzhan-paipan', artifactData: gua(), output: '排盘' },
+      ]),
+    };
+    const reply = response('答复');
+    reply.metadata = {
+      ...reply.metadata,
+      outcome: 'success',
+      reading: { format: 'ink-v1', boardMessageIds: ['q', 'second'] },
+      actual_charge_coins: 0.2,
+      duration_ms: 42000,
+      usage: { promptTokens: 41259, completionTokens: 4275 },
+    };
+    await show([user, chart, second, reply]);
+    const references = host.querySelectorAll<HTMLButtonElement>('.lf-basis');
+    expect(references).toHaveLength(2);
+    expect(references[0].textContent).toMatch(/甲盘.*阳四局下/);
+    expect(references[1].textContent).toMatch(/乙盘.*经占/);
+    expect(references[1].querySelectorAll('.lf-symbol i')).toHaveLength(6);
+    references[1].click();
+    expect(openSource).toHaveBeenLastCalledWith('second');
+    const usage = host.querySelector<HTMLDetailsElement>('.lf-usage')!;
+    expect(usage.open).toBe(false);
+    const summary = usage.querySelector('summary')!;
+    expect(summary.textContent).toMatch(/42s.*0.20/);
+    expect(summary.textContent).not.toContain('41259');
+    summary.click();
+    expect(usage.open).toBe(true);
+    expect(usage.textContent).toContain('41259');
+    expect(host.textContent).not.toContain('记进展');
   });
 });
 

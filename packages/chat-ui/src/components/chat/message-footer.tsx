@@ -1,5 +1,6 @@
 'use client';
 
+import { ChevronDown, Clock3 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 const CURRENT_COMPACT_COST_RE = /^(积分实扣|積分實扣|Credits charged)\s+(.+)$/;
@@ -38,14 +39,43 @@ export function MessageFooter({
   isBot,
   durationLabel,
   costLabels,
+  compact,
 }: {
   isBot: boolean;
   durationLabel?: string | null;
   costLabels?: string[];
+  compact?: boolean;
 }) {
   const hasMetrics = !!durationLabel || (costLabels?.length ?? 0) > 0;
   if (!hasMetrics) {
     return null;
+  }
+  if (compact && isBot) {
+    const [cost, ...usage] = costLabels ?? [];
+    const metrics = (
+      <span className="lf-metrics">
+        {durationLabel && (
+          <span>
+            <Clock3 size={14} strokeWidth={1.7} aria-hidden="true" />
+            {durationLabel}
+          </span>
+        )}
+        {cost && (
+          <span>
+            {compactCostLabel(cost)}
+            {usage.length > 0 && <ChevronDown size={14} aria-hidden="true" />}
+          </span>
+        )}
+      </span>
+    );
+    return usage.length ? (
+      <details className="lf-usage">
+        <summary>{metrics}</summary>
+        {usage.join(' · ')}
+      </details>
+    ) : (
+      metrics
+    );
   }
 
   const alignClass = isBot ? 'items-start text-left' : 'items-end text-right';

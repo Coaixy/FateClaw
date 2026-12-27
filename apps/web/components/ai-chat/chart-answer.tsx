@@ -14,12 +14,14 @@ const PaipanSheet = dynamic(
 
 export function ChartAnswer({
   skill,
+  preferenceOwner,
   item,
   value,
   disabled,
   change,
 }: {
   skill: string;
+  preferenceOwner?: string;
   item?: PaipanCatalogItem;
   value: string;
   disabled: boolean;
@@ -65,6 +67,7 @@ export function ChartAnswer({
           catalog={[item]}
           catalogLoading={false}
           initialSkill={skill}
+          preferenceOwner={preferenceOwner}
           lockSkill
           collect={{
             initial,

@@ -93,6 +93,7 @@ export function QuestionCard({
   catalog,
   animate = false,
   userId,
+  preferenceOwner,
   draftId,
   onClose,
   onDirectReply,
@@ -107,6 +108,7 @@ export function QuestionCard({
   steps: Step[];
   animate?: boolean;
   userId?: string;
+  preferenceOwner?: string;
   draftId: string;
   onClose: () => void;
   onDirectReply?: () => void;
@@ -342,6 +344,7 @@ export function QuestionCard({
         <ChartAnswer
           key={index}
           skill={step.field}
+          preferenceOwner={preferenceOwner}
           item={catalog?.find((item) => item.skill === step.field)}
           value={answer.text}
           disabled={busy}

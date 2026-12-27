@@ -24,6 +24,7 @@ type FieldCopy = {
 const FIELD_COPY_I18N_KEYS: Record<string, string> = {
   zishiMode: 'zishiMode',
   childLimitMode: 'childLimitMode',
+  decadeCount: 'decadeCount',
   include: 'include',
   fixLeap: 'fixLeap',
   dayDivide: 'dayDivide',
@@ -70,6 +71,7 @@ const FRIENDLY_FIELD_COPY: Record<string, FieldCopy> = {
       lunar_sect2: '农历流派二',
     },
   },
+  decadeCount: { label: '大运步数', placeholder: '11' },
   include: {
     label: '盘面内容',
     description: '默认会返回完整内容，一般不用改。',

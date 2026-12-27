@@ -79,20 +79,17 @@ describe('chart dialog', () => {
   it('separates method drafts, preserves values on back and resets on dismissal', () => {
     const three = reduce(reduce(empty, pick(six)), {
       type: 'changeDraft',
-      path: ['method'],
-      value: 'three',
+      changes: [{ path: ['method'], value: 'three' }],
     });
     const numbers = reduce(three, {
       type: 'changeDraft',
-      path: ['numbers'],
-      value: [38, 72, 19],
+      changes: [{ path: ['numbers'], value: [38, 72, 19] }],
     });
     const other = reduce(reduce(numbers, pick()), pick(qi));
     expect(other.draft.numbers).toBeUndefined();
     const custom = reduce(other, {
       type: 'changeDraft',
-      path: ['panType'],
-      value: '鸣法',
+      changes: [{ path: ['panType'], value: '鸣法' }],
     });
     const restored = reduce(reduce(custom, pick()), pick(six));
     expect(restored.draft).toEqual(numbers.draft);
@@ -107,7 +104,7 @@ describe('chart dialog', () => {
     expect(reduce(ready, { type: 'editInput' }).previewResult).toBeNull();
     expect(
       reduce(ready, {
-        type: 'changeManyDraft',
+        type: 'changeDraft',
         changes: [{ path: ['numbers'], value: [3, 4, 5] }],
       }).previewResult,
     ).toBeNull();

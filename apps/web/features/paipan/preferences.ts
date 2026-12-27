@@ -3,7 +3,7 @@ import type { PaipanCatalogItem } from './api';
 const keys: Record<string, string[]> = {
   'iching-paipan': ['method'],
   'jingzhan-paipan': ['method'],
-  'bazi-paipan': ['zishiMode', 'childLimitMode'],
+  'bazi-paipan': ['zishiMode', 'childLimitMode', 'decadeCount'],
   'ziwei-paipan': [
     'fixLeap',
     'dayDivide',
@@ -32,6 +32,15 @@ export function chartPreferences(
   for (const k of keys[item.skill]) {
     const value = (raw as Values)[k];
     const field = item.parameters?.properties[k];
+    if (
+      k === 'decadeCount' &&
+      field?.type === 'integer' &&
+      typeof value === 'number' &&
+      Number.isInteger(value) &&
+      value >= (field.minimum ?? 1) &&
+      value <= (field.maximum ?? 15)
+    )
+      result[k] = value;
     if (
       k === 'fixLeap' &&
       field?.type === 'boolean' &&
@@ -65,20 +74,28 @@ export function readPreferences(
     return {};
   }
 }
-export function savePreferences(
+export function rememberPreference(
   owner: string,
   item: PaipanCatalogItem,
-  draft?: Values,
+  field: string,
+  value: unknown,
 ) {
-  if (!owner) return false;
+  if (
+    !owner ||
+    !Object.hasOwn(keys, item.skill) ||
+    !keys[item.skill].includes(field)
+  )
+    return;
+  const next = chartPreferences(item, { [field]: value });
+  if (value !== undefined && !Object.hasOwn(next, field)) return;
+  const preferences = readPreferences(owner, item);
+  if (preferences[field] === value) return;
+  if (value === undefined) delete preferences[field];
+  else preferences[field] = value;
   try {
-    const prefs = chartPreferences(item, draft);
-    if (!draft) localStorage.removeItem(key(owner, item.skill));
-    else if (Object.keys(prefs).length)
-      localStorage.setItem(key(owner, item.skill), JSON.stringify(prefs));
-    else return false;
-    return true;
-  } catch {
-    return false;
-  }
+    const storageKey = key(owner, item.skill);
+    if (Object.keys(preferences).length)
+      localStorage.setItem(storageKey, JSON.stringify(preferences));
+    else localStorage.removeItem(storageKey);
+  } catch {}
 }

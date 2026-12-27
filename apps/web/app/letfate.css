@@ -579,14 +579,54 @@
 }
 .lf-reply-meta {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  align-items: flex-start;
   width: 100%;
-  gap: 4px;
+  gap: 8px;
+  margin-top: 4px;
+  font: 400 13px/1.55 var(--lf-text);
+  font-variant-numeric: tabular-nums;
+  color: var(--lf-dim);
 }
 .lf-reply-meta:empty {
   display: none;
+}
+.lf-usage {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lf-usage summary {
+  list-style: none;
+  border-radius: 7px;
+}
+.lf-usage summary::-webkit-details-marker {
+  display: none;
+}
+.lf-usage summary:hover,
+.lf-usage[open] summary {
+  color: var(--lf-paint);
+}
+.lf-usage[open] .lf-metrics span:last-child svg {
+  transform: rotate(180deg);
+}
+.lf-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  min-height: 44px;
+  padding-block: 4px;
+}
+.lf-metrics > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.lf-metrics > span + span::before {
+  content: '';
+  width: 1px;
+  height: 12px;
+  margin-right: 7px;
+  background: var(--lf-edge);
 }
 .lf-reply-meta > div {
   margin: 0;
@@ -594,6 +634,7 @@
   font-size: 12px;
 }
 .lf-reply-meta > div:last-child:has(button) {
+  flex: none;
   margin-left: auto;
   margin-right: -10px;
 }
@@ -825,6 +866,70 @@
 }
 .lf-symbol svg {
   color: var(--lf-paint);
+}
+.lf-chart.lf-basis {
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 15px;
+  border-color: color-mix(in srgb, var(--lf-paint) 16%, transparent);
+  background: color-mix(in srgb, var(--lf-paint) 4%, var(--lf-sheet));
+  box-shadow: var(--ui-glass-highlight);
+}
+.lf-basis + .lf-basis {
+  margin-top: 8px;
+}
+.lf-basis .lf-symbol {
+  width: 42px;
+  height: 42px;
+  justify-items: center;
+  align-content: center;
+  color: var(--lf-paint);
+  background: var(--lf-sheet);
+  border: 1px solid var(--lf-edge);
+  border-radius: 11px;
+}
+.lf-basis .lf-symbol i {
+  width: 23px;
+  height: 2px;
+  animation: none;
+}
+.lf-basis .lf-chart-heading strong {
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--lf-ink);
+  text-wrap: pretty;
+}
+.lf-basis-position {
+  color: var(--ui-accent-ink);
+  margin-right: 8px;
+  font: 500 13px/1.5 var(--lf-text);
+}
+.lf-basis-detail {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--lf-dim);
+  font: 400 13px/1.5 var(--lf-text);
+  overflow-wrap: anywhere;
+}
+.lf-basis-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 400px) {
+  .lf-chart.lf-basis {
+    gap: 9px;
+    padding: 11px 9px 11px 11px;
+  }
+  .lf-basis .lf-symbol {
+    width: 36px;
+    height: 36px;
+  }
 }
 @keyframes lf-line {
   from {

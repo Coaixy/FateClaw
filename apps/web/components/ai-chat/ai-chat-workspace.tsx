@@ -86,10 +86,6 @@ const PaipanSheet = dynamic(
   () => import('./paipan-sheet').then((m) => m.PaipanSheet),
   { ssr: false, loading: () => <ChatSheetLoading /> },
 );
-const MatterDialog = dynamic(
-  () => import('./journal').then((m) => m.MatterDialog),
-  { ssr: false, loading: () => <ChatSheetLoading /> },
-);
 const TurnMemory = dynamic(
   () => import('./turn-memory').then((m) => m.TurnMemory),
   { ssr: false, loading: () => <ChatSheetLoading /> },
@@ -129,6 +125,7 @@ export function AiChatWorkspace() {
     touchSession,
   } = useChatSessions();
   const temporary = selectedSession.startsWith('session-temp-');
+  const preferenceOwner = temporary ? undefined : (user?.id ?? 'guest');
   const {
     input,
     setInput,
@@ -147,7 +144,6 @@ export function AiChatWorkspace() {
   }>();
   const clearLinkedReply = useCallback(() => setLinkedReply(undefined), []);
   const lastPage = useRef<string | undefined>(undefined);
-  const [matter, setMatter] = useState<string>();
   const [memoryRequest, setMemoryRequest] = useState<string>();
   const [original, setOriginal] = useState<string>();
   const [choosing, setChoosing] = useState(false);
@@ -308,7 +304,6 @@ export function AiChatWorkspace() {
     setOriginal(undefined);
     setLinkedReply(undefined);
     setMemoryRequest(undefined);
-    setMatter(undefined);
     setChoosing(false);
     dispatchPaipanSheetConfig({ type: 'close' });
     dispatchPasteChoice({ type: 'clear' });
@@ -333,7 +328,6 @@ export function AiChatWorkspace() {
       if (request && reply && request.length <= 256 && reply.length <= 256) {
         lastPage.current = undefined;
         setLinkedReply({ session: selectedSession, request, reply });
-        setMatter(undefined);
       } else if (target && target.length <= 256) {
         setOriginal(target);
       } else return;
@@ -729,6 +723,7 @@ export function AiChatWorkspace() {
       <QuestionCard
         key={JSON.stringify([user?.id, selectedSession, questionId])}
         userId={user?.id}
+        preferenceOwner={preferenceOwner}
         draftId={JSON.stringify([selectedSession, questionId])}
         animate={questionId === chatMessages.liveRequestId}
         catalog={paipanCatalogState.items}
@@ -987,7 +982,6 @@ export function AiChatWorkspace() {
                 liveRequestId={chatMessages.liveRequestId}
                 newBoardId={newBoardId}
                 renderMessageContext={renderPastedBoardContext}
-                onMatter={temporary ? undefined : setMatter}
                 onOpenMemory={setMemoryRequest}
                 onOpenBoard={setOriginal}
                 onSelectBoard={!continuationBlocked ? onSelectBoard : undefined}
@@ -1181,9 +1175,6 @@ export function AiChatWorkspace() {
         {!pastedBoardSheet.sheetOpen && serviceNotice}
         {composer}
       </ComposerDock>
-      {matter && (
-        <MatterDialog id={matter} close={() => setMatter(undefined)} />
-      )}
       {memoryRequest && (
         <TurnMemory
           request={memoryRequest}
@@ -1218,7 +1209,7 @@ export function AiChatWorkspace() {
           catalogLoading={paipanCatalogState.loading}
           sessionId={selectedSession || undefined}
           revision={paipanSheetConfig.revision}
-          preferenceOwner={temporary ? undefined : user?.id}
+          preferenceOwner={preferenceOwner}
           initialSkill={paipanSheetConfig.skill}
           recovered={paipanSheetConfig.recovered}
           lockSkill={paipanSheetConfig.lockSkill}

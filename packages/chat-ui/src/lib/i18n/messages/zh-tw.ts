@@ -1105,6 +1105,8 @@ export const zhTWMessages = {
     expire: '盤面預覽已過期，請核對參數後再起盤。',
     keep: '帶入對話',
     ask: '問守義',
+    firstBoard: '甲盤',
+    secondBoard: '乙盤',
     boardBasis: '本輪依據',
     useBoard: '用此盤追問',
     noMatches: '沒有找到對話',
@@ -1330,6 +1332,7 @@ export const zhTWMessages = {
             lunar_sect2: '農曆流派二',
           },
         },
+        decadeCount: { label: '大運步數', placeholder: '11' },
         include: {
           label: '盤面內容',
           description: '預設會返回完整內容，一般不用改。',

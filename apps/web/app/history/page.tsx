@@ -1,6 +1,5 @@
 'use client';
 
-import { Journal } from '@/components/ai-chat/journal';
 import { BoardSearch } from './board-search';
 import { PageHeader } from '@/components/ui/mobile-layout';
 
@@ -73,10 +72,7 @@ export default function HistoryPage() {
 
 function HistoryContent() {
   const { user } = useAuth();
-  const [section, show] = useState<'sessions' | 'boards' | 'matters'>(
-    'sessions',
-  );
-  const boards = section === 'boards';
+  const [boards, setBoards] = useState(false);
   const { formatDate, t } = useI18n();
   const { toast } = useToast();
 
@@ -354,7 +350,7 @@ function HistoryContent() {
           disabled={!!restoringSessionId}
           onClick={() => {
             resetEditing();
-            show('sessions');
+            setBoards(false);
             dispatchQuery({
               type: 'view',
               value: view === 'archived' ? 'active' : 'archived',
@@ -368,9 +364,9 @@ function HistoryContent() {
         <div className="mb-3 flex gap-1" role="group" aria-label="历史类型">
           <Button
             size="sm"
-            variant={section === 'sessions' ? 'secondary' : 'ghost'}
-            aria-pressed={section === 'sessions'}
-            onClick={() => show('sessions')}
+            variant={!boards ? 'secondary' : 'ghost'}
+            aria-pressed={!boards}
+            onClick={() => setBoards(false)}
           >
             对话
           </Button>
@@ -378,23 +374,13 @@ function HistoryContent() {
             size="sm"
             variant={boards ? 'secondary' : 'ghost'}
             aria-pressed={boards}
-            onClick={() => show('boards')}
+            onClick={() => setBoards(true)}
           >
             盘面
           </Button>
-          <Button
-            size="sm"
-            variant={section === 'matters' ? 'secondary' : 'ghost'}
-            aria-pressed={section === 'matters'}
-            onClick={() => show('matters')}
-          >
-            事项
-          </Button>
         </div>
       )}
-      {section === 'matters' && view === 'active' ? (
-        <Journal key={user?.id} />
-      ) : boards && view === 'active' ? (
+      {boards && view === 'active' ? (
         <BoardSearch key={user?.id} />
       ) : (
         <section className="ui-block">

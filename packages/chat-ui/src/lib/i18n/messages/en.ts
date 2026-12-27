@@ -1146,6 +1146,8 @@ export const enMessages = {
     expire: 'The preview expired. Check your inputs before casting again.',
     keep: 'Use in chat',
     ask: 'Ask Shouyi',
+    firstBoard: 'Chart A',
+    secondBoard: 'Chart B',
     boardBasis: 'Chart used',
     useBoard: 'Ask about this chart',
     noMatches: 'No matching chats',
@@ -1386,6 +1388,7 @@ export const enMessages = {
             lunar_sect2: 'Lunar sect 2',
           },
         },
+        decadeCount: { label: 'Luck cycles', placeholder: '11' },
         include: {
           label: 'Chart sections',
           description: 'Full output is returned by default.',

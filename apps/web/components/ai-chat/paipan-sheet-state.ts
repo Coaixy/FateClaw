@@ -2,6 +2,7 @@ import type {
   PaipanCatalogItem,
   PaipanPreviewResponse,
 } from '@/features/paipan/api';
+import type { PaipanFlowChange } from './paipan-flows';
 import { PAIPAN_SHEET_HELPERS } from './paipan-sheet-helpers';
 
 const { buildInitialDraftForSkill, setValueAtPath } = PAIPAN_SHEET_HELPERS;
@@ -27,11 +28,7 @@ type PaipanSheetAction =
       item?: PaipanCatalogItem;
       preferences?: Record<string, unknown>;
     }
-  | { type: 'changeDraft'; path: string[]; value: unknown }
-  | {
-      type: 'changeManyDraft';
-      changes: Array<{ path: string[]; value: unknown }>;
-    }
+  | { type: 'changeDraft'; changes: PaipanFlowChange[] }
   | { type: 'previewSuccess'; result: PaipanPreviewResponse }
   | { type: 'setSubmitting'; value: boolean }
   | { type: 'toggleAdvanced' }
@@ -79,12 +76,6 @@ export function paipanSheetReducer(
       };
     }
     case 'changeDraft':
-      return {
-        ...state,
-        ...PREVIEW_RESET,
-        draft: setValueAtPath(state.draft, action.path, action.value),
-      };
-    case 'changeManyDraft':
       return {
         ...state,
         ...PREVIEW_RESET,
