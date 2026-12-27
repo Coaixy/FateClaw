@@ -749,7 +749,10 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
         )
       : null;
   const showWalletRecovery =
-    !readOnly && isErrorMessage && shouldShowWalletRecovery(displayContent);
+    !readOnly &&
+    isErrorMessage &&
+    (messageMetadata.outcome === 'insufficient_balance' ||
+      (!messageMetadata.outcome && shouldShowWalletRecovery(displayContent)));
   // Final replies settle any tool status still marked as running.
   const trajectoryNode =
     isBot && trajectory.length > 0 ? (

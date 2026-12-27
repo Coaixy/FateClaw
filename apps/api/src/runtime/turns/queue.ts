@@ -1,9 +1,9 @@
+import { type FailureReason, failureMessages } from './failures.js';
+export type { FailureReason } from './failures.js';
 import {
   hasToolMarkup,
   checkChartClaims,
-  CHART_CONFLICT_MESSAGE,
   type ReadingSource,
-  INVALID_OUTPUT_MESSAGE,
 } from '@fateclaw/contracts/chat';
 import { randomUUID } from 'node:crypto';
 import { transaction } from '#infrastructure/transaction';
@@ -127,30 +127,6 @@ export async function takeResult(): Promise<SharedTurn | undefined> {
   );
   return row;
 }
-
-export type FailureReason =
-  | 'interrupted'
-  | 'timeout'
-  | 'unavailable'
-  | 'withdrawn'
-  | 'context_limit'
-  | 'budget'
-  | 'invalid_chart'
-  | 'fact_conflict'
-  | 'invalid_output';
-const failureMessages: Record<FailureReason | 'user_stop', string> = {
-  interrupted: '这次解读中途断开，已保存的盘面仍可使用。本次不扣积分。',
-  timeout: '这次等待时间过长，已结束解读。本次不扣积分。',
-  unavailable: '这次未能完成回复，本次不扣积分。你可以稍后继续提问。',
-  withdrawn: '这次对话使用的资料或设置已更新，请重新提问。本次不扣积分。',
-  context_limit:
-    '本轮材料超出模型上下文容量，请精简内容或另开对话。本次不扣积分。',
-  budget: '本轮预计用量超出可用余额或单轮上限，已停止解读。本次不扣积分。',
-  invalid_chart: '这次没有生成新盘，请检查排盘信息后再试。本次不扣积分。',
-  invalid_output: INVALID_OUTPUT_MESSAGE,
-  fact_conflict: CHART_CONFLICT_MESSAGE,
-  user_stop: '已停止回复。',
-};
 
 export async function commitResult(
   row: SharedTurn,

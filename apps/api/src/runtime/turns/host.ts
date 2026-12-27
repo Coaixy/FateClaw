@@ -1,3 +1,4 @@
+import { modelReason } from './failures.js';
 import { hasToolMarkup } from '@fateclaw/contracts/chat';
 import { cacheTurnText } from './snapshot.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -54,6 +55,9 @@ export function createHost(row: SharedTurn, controller: AbortController) {
   const destinations = new Map<string, { model: string; provider: string }>();
   let answeredBy: { model: string; provider: string } | undefined;
   const host: TurnHost = {
+    onPoolBusy() {
+      rejection = 'model_busy';
+    },
     onContextOverflow() {
       rejection = 'context_limit';
     },
@@ -152,8 +156,12 @@ export function createHost(row: SharedTurn, controller: AbortController) {
     async afterModel(data) {
       if (data.firstContentMs !== undefined)
         metrics.firstContentMs ??= data.firstContentMs;
-      if (data.outcome === 'success')
+      if (data.outcome === 'success') {
         answeredBy = destinations.get(data.attemptId);
+        if (rejection !== 'invalid_chart') rejection = undefined;
+      } else if (data.outcome === 'failure' && data.failureCode) {
+        rejection = modelReason(data.failureCode);
+      }
       destinations.delete(data.attemptId);
       await finishAttempt(row, data);
     },

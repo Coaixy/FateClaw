@@ -315,6 +315,21 @@ describe('getAiChatStreamErrorMessage', () => {
 });
 
 describe('getAiChatSendErrorMessage', () => {
+  it.each([
+    [400, '核对输入'],
+    [401, '重新登录'],
+    [413, '精简'],
+    [429, '稍后'],
+  ] as const)(
+    'offers recovery for a confirmed %i rejection',
+    (status, advice) => {
+      expect(
+        getAiChatSendErrorMessage(
+          Object.assign(new Error('请求失败，请检查后重试'), { status }),
+        ),
+      ).toContain(advice);
+    },
+  );
   it('shows reconnecting copy for generic request disconnects', () => {
     expect(getAiChatSendErrorMessage(new Error('请求失败，请检查后重试'))).toBe(
       '请求断开，正在重连',

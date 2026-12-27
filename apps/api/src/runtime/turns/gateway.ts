@@ -10,14 +10,10 @@ import { resolveUserLlmRuntime } from '#modules/system/system-config';
 import { lockTurnBudget } from './admit.js';
 import { transaction } from '#infrastructure/transaction';
 import { checkCapacity } from '#modules/billing/model-attempts';
-import type { SharedTurn, FailureReason } from './queue.js';
+import type { SharedTurn } from './queue.js';
 
-export class TurnRejected extends Error {
-  constructor(readonly reason: FailureReason) {
-    super(reason);
-  }
-}
-
+import { TurnRejected } from './failures.js';
+export { TurnRejected } from './failures.js';
 export async function loadRuntime(
   row: SharedTurn,
 ): Promise<LlmRuntimeSnapshot> {
@@ -78,7 +74,7 @@ export async function beginAttempt(
     estimatedInput < 0 ||
     !Number.isSafeInteger(maxOutput)
   )
-    throw new TurnRejected('budget');
+    throw new TurnRejected('model_parameters');
   let cap =
     Math.ceil(
       (reserveInput * (price.inputTokenPricePerMillionCoins ?? 0) +
@@ -86,7 +82,7 @@ export async function beginAttempt(
         10000,
     ) / 100;
   if (!Number.isFinite(cap) || cap <= 0 || maxOutput < 1)
-    throw new TurnRejected('budget');
+    throw new TurnRejected('model_parameters');
   if (
     estimatedInput + maxOutput >
     (node.contextWindowTokens ?? price.contextWindowTokens ?? 128000)
@@ -149,7 +145,7 @@ export async function beginAttempt(
         'SELECT held FROM turn_commitments WHERE request_id=$1 AND user_id=$2 FOR UPDATE',
         [row.request_id, row.owner_user_id],
       );
-      if (!current) throw new TurnRejected('budget');
+      if (!current) throw new TurnRejected('withdrawn');
       // One cent = 10,000 token × credits/million units. Bound every
       // model call, counting earlier actual receipts and in-flight calls.
       const remaining =
@@ -169,9 +165,10 @@ export async function beginAttempt(
         approvedOutput < 1 ||
         remaining <= 0
       )
-        throw new TurnRejected('budget');
+        throw new TurnRejected('charge_limit');
       cap = Math.ceil((inputCost + approvedOutput * outputRate) / 10000) / 100;
-      if (Math.round(cap * 100) > remaining) throw new TurnRejected('budget');
+      if (Math.round(cap * 100) > remaining)
+        throw new TurnRejected('charge_limit');
     }
     const capacity = await checkCapacity(db, node, 'chat');
     if (capacity === 'missing') throw new TurnRejected('withdrawn');
@@ -180,12 +177,12 @@ export async function beginAttempt(
       Math.round((cap + held) * 100) >
       Math.round((wallet.availableCoins + MAX_OVERDRAFT_COINS) * 100)
     )
-      throw new TurnRejected('budget');
+      throw new TurnRejected('insufficient_balance');
     const reserved = await db.query(
       'UPDATE turn_commitments SET held=held+$2,updated_at=now() WHERE request_id=$1 AND user_id=$3',
       [row.request_id, cap, row.owner_user_id],
     );
-    if (!reserved.rowCount) throw new TurnRejected('budget');
+    if (!reserved.rowCount) throw new TurnRejected('withdrawn');
     await db.query(
       `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known,attempt_status,model_revision,execution_epoch,max_cost)
     VALUES($1,$2,$3,'chat',0,0,false,'dispatching',$4,$5,$6)`,

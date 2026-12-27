@@ -658,6 +658,8 @@ export function installModelPool(
         overflows === candidates.filter((n) => n.poolKey !== 'benefit').length
       )
         options.host?.onContextOverflow?.();
+      else if (!failureKinds.size && skippedNodeIds.length > overflows)
+        options.host?.onPoolBusy?.();
       options.trace?.({
         type: 'model_pool_exhausted',
         level: 'error',

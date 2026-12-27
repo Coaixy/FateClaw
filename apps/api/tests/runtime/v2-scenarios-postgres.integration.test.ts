@@ -1109,15 +1109,15 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       maxOutput: 1000,
     });
     await expect(beginAttempt(row, make(2500))).rejects.toMatchObject({
-      reason: 'budget',
+      reason: 'charge_limit',
     });
     await expect(
       beginAttempt(row, { ...make(1000), reserveInput: 3000 }),
-    ).rejects.toMatchObject({ reason: 'budget' });
+    ).rejects.toMatchObject({ reason: 'charge_limit' });
     const first = make(1000);
     expect(await beginAttempt(row, first)).toEqual({ maxOutput: 500 });
     await expect(beginAttempt(row, make(1))).rejects.toMatchObject({
-      reason: 'budget',
+      reason: 'charge_limit',
     });
     await finishAttempt(row, {
       attemptId: first.attemptId,
@@ -1136,7 +1136,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       known: true,
     });
     await expect(beginAttempt(row, make(1))).rejects.toMatchObject({
-      reason: 'budget',
+      reason: 'charge_limit',
     });
     const done = await finish(row);
     await deliverTurn(done);
@@ -1167,6 +1167,45 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     );
     expect(result.rows[0]).toEqual({ paid: 0.02, raw: 0.09 });
   });
+  it('distinguishes upstream quota from user credits and clears a failed provider on successful fallback', async () => {
+    user = 'billing-error-' + randomUUID();
+    await db.query(
+      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
+      [user],
+    );
+    await open(user);
+    const row = await receive('失败原因');
+    const hooks = createHost(row, new AbortController());
+    const send = async (outcome: 'success' | 'failure') => {
+      const attemptId = randomUUID();
+      await hooks.host.beforeModel({
+        attemptId,
+        node: { ...row.runtime.poolNodes![0], apiKey: 'synthetic' },
+        skillIds: [],
+        estimatedInput: 100,
+        maxOutput: 100,
+      });
+      await hooks.host.afterModel({
+        attemptId,
+        outcome,
+        input: 1,
+        output: 2,
+        known: true,
+        ...(outcome === 'failure' ? { failureCode: 'quota' as const } : {}),
+      });
+    };
+    await send('failure');
+    expect(hooks.reason()).toBe('model_config');
+    await send('success');
+    expect(hooks.reason()).toBeUndefined();
+    await send('failure');
+    await commitResult(row, undefined, hooks.reason());
+    const done = await deliver(row);
+    expect(done.result?.text).toContain('管理员');
+    expect(done.result?.text).not.toContain('充值');
+    expect(done.outcome).toBe('model_config');
+    expect(await wallet()).toEqual([]);
+  });
   example('B03', async ([text, again]) => {
     const row = await receive(text);
     await charge(row, 'failure');
@@ -1188,7 +1227,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
         estimatedInput: 5000,
         maxOutput: 1000,
       }),
-    ).rejects.toMatchObject({ reason: 'budget' });
+    ).rejects.toMatchObject({ reason: 'insufficient_balance' });
     await expect(
       beginAttempt(limited, {
         attemptId: randomUUID(),
@@ -1205,7 +1244,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
         ])
       ).rowCount,
     ).toBe(0);
-    await commitResult(limited, undefined, 'budget');
+    await commitResult(limited, undefined, 'insufficient_balance');
     await deliver(limited);
     expect(await wallet()).toEqual([-0.03]);
   });

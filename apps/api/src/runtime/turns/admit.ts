@@ -1,3 +1,4 @@
+import { TurnRejected } from './failures.js';
 import { applyChartClock } from '#modules/chat/chart-input';
 import { getPaipanRegistryEntry } from '#modules/chat/paipan-registry';
 import { normalizeChartParameters } from '#modules/chat/paipan-runtime';
@@ -35,7 +36,7 @@ export async function lockTurnBudget(db: PoolClient, userId: string) {
     );
   }
   const wallet = walletBalanceSummary(balance);
-  if (wallet.inArrears) throw new Error('当前余额不足，请充值后重试。');
+  if (wallet.inArrears) throw new TurnRejected('insufficient_balance');
   const budget = await pendingExposure(db, userId);
   return { wallet, ...budget };
 }

@@ -115,6 +115,9 @@ export function getAiChatStreamErrorMessage(
 export function getAiChatSendErrorMessage(error: unknown): string {
   const status =
     error instanceof Error ? (error as { status?: unknown }).status : null;
+  if (status === 429) return '请求较多，请稍后从草稿重试。';
+  if (status === 413) return '消息太长，请精简内容后重试。';
+  if (status === 401) return '登录已过期，请重新登录后再发送。';
   if (status === 410) {
     return DEFAULT_AI_CHAT_ERROR_MESSAGE;
   }
@@ -123,6 +126,15 @@ export function getAiChatSendErrorMessage(error: unknown): string {
     error instanceof Error
       ? error.message.trim()
       : DEFAULT_AI_CHAT_ERROR_MESSAGE;
+  if (
+    typeof status === 'number' &&
+    status >= 400 &&
+    (!message || message === GENERIC_REQUEST_FAILED_MESSAGE)
+  ) {
+    return status < 500
+      ? '请核对输入参数后再试。'
+      : '服务暂时不可用，请稍后核对发送状态。';
+  }
   if (
     !message ||
     message === GENERIC_REQUEST_FAILED_MESSAGE ||
