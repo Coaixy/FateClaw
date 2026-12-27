@@ -98,6 +98,7 @@ export async function replayReading(
         data.node,
         'preview',
         requestId,
+        data.estimatedInput,
       );
       attempts++;
     },

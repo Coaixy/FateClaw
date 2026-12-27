@@ -1,3 +1,4 @@
+import { deepseekEstimatesMigration } from '#infrastructure/migrations/versions/0127-deepseek-estimates';
 import { qualityReviewsMigration } from '#infrastructure/migrations/versions/0126-quality-reviews';
 import { opsExceptionsMigration } from '#infrastructure/migrations/versions/0125-ops-exceptions';
 import { siteReleasesMigration } from '#infrastructure/migrations/versions/0124-site-releases';
@@ -119,6 +120,7 @@ export const MIGRATIONS: readonly DatabaseMigration[] = [
   siteReleasesMigration,
   opsExceptionsMigration,
   qualityReviewsMigration,
+  deepseekEstimatesMigration,
 ];
 
 export const BASELINES: readonly DatabaseBaseline[] = [currentSchemaBaseline];

@@ -217,6 +217,28 @@ async function auditConnection(client) {
   }
 }
 
+export async function estimate(days = 30) {
+  const { publicEstimates } =
+    await import('../apps/api/dist/modules/billing/public-estimates.js');
+  return withDatabase(home, port, user, async (client) => {
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+    try {
+      const {
+        rows: [schema],
+      } = await client.query(
+        "SELECT to_regclass('provider_public_estimates') IS NOT NULL AS ready",
+      );
+      const report = await publicEstimates(client, Number(days), !schema.ready);
+      console.log(
+        'DeepSeek 公开价参考估算（元）',
+        JSON.stringify(report, null, 2),
+      );
+    } finally {
+      await client.query('ROLLBACK');
+    }
+  });
+}
+
 export function audit() {
   return withDatabase(home, port, user, auditConnection);
 }

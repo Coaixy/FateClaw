@@ -1,3 +1,4 @@
+import { publicEstimates } from './public-estimates.js';
 import { getDbPool } from '#infrastructure/db-pool';
 
 // Each supplier call counts once, including retries and calls with no charge to
@@ -9,7 +10,7 @@ export async function costReport() {
   } = await db.query(`
     WITH turns AS (
       SELECT request_id,actual_charge_coins FROM billing_request_reservations b
-      WHERE charged_at>=now()-interval '30 days' AND charge_state='charged'
+      WHERE charged_at BETWEEN now()-interval '30 days' AND now() AND charge_state='charged'
         AND NOT EXISTS(SELECT 1 FROM agent_requests a WHERE a.request_id=b.request_id AND a.engine='shared'
           AND a.first_attempt_at IS NULL)
         AND (metadata ? 'wallet' OR metadata->>'metered'='true' OR EXISTS(SELECT 1 FROM provider_usage u WHERE u.request_id=b.request_id AND u.purpose='chat'))
@@ -26,7 +27,7 @@ export async function costReport() {
         count(*) FILTER(WHERE input_rate IS NULL OR output_rate IS NULL)::int unpriced,
         count(*) FILTER(WHERE attempt_status='dispatching')::int dispatching,
         count(*) FILTER(WHERE cost IS NULL)::int incomplete
-      FROM provider_cost_ledger WHERE created_at>=now()-interval '30 days'
+      FROM provider_cost_ledger WHERE created_at BETWEEN now()-interval '30 days' AND now()
     )
     SELECT totals.*, (SELECT count(*)::int FROM turns) turns,
       (SELECT COALESCE(sum(actual_charge_coins),0)::float8 FROM turns) revenue,
@@ -41,7 +42,7 @@ export async function costReport() {
     JOIN official_model_pool_settings p ON p.id=n.pool_id
     LEFT JOIN provider_rates r ON r.model_id=n.model_config_id
     WHERE n.pool_id='default' ORDER BY m.created_at,m.id`);
-  return { summary, rates };
+  return { summary, rates, deepseek: await publicEstimates(db) };
 }
 export async function setRate(
   id: string,

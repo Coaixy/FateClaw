@@ -1,4 +1,8 @@
 import {
+  measureContext,
+  contextBudget,
+} from '@fateclaw/contracts/model-settings';
+import {
   startBackgroundAttempt,
   endBackgroundAttempt,
 } from '#modules/billing/model-attempts';
@@ -49,7 +53,28 @@ export async function previewReading(
   const idempotencyKey = 'preview:' + randomUUID();
   let usage,
     success = false;
-  await startBackgroundAttempt(idempotencyKey, node, 'preview', idempotencyKey);
+  const systemPrompt = [
+    profile.identity,
+    profile.instructions,
+    profile.style,
+    profile.interpretation,
+    profile.tools,
+    '这是单项技能试读。依据下列资料和用户提供的事实回答，不调用外部工具，不虚构排盘。缺少资料时说明缺什么。',
+    source.slice(0, limit),
+  ].join('\n');
+  await startBackgroundAttempt(
+    idempotencyKey,
+    node,
+    'preview',
+    idempotencyKey,
+    contextBudget(
+      measureContext({
+        systemPrompt,
+        messages: [{ role: 'user', content: question }],
+      }),
+      node.piApi,
+    ).estimatedInput,
+  );
   try {
     const result = await defaultTextRunner({
       signal: AbortSignal.timeout(75000),
@@ -57,15 +82,7 @@ export async function previewReading(
       purpose: 'agent.preview',
       connection: { ...node, contextWindowTokens: runtime.contextWindowTokens },
       maxOutputTokens,
-      systemPrompt: [
-        profile.identity,
-        profile.instructions,
-        profile.style,
-        profile.interpretation,
-        profile.tools,
-        '这是单项技能试读。依据下列资料和用户提供的事实回答，不调用外部工具，不虚构排盘。缺少资料时说明缺什么。',
-        source.slice(0, limit),
-      ].join('\n'),
+      systemPrompt,
       input: question,
     });
     usage = result.usage;
@@ -83,6 +100,8 @@ export async function previewReading(
     await endBackgroundAttempt(idempotencyKey, {
       input: usage?.inputTokens ?? 0,
       output: usage?.outputTokens ?? 0,
+      cacheRead: usage?.cacheRead,
+      estimatedOutput: usage?.estimatedOutput,
       known:
         !!usage &&
         !usage.estimated &&

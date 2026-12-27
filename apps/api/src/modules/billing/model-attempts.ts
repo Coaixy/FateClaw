@@ -71,6 +71,7 @@ export async function startBackgroundAttempt(
   node: NodeRef,
   purpose: BackgroundPurpose,
   requestId?: string,
+  estimatedInput?: number,
 ) {
   await transaction(async (db) => {
     const capacity = await checkCapacity(db, node, purpose);
@@ -78,9 +79,16 @@ export async function startBackgroundAttempt(
       throw new Error('该节点已更改或停用，请刷新后重试。');
     if (capacity === 'busy') throw new BackgroundBusy();
     const result = await db.query(
-      `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known,attempt_status,model_revision)
-    VALUES($1,$2,$3,$4,0,0,false,'dispatching',$5) ON CONFLICT DO NOTHING`,
-      [id, node.modelConfigId, requestId ?? null, purpose, capacity.revision],
+      `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known,attempt_status,model_revision,estimated_input)
+    VALUES($1,$2,$3,$4,0,0,false,'dispatching',$5,$6) ON CONFLICT DO NOTHING`,
+      [
+        id,
+        node.modelConfigId,
+        requestId ?? null,
+        purpose,
+        capacity.revision,
+        estimatedInput ?? null,
+      ],
     );
     if (!result.rowCount) throw new Error('该请求已受理，请勿重复发送。');
   });
@@ -91,7 +99,7 @@ export async function endBackgroundAttempt(
 ) {
   await getDbPool().query(
     `UPDATE provider_usage SET attempt_status=$2,input_tokens=$3,output_tokens=$4,usage_known=$5,
-  first_content_ms=$6,finished_at=clock_timestamp(),failure_code=$7 WHERE id=$1 AND attempt_status IN('dispatching','unknown') AND purpose<>'chat'`,
+  first_content_ms=$6,finished_at=clock_timestamp(),failure_code=$7,cache_read_tokens=$8,estimated_output=$9 WHERE id=$1 AND attempt_status IN('dispatching','unknown') AND purpose<>'chat'`,
     [
       id,
       usage.outcome,
@@ -100,6 +108,8 @@ export async function endBackgroundAttempt(
       usage.known,
       usage.firstContentMs ?? null,
       usage.failureCode ?? null,
+      usage.cacheRead ?? null,
+      usage.estimatedOutput ?? null,
     ],
   );
 }

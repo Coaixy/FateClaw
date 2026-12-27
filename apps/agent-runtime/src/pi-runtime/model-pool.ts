@@ -228,6 +228,7 @@ export function installModelPool(
     outcome: 'success' | 'failure' | 'release',
     usage: Usage | undefined,
     attemptId: string,
+    received: AssistantMessage | undefined,
     receipt?: {
       outcome: 'cancelled' | 'failure';
       failureCode?: ModelFailureKind;
@@ -246,13 +247,23 @@ export function installModelPool(
                 (usage?.cacheWrite ?? 0),
               output: usage?.output ?? 0,
               known: Boolean(usage?.totalTokens),
+              ...(usage?.cacheRead && usage.cacheRead > 0
+                ? { cacheRead: usage.cacheRead }
+                : {}),
+              ...(!usage?.totalTokens && received?.content.length
+                ? {
+                    estimatedOutput: Math.ceil(
+                      measureContext({ messages: [received] }).units,
+                    ),
+                  }
+                : {}),
               firstContentMs: firstContent.get(attemptId),
             })
           : undefined
         : runtime.usageRequestId
           ? getAgentDbPool().query(
-              `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known)
-        VALUES($1,$2,$3,'chat',$4,$5,$6) ON CONFLICT DO NOTHING`,
+              `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known,cache_read_tokens,model_revision)
+        VALUES($1,$2,$3,'chat',$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
               [
                 attemptId,
                 node.modelConfigId,
@@ -262,6 +273,8 @@ export function installModelPool(
                   (usage?.cacheWrite ?? 0),
                 usage?.output ?? 0,
                 Boolean(usage?.totalTokens),
+                usage?.cacheRead || null,
+                node.revision,
               ],
             )
           : undefined;
@@ -456,7 +469,14 @@ export function installModelPool(
             });
             if (admitted === 'busy') {
               skippedNodeIds.push(node.modelConfigId);
-              await finishHealth(node, claim, 'release', undefined, attemptId);
+              await finishHealth(
+                node,
+                claim,
+                'release',
+                undefined,
+                attemptId,
+                undefined,
+              );
               continue;
             }
             if (admitted) maxOutput = Math.min(maxOutput, admitted.maxOutput);
@@ -574,6 +594,7 @@ export function installModelPool(
                 'success',
                 event.message.usage,
                 attemptId,
+                event.message,
               );
               if (answerCall) answeringNode = node;
               phase = 'provider';
@@ -661,6 +682,7 @@ export function installModelPool(
             providerFailure ? 'failure' : 'release',
             attemptUsage,
             attemptId,
+            latest,
             aborted
               ? { outcome: 'cancelled' }
               : { outcome: 'failure', failureCode: modelFailure.kinds[0] },

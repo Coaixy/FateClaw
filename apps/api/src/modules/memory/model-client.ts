@@ -1,3 +1,7 @@
+import {
+  measureContext,
+  contextBudget,
+} from '@fateclaw/contracts/model-settings';
 import type { Api, Model, StreamFunction } from '@earendil-works/pi-ai';
 import type { MemoryRuntimePolicy } from '@fateclaw/contracts/memory';
 import type { RuntimeModelPoolNode } from '@fateclaw/contracts/model-settings';
@@ -8,6 +12,8 @@ export interface MemoryModelUsage {
   inputTokens: number;
   outputTokens: number;
   estimated?: boolean;
+  cacheRead?: number;
+  estimatedOutput?: number;
 }
 
 export interface MemoryModelResult {
@@ -181,6 +187,14 @@ function checkedUsage(usage: MemoryModelUsage): MemoryModelUsage {
     inputTokens: usage.inputTokens,
     outputTokens: usage.outputTokens,
     ...(usage.estimated ? { estimated: true } : {}),
+    ...(usage.cacheRead &&
+    usage.cacheRead > 0 &&
+    usage.cacheRead <= usage.inputTokens
+      ? { cacheRead: usage.cacheRead }
+      : {}),
+    ...(usage.estimatedOutput
+      ? { estimatedOutput: usage.estimatedOutput }
+      : {}),
   };
 }
 
@@ -286,6 +300,8 @@ export const defaultTextRunner: MemoryTextRunner = async (request) => {
           event.error.usage.cacheRead +
           event.error.usage.cacheWrite,
         outputTokens: event.error.usage.output,
+        cacheRead: event.error.usage.cacheRead,
+        estimated: !event.error.usage.totalTokens,
       });
       throw error;
     }
@@ -296,6 +312,15 @@ export const defaultTextRunner: MemoryTextRunner = async (request) => {
         event.message.usage.cacheRead +
         event.message.usage.cacheWrite,
       outputTokens: event.message.usage.output,
+      cacheRead: event.message.usage.cacheRead,
+      estimated: !event.message.usage.totalTokens,
+      ...(!event.message.usage.totalTokens && event.message.content.length
+        ? {
+            estimatedOutput: Math.ceil(
+              measureContext({ messages: [event.message] }).units,
+            ),
+          }
+        : {}),
     });
     if (event.reason !== 'stop') {
       const error = new MemoryModelError(
@@ -353,6 +378,14 @@ export async function runMemoryText(
             'memory:' + args.attemptId,
             connection,
             'memory',
+            undefined,
+            contextBudget(
+              measureContext({
+                systemPrompt: args.systemPrompt,
+                messages: [{ role: 'user', content: args.input }],
+              }),
+              connection.piApi,
+            ).estimatedInput,
           );
         } catch (error) {
           if (error instanceof BackgroundBusy)

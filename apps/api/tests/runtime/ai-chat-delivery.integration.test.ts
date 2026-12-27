@@ -151,6 +151,7 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
             ],
             usage: {
               prompt_tokens: 1000,
+              prompt_cache_hit_tokens: 750,
               completion_tokens: 500,
               total_tokens: 1500,
             },
@@ -891,6 +892,16 @@ describe.skipIf(!databaseUrl || !redisUrl)('durable chat delivery', () => {
       });
       await executeTurn((await claimTurn())!, runSharedTurn);
       const asked = (await takeResult())!;
+      expect(
+        (
+          await dbPool.query(
+            'SELECT input_tokens::int,cache_read_tokens::int,output_tokens::int FROM provider_usage WHERE request_id=$1',
+            [qid],
+          )
+        ).rows,
+      ).toEqual([
+        { input_tokens: 1000, cache_read_tokens: 750, output_tokens: 500 },
+      ]);
       expect(asked.result?.metadata).toMatchObject({
         question_format: 'native',
         questions: expect.any(Array),

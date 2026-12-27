@@ -184,8 +184,8 @@ export async function beginAttempt(
     );
     if (!reserved.rowCount) throw new TurnRejected('withdrawn');
     await db.query(
-      `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known,attempt_status,model_revision,execution_epoch,max_cost)
-    VALUES($1,$2,$3,'chat',0,0,false,'dispatching',$4,$5,$6)`,
+      `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known,attempt_status,model_revision,execution_epoch,max_cost,estimated_input)
+    VALUES($1,$2,$3,'chat',0,0,false,'dispatching',$4,$5,$6,$7)`,
       [
         attemptId,
         node.modelConfigId,
@@ -193,6 +193,7 @@ export async function beginAttempt(
         node.revision,
         row.execution_epoch,
         cap,
+        estimatedInput,
       ],
     );
     await db.query(
@@ -220,7 +221,7 @@ export async function finishAttempt(
   await getDbPool().query(
     `WITH receipt AS (
    UPDATE provider_usage SET attempt_status=$4,input_tokens=$5,output_tokens=$6,usage_known=$7,finished_at=clock_timestamp(),
-    first_content_ms=$8,failure_code=$10 WHERE id=$1 AND request_id=$2 AND execution_epoch=$3 AND attempt_status IN('dispatching','unknown')
+    first_content_ms=$8,failure_code=$10,cache_read_tokens=$11,estimated_output=$12 WHERE id=$1 AND request_id=$2 AND execution_epoch=$3 AND attempt_status IN('dispatching','unknown')
    RETURNING max_cost
  ) UPDATE turn_commitments SET held=greatest(0,held-receipt.max_cost+$9::numeric),updated_at=now()
   FROM receipt WHERE request_id=$2`,
@@ -235,6 +236,8 @@ export async function finishAttempt(
       firstContentMs ?? null,
       actual,
       data.failureCode ?? null,
+      data.cacheRead ?? null,
+      data.estimatedOutput ?? null,
     ],
   );
 }

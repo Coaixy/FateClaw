@@ -18,6 +18,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
 import {
   audit,
+  estimate,
   backup,
   env,
   home,
@@ -389,6 +390,8 @@ async function execute(cmd, part) {
         cmd,
         ...process.argv.slice(3),
       ]);
+    case 'estimate':
+      return estimate(part);
     case 'audit':
       return audit();
     case 'backup':
@@ -415,7 +418,7 @@ async function execute(cmd, part) {
     }
     default:
       throw new Error(
-        'pnpm v2 up | status | import-skills | refresh [web|admin|api|all] | backup | audit | test | verify | rehearse | migrate-check <--demo|copy.dump> | rollback-check <--demo|copy.dump> | down',
+        'pnpm v2 up | status | import-skills | refresh [web|admin|api|all] | backup | audit | estimate [days] | test | verify | rehearse | migrate-check <--demo|copy.dump> | rollback-check <--demo|copy.dump> | down',
       );
   }
 }

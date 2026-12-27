@@ -27,7 +27,13 @@ interface MemoryBudgetSettlement {
   purpose: string;
   modelConfigId: string;
   model: string;
-  usage?: { inputTokens: number; outputTokens: number; estimated?: boolean };
+  usage?: {
+    inputTokens: number;
+    outputTokens: number;
+    estimated?: boolean;
+    cacheRead?: number;
+    estimatedOutput?: number;
+  };
   durationMs: number;
 }
 
@@ -148,6 +154,15 @@ async function settleStoredMemoryBudget(
     ],
   );
   if (!inserted.rows[0]) return false;
+  if (result.usage?.cacheRead || result.usage?.estimatedOutput)
+    await db.query(
+      "UPDATE provider_usage SET cache_read_tokens=$2,estimated_output=$3 WHERE id='memory:'||$1",
+      [
+        reservation.id,
+        result.usage.cacheRead ?? null,
+        result.usage.estimatedOutput ?? null,
+      ],
+    );
   const used = result.usage
     ? result.usage.inputTokens + result.usage.outputTokens
     : tokens;

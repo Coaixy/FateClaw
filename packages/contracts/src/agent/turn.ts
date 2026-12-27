@@ -43,6 +43,9 @@ export interface TurnHost {
     input: number;
     output: number;
     known: boolean;
+    // Input already includes cached tokens. These counters are for cost projections only.
+    cacheRead?: number;
+    estimatedOutput?: number;
     firstContentMs?: number;
   }) => Promise<void>;
 }

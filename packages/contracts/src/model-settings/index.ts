@@ -152,3 +152,46 @@ export interface ModelPreflight {
     nodes: Array<ModelCheckNode & { estimated: number; fits: boolean }>;
   }>;
 }
+
+export type DeepSeekEstimateRow = {
+  tier: 'Flash' | 'Pro' | null;
+  multiplier: 1 | 2;
+  purpose: string;
+  calls: number;
+  covered: number;
+  known: number;
+  approximated: number;
+  historical: number;
+  input_only: number;
+  cache_missing: number;
+  indirect: number;
+  inferred: number;
+  inputs: number | null;
+  hits: number | null;
+  outputs: number | null;
+  hit_price: number | null;
+  miss_price: number | null;
+  output_price: number | null;
+  amount: number | null;
+  recorded: number | null;
+  fallback: number | null;
+};
+export interface DeepSeekCostEstimate {
+  currency: 'CNY';
+  days: number;
+  source: string;
+  asOf: string;
+  calls: number;
+  covered: number;
+  known: number;
+  approximated: number;
+  inputOnly: number;
+  indirect: number;
+  cacheMissing: number;
+  inferred: number;
+  historical: number;
+  total: number | null;
+  recorded: number | null;
+  fallback: number | null;
+  rows: DeepSeekEstimateRow[];
+}
