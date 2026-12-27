@@ -138,10 +138,16 @@ export async function adminAgentRoutes(app: FastifyInstance) {
     }
   });
   app.get('/provider-costs', costReport);
-  app.get('/provider-costs/estimate', async (_, reply) => {
-    reply.header('Cache-Control', 'private, no-store');
-    return estimatedCost(getDbPool());
+  const costPeriod = z.strictObject({
+    days: z.coerce
+      .number()
+      .int()
+      .refine((v) => [1, 7, 30, 90].includes(v))
+      .default(30),
   });
+  app.get('/provider-costs/estimate', async (req) =>
+    estimatedCost(getDbPool(), costPeriod.parse(req.query).days),
+  );
   app.get('/provider-costs/review', (req) =>
     costExceptions(costFilters.parse(req.query)),
   );

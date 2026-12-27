@@ -48,7 +48,16 @@ isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
     ).rows[0];
   };
   it('separates a known cache hit from total input, including boundary times and holidays', async () => {
-    expect(await estimatedCost(db())).toEqual({ amount: null });
+    const empty = await estimatedCost(db());
+    expect(empty).toMatchObject({
+      amount: null,
+      average: null,
+      daily: null,
+      calls: 0,
+      models: [],
+      purposes: [],
+    });
+    expect(empty.series).toHaveLength(30);
     await seed('flash', 'deepseek-flash');
     for (const [time, price] of [
       ['2026-12-25 08:59:59+08', 1.51],
@@ -186,9 +195,37 @@ isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
       usage_known: false,
     });
     const actual = await costReport();
-    expect(await estimatedCost(db())).toEqual({
+    expect(await estimatedCost(db())).toMatchObject({
       amount: actual.deepseek.total,
     });
+    const board = await estimatedCost(db(), 7);
+    expect(board.series).toHaveLength(7);
+    if (board.hourly.length)
+      expect(board.hourly.reduce((total, r) => total + r.calls, 0)).toBe(
+        board.calls,
+      );
+    expect((await estimatedCost(db(), 1)).hourly).toEqual([]);
+    expect(board.models.reduce((total, r) => total + r.amount, 0)).toBeCloseTo(
+      board.amount!,
+      8,
+    );
+    expect(board.purposes.reduce((total, r) => total + r.calls, 0)).toBe(
+      board.calls,
+    );
+    expect(board.series.reduce((total, r) => total + r.calls, 0)).toBe(
+      board.calls,
+    );
+    expect(board.average).toBeCloseTo(board.amount! / board.calls, 8);
+    expect(board.daily).toBeCloseTo(board.amount! / 7, 8);
+    expect(board.purposes.find((r) => r.label === 'preview')).toMatchObject({
+      calls: 1,
+    });
+    expect(JSON.stringify(board)).not.toMatch(
+      /_price|_token|source|cache|method|revision|secret|inputs|outputs/,
+    );
+    expect((await estimatedCost(db(), 1)).series[0].label).toBe('00:00');
+    expect((await estimatedCost(db(), 90)).series).toHaveLength(90);
+    expect((await estimatedCost(db(), 30, true)).series).toHaveLength(30);
     expect(actual.deepseek.currency).toBe('CNY');
     expect(actual.deepseek.calls).toBe(actual.summary.calls);
     expect((await publicEstimates(db(), 30, true)).calls).toBe(

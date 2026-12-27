@@ -195,3 +195,16 @@ export interface DeepSeekCostEstimate {
   fallback: number | null;
   rows: DeepSeekEstimateRow[];
 }
+
+export type CostResult = { label: string; calls: number; amount: number };
+export interface DeepSeekCostBoard {
+  days: number;
+  amount: number | null;
+  calls: number;
+  daily: number | null;
+  average: number | null;
+  series: CostResult[];
+  hourly: CostResult[];
+  models: CostResult[];
+  purposes: CostResult[];
+}
