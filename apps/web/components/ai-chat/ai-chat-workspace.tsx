@@ -53,6 +53,7 @@ import {
 } from '@/features/chat/login-handoff';
 import { useBoardDraft } from '@/features/chat/hooks/use-board-draft';
 import { parseToolContext } from '@/features/chat/utils/tool-context';
+import { MatterDialog } from './journal';
 import { TurnMemory } from './turn-memory';
 import { BilledReply } from './billed-reply';
 import { OriginalBoard } from './original-board';
@@ -357,6 +358,7 @@ export function AiChatWorkspace() {
   const invalidLimit =
     maxChargeCoins !== undefined && !validTurnLimit(maxChargeCoins);
   const [receipt, setReceipt] = useState<{ request: string; reply: string }>();
+  const [matter, setMatter] = useState<string>();
   const [memoryRequest, setMemoryRequest] = useState<string>();
   const { input: memoryFlag, setInput: setMemoryFlag } = useChatDraft({
     userId: user?.id,
@@ -543,6 +545,7 @@ export function AiChatWorkspace() {
     setOriginal(undefined);
     setReceipt(undefined);
     setMemoryRequest(undefined);
+    setMatter(undefined);
     setChoosing(false);
     dispatchPaipanSheetConfig({ type: 'close' });
     dispatchPasteChoice({ type: 'clear' });
@@ -1291,6 +1294,11 @@ export function AiChatWorkspace() {
                 liveRequestId={chatMessages.liveRequestId}
                 newBoardId={newBoardId}
                 renderMessageContext={renderPastedBoardContext}
+                onMatter={
+                  selectedSession.startsWith('session-temp-')
+                    ? undefined
+                    : setMatter
+                }
                 onOpenMemory={setMemoryRequest}
                 onOpenBoard={setOriginal}
                 onSelectBoard={!continuationBlocked ? onSelectBoard : undefined}
@@ -1510,6 +1518,9 @@ export function AiChatWorkspace() {
           <p className="lf-disclaimer">{t('aiChat.composer.aiDisclaimer')}</p>
         )}
       </ComposerDock>
+      {matter && (
+        <MatterDialog id={matter} close={() => setMatter(undefined)} />
+      )}
       {memoryRequest && (
         <TurnMemory
           request={memoryRequest}

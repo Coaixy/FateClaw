@@ -1,3 +1,4 @@
+import { readingJournalMigration } from '#infrastructure/migrations/versions/0121-reading-journal';
 import { scopedSharesMigration } from '#infrastructure/migrations/versions/0120-scoped-shares';
 import { memoryAttemptsMigration } from '#infrastructure/migrations/versions/0119-memory-attempts';
 import { historyAndSectionsMigration } from '#infrastructure/migrations/versions/0118-history-and-sections';
@@ -107,6 +108,7 @@ export const MIGRATIONS: readonly DatabaseMigration[] = [
   historyAndSectionsMigration,
   memoryAttemptsMigration,
   scopedSharesMigration,
+  readingJournalMigration,
 ];
 
 export const BASELINES: readonly DatabaseBaseline[] = [currentSchemaBaseline];

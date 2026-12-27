@@ -1,6 +1,8 @@
 import { pendingSend, storeSend, ReceiptPending } from './utils/outbox';
 import { acknowledgeSubmission, beginSubmission } from './utils/submission';
 import type {
+  MatterChangeDto,
+  ReadingMatterDto,
   ChatInputKindDto,
   QuestionResponse,
   ChatSessionDto,
@@ -135,6 +137,20 @@ export async function findReceipt(
   }
 }
 export const chatSessionsApi = {
+  matters: (page: number, signal?: AbortSignal) =>
+    requestJson<ReadingMatterDto[]>('/api/chat-sessions/matters?page=' + page, {
+      signal,
+    }),
+  matter: (id: string, signal?: AbortSignal) =>
+    requestJson<ReadingMatterDto>(
+      '/api/chat-sessions/matters/' + encodeURIComponent(id),
+      { signal },
+    ),
+  changeMatter: (id: string, input: MatterChangeDto) =>
+    requestJson<SuccessResponse>(
+      '/api/chat-sessions/matters/' + encodeURIComponent(id),
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
   session: (id: string, signal?: AbortSignal) =>
     requestJson<ChatSession>('/api/chat-sessions/s/' + encodeURIComponent(id), {
       signal,

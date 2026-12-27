@@ -114,6 +114,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   emptyStateMaxWidthClassName,
   readOnly = false,
   modern,
+  onMatter,
   onOpenMemory,
   onOpenBoard,
   onSelectBoard,
@@ -143,6 +144,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   emptyStateMaxWidthClassName?: string;
   readOnly?: boolean;
   modern?: boolean;
+  onMatter?: (id: string) => void;
   onOpenMemory?: (request: string) => void;
   onOpenBoard?: (id: string) => void;
   onSelectBoard?: (id: string, title: string) => void;
@@ -395,6 +397,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
                   row.message.metadata?.reading?.boardMessageId ?? '',
                 )}
                 onOpenMemory={onOpenMemory}
+                onMatter={onMatter}
                 onOpenBoard={onOpenBoard}
                 board={boards.get(row.message.id)}
                 reference={boards.get(
@@ -636,6 +639,7 @@ interface AiChatMessageRowProps {
   readOnly: boolean;
   modern?: boolean;
   hasProcessHeader?: boolean;
+  onMatter?: (id: string) => void;
   onOpenMemory?: (request: string) => void;
   onOpenBoard?: (id: string) => void;
   onSelectBoard?: (id: string, title: string) => void;
@@ -654,6 +658,7 @@ function areMessageRowsEqual(
     previous.board === next.board &&
     previous.comparisonLabels === next.comparisonLabels &&
     previous.basis === next.basis &&
+    previous.onMatter === next.onMatter &&
     previous.onOpenMemory === next.onOpenMemory &&
     previous.onOpenBoard === next.onOpenBoard &&
     previous.reference === next.reference &&
@@ -688,6 +693,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
   readOnly,
   modern,
   hasProcessHeader,
+  onMatter,
   onOpenMemory,
   onOpenBoard,
   onSelectBoard,
@@ -1017,6 +1023,22 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
               durationLabel={durationLabel}
               costLabels={costLabels}
             />
+            {modern &&
+              !readOnly &&
+              isBot &&
+              onMatter &&
+              messageMetadata?.kind === 'final' &&
+              messageMetadata.outcome === 'success' &&
+              messageMetadata.request_id &&
+              !messageMetadata.questions?.length && (
+                <button
+                  type="button"
+                  className="min-h-8 px-1 text-xs text-muted hover:text-ink"
+                  onClick={() => onMatter(messageMetadata.request_id!)}
+                >
+                  记进展
+                </button>
+              )}
             {isBot &&
               !questionCard &&
               !isErrorMessage &&

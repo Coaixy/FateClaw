@@ -61,6 +61,8 @@ async function verifyFrame(db, row) {
 }
 
 const added = [
+  'reading_matters',
+  'reading_updates',
   'chat_shares',
   'closed_billing_accounts',
   'turn_commitments',

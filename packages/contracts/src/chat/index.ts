@@ -215,6 +215,22 @@ export interface SessionBoardSummaryDto {
   created_at?: string;
 }
 
+export interface ReadingMatterDto {
+  request_id: string;
+  session_id: string;
+  title: string;
+  pinned: boolean;
+  question: string;
+  answer: string;
+  reply_id: string;
+  board_ids: string[];
+  created_at: string;
+  updates: Array<{ id: string; content: string; created_at: string }>;
+}
+export type MatterChangeDto =
+  | { action: 'pin'; title: string }
+  | { action: 'append'; id: string; content: string }
+  | { action: 'remove' };
 export interface BoardSearchDto {
   query?: string;
   skill?: string;

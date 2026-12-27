@@ -1,3 +1,4 @@
+import { journalRoutes } from '#modules/chat/journal';
 import { searchOwnedBoards } from '#modules/chat/board-search';
 import type { BoardSearchDto } from '@fateclaw/contracts/chat';
 import {
@@ -38,6 +39,7 @@ import {
 import { normalizeChatSessionMessageBody } from '#modules/chat/pasted-board-input';
 
 export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
+  await journalRoutes(app);
   // GET /api/chat-sessions — 列出当前用户的站内 AI Chat 会话；可选 ?client_id= 只看某客户
   app.get<{
     Querystring: { client_id?: string };

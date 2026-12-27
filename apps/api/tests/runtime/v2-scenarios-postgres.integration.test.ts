@@ -1,4 +1,5 @@
 import { turnMemory } from '#modules/memory/references';
+import { getMatter, changeMatter, listMatters } from '#modules/chat/journal';
 import { searchOwnedBoards } from '#modules/chat/board-search';
 import { createQuestionTool } from '../../../agent-runtime/src/pi-runtime/question-tool.js';
 import { currentCastFacts } from '../../../agent-runtime/src/pi-runtime/turn-prompt.js';
@@ -728,6 +729,49 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     const on = await receive('下轮恢复');
     expect(on.memory_scope?.recallEnabled).toBe(true);
     await finish(on);
+  });
+  it('pins an original answer and appends private outcomes without rewriting or sharing the transcript', async () => {
+    user = 'journal-' + randomUUID();
+    await db.query(
+      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
+      [user],
+    );
+    await open(user);
+    const row = await receive('复试进展');
+    await finish(row, answer('先准备作品'));
+    const id = row.request_id;
+    expect(await getMatter('foreign', id)).toBeUndefined();
+    expect(await changeMatter(user, id, { action: 'pin', title: '面试' })).toBe(
+      true,
+    );
+    const event = {
+      action: 'append' as const,
+      id: randomUUID(),
+      content: '已收到录取通知',
+    };
+    expect(await changeMatter('foreign', id, event)).toBe(false);
+    expect(await changeMatter(user, id, event)).toBe(true);
+    expect(await changeMatter(user, id, event)).toBe(true);
+    expect((await listMatters(user))[0]).toMatchObject({
+      title: '面试',
+      question: '复试进展',
+      answer: '先准备作品',
+      updates: [{ content: event.content }],
+    });
+    expect(JSON.stringify(await loadTurnHistory(row))).not.toContain(
+      event.content,
+    );
+    expect(
+      (
+        await db.query(
+          'SELECT id FROM messages WHERE session_id=$1 AND content=$2',
+          [session, event.content],
+        )
+      ).rowCount,
+    ).toBe(0);
+    await changeMatter(user, id, { action: 'remove' });
+    expect(await listMatters(user)).toEqual([]);
+    expect((await getMatter(user, id))?.answer).toBe('先准备作品');
   });
   example('M01', async ([text, , follow]) => {
     await enable(false);
