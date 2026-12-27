@@ -1,4 +1,5 @@
 'use client';
+import { CostReview } from '@/components/billing/cost-review';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ChartNoAxesCombined,
@@ -16,6 +17,7 @@ type Rate = {
   id: string;
   model: string;
   revision: number;
+  node_revision: number;
   name: string;
   input: number | null;
   output: number | null;
@@ -34,6 +36,7 @@ type Report = {
     preview: number;
     missing: number;
     incomplete: number;
+    unpriced: number;
     chat_unknown: number;
     memory_unknown: number;
     preview_unknown: number;
@@ -77,7 +80,8 @@ function RateRow({ rate }: { rate: Rate }) {
       <div>
         <b>{rate.name}</b>
         <small>
-          {rate.model} · {saved ? '已定价' : '待定价'}
+          {rate.model} · 节点版本 {rate.node_revision} ·{' '}
+          {saved ? '已定价' : '待定价'}
         </small>
       </div>
       {(['input', 'output'] as const).map((key) => (
@@ -183,11 +187,16 @@ export default function Costs() {
             <small>用量和单价齐全 {s.priced} 次</small>
           </span>
           <span>
+            缺少采购价<b>{s.unpriced} 次</b>
+            <small>可能与未知用量重叠</small>
+          </span>
+          <span>
             用量待核对<b>{s.unknown} 次</b>
             <small>另有 {s.dispatching} 次正在调用</small>
           </span>
         </div>
       </section>
+      <CostReview onChange={load} />
       {gap > 0 && (
         <AdminAlert tone="warning">
           有 {s.incomplete} 次调用缺少单价或用量，另有 {s.missing}{' '}

@@ -61,6 +61,7 @@ async function verifyFrame(db, row) {
 }
 
 const added = [
+  'provider_cost_evidence',
   'chart_bookmarks',
   'reading_matters',
   'reading_updates',
@@ -162,6 +163,11 @@ export async function auditV2(db) {
     else if (!row.paired) history.displayOnly++;
     else history.verified++;
   }
+  const costs = (
+    await read("SELECT to_regclass('provider_cost_ledger') AS ledger")
+  )[0]?.ledger
+    ? 'provider_cost_ledger'
+    : 'provider_usage';
   const [ledger] = await read(`WITH entries AS (
     SELECT request_id,count(*) n,sum(amount_coins) amount FROM wallet_transactions WHERE kind='overage_charge'
     AND request_id IS NOT NULL GROUP BY request_id
@@ -172,8 +178,8 @@ export async function auditV2(db) {
      OR (n IS NOT NULL AND charge_state IS DISTINCT FROM 'charged'))::int mismatched,
     (SELECT count(*) FROM turn_commitments c LEFT JOIN billing_request_reservations r USING(request_id)
       WHERE r.charge_state IS DISTINCT FROM 'pending')::int invalid_holds,
-    (SELECT count(*)::int FROM provider_usage WHERE NOT usage_known AND attempt_status<>'dispatching') unknown_usage,
-    (SELECT count(*)::int FROM provider_usage WHERE input_rate IS NULL OR output_rate IS NULL) unpriced,
+    (SELECT count(*)::int FROM ${costs} WHERE NOT usage_known AND attempt_status<>'dispatching') unknown_usage,
+    (SELECT count(*)::int FROM ${costs} WHERE input_rate IS NULL OR output_rate IS NULL) unpriced,
     (SELECT count(*)::int FROM memory_usage u WHERE NOT EXISTS(SELECT 1 FROM provider_usage p WHERE p.id='memory:'||u.id)) missing_memory
     FROM billing_request_reservations b FULL JOIN entries e USING(request_id)`);
   const [runtime] = await read(`SELECT

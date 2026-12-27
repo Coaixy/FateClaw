@@ -23,9 +23,10 @@ export async function costReport() {
         count(*)::int calls,count(*) FILTER(WHERE usage_known)::int known,
         count(*) FILTER(WHERE usage_known AND input_rate IS NOT NULL AND output_rate IS NOT NULL)::int priced,
         count(*) FILTER(WHERE NOT usage_known AND attempt_status<>'dispatching')::int unknown,
+        count(*) FILTER(WHERE input_rate IS NULL OR output_rate IS NULL)::int unpriced,
         count(*) FILTER(WHERE attempt_status='dispatching')::int dispatching,
         count(*) FILTER(WHERE cost IS NULL)::int incomplete
-      FROM provider_usage WHERE created_at>=now()-interval '30 days'
+      FROM provider_cost_ledger WHERE created_at>=now()-interval '30 days'
     )
     SELECT totals.*, (SELECT count(*)::int FROM turns) turns,
       (SELECT COALESCE(sum(actual_charge_coins),0)::float8 FROM turns) revenue,
@@ -34,7 +35,7 @@ export async function costReport() {
       )) missing
     FROM totals`);
   const { rows: rates } = await db.query(`
-    SELECT n.model_config_id id,m.display_name name,m.model_name model,p.revision,
+    SELECT n.model_config_id id,m.display_name name,m.model_name model,p.revision,n.revision node_revision,
       r.input_rate::float8 input,r.output_rate::float8 output
     FROM official_model_pool_nodes n JOIN official_model_configs m ON m.id=n.model_config_id
     JOIN official_model_pool_settings p ON p.id=n.pool_id

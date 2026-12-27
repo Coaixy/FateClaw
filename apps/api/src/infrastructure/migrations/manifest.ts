@@ -1,3 +1,4 @@
+import { providerEvidenceMigration } from '#infrastructure/migrations/versions/0123-provider-evidence';
 import { chartBookmarksMigration } from '#infrastructure/migrations/versions/0122-chart-bookmarks';
 import { readingJournalMigration } from '#infrastructure/migrations/versions/0121-reading-journal';
 import { scopedSharesMigration } from '#infrastructure/migrations/versions/0120-scoped-shares';
@@ -111,6 +112,7 @@ export const MIGRATIONS: readonly DatabaseMigration[] = [
   scopedSharesMigration,
   readingJournalMigration,
   chartBookmarksMigration,
+  providerEvidenceMigration,
 ];
 
 export const BASELINES: readonly DatabaseBaseline[] = [currentSchemaBaseline];

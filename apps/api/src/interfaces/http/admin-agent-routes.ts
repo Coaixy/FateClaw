@@ -9,6 +9,12 @@ import {
   saveProfile,
   skillActivity,
 } from '#modules/agent/owner-service';
+import {
+  costExceptions,
+  costFilters,
+  submitCostEvidence,
+  withdrawEvidence,
+} from '#modules/billing/cost-evidence';
 import { costReport, setRate } from '#modules/billing/provider-costs';
 import { rollBackRelease } from '#infrastructure/repositories/platform-skills-repository';
 import { getDbPool } from '#infrastructure/db-pool';
@@ -123,6 +129,23 @@ export async function adminAgentRoutes(app: FastifyInstance) {
     }
   });
   app.get('/provider-costs', costReport);
+  app.get('/provider-costs/review', (req) =>
+    costExceptions(costFilters.parse(req.query)),
+  );
+  app.post(
+    '/provider-costs/evidence',
+    async (req, reply) =>
+      (await submitCostEvidence(req.body)) ??
+      reply.code(409).send({
+        error:
+          '请检查凭证是否重复、调用版本和时间范围，或缩小到 5000 次以内后重新预览。',
+      }),
+  );
+  app.post('/provider-costs/withdraw', async (req, reply) =>
+    (await withdrawEvidence(req.body))
+      ? { success: true }
+      : reply.code(409).send({ error: '该凭证已撤销或不存在' }),
+  );
   app.put<ById>('/provider-costs/:id', async (req, reply) => {
     const { input, output, revision } = z
       .strictObject({

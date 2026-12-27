@@ -1062,3 +1062,39 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.lf-ops-fields {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 14px;
+}
+.lf-ops-actions,
+.lf-ops-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lf-ops-row {
+  justify-content: space-between;
+  padding: 15px 0;
+  border-top: 1px solid var(--color-hairline);
+  overflow-wrap: anywhere;
+}
+.lf-ops-row > div:first-child {
+  min-width: 0;
+  flex: 1 1 270px;
+}
+.lf-ops-row > form {
+  flex: 1 1 100%;
+  padding: 14px;
+  background: var(--color-surface-soft);
+  border-radius: 12px;
+}
+.lf-ops-row small {
+  display: block;
+  color: var(--color-muted);
+  margin-top: 5px;
+  font-size: 13px;
+}
