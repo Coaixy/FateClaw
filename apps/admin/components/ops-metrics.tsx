@@ -1,0 +1,7 @@
+'use client';
+import {useEffect,useState} from 'react';
+import {adminRequest} from '@/lib/admin-api';
+type M={days:number;turns:number;completed:number;first_answers:number;followups:number;board_reuse:number;board_reuse_success:number;fact_conflicts:number;avg_provider_cost:number;cost_gaps:number;disclaimer:string};
+export function OpsMetrics(){const [m,set]=useState<M>();const [days,setDays]=useState(30);const [error,fail]=useState('');
+ useEffect(()=>{adminRequest<M>('/api/admin/operations/metrics?days='+days).then(set).catch(e=>fail(e.message));},[days]);
+ return <section className="desk-panel owner-card"><header><h2>运营指标</h2><select value={days} onChange={e=>setDays(Number(e.target.value))}><option value={7}>近 7 天</option><option value={30}>近 30 天</option><option value={90}>近 90 天</option></select></header>{error&&<p role="alert">{error}</p>}{m&&<><div className="lf-runtime-strip"><span>请求<b>{m.turns}</b></span><span>完成率<b>{m.turns?Math.round(m.completed/m.turns*100):0}%</b></span><span>首轮完成<b>{m.first_answers}</b></span><span>追问<b>{m.followups}</b></span><span>原盘复用<b>{m.board_reuse_success}/{m.board_reuse}</b></span><span>平均成本<b>{m.avg_provider_cost.toFixed(4)}</b></span></div><p className="desk-muted">{m.disclaimer} 仍有 {m.cost_gaps} 次成本待核对。</p></>}</section>}

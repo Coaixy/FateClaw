@@ -55,6 +55,12 @@ const navItems = [
     requiredScopes: ['admin:*'],
   },
   {
+    href: '/operations/metrics',
+    label: '运营数据',
+    icon: ChartNoAxesCombined,
+    requiredScopes: ['admin:*'],
+  },
+  {
     href: '/operations',
     label: '异常中心',
     icon: CircleDot,
