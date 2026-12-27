@@ -79,6 +79,8 @@ export interface MessageMetadataDto {
   rule?: boolean;
   questions?: ChatQuestion[];
   question_id?: string;
+  question_state?: 'open' | 'answered' | 'expired';
+  question_expires_at?: string;
   steps?: Array<{
     tool_name: string;
     tool_call_id: string;

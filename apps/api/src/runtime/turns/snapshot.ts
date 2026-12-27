@@ -1,3 +1,4 @@
+import { projectQuestionStatus } from '#modules/chat/question-status';
 import {
   hasToolMarkup,
   type ChatSessionStreamEvent,
@@ -63,6 +64,7 @@ export async function readTurn(
   if (!row) return null;
   const events: ChatSessionStreamEvent[] = [];
   const message = row.final ? toMessageDto(row.final) : null;
+  if (message) await projectQuestionStatus(sessionId, [message]);
   const result = {
     request_id: id,
     epoch: row.epoch,

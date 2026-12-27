@@ -896,7 +896,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
         estimatedInput: 128000,
         maxOutput: 1000,
       }),
-    ).rejects.toMatchObject({ reason: 'budget' });
+    ).rejects.toMatchObject({ reason: 'context_limit' });
     expect(
       (
         await db.query('SELECT * FROM provider_usage WHERE request_id=$1', [
@@ -1156,6 +1156,40 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       /出生|性别/,
     );
     await finish(direct);
+  });
+  it('returns current card availability after an expiry on both history and turn resume', async () => {
+    const start = await conversation();
+    const { getOwnedChatSessionMessages } =
+      await import('#modules/chat/chat-session-history');
+    const read = () => getOwnedChatSessionMessages(user, session, 50);
+    expect(await read()).toMatchObject({
+      ok: true,
+      data: {
+        messages: expect.arrayContaining([
+          expect.objectContaining({
+            metadata: expect.objectContaining({ question_state: 'open' }),
+          }),
+        ]),
+      },
+    });
+    await db.query(
+      "UPDATE turn_questions SET expires_at=now()-interval '1 second' WHERE request_id=$1",
+      [start.request_id],
+    );
+    expect(await read()).toMatchObject({
+      ok: true,
+      data: {
+        messages: expect.arrayContaining([
+          expect.objectContaining({
+            metadata: expect.objectContaining({ question_state: 'expired' }),
+          }),
+        ]),
+      },
+    });
+    expect(
+      (await readTurn(user, session, start.request_id))?.message?.metadata
+        ?.question_state,
+    ).toBe('expired');
   });
   it('requires the exact answered branch and leaves the form available after rejecting forged hidden answers', async () => {
     const start = await conversation();

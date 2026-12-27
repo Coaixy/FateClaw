@@ -46,7 +46,15 @@ export async function deliverTurn(row: SharedTurn) {
     turn_complete: true,
     request_id: requestId,
     questions,
-    ...(questions ? { question_id: requestId } : {}),
+    ...(questions
+      ? {
+          question_id: requestId,
+          question_state: 'open',
+          question_expires_at: new Date(
+            Date.now() + 24 * 3600000,
+          ).toISOString(),
+        }
+      : {}),
     ...(steps.length ? { steps: steps.map((x) => x.event) } : {}),
     usage: payload.usage,
   };

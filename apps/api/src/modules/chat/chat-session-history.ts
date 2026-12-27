@@ -1,3 +1,4 @@
+import { projectQuestionStatus } from './question-status.js';
 import { prepareMemoryAdmissionScope } from '#modules/memory/repository';
 import { filterSessionContextMessages } from './session-context-access.js';
 import { activeRequest } from '#runtime/turns/queue';
@@ -42,12 +43,16 @@ export async function getOwnedChatSessionMessages(
     session.id,
     beforeId,
   );
-  return ok(
-    toSessionMessageListResponseDto(messages, Boolean(processingRequestId), {
+  const page = toSessionMessageListResponseDto(
+    messages,
+    Boolean(processingRequestId),
+    {
       processingRequestId,
       continuationBlocked: false,
-    }),
+    },
   );
+  await projectQuestionStatus(session.id, page.messages);
+  return ok(page);
 }
 
 export async function listOwnedChatSessionBoards(

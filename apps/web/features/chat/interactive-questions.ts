@@ -18,7 +18,11 @@ export function replySteps(message?: Message): Step[] | undefined {
   if (
     !message?.is_bot_message ||
     message.metadata?.kind !== 'final' ||
-    !message.metadata.question_id
+    !message.metadata.question_id ||
+    (message.metadata.question_state &&
+      message.metadata.question_state !== 'open') ||
+    (message.metadata.question_expires_at &&
+      !(Date.parse(message.metadata.question_expires_at) > Date.now()))
   )
     return;
   const steps = nativeChatQuestions(message.metadata.questions);

@@ -145,3 +145,27 @@ describe('assistant clarification turns', () => {
     expect(history[2]).toBe(user);
   });
 });
+
+it('never binds typed text or actions to an expired or consumed card', () => {
+  const questions = [
+    {
+      title: '使用什么方法？',
+      options: [{ label: '报数' }, { label: '手动' }],
+    },
+  ];
+  const active = {
+    ...reply,
+    content: formatChatQuestions(questions),
+    metadata: { ...reply.metadata, questions },
+  };
+  expect(typedQuestionChoice(active, '报数')).toBeDefined();
+  for (const status of [
+    { question_state: 'expired' as const },
+    { question_state: 'answered' as const },
+    { question_expires_at: '2020-01-01T00:00Z' },
+  ]) {
+    const m = { ...active, metadata: { ...active.metadata, ...status } };
+    expect(replySteps(m)).toBeUndefined();
+    expect(typedQuestionChoice(m, '报数')).toBeUndefined();
+  }
+});

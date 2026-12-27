@@ -549,6 +549,17 @@ export function AiChatWorkspace() {
     const frame = requestAnimationFrame(() => setNewBoardId(undefined));
     return () => cancelAnimationFrame(frame);
   }, [newBoardId, displayMessages]);
+  const expires = lastMessage?.metadata?.question_expires_at;
+  const [elapsedCard, setElapsedCard] = useState<string>();
+  useEffect(() => {
+    if (!expires) return;
+    const due = Date.parse(expires) - Date.now();
+    const timer = setTimeout(() => setElapsedCard(expires), Math.max(0, due));
+    return () => clearTimeout(timer);
+  }, [expires]);
+  const cardExpired =
+    lastMessage?.metadata?.question_state === 'expired' ||
+    !!(expires && elapsedCard === expires);
   const replyId = lastMessage?.metadata?.request_id || lastMessage?.id;
   const handleSend = useCallback(
     async (
@@ -608,6 +619,7 @@ export function AiChatWorkspace() {
           setBoard(undefined);
           setChoosing(false);
         }
+        if (!sent && answerTo) void chatMessages.refreshMessages();
         if (!sent && submission) restoreDraft(submission);
         return sent;
       } catch (error) {
@@ -828,7 +840,7 @@ export function AiChatWorkspace() {
       selectedSessionMessagesLoaded &&
       dismissedQuestion !== replyId
     )
-      return replySteps(lastMessage);
+      return cardExpired ? undefined : replySteps(lastMessage);
   }, [
     continuationBlocked,
     switchingSession,
@@ -837,6 +849,7 @@ export function AiChatWorkspace() {
     selectedBoard,
     pendingPreview,
     lastMessage,
+    cardExpired,
     dismissedQuestion,
     selectedSession,
     selectedSessionMessagesLoaded,
@@ -1216,6 +1229,11 @@ export function AiChatWorkspace() {
               </Button>
             </div>
           </section>
+        )}
+        {cardExpired && !chatMessages.sending && (
+          <p role="status" className="text-center text-sm text-muted">
+            问题卡已过期，可以在下方直接提问。
+          </p>
         )}
         {pendingPreview && (
           <div className="lf-recover">
