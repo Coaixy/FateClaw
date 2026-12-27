@@ -27,6 +27,7 @@ export {
   hexagramName,
   type Hexagram,
 } from './hexagram.js';
+export { liurenGenerals } from './liuren.js';
 export { fullQimenGodName } from './qimen.js';
 export {
   nativeChatQuestions,

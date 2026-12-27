@@ -1,3 +1,4 @@
+import { liurenGenerals } from '@fateclaw/contracts/chat';
 import { formatGenericPaipan } from './fallback.js';
 import type { PaipanFormatter } from './types.js';
 import {
@@ -43,7 +44,7 @@ const BRANCH_KEY_BY_LABEL = Object.fromEntries(
 ) as Record<string, (typeof BRANCH_KEYS)[number]>;
 
 interface LiurenFormatterContext {
-  tianJiang?: Record<string, unknown>;
+  board: Record<string, unknown>;
   dunGan?: Record<string, unknown>;
 }
 
@@ -85,15 +86,21 @@ function formatKe(
   const items = arrayField({ value }, 'value').map(String).filter(Boolean);
   if (items.length === 0) return undefined;
 
-  const [pair, dayJiang] = items;
+  const [pair, current] = items;
   const { upper, lower } = splitKePair(pair);
-  const upperNightJiang = branchText(context.tianJiang, upper);
+  const { day: dayJiang, night: upperNightJiang } = liurenGenerals(
+    context.board,
+    upper,
+  );
   const upperDunGan = branchText(context.dunGan, upper);
   const parts = joinList([
     upper ? `上神：${upper}` : pair ? `课体：${pair}` : undefined,
     formatLowerShen(lower),
     dayJiang ? `昼将：${dayJiang}` : undefined,
     upperNightJiang ? `夜将：${upperNightJiang}` : undefined,
+    !dayJiang && !upperNightJiang && current
+      ? `当时天将：${current}`
+      : undefined,
     upperDunGan ? `上神遁干：${formatDunGan(upperDunGan)}` : undefined,
   ]);
 
@@ -108,8 +115,11 @@ function formatChuan(
   const items = arrayField({ value }, 'value').map(String).filter(Boolean);
   if (items.length === 0) return undefined;
 
-  const [branch, dayJiang, relation, dunGan] = items;
-  const nightJiang = branchText(context.tianJiang, branch);
+  const [branch, current, relation, dunGan] = items;
+  const { day: dayJiang, night: nightJiang } = liurenGenerals(
+    context.board,
+    branch,
+  );
   const fallbackDunGan = branchText(context.dunGan, branch);
   const parts = joinList([
     branch ? `传支：${branch}` : undefined,
@@ -117,6 +127,7 @@ function formatChuan(
     `遁干：${formatDunGan(dunGan || fallbackDunGan)}`,
     dayJiang ? `昼将：${dayJiang}` : undefined,
     nightJiang ? `夜将：${nightJiang}` : undefined,
+    !dayJiang && !nightJiang && current ? `当时天将：${current}` : undefined,
   ]);
 
   return parts ? `${label}：${parts}` : undefined;
@@ -126,7 +137,7 @@ function palaceLines(root: Record<string, unknown>): string[] {
   const tianDiPan = recordField(root, 'tianDiPan');
   if (!tianDiPan) return [];
   const tianPan = recordField(tianDiPan, 'tianPan');
-  const fallbackNightJiang = recordField(tianDiPan, 'tianJiang');
+  const currentGeneral = recordField(tianDiPan, 'tianJiang');
   const yinYangGuiRen = recordField(root, 'yinYangGuiRen');
   const dayJiang = yinYangGuiRen
     ? recordField(yinYangGuiRen, 'yangGuiRen')
@@ -139,12 +150,16 @@ function palaceLines(root: Record<string, unknown>): string[] {
 
   return BRANCH_KEYS.map((key) => {
     const dunGanText = dunGan ? textField(dunGan, key) : undefined;
-    const nightJiangText =
-      (nightJiang ? textField(nightJiang, key) : undefined) ??
-      (fallbackNightJiang ? textField(fallbackNightJiang, key) : undefined);
+    const nightJiangText = nightJiang ? textField(nightJiang, key) : undefined;
     const parts = joinList([
       dayJiang && textField(dayJiang, key)
         ? `昼将：${textField(dayJiang, key)}`
+        : undefined,
+      !nightJiangText &&
+      !dayJiang &&
+      currentGeneral &&
+      textField(currentGeneral, key)
+        ? `当时天将：${textField(currentGeneral, key)}`
         : undefined,
       nightJiangText ? `夜将：${nightJiangText}` : undefined,
       textField(tianPan, key) ? `天盘：${textField(tianPan, key)}` : undefined,
@@ -188,9 +203,8 @@ export const formatLiurenPaipan: PaipanFormatter = (artifactData) => {
   const input = recordField(root, 'input');
   const siKe = recordField(root, 'siKe');
   const sanChuan = recordField(root, 'sanChuan');
-  const tianDiPan = recordField(root, 'tianDiPan');
   const context: LiurenFormatterContext = {
-    tianJiang: tianDiPan ? recordField(tianDiPan, 'tianJiang') : undefined,
+    board: root,
     dunGan: recordField(root, 'dunGan'),
   };
   if (!dateInfo || !siKe || !sanChuan) {

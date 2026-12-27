@@ -1,5 +1,6 @@
 'use client';
 
+import { liurenGenerals } from '@fateclaw/contracts/chat';
 import { Fragment } from 'react';
 import { cn } from '../../utils/chart/cn';
 import { STEM_WUXING_MAP } from '../../utils/chart/qimen-map';
@@ -233,13 +234,10 @@ function PassageTable({ data }: { data: LiurenData }) {
       ))}
       {rows.map((row, rowIndex) => {
         const branch = row?.[0];
-        const branchKey = branchKeyOf(branch);
-        const nightJiang = branchKey
-          ? getValue(data.tianDiPan?.tianJiang, branchKey)
-          : '';
+        const pair = liurenGenerals(data, branch);
         const values = [
-          shortJiang(row?.[1]),
-          shortJiang(nightJiang),
+          shortJiang(pair.day),
+          shortJiang(pair.night),
           shortRelation(row?.[2]),
           row?.[3] || '○',
           branch || '○',
@@ -285,15 +283,12 @@ function CourseTable({ data }: { data: LiurenData }) {
     },
     {
       label: '昼将',
-      values: courses.map((course) => shortJiang(course?.[1])),
+      values: topBranches.map((b) => shortJiang(liurenGenerals(data, b).day)),
       muted: true,
     },
     {
       label: '夜将',
-      values: topBranches.map((branch) => {
-        const key = branchKeyOf(branch);
-        return key ? shortJiang(getValue(data.tianDiPan?.tianJiang, key)) : '○';
-      }),
+      values: topBranches.map((b) => shortJiang(liurenGenerals(data, b).night)),
       muted: true,
     },
   ];

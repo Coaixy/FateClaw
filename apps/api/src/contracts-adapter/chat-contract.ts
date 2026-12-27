@@ -16,9 +16,7 @@ import type { ChatSession, NewMessage } from '#shared/types';
 import { normalizeOwnedChatSessionTitle } from '#shared/chat-session-title-policy';
 import { formatOfficialPaipan } from '#modules/chat/paipan-formatters';
 
-function refreshQimenToolContext(
-  context: string | null | undefined,
-): string | null {
+function refreshChartText(context: string | null | undefined): string | null {
   if (!context) return context ?? null;
   let entries: unknown;
   try {
@@ -33,7 +31,7 @@ function refreshQimenToolContext(
     if (
       !entry ||
       typeof entry !== 'object' ||
-      entry.skill !== 'qimen-paipan' ||
+      !['qimen-paipan', 'liuren-paipan'].includes(entry.skill) ||
       entry.artifactData == null
     ) {
       return entry;
@@ -145,7 +143,7 @@ export function toMessageDto(raw: NewMessage): MessageDto {
             metadata?.tool_status === 'failed' ? 'failed' : 'completed',
         }
       : metadata,
-    tool_context: legacy ? null : refreshQimenToolContext(message.tool_context),
+    tool_context: legacy ? null : refreshChartText(message.tool_context),
   };
 }
 
@@ -179,9 +177,7 @@ function shareableArtifacts(raw: string | null | undefined) {
           item.skill === 'visualization' ||
           item.skill.startsWith('user-pasted-board::')),
     );
-    return visible.length
-      ? refreshQimenToolContext(JSON.stringify(visible))
-      : null;
+    return visible.length ? refreshChartText(JSON.stringify(visible)) : null;
   } catch (error) {
     if (error instanceof SyntaxError) return null;
     throw error;
