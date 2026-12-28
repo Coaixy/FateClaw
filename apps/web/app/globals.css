@@ -7,6 +7,8 @@
 @import './entry.css';
 @import './typography.css';
 @import './reading.css';
+@import './welcome.css';
+@import './casting.css';
 
 @source '../../../packages/chat-ui/src';
 
@@ -141,7 +143,7 @@ h1 {
   input[type='password'],
   input[type='search'],
   input[type='tel'],
-  input[type='text'],
+  input[type='text']:not(.lf-numbers input),
   input[type='time'],
   input[type='url'],
   input[type='week'],

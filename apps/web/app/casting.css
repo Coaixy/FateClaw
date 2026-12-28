@@ -1,0 +1,597 @@
+.ui-overlay:has(.lf-sheet-step) .ui-scrim {
+  background: light-dark(#0a252461, #06141396);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+.ui-sheet:has(.lf-sheet-step) {
+  --lf-ink: var(--lf-pine);
+  --lf-sheet: var(--lf-silk);
+  --lf-edge: var(--lf-rule);
+  --lf-wash: light-dark(#f2eee3, #1a3530);
+  --lf-dim: light-dark(#5a665c, #b9c6bd);
+  --lf-paper: light-dark(#fffef9, #122b29);
+  color: var(--lf-ink);
+  background: var(--lf-sheet);
+  box-shadow: 0 22px 80px -22px #061d1c6b;
+}
+.ui-sheet:has(.lf-sheet-step) .ui-sheet-footer {
+  background: var(--lf-sheet);
+}
+.ui-sheet:has(.lf-sheet-step) .ui-actions .ui-button {
+  border-radius: 11px;
+  font-weight: 500;
+  background: transparent;
+  color: var(--lf-ink);
+  border: 1px solid var(--lf-edge);
+}
+.ui-sheet:has(.lf-sheet-step) .ui-actions .ui-button:last-child:not(:disabled) {
+  color: #fff7e5;
+  border-color: #bf9e6666;
+  background: var(--lf-jade);
+  box-shadow:
+    inset 0 1px #ffffff17,
+    0 4px 11px -8px #102e29;
+}
+.ui-sheet:has(.lf-sheet-step) .ui-actions .ui-button:disabled {
+  color: var(--lf-dim);
+  opacity: 0.74;
+  background: var(--lf-wash);
+}
+.ui-sheet:has(.lf-sheet-step) .ui-actions .ui-button:enabled:hover {
+  background: var(--lf-wash);
+}
+.ui-sheet:has(.lf-sheet-step) .ui-actions .ui-button:enabled:last-child:hover {
+  background: #1b5b50;
+}
+
+.ui-sheet[data-full='false']:has(.lf-sheet-step) .ui-sheet-header {
+  background:
+    linear-gradient(
+      90deg,
+      var(--lf-silk) 8%,
+      color-mix(in srgb, var(--lf-silk) 87%, transparent) 48%,
+      color-mix(in srgb, var(--lf-silk) 38%, transparent)
+    ),
+    var(--lf-cliffs) center 56% / cover no-repeat;
+  border-bottom: 1px solid var(--lf-rule);
+  margin-bottom: 16px;
+}
+.ui-sheet[data-full='false']:has(.lf-sheet-step)
+  .ui-sheet-header
+  .ui-icon:last-child {
+  background: color-mix(in srgb, var(--lf-silk) 85%, transparent);
+}
+.ui-sheet[data-full='false']:has(.lf-sheet-step)
+  .ui-sheet-header
+  .ui-icon:last-child::before {
+  background: none;
+}
+.lf-sheet-step .lf-catalog .ui-row:not(.lf-existing) .ui-leading {
+  border-radius: 50%;
+  color: light-dark(#164c41, #e5c28a);
+  background: color-mix(in srgb, var(--lf-pine) 5%, transparent);
+  border: 1px solid var(--lf-rule);
+}
+.lf-sheet-step
+  .lf-catalog
+  .ui-row:not(.lf-existing):is(:hover, :focus-visible, :active)
+  .ui-leading {
+  color: #efd199;
+  background: var(--lf-jade);
+}
+.lf-sheet-step .ui-picker summary,
+.lf-sheet-step .ui-input {
+  background-color: var(--lf-paper);
+  border-radius: 10px;
+}
+.lf-method-form .lf-numbers[data-resizable='false'] > div > div {
+  justify-content: center;
+}
+.lf-method-form .lf-numbers[data-resizable='false'] .ui-input {
+  font:
+    500 28px/1.3 Georgia,
+    var(--lf-serif);
+  font-variant-numeric: lining-nums tabular-nums;
+  min-height: 68px;
+  color: var(--lf-pine);
+}
+.lf-method-form
+  .lf-numbers[data-resizable='false']
+  .ui-input:not([aria-invalid]):not(:focus) {
+  border-color: var(--lf-rule);
+  box-shadow: inset 0 -3px color-mix(in srgb, var(--lf-brass) 12%, transparent);
+}
+@media (max-width: 767px) {
+  .ui-sheet[data-full='false']:has(.lf-sheet-step) .ui-grip,
+  .ui-sheet:has(.lf-cast-title) .ui-grip {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 1;
+  }
+  .ui-sheet[data-full='false']:has(.lf-sheet-step) .ui-sheet-header {
+    padding-top: 18px;
+    margin-bottom: 12px;
+  }
+  .ui-sheet[data-full='false']:has(.lf-sheet-step)
+    .ui-sheet-header
+    .ui-icon:last-child {
+    background: color-mix(in srgb, var(--lf-silk) 72%, transparent);
+  }
+}
+@media (max-height: 620px) {
+  .lf-method-form .lf-numbers[data-resizable='false'] .ui-input {
+    min-height: 46px;
+    font-size: 21px;
+  }
+  .ui-sheet[data-full='false']:has(.lf-sheet-step) .ui-sheet-header {
+    margin-bottom: 4px;
+    padding-bottom: 5px;
+  }
+}
+
+.ui-sheet:has(.lf-cast-title) {
+  --cast-gold: #f4d399;
+  --cast-ground: #0b322e;
+}
+.ui-sheet:has(.lf-cast-title) .ui-grip::after {
+  background: #fffbec52;
+}
+.ui-sheet-header:has(.lf-cast-title) {
+  position: relative;
+  background:
+    linear-gradient(100deg, #0b332f 0%, #0b332eea 48%, #0a292691 100%),
+    url('/art/cliffs-night.webp') right 75% / cover no-repeat;
+  color: #fffae9;
+  padding: 20px 38px 16px;
+}
+.ui-sheet-header:has(.lf-cast-title)::before {
+  display: none;
+}
+.ui-sheet-header:has(.lf-cast-title) > .ui-icon:last-child {
+  position: absolute;
+  right: 6px;
+  top: 8px;
+  color: #f8efdb;
+}
+.ui-sheet-header:has(.lf-cast-title)
+  > .ui-icon:last-child:not(:first-child)::before {
+  background: #08241f59;
+}
+.ui-sheet-header:has(.lf-cast-title) :focus-visible {
+  outline: 2px solid var(--cast-gold);
+  outline-offset: 2px;
+}
+.lf-cast-title {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  max-width: 520px;
+  margin: auto;
+}
+.lf-cast-kind {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.lf-gua {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: auto 1fr;
+  column-gap: 14px;
+  justify-self: center;
+  align-items: center;
+  font: 600 25px/1.3 var(--lf-display);
+  letter-spacing: 0.035em;
+}
+.lf-gua small {
+  font: 400 12px/1.6 var(--lf-text);
+  color: var(--cast-gold);
+  text-align: left;
+  letter-spacing: 0.12em;
+}
+.lf-gua-lines {
+  grid-column: 1;
+  grid-row: 1/3;
+  width: 44px;
+  display: grid;
+  gap: 4px;
+}
+.lf-gua-lines i {
+  height: 4px;
+  display: block;
+  background: currentColor;
+}
+.lf-gua-lines i[data-yang='false'] {
+  background: linear-gradient(
+    to right,
+    currentColor 43%,
+    transparent 43% 57%,
+    currentColor 57%
+  );
+}
+.lf-gua-lines i[data-moving='true'] {
+  position: relative;
+  color: var(--cast-gold);
+}
+.lf-gua-lines i[data-moving='true']::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  background: currentColor;
+  transform: translateY(-50%) rotate(45deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lf-gua-lines i {
+    animation: lf-trace 0.28s var(--ui-ease) backwards;
+  }
+}
+@keyframes lf-trace {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+.lf-cast-shift {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--cast-gold);
+  grid-column: 2;
+  grid-row: 1;
+}
+.lf-cast-shift > svg {
+  width: 48px;
+  height: 10px;
+}
+.lf-cast-change {
+  font: 500 14px/1.4 var(--lf-text);
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 8px;
+  min-height: 44px;
+  border-radius: 10px;
+}
+button.lf-cast-change {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: #ecc68488;
+  text-underline-offset: 5px;
+}
+button.lf-cast-change:is(:hover, :focus-visible) {
+  background: #ffffff0f;
+}
+.lf-cast-title[data-static='true'] {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+@media (max-width: 767px) {
+  .ui-sheet[data-fill='true']:has(.lf-cast-title) {
+    container: cast-panel / size;
+    padding-bottom: env(safe-area-inset-bottom);
+    --cast-inset: env(safe-area-inset-top);
+  }
+  .ui-sheet:has(.lf-cast-title) .ui-grip {
+    top: var(--cast-inset);
+  }
+  .ui-sheet:has(.lf-cast-title) .ui-sheet-footer {
+    padding-bottom: 0;
+  }
+  .ui-sheet-header:has(.lf-cast-title) {
+    margin-top: calc(-1 * var(--cast-inset));
+    padding: calc(20px + var(--cast-inset)) clamp(24px, 9vw, 48px) 14px;
+  }
+  .ui-sheet-header:has(.lf-cast-title) > .ui-icon:last-child {
+    top: calc(5px + var(--cast-inset));
+    right: max(1px, env(safe-area-inset-right));
+  }
+  .lf-gua {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    font-size: clamp(18px, 5.1vw, 23px);
+    text-align: center;
+  }
+  .lf-gua small {
+    letter-spacing: 0.04em;
+    line-height: 1.35;
+  }
+  .lf-gua-lines {
+    width: 35px;
+    gap: 3px;
+    margin-bottom: 6px;
+  }
+  .lf-gua-lines i {
+    height: 3px;
+  }
+  .lf-cast-shift {
+    padding-top: 14px;
+  }
+  .lf-cast-change {
+    font-size: 13px;
+    padding-inline: 5px;
+  }
+  .lf-cast-change:lang(en) {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+  .lf-cast-change svg {
+    flex: none;
+  }
+}
+@media (min-width: 975px) {
+  .ui-sheet:has(.lf-cast-title) {
+    display: grid;
+    grid-template-columns: clamp(260px, 27vw, 305px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    max-width: 1080px;
+    height: min(calc(100dvh - 48px), 782px);
+  }
+  .ui-sheet-header:has(.lf-cast-title) {
+    position: static;
+    grid-row: 1/-1;
+    align-items: flex-start;
+    background:
+      linear-gradient(180deg, #092d2a 35%, #092d2abf 48%, transparent 72%),
+      url('/art/cliffs-night.webp') 72% bottom / auto 66% no-repeat,
+      var(--cast-ground);
+    padding: clamp(25px, 5vh, 56px) 14px 0;
+  }
+  .ui-sheet-header:has(.lf-cast-title) > .ui-icon:last-child {
+    top: 6px;
+    right: 5px;
+    color: var(--lf-ink);
+    z-index: 2;
+  }
+  .ui-sheet-header:has(.lf-cast-title)
+    > .ui-icon:last-child:not(:first-child)::before {
+    background: var(--lf-silk);
+  }
+  .lf-cast-title,
+  .lf-cast-title[data-static='true'] {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(16px, 3vh, 32px);
+    justify-content: flex-start;
+  }
+  .lf-cast-kind {
+    position: static;
+    clip-path: none;
+    color: var(--cast-gold);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font: 600 17px/1.6 var(--lf-display);
+    letter-spacing: 0.24em;
+    margin-bottom: 6px;
+  }
+  .lf-cast-kind:before,
+  .lf-cast-kind:after {
+    content: '';
+    width: 28px;
+    height: 1px;
+    background: currentColor;
+    opacity: 0.5;
+  }
+  .lf-gua {
+    font-size: clamp(24px, 2.1vw, 30px);
+    width: 196px;
+    grid-template-columns: 52px 1fr;
+    gap: 3px 18px;
+  }
+  .lf-gua-lines {
+    width: 52px;
+    gap: 5px;
+  }
+  .lf-gua-lines i {
+    height: 5px;
+  }
+  .lf-gua small {
+    font-size: 13px;
+  }
+  .lf-cast-shift {
+    order: 1;
+    flex-direction: row;
+    justify-content: flex-start;
+    width: 196px;
+    gap: 18px;
+  }
+  .lf-gua + .lf-gua {
+    order: 2;
+  }
+  .lf-cast-shift > svg {
+    transform: rotate(90deg);
+    flex-shrink: 0;
+    width: 52px;
+  }
+  .lf-cast-change {
+    font-size: 15px;
+    padding-inline: 0;
+  }
+  .lf-cast-change svg {
+    display: none;
+  }
+  .ui-sheet:has(.lf-cast-title) .lf-board-view {
+    padding: 10px clamp(16px, 2.2vw, 32px) 0;
+  }
+  .ui-sheet:has(.lf-cast-title) .ui-sheet-footer:has(.lf-preview-rate) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 14px;
+    align-items: center;
+    padding: 14px var(--ui-pad);
+  }
+  .ui-sheet:has(.lf-cast-title) .lf-preview-rate {
+    grid-area: 1/2;
+    padding: 0;
+  }
+  .ui-sheet:has(.lf-cast-title) .lf-preview-rate + .ui-actions {
+    display: contents;
+  }
+  .ui-sheet:has(.lf-cast-title)
+    .lf-preview-rate
+    + .ui-actions
+    .ui-button:first-child {
+    grid-area: 1/1;
+  }
+}
+@media (min-width: 975px) and (max-height: 670px) {
+  .lf-cast-title {
+    gap: 10px;
+  }
+  .ui-sheet-header:has(.lf-cast-title) {
+    padding-top: 17px;
+    background:
+      linear-gradient(
+        180deg,
+        #092d2a max(43%, 225px),
+        transparent max(80%, 355px)
+      ),
+      url('/art/cliffs-night.webp') 72% bottom / auto 58% no-repeat,
+      var(--cast-ground);
+  }
+}
+.lf-sheet-step .six-board {
+  background: transparent;
+  border: 0;
+  color: var(--lf-pine);
+  --board-radius: 0px;
+}
+.lf-sheet-step .six-meta {
+  background: none;
+  padding-block: 7px;
+  color: var(--lf-dim);
+}
+.lf-sheet-step .six-pillars {
+  padding-block: 11px 8px;
+}
+.lf-sheet-step .six-void {
+  padding-bottom: 10px;
+}
+.lf-sheet-step .six-gods {
+  padding-block: 7px;
+  row-gap: 4px;
+}
+.lf-sheet-step .six-head {
+  border-block: 1px solid var(--lf-rule);
+  padding-block: 6px;
+  background: var(--lf-wash);
+}
+.lf-sheet-step .six-head strong {
+  color: var(--lf-pine);
+}
+.lf-sheet-step .six-line .six-row {
+  min-height: 51px;
+  padding-block: 4px;
+  border-top: none;
+  border-bottom: 1px solid var(--lf-rule);
+}
+.lf-sheet-step .six-row > span:first-child {
+  font: 600 clamp(14px, 3.9cqw, 16px)/1.5 var(--lf-display);
+  color: var(--lf-pine);
+}
+.lf-sheet-step .six-row:not([data-moving='true']) .six-symbol i {
+  color: var(--lf-pine);
+}
+.lf-sheet-step .six-symbol b {
+  font: 600 12px/1.1 var(--lf-display);
+  border: 1px solid currentColor;
+  padding: 1px;
+  border-radius: 2px;
+}
+.lf-sheet-step .six-row[data-moving='true'] {
+  background: color-mix(in srgb, var(--lf-accent) 7%, var(--lf-silk));
+  box-shadow: inset 3px 0 0 var(--lf-accent);
+}
+.lf-sheet-step .six-row:is(:focus-visible, :hover) {
+  background-color: color-mix(in srgb, var(--lf-pine) 5%, transparent);
+}
+@container board (max-width:609px) {
+  .lf-sheet-step .six-cell {
+    gap: 1px;
+  }
+  .lf-sheet-step .six-symbol {
+    height: 17px;
+  }
+}
+@container board (min-width:610px) {
+  .lf-sheet-step .six-row > span:first-child {
+    letter-spacing: 0.15em;
+  }
+  .lf-sheet-step .six-line .six-row {
+    min-height: clamp(46px, calc(10dvh - 26px), 62px);
+  }
+}
+@media (max-width: 767px) {
+  .ui-sheet:has(.lf-cast-title) .lf-preview-rate {
+    padding-top: 8px;
+  }
+  .ui-sheet:has(.lf-cast-title) .ui-actions {
+    padding-bottom: 12px;
+  }
+}
+@container cast-panel (max-height: 805px) {
+  .ui-sheet-header:has(.lf-cast-title) {
+    padding-block: calc(16px + var(--cast-inset)) 10px;
+  }
+  .lf-gua-lines {
+    margin-bottom: 3px;
+    width: 30px;
+    gap: 2px;
+  }
+  .lf-sheet-step .six-meta,
+  .lf-sheet-step .six-head {
+    padding-block: 4px;
+  }
+  .lf-sheet-step .six-pillars {
+    padding-block: 7px 5px;
+  }
+  .lf-sheet-step .six-void {
+    padding-bottom: 7px;
+  }
+  .lf-sheet-step .six-gods {
+    padding-block: 5px;
+    row-gap: 2px;
+  }
+  .lf-sheet-step .six-line .six-row {
+    padding-block: 2px;
+    min-height: 46px;
+  }
+}
+@media (min-width: 560px) and (max-width: 974px) and (max-height: 500px) {
+  .ui-sheet-header:has(.lf-cast-title) {
+    padding-block: calc(12px + var(--cast-inset, 0px)) 6px;
+  }
+  .lf-gua {
+    display: grid;
+    gap: 0 12px;
+    font-size: 20px;
+  }
+  .lf-gua-lines {
+    width: 35px;
+    margin-bottom: 0;
+    gap: 3px;
+  }
+  .lf-cast-shift {
+    padding-top: 0;
+  }
+  .lf-cast-shift > svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .ui-sheet:has(.lf-sheet-step) {
+    --lf-dim: var(--lf-pine);
+  }
+  .ui-overlay:has(.lf-sheet-step) .ui-scrim {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

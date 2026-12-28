@@ -66,10 +66,10 @@ export function stageLoginDraft(
   }
 }
 
-export function takeGuestPreview(): GuestPreview | null {
+function guestTransfer(consume: boolean) {
   try {
     const transfer = parse(sessionStorage);
-    sessionStorage.removeItem(key);
+    if (consume) sessionStorage.removeItem(key);
     const saved = transfer?.guestPreview;
     if (
       !transfer?.previewId ||
@@ -80,10 +80,18 @@ export function takeGuestPreview(): GuestPreview | null {
       typeof saved.draft !== 'object'
     )
       return null;
-    return saved;
+    return { preview: saved, expiresAt: transfer.expiresAt };
   } catch {
     return null;
   }
+}
+
+export function guestPreviewExpiresAt() {
+  return guestTransfer(false)?.expiresAt;
+}
+
+export function takeGuestPreview(): GuestPreview | null {
+  return guestTransfer(true)?.preview ?? null;
 }
 
 export function readPendingPreview(

@@ -155,6 +155,8 @@ export function LetFateFrame({
               <span>{t('letfate.temporary')}</span>
               <ChevronDown size={14} />
             </button>
+          ) : !page && !selectedSession ? (
+            <span className="lf-wordmark">{t('common.brandName')}</span>
           ) : (
             current?.title
           )}

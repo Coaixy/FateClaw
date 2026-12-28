@@ -1,23 +1,21 @@
 .lf-auth {
-  --auth-image: url('/art/river.webp');
   position: relative;
   min-height: 100dvh;
-  background: var(--lf-paper);
-  color: var(--lf-ink);
+  background: var(--lf-silk);
+  color: var(--lf-pine);
 }
-:root.dark .lf-auth {
-  --auth-image: url('/art/moonriver.webp');
-}
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) .lf-auth {
-    --auth-image: url('/art/moonriver.webp');
-  }
-}
-.lf-auth-language {
+.lf-auth-language,
+.lf-auth-return {
   position: absolute;
   top: calc(8px + env(safe-area-inset-top, 0px));
-  right: 12px;
   z-index: 2;
+}
+.lf-auth-language {
+  right: 12px;
+}
+.lf-auth-return {
+  left: 4px;
+  padding-inline: 12px;
 }
 .lf-auth-layout {
   display: grid;
@@ -37,16 +35,16 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--auth-image) center 66% / cover no-repeat;
-  mask-image: linear-gradient(transparent, black 39%, black 86%, transparent);
+  background: var(--lf-cliffs) 56% 50% / cover no-repeat;
+  mask-image: linear-gradient(transparent, black 34%, black 81%, transparent);
 }
 .lf-auth-painting h1 {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.24em;
   position: absolute;
-  left: 0;
+  left: clamp(22px, 6vw, 70px);
   right: 0;
   top: max(42px, 16%);
   font:
@@ -104,19 +102,14 @@
     height: clamp(168px, 24svh, 248px);
   }
   .lf-auth-painting::before {
-    background-image: url('/art/scroll.webp');
-    background-position: center bottom;
-  }
-  :root.dark .lf-auth-painting::before {
-    background-image: url('/art/moonscroll.webp');
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not(.light) .lf-auth-painting::before {
-      background-image: url('/art/moonscroll.webp');
-    }
+    background-position: center 55%;
   }
 }
 @media (min-width: 820px) {
+  .lf-auth-return {
+    top: 24px;
+    left: 20px;
+  }
   .lf-auth-language {
     top: 24px;
     right: 32px;
@@ -133,11 +126,13 @@
   .lf-auth-painting::before {
     inset: 0 -14% 0 0;
     background-size: cover;
-    background-position: 51% 50%;
+    background-position: 67% 50%;
     mask-image: linear-gradient(90deg, black 61%, transparent 100%);
   }
   .lf-auth-painting h1 {
-    top: 20%;
+    top: 15%;
+    left: 0;
+    justify-content: center;
     font-size: clamp(48px, 5.4vw, 80px);
   }
   .lf-auth .ui-login {
@@ -271,7 +266,151 @@
     font-size: 28px;
   }
 }
+@media (max-width: 819px) {
+  .lf-auth-language .ui-popover-trigger,
+  .lf-auth .lf-auth-return {
+    border-radius: 24px;
+    color: var(--lf-pine);
+    background: color-mix(in srgb, var(--lf-silk) 87%, transparent);
+  }
+  .lf-auth:has(.lf-auth-return) .lf-auth-painting h1 {
+    top: calc(60px + env(safe-area-inset-top, 0px));
+  }
+}
 .lf-auth .ui-segmented .ui-option input:checked + span,
 .lf-feedback .ui-segmented .ui-option input:checked + span {
   padding-block: 9px 13px;
+}
+
+.lf-notice {
+  --notice-pad: clamp(18px, 5vw, 32px);
+  margin: auto;
+  width: min(calc(100% - 28px), 620px);
+  background: var(--lf-silk);
+  color: var(--lf-pine);
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 24px 80px -16px #0f241e47;
+}
+.lf-notice::backdrop {
+  background: #0a211e66;
+  backdrop-filter: blur(9px);
+}
+.lf-notice-page {
+  max-height: min(88dvh, 750px);
+  display: flex;
+  flex-direction: column;
+}
+.lf-notice header {
+  flex: none;
+  padding: clamp(18px, 3vh, 28px) var(--notice-pad);
+  background:
+    linear-gradient(92deg, #0b302d 4%, #0b302de8 38%, #12372e20),
+    url('/art/cliffs-night.webp') right 58% / cover;
+  color: #fff9eb;
+}
+.lf-notice h1 {
+  font: 600 clamp(19px, 5vw, 24px)/1.45 var(--lf-display);
+  letter-spacing: 0.05em;
+}
+.lf-notice header p {
+  margin-top: 5px;
+  color: #ece0c7;
+  font-size: 13px;
+}
+.lf-notice-body {
+  padding: 0 var(--notice-pad);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.lf-notice-body section {
+  padding-block: 18px;
+}
+.lf-notice-body section + section {
+  border-top: 1px solid var(--lf-rule);
+}
+.lf-notice-body h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 17px/1.45 var(--lf-display);
+  letter-spacing: 0.04em;
+  margin-bottom: 10px;
+}
+.lf-notice-body h2::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--lf-brass);
+}
+.lf-notice li {
+  color: var(--color-body);
+  font: 400 14px/1.8 var(--lf-text);
+}
+.lf-notice li + li {
+  margin-top: 9px;
+}
+.lf-notice footer {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 14px var(--notice-pad) 18px;
+  color: var(--lf-dim);
+  font-size: 13px;
+  border-top: 1px solid var(--lf-rule);
+}
+.lf-notice label {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  gap: 7px;
+  cursor: pointer;
+}
+.lf-notice input {
+  accent-color: var(--lf-jade);
+}
+.lf-notice .ui-button {
+  color: #fff9eb;
+  background: var(--lf-jade);
+  border-radius: 11px;
+  font-size: 15px;
+}
+.lf-notice .ui-button:hover {
+  background: #1b5b50;
+}
+@media (max-width: 560px) {
+  .lf-notice header {
+    background-position:
+      center,
+      right 31%;
+  }
+  .lf-notice footer {
+    grid-template-columns: 1fr auto;
+    font-size: 12px;
+    padding-top: 8px;
+    column-gap: 6px;
+  }
+  .lf-notice .ui-button {
+    grid-column: 1/-1;
+  }
+}
+@media (max-height: 445px) {
+  .lf-notice header {
+    padding-block: 12px;
+  }
+  .lf-notice header p {
+    margin-top: 0;
+  }
+  .lf-notice footer {
+    padding-block: 8px;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .lf-notice::backdrop {
+    backdrop-filter: none;
+  }
 }

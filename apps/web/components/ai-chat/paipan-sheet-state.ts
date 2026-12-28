@@ -11,6 +11,7 @@ type PaipanSheetState = {
   selectedSkill: string;
   draft: Record<string, unknown>;
   previewResult: PaipanPreviewResponse | null;
+  previewError?: string;
   drafts: Record<
     string,
     {
@@ -30,6 +31,7 @@ type PaipanSheetAction =
     }
   | { type: 'changeDraft'; changes: PaipanFlowChange[] }
   | { type: 'previewSuccess'; result: PaipanPreviewResponse }
+  | { type: 'previewFailed'; message: string }
   | { type: 'setSubmitting'; value: boolean }
   | { type: 'toggleAdvanced' }
   | { type: 'editInput' }
@@ -46,6 +48,7 @@ export const INITIAL_PAIPAN_SHEET_STATE: PaipanSheetState = {
 
 const PREVIEW_RESET = {
   previewResult: null,
+  previewError: undefined,
 } as const;
 
 export function paipanSheetReducer(
@@ -88,12 +91,19 @@ export function paipanSheetReducer(
     case 'previewSuccess':
       return {
         ...state,
+        previewError: undefined,
         previewResult: action.result,
       };
+    case 'previewFailed':
+      return { ...state, previewError: action.message };
     case 'editInput':
       return { ...state, ...PREVIEW_RESET };
     case 'setSubmitting':
-      return { ...state, submitting: action.value };
+      return {
+        ...state,
+        submitting: action.value,
+        previewError: action.value ? undefined : state.previewError,
+      };
     case 'toggleAdvanced':
       return { ...state, advancedOpen: !state.advancedOpen };
     case 'reset':

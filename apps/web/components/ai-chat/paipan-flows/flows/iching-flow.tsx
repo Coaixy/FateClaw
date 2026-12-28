@@ -1,7 +1,7 @@
 'use client';
 
 import { positiveCastNumber } from '@fateclaw/contracts/chat';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import {
   Button,
   IconButton,
@@ -84,6 +84,7 @@ function NumberSlotsInput({
   onChange: (slots: string[]) => void;
 }) {
   const { t } = useI18n();
+  const errorId = useId();
 
   return (
     <fieldset className="min-w-0">
@@ -94,7 +95,7 @@ function NumberSlotsInput({
             : 'letfate.numbers',
         )}
       </legend>
-      <div className="lf-numbers">
+      <div className="lf-numbers" data-resizable={resizable}>
         {slots.map((value, index) => {
           const label = resizable
             ? t('aiChat.paipanFlows.iching.numberSlot', { index: index + 1 })
@@ -124,7 +125,7 @@ function NumberSlotsInput({
                 aria-label={label}
                 value={value}
                 aria-invalid={invalid || undefined}
-                title={invalid ? '请填写正整数' : undefined}
+                aria-describedby={invalid ? `${errorId}-${index}` : undefined}
                 enterKeyHint={index + 1 < slots.length ? 'next' : 'done'}
                 onKeyDown={(e) => {
                   if (
@@ -170,13 +171,12 @@ function NumberSlotsInput({
                 }}
               />
               {invalid && (
-                <p className="ui-hint text-error">
+                <small
+                  id={`${errorId}-${index}`}
+                  role="alert"
+                  className="text-primary"
+                >
                   {t('aiChat.paipanFlows.iching.integerRequired')}
-                </p>
-              )}
-              {invalid && (
-                <small role="alert" className="text-error">
-                  请填写正整数
                 </small>
               )}
             </div>

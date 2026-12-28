@@ -2,7 +2,6 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { usePathname } from 'next/navigation';
-import { ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const NOTICE_SNOOZE_KEY = 'fateclaw-pre-use-notice-snoozed-date';
@@ -90,77 +89,42 @@ export function PreUseNoticeDialog({ onReady }: { onReady?: () => void }) {
       ref={dialog}
       onCancel={(event) => event.preventDefault()}
       aria-labelledby="pre-use-notice-title"
-      className="m-auto w-[calc(100%-28px)] max-w-[620px] rounded-3xl border-0 bg-transparent p-0 text-ink backdrop:bg-ink/25 backdrop:backdrop-blur-md"
+      className="lf-notice"
     >
-      <div className="flex max-h-[min(84dvh,710px)] w-full flex-col overflow-hidden rounded-3xl border border-hairline bg-surface-raised shadow-2xl shadow-ink/20">
-        <div className="shrink-0 border-b border-hairline px-4 py-4 sm:px-7 sm:py-5">
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary sm:size-10">
-              <ShieldCheck size={20} aria-hidden="true" />
-            </div>
-            <div>
-              <h1
-                id="pre-use-notice-title"
-                className="text-lg font-semibold text-ink sm:text-xl"
-              >
-                用前须知与隐私说明
-              </h1>
-              <p className="mt-1.5 max-w-2xl text-xs leading-5 text-body sm:mt-2 sm:text-sm sm:leading-6">
-                请在使用 LetFate 前阅读以下内容。
-              </p>
-            </div>
-          </div>
+      <div className="lf-notice-page">
+        <header>
+          <h1 id="pre-use-notice-title">用前须知与隐私说明</h1>
+          <p>请在使用 LetFate 前阅读以下内容。</p>
+        </header>
+
+        <div className="lf-notice-body">
+          {noticeSections.map((section) => (
+            <section key={section.title}>
+              <h2>{section.title}</h2>
+              <ul>
+                {section.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-7 sm:py-5">
-          <div className="space-y-4 sm:space-y-5">
-            {noticeSections.map((section) => (
-              <section
-                key={section.title}
-                className="border-b border-hairline pb-5 last:border-b-0 last:pb-0"
-              >
-                <h2 className="text-sm font-semibold text-body-strong sm:text-base">
-                  {section.title}
-                </h2>
-                <ul className="mt-2.5 space-y-2 sm:mt-3 sm:space-y-2.5">
-                  {section.items.map((item) => (
-                    <li key={item} className="text-sm leading-6 text-body">
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        </div>
-
-        <div className="shrink-0 border-t border-hairline bg-surface-soft px-4 py-3 safe-bottom sm:px-7 sm:py-4">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-            <p className="text-xs leading-5 text-muted">
-              如不同意，请关闭页面。
-            </p>
-            <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:items-end">
-              <label className="flex min-h-5 cursor-pointer items-center gap-2 text-xs text-muted">
-                <input
-                  type="checkbox"
-                  checked={checkedToday}
-                  onChange={(event) =>
-                    setCheckedToday(event.currentTarget.checked)
-                  }
-                  className="size-4 shrink-0 accent-primary"
-                />
-                今日不再提醒
-              </label>
-              <Button
-                size="md"
-                className="w-full bg-ink! text-canvas! rounded-full! sm:h-12 sm:w-auto sm:px-6 sm:text-[15px]"
-                onClick={handleAccept}
-              >
-                我已阅读并同意
-              </Button>
-            </div>
-          </div>
-        </div>
+        <footer>
+          <p>如不同意，请关闭页面。</p>
+          <label>
+            <input
+              type="checkbox"
+              checked={checkedToday}
+              onChange={(event) => setCheckedToday(event.currentTarget.checked)}
+              className="size-4 shrink-0"
+            />
+            今日不再提醒
+          </label>
+          <Button type="button" onClick={handleAccept}>
+            我已阅读并同意
+          </Button>
+        </footer>
       </div>
     </dialog>
   );

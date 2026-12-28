@@ -3,6 +3,7 @@
 import {
   type ReactNode,
   useEffect,
+  useId,
   useMemo,
   useReducer,
   useRef,
@@ -28,6 +29,7 @@ import {
 } from '@/features/paipan/preferences';
 import { readTosses, tossCoins } from './paipan-flows/coin-toss';
 import { ChartCatalog, chartLabel } from './chart-catalog';
+import { CastTitle } from './cast-title';
 import { ArtifactRenderer } from '@/components/chat/artifact-renderer';
 import {
   resolvePaipanFlow,
@@ -49,6 +51,7 @@ import {
   paipanApi,
 } from '@/features/paipan/api';
 import { useI18n } from '@/lib/i18n';
+import { ApiError } from '@/lib/http/client';
 import { useToast } from '@/lib/use-toast';
 
 type PaipanSheetMode = 'pre-chat' | 'current-session';
@@ -587,6 +590,19 @@ export function PaipanSheet({
         : INITIAL_PAIPAN_SHEET_STATE,
   );
   const boardView = useRef<HTMLDivElement>(null);
+  const previewRateId = useId();
+  const preview = sheet.previewResult;
+  const [expiredId, setExpiredId] = useState<string>();
+  const expired = preview && preview.previewId === expiredId;
+
+  useEffect(() => {
+    if (!preview || canCommit) return;
+    const timeout = window.setTimeout(
+      () => setExpiredId(preview.previewId),
+      Math.max(0, Date.parse(preview.expiresAt) - Date.now()),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [preview, canCommit]);
 
   const selectedCatalogItem = useMemo(
     () => catalog.find((item) => item.skill === sheet.selectedSkill) ?? null,
@@ -621,12 +637,14 @@ export function PaipanSheet({
     }
     if (!catalog.length || !autopick) return;
     if (initialSkill || !chooseFirst) {
-      const item =
-        catalog.find((item) => item.skill === initialSkill) ?? catalog[0];
+      const item = initialSkill
+        ? catalog.find((entry) => entry.skill === initialSkill)
+        : catalog[0];
       dispatchSheet({
         type: 'pick',
         item,
-        preferences: collect?.initial ?? readPreferences(preferenceOwner, item),
+        preferences:
+          item && (collect?.initial ?? readPreferences(preferenceOwner, item)),
       });
     }
     setAutopick(false);
@@ -714,18 +732,39 @@ export function PaipanSheet({
         result,
       });
     } catch (error) {
-      toast(
-        'error',
-        error instanceof Error
-          ? error.message
-          : t('aiChat.paipanSheet.toast.previewFailed'),
-      );
+      dispatchSheet({
+        type: 'previewFailed',
+        message:
+          error instanceof ApiError && error.status === 0
+            ? t('letfate.previewOffline')
+            : error instanceof Error
+              ? error.message
+              : t('aiChat.paipanSheet.toast.previewFailed'),
+      });
     } finally {
       dispatchSheet({ type: 'setSubmitting', value: false });
     }
   };
 
+  const locateLine = (position: number) => {
+    const row = boardView.current?.querySelector<HTMLDetailsElement>(
+      `details[data-yao="${position}"]`,
+    );
+    if (!row) {
+      toast('info', t('common.loading'));
+      return;
+    }
+    row.open = true;
+    const summary = row.querySelector('summary');
+    summary?.focus({ preventScroll: true });
+    summary?.scrollIntoView({ block: 'start' });
+  };
+
   const requestLogin = () => {
+    if (preview && !(Date.parse(preview.expiresAt) > Date.now())) {
+      setExpiredId(preview.previewId);
+      return;
+    }
     const openLine = boardView.current?.querySelector<HTMLDetailsElement>(
       'details[data-yao][open]',
     )?.dataset.yao;
@@ -839,7 +878,6 @@ export function PaipanSheet({
   const selected = selectedCatalogItem
     ? chartLabel(selectedCatalogItem, t)
     : '';
-  const preview = sheet.previewResult;
   const canGoBack = !!selectedCatalogItem && !lockSkill;
   const step = preview ? 'preview' : (skill ?? 'catalog');
   const action =
@@ -866,21 +904,24 @@ export function PaipanSheet({
           >
             {t('aiChat.paipanSheet.actions.editInput')}
           </Button>
-          <Button
-            type="button"
-            loading={sheet.submitting}
-            onClick={() =>
-              void (mode === 'pre-chat'
-                ? handleStartChatFromPreview()
-                : handleCommitIntoCurrentSession())
-            }
-          >
-            {canCommit
-              ? revision
-                ? '保存为新版'
-                : t('letfate.keep')
-              : t('aiChat.paipanSheet.actions.loginStartChat')}
-          </Button>
+          {!expired && (
+            <Button
+              type="button"
+              loading={sheet.submitting}
+              aria-describedby={!canCommit ? previewRateId : undefined}
+              onClick={() =>
+                void (mode === 'pre-chat'
+                  ? handleStartChatFromPreview()
+                  : handleCommitIntoCurrentSession())
+              }
+            >
+              {canCommit
+                ? revision
+                  ? '保存为新版'
+                  : t('letfate.keep')
+                : t('aiChat.paipanSheet.actions.loginStartChat')}
+            </Button>
+          )}
         </>
       ) : tosses && tosses.length < 6 ? (
         <Button
@@ -899,7 +940,11 @@ export function PaipanSheet({
           loading={sheet.submitting}
           onClick={() => void handlePreview()}
         >
-          {collect ? '带入问题卡' : t('letfate.' + action)}
+          {collect
+            ? '带入问题卡'
+            : !canCommit && action === 'cast'
+              ? t('letfate.freeCast')
+              : t('letfate.' + action)}
         </Button>
       )}
     </SheetActions>
@@ -912,7 +957,15 @@ export function PaipanSheet({
       variant={preview ? 'fullscreen-sheet' : 'sheet'}
       fillHeight={Boolean(preview)}
       size={preview ? 'lg' : 'md'}
-      title={selectedCatalogItem ? selected : t('letfate.tools')}
+      title={
+        preview?.skillContextEntry.skill === 'iching-paipan' ? (
+          <CastTitle preview={preview} onLocate={locateLine} />
+        ) : selectedCatalogItem ? (
+          selected
+        ) : (
+          t('letfate.tools')
+        )
+      }
       stepKey={step}
       stepDepth={preview ? 2 : selectedCatalogItem ? 1 : 0}
       closeLabel={t('letfate.close')}
@@ -922,7 +975,23 @@ export function PaipanSheet({
           ? () => dispatchSheet({ type: 'pick' })
           : undefined
       }
-      footer={footer}
+      footer={
+        footer && (
+          <>
+            {sheet.previewError && (
+              <p className="lf-preview-error" role="alert">
+                {sheet.previewError}
+              </p>
+            )}
+            {preview && !canCommit && (
+              <p className="lf-preview-rate" role="status" id={previewRateId}>
+                {t(expired ? 'letfate.previewExpired' : 'letfate.previewRate')}
+              </p>
+            )}
+            {footer}
+          </>
+        )
+      }
     >
       <div key={step} className="lf-sheet-step">
         {revision && !preview && (

@@ -33,7 +33,7 @@ pnpm run dev
 
 | 打开 | 可以检查什么 |
 | --- | --- |
-| [用户站](http://localhost:3001/) | 点输入框下方的「工具」，打开「排盘与工具」预览一张盘 |
+| [用户站](http://localhost:3001/) | 游客可点输入框左下角的「免费排盘」选择术数。登录后从「工具」进入 |
 | [管理站](http://localhost:3002/) | 用 `MANAGER_KEY` 登录，查看模型和技能设置 |
 | [API 就绪检查](http://localhost:3000/api/ready) | `postgres` 和 `redis` 都应为 `ok` |
 

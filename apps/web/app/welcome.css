@@ -1,0 +1,327 @@
+:root {
+  --lf-cliffs: url('/art/cliffs-day.webp');
+  --lf-cliffs-tall: url('/art/cliffs-day-tall.webp');
+  --lf-silk: light-dark(#fbf8ef, #0e2422);
+  --lf-pine: light-dark(#123b32, #f8efda);
+  --lf-brass: light-dark(#805c2f, #edcb92);
+  --lf-rule: light-dark(#724e242b, #dfc18742);
+  --lf-jade: light-dark(#10483f, #205749);
+}
+:root.dark {
+  --lf-cliffs: url('/art/cliffs-night.webp');
+  --lf-cliffs-tall: url('/art/cliffs-night-tall.webp');
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    --lf-cliffs: url('/art/cliffs-night.webp');
+    --lf-cliffs-tall: url('/art/cliffs-night-tall.webp');
+  }
+}
+
+.lf:has(.lf-workspace.is-home) {
+  background: var(--lf-silk);
+  color: var(--lf-pine);
+}
+.lf:has(.lf-workspace.is-home)::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: min(85%, 188vw);
+  pointer-events: none;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 48% 62% at 0% 17%, var(--lf-silk), transparent),
+    var(--lf-cliffs) min(0px, 71% + 6vw) center / cover no-repeat;
+  mask-image: linear-gradient(black 77%, transparent 100%);
+}
+@media (max-aspect-ratio: 2/3) {
+  .lf:has(.lf-workspace.is-home)::before {
+    height: min(89%, calc(100% - 104px - env(safe-area-inset-bottom)));
+    background:
+      radial-gradient(
+        ellipse 58% 53% at 0% 16%,
+        color-mix(in srgb, var(--lf-silk) 76%, transparent),
+        transparent
+      ),
+      var(--lf-cliffs-tall) center 72% / cover no-repeat;
+    mask-image: linear-gradient(black 79%, transparent 98%);
+  }
+  .lf-greeting:lang(en) {
+    max-width: 5em;
+    white-space: normal;
+  }
+}
+.lf:has(.lf-workspace.is-home) .lf-nav {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  padding-block: calc(10px + env(safe-area-inset-top)) 8px;
+}
+.lf:has(.lf-workspace.is-home) .lf-nav > .ui-button {
+  min-width: 68px;
+  background: color-mix(in srgb, var(--lf-silk) 86%, transparent);
+  border: 1px solid var(--lf-rule);
+  color: var(--lf-pine);
+}
+.lf:has(.lf-workspace.is-home) .lf-nav > .ui-button:is(:hover, :focus-visible) {
+  background: var(--lf-silk);
+  border-color: var(--lf-brass);
+}
+.lf-nav .lf-title:has(.lf-wordmark) {
+  text-align: left;
+}
+.lf-wordmark {
+  display: inline-block;
+  margin-inline-start: 6px;
+  font:
+    600 22px/1.2 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  color: var(--lf-pine);
+}
+.lf-intro {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  pointer-events: none;
+  container: welcome / size;
+}
+.lf-intro[aria-hidden='true'] {
+  position: absolute;
+  inset: 0 0 144px;
+  animation: lf-depart 0.36s var(--ui-ease) both;
+}
+.lf-welcome {
+  height: 100%;
+  width: min(570px, calc(100% - 2 * var(--ui-dock-inset)));
+  margin: auto;
+  padding: clamp(25px, 10cqh, 85px) 0 14px;
+}
+.lf-salutation {
+  display: flex;
+  gap: clamp(11px, 3.4vw, 22px);
+  align-items: flex-start;
+  margin-inline-start: 3vw;
+}
+.lf-salutation:lang(zh) .lf-inscription,
+.lf-greeting:lang(zh) {
+  writing-mode: vertical-rl;
+}
+.lf-inscription {
+  color: var(--lf-brass);
+  font: 600 clamp(13px, 3.65vw, 17px)/1.6 var(--lf-display);
+  letter-spacing: 0.13em;
+  white-space: nowrap;
+  padding-block: 3px;
+}
+.lf-greeting {
+  display: flex;
+  align-items: center;
+  font: 600 clamp(36px, min(12vw, 8.6cqh), 66px)/1.08 var(--lf-opening);
+  letter-spacing: 0.11em;
+  color: var(--lf-pine);
+  white-space: nowrap;
+  margin: 0;
+}
+.lf-salutation:lang(en) {
+  flex-direction: column;
+  gap: 4px;
+}
+.lf-inscription:lang(en) {
+  font: 500 13px/1.4 var(--lf-text);
+  letter-spacing: 0.03em;
+}
+.lf-greeting:lang(en) {
+  letter-spacing: -0.04em;
+  font-size: clamp(28px, 8.5vw, 44px);
+}
+.lf-greeting span {
+  animation: lf-letter var(--ui-glide) var(--ui-ease) backwards;
+}
+.lf-greeting .lf-signature {
+  display: inline-block;
+  block-size: 0.66em;
+  inline-size: 1em;
+  margin-inline-start: 0.16em;
+  background: url('/art/shouyi.webp') center / contain no-repeat;
+  transform: rotate(2deg);
+  animation: lf-stamp var(--ui-glide) 100ms var(--ui-spring) backwards;
+}
+.is-home .lf-dock {
+  max-width: 570px;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 18px);
+}
+.is-home .lf-composer {
+  border-radius: 18px;
+  border-color: var(--lf-rule);
+  background: color-mix(in srgb, var(--lf-silk) 93%, var(--lf-sheet));
+  box-shadow:
+    0 9px 32px -14px #2b241535,
+    inset 0 1px #ffffff14;
+}
+.is-home .lf-composer:focus-within {
+  border-color: var(--ui-focus);
+  box-shadow:
+    0 12px 32px -13px #2b241536,
+    var(--ui-halo);
+}
+.is-home .lf-tools .ui-icon {
+  color: var(--lf-pine);
+}
+.is-home .lf-tools .ui-icon::before,
+.is-home .lf-send:disabled::before {
+  background: color-mix(in srgb, var(--lf-pine) 7%, transparent);
+}
+.is-home .lf-send:enabled::before {
+  background: var(--lf-jade);
+}
+.is-home .lf-send:enabled {
+  color: #fff7e7;
+}
+
+@container welcome (max-height: 380px) {
+  .lf-welcome {
+    padding-block: 14px 10px;
+  }
+  .lf-greeting {
+    font-size: 32px;
+  }
+}
+@container welcome (max-height: 245px) {
+  .lf-welcome {
+    display: none;
+  }
+}
+
+@media (min-width: 950px), (min-width: 560px) and (orientation: landscape) {
+  .lf:has(.lf-workspace.is-home)::before {
+    height: 100%;
+    background:
+      linear-gradient(
+        97deg,
+        var(--lf-silk) 0%,
+        color-mix(in srgb, var(--lf-silk) 85%, transparent) 22%,
+        transparent 69%
+      ),
+      var(--lf-cliffs) 67% 50% / cover no-repeat;
+    mask-image: none;
+  }
+  .lf:has(.lf-workspace.is-home) .lf-nav {
+    padding: max(clamp(12px, 2.6vh, 28px), env(safe-area-inset-top))
+      max(3vw, env(safe-area-inset-right)) clamp(12px, 2.6vh, 28px)
+      max(3vw, env(safe-area-inset-left));
+  }
+  .lf-wordmark {
+    font-size: 25px;
+    margin-inline-start: 14px;
+  }
+  .is-home::before,
+  .is-home::after {
+    content: '';
+    flex: 1 0 12px;
+    pointer-events: none;
+  }
+  .is-home::after {
+    flex-grow: 1.44;
+    flex-basis: 58px;
+  }
+  .lf-intro:not([aria-hidden='true']) {
+    display: contents;
+  }
+  .lf-intro[aria-hidden='true'] {
+    display: none;
+  }
+  .is-home .lf-welcome,
+  .is-home .lf-dock {
+    width: min(570px, 44vw);
+    margin-inline: clamp(48px, 10vw, 200px) auto;
+  }
+  .is-home .lf-dock {
+    padding-bottom: 0;
+  }
+  .lf-welcome {
+    height: auto;
+    padding: 0;
+    margin-block: 0 30px;
+  }
+  .lf-salutation {
+    flex-direction: column;
+    gap: 17px;
+    margin: 0;
+  }
+  .lf-salutation:lang(zh) .lf-inscription,
+  .lf-greeting:lang(zh) {
+    writing-mode: horizontal-tb;
+  }
+  .lf-inscription {
+    font-size: 16px;
+    letter-spacing: 0.17em;
+  }
+  .lf-inscription:before {
+    content: '';
+    display: inline-block;
+    width: 32px;
+    height: 1px;
+    background: currentColor;
+    vertical-align: middle;
+    margin-inline-end: 14px;
+  }
+  .lf-greeting {
+    font-size: clamp(52px, 5vw, 82px);
+    line-height: 1.2;
+  }
+  .lf-greeting .lf-signature {
+    block-size: 1em;
+    inline-size: 0.66em;
+  }
+  .is-home .lf-input {
+    min-height: 64px;
+    font-size: 18px;
+  }
+}
+@media (min-width: 560px) and (max-width: 779px) and (orientation: landscape) {
+  .is-home .lf-welcome,
+  .is-home .lf-dock {
+    width: min(54vw, 356px);
+    margin-inline-start: max(5vw, env(safe-area-inset-left));
+  }
+}
+@media (min-width: 560px) and (max-height: 550px) {
+  .lf:has(.lf-workspace.is-home) .lf-nav {
+    padding-block: 4px;
+  }
+  .is-home::after {
+    flex-basis: max(14px, env(safe-area-inset-bottom));
+  }
+  .lf-welcome {
+    margin-bottom: 12px;
+  }
+  .lf-greeting {
+    font-size: 36px;
+  }
+  .lf-inscription {
+    display: none;
+  }
+  .is-home .lf-input {
+    min-height: 40px;
+  }
+}
+@keyframes lf-letter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes lf-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-6deg) scale(1.35);
+  }
+}
+@keyframes lf-depart {
+  to {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}

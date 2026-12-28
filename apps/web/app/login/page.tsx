@@ -1,15 +1,16 @@
 'use client';
 
-import { Suspense, useEffect, useReducer, useCallback } from 'react';
+import { Suspense, useEffect, useReducer, useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, ChoiceGroup, IconButton, Input } from '@fateclaw/chat-ui/ui';
 import { LanguageSwitcher } from '@/components/language-switcher';
 import { authApi, CaptchaChallenge } from '@/features/auth/api';
 import { useAuth } from '@/features/auth/hooks/use-auth';
+import { guestPreviewExpiresAt } from '@/features/chat/login-handoff';
 import { useI18n } from '@/lib/i18n';
 import { readLoginRedirect } from '@/lib/auth-redirect';
 import { isValidMainlandChinaPhone, normalizePhoneNumber } from '@/lib/phone';
-import { Loader2, RefreshCw, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, Loader2, RefreshCw, Eye, EyeOff } from 'lucide-react';
 
 type AuthMode = 'login' | 'register';
 
@@ -160,6 +161,18 @@ function LoginContent() {
   const { submitting, smsSending, smsCooldown, captcha, captchaLoading } =
     status;
   const requiresSMSCaptcha = mode === 'register';
+  const [canReturnToChart, setCanReturnToChart] = useState(false);
+
+  useEffect(() => {
+    const expiresAt = guestPreviewExpiresAt();
+    if (!expiresAt) return;
+    setCanReturnToChart(true);
+    const timeout = window.setTimeout(
+      () => setCanReturnToChart(false),
+      Math.max(0, expiresAt - Date.now()),
+    );
+    return () => window.clearTimeout(timeout);
+  }, []);
 
   useEffect(() => {
     if (!loading && user) {
@@ -320,6 +333,18 @@ function LoginContent() {
 
   return (
     <div className="lf-auth" data-mode={mode}>
+      {canReturnToChart && !user && (
+        <Button
+          type="button"
+          variant="ghost"
+          className="lf-auth-return"
+          icon={<ArrowLeft size={17} aria-hidden="true" />}
+          disabled={submitting || smsSending}
+          onClick={() => router.replace('/')}
+        >
+          {t('letfate.returnToChart')}
+        </Button>
+      )}
       <div className="lf-auth-language">
         <LanguageSwitcher />
       </div>

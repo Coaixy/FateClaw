@@ -3,6 +3,7 @@ import {
   bindLoginDraft,
   readPendingPreview,
   finishPendingPreview,
+  guestPreviewExpiresAt,
   clearLoginDraft,
   stageLoginDraft,
   takeGuestPreview,
@@ -46,10 +47,25 @@ function guestCast(skill = 'iching-paipan', lifetime = 30_000) {
 it('returns the exact guest cast, time and expanded line once on login cancellation', () => {
   const cast = guestCast();
   stageLoginDraft('问题', cast);
+  expect(guestPreviewExpiresAt()).toBe(
+    Date.parse(cast.previewResult.expiresAt),
+  );
   expect(takeGuestPreview()).toEqual(cast);
+  expect(guestPreviewExpiresAt()).toBeUndefined();
   expect(takeGuestPreview()).toBeNull();
   bindLoginDraft('user-1');
   expect(takeLoginDraft('user-1')).toBeNull();
+});
+
+it('only offers a return to an unclaimed, unexpired chart in this tab', () => {
+  stageLoginDraft('问题');
+  expect(guestPreviewExpiresAt()).toBeUndefined();
+  stageLoginDraft('', guestCast('iching-paipan', -1000));
+  expect(guestPreviewExpiresAt()).toBeUndefined();
+  stageLoginDraft('问题', guestCast());
+  bindLoginDraft('user-1');
+  expect(guestPreviewExpiresAt()).toBeUndefined();
+  expect(takeLoginDraft('user-1')?.previewId).toBe('cast-1');
 });
 
 it.each(['bazi', 'ziwei', 'qimen', 'liuren', 'meihua', 'jingzhan'])(

@@ -877,6 +877,8 @@ export function AiChatWorkspace() {
     [setInput, chatMessages.inputRef],
   );
 
+  const guestHome = !authLoading && !chatAvailable && !selectedSession;
+  const showFreeCharts = guestHome && paipanCatalogState.items.length > 0;
   const composer = (
     <AiChatComposer
       inputRef={chatMessages.inputRef}
@@ -891,7 +893,7 @@ export function AiChatWorkspace() {
           data-active={paipanSheetConfig.mode !== null || undefined}
         >
           <IconButton
-            label={t('letfate.tools')}
+            label={t(showFreeCharts ? 'letfate.freeCharts' : 'letfate.tools')}
             aria-haspopup="dialog"
             disabled={
               awaitingReceipt || pastedBoardDisabled || Boolean(pendingPreview)
@@ -901,8 +903,13 @@ export function AiChatWorkspace() {
             }
           >
             <Plus size={18} strokeWidth={1.8} />
-            <span>{t('letfate.toolLabel')}</span>
+            <span>
+              {t(showFreeCharts ? 'letfate.freeCharts' : 'letfate.toolLabel')}
+            </span>
           </IconButton>
+          {guestHome && (
+            <span className="lf-guest-rate">{t('letfate.guestRate')}</span>
+          )}
           {temporary && (
             <span className="lf-memory-off">
               <BookmarkMinus size={16} strokeWidth={1.7} aria-hidden="true" />
