@@ -580,7 +580,7 @@ export const zhTWMessages = {
     optionFailure: '未能讀取編輯權限。',
     settingActive: '本輪已設定',
     newPairHint: '請在問題裡寫明甲、乙兩盤各自的排盤資料。',
-    temporaryNote: '臨時對話不使用記憶或個人設定。',
+    temporaryNote: '臨時對話保留在歷史中，不使用記憶或個人設定。',
 
     selectA: '選擇甲盤',
     selectB: '選擇乙盤',
@@ -758,7 +758,7 @@ export const zhTWMessages = {
     dayan: '大衍',
     lueshi: '略筮',
     temporary: '臨時對話',
-    memoryDisabled: '記憶已關閉',
+    memoryDisabled: '保留歷史 · 記憶關閉',
     morning: '早上好',
     afternoon: '下午好',
     evening: '晚上好',

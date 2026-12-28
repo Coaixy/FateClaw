@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatChartAnswer,
   nativeChatQuestions,
   resolveQuestionAnswers,
   questionPath,
@@ -166,6 +167,40 @@ describe('conditional question paths', () => {
         ])?.content,
       ).toBe(text);
     },
+  );
+});
+
+it('formats chart replies in a stable order while retaining the exact input for casting', () => {
+  const questions = nativeChatQuestions([
+    { field: 'bazi-paipan', title: '填写八字' },
+  ])!;
+  const input = JSON.stringify({
+    minute: 0,
+    zishiMode: 'early',
+    childLimitMode: 'default',
+    solarDate: '1990-06-15',
+    hour: 12,
+    gender: '女',
+  });
+  const result = resolveQuestionAnswers(questions, [write(1, input)]);
+  expect(result?.values).toEqual([input]);
+  expect(result?.content).toBe(
+    '八字 · 公历 1990-06-15 12:00，性别 女，子时换日 按次日，起运 默认算法',
+  );
+  expect(
+    formatChartAnswer(
+      'ziwei-paipan',
+      JSON.stringify({
+        gender: 'male',
+        solarDate: '2000-01-02',
+        hour: 0,
+        dayDivide: 'current',
+        fixLeap: false,
+        horoscope: { date: '2026-12-28', scopes: ['decadal', 'yearly'] },
+      }),
+    ),
+  ).toBe(
+    '紫微斗数 · 公历 2000-01-02 00:00，性别 男，晚子时 按当日，闰月修正 关闭，运盘 2026-12-28 大限、流年',
   );
 });
 

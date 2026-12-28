@@ -604,7 +604,8 @@ export const enMessages = {
     optionFailure: 'Could not load editing permissions.',
     settingActive: 'Next question',
     newPairHint: 'Include the inputs for both charts in your question.',
-    temporaryNote: 'Temporary chats never use memory or personal preferences.',
+    temporaryNote:
+      'Temporary chats stay in history. Memory and personal preferences are off.',
 
     selectA: 'Choose chart A',
     selectB: 'Choose chart B',
@@ -785,7 +786,7 @@ export const enMessages = {
     dayan: 'Dayan',
     lueshi: 'Lüshi',
     temporary: 'Temporary chat',
-    memoryDisabled: 'Memory off',
+    memoryDisabled: 'Saved · Memory off',
     morning: 'Good morning',
     afternoon: 'Good afternoon',
     evening: 'Good evening',

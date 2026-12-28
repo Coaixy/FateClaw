@@ -580,7 +580,7 @@ export const zhCNMessages = {
     optionFailure: '未能读取编辑权限。',
     settingActive: '本轮已设置',
     newPairHint: '请在问题里写明甲、乙两盘各自的排盘资料。',
-    temporaryNote: '临时对话不使用记忆或个人设定。',
+    temporaryNote: '临时对话保留在历史中，不使用记忆或个人设定。',
 
     selectA: '选择甲盘',
     selectB: '选择乙盘',
@@ -758,7 +758,7 @@ export const zhCNMessages = {
     dayan: '大衍',
     lueshi: '略筮',
     temporary: '临时对话',
-    memoryDisabled: '记忆已关闭',
+    memoryDisabled: '保留历史 · 记忆关闭',
     morning: '早上好',
     afternoon: '下午好',
     evening: '晚上好',
