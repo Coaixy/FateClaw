@@ -26,6 +26,87 @@ import {
 } from '#infrastructure/repositories/model-billing-repository';
 import { runBillingSweepOnce } from '#runtime/billing-sweeper';
 import { incrementDailyTokens } from '#infrastructure/daily-usage';
+import {
+  getAdminRechargePaymentConfig,
+  getRechargeStatsForUser,
+  updateAdminRechargePaymentConfig,
+} from '#modules/billing/recharge-service';
+
+isolatedDatabase(
+  'payment settings with write-only merchant credentials',
+  (db) => {
+    it('keeps omitted keys on edits, rejects incomplete changes, and only sends limits to the wallet', async () => {
+      const urls = {
+        notifyUrl: 'https://api.example.test/notify',
+        returnUrl: 'https://www.example.test/return',
+      };
+      const settings = {
+        enabled: true,
+        min_coins: '1.25',
+        max_coins: '35.00',
+        epay_url_prefix: 'https://pay.example.test/',
+        epay_platform_id: 123,
+        epay_platform_public_key: 'platform-public',
+      };
+      const save = (
+        fields: Partial<Parameters<typeof updateAdminRechargePaymentConfig>[0]>,
+      ) => updateAdminRechargePaymentConfig({ ...settings, ...fields }, urls);
+      expect(await save({})).toMatchObject({ ok: false, statusCode: 400 });
+      const saved = await save({
+        epay_merchant_key: 'secret-query',
+        epay_merchant_private_key: 'secret-signing',
+      });
+      const view = await getAdminRechargePaymentConfig(urls);
+      expect(saved).toEqual({ ok: true, data: view });
+      expect(view).toMatchObject({
+        has_merchant_key: true,
+        has_merchant_private_key: true,
+      });
+      expect(view).not.toHaveProperty('epay_merchant_key');
+      expect(view).not.toHaveProperty('epay_merchant_private_key');
+      expect(JSON.stringify(view)).not.toContain('secret-');
+      expect(await save({ max_coins: '40.50' })).toMatchObject({ ok: true });
+      expect(await getRechargePaymentConfig()).toMatchObject({
+        max_coins: '40.50',
+        epay_merchant_key: 'secret-query',
+        epay_merchant_private_key: 'secret-signing',
+      });
+      expect(await save({ epay_merchant_key: 'new-query' })).toMatchObject({
+        ok: true,
+      });
+      expect(await save({ epay_platform_id: 456 })).toMatchObject({
+        ok: false,
+        statusCode: 400,
+      });
+      expect(
+        await save({ epay_url_prefix: 'https://other.example.test/' }),
+      ).toMatchObject({ ok: false, statusCode: 400 });
+      expect(await getRechargePaymentConfig()).toMatchObject({
+        epay_platform_id: 123,
+        epay_url_prefix: settings.epay_url_prefix,
+        epay_merchant_key: 'new-query',
+        epay_merchant_private_key: 'secret-signing',
+      });
+      await db().query(
+        "INSERT INTO users(id,created_at) VALUES('wallet-reader',now())",
+      );
+      expect(await getRechargeStatsForUser('wallet-reader')).toEqual({
+        ok: true,
+        data: {
+          total_paid_orders: 0,
+          total_recharge_coins: 0,
+          last_paid_at: null,
+          limits: { min_coins: 1.25, max_coins: 35 },
+        },
+      });
+      expect(await save({ enabled: false })).toMatchObject({ ok: true });
+      expect(await getRechargeStatsForUser('wallet-reader')).toMatchObject({
+        ok: true,
+        data: { limits: null },
+      });
+    });
+  },
+);
 
 isolatedDatabase('metered wallet and receipt recovery', (db) => {
   const signup = async (id: string) =>

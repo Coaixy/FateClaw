@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 
+import { isRechargeAmount } from '@fateclaw/contracts/billing';
 import type {
+  AdminRechargePaymentConfigDto,
+  AdminRechargePaymentConfigUpdateDto,
   CreateRechargeOrderResponseDto,
   RechargeOrderDto,
   RechargeStatsDto,
@@ -37,26 +40,6 @@ import {
   verifyEpayNotification,
   type EpayConfig,
 } from './epay-client.js';
-
-export interface AdminRechargePaymentConfigDto {
-  enabled: boolean;
-  min_coins: string;
-  max_coins: string;
-  epay_url_prefix: string;
-  epay_platform_id: number | null;
-  epay_merchant_private_key: string;
-  epay_platform_public_key: string;
-  epay_merchant_key: string;
-  notify_url: string;
-  return_url: string;
-  updated_at: string;
-}
-
-export type AdminRechargePaymentConfigInput = Omit<
-  AdminRechargePaymentConfigDto,
-  'updated_at' | 'notify_url' | 'return_url'
-> &
-  Partial<Pick<AdminRechargePaymentConfigDto, 'notify_url' | 'return_url'>>;
 
 export interface RechargeCallbackUrls {
   notifyUrl: string;
@@ -139,15 +122,12 @@ function parseRechargeAmount(
       : typeof raw === 'string'
         ? raw.trim()
         : '';
-  if (!/^\d+(\.\d{1,2})?$/.test(source)) {
+  if (!isRechargeAmount(source)) {
     return '补充积分金额必须是正数，最多 2 位小数';
   }
 
   const numericAmount = Number(source);
   const amountCoins = roundCoinsToCents(numericAmount);
-  if (amountCoins <= 0) {
-    return '补充积分金额必须是正数，最多 2 位小数';
-  }
   const minCoins = Number(paymentConfig.min_coins);
   const maxCoins = Number(paymentConfig.max_coins);
 
@@ -222,9 +202,9 @@ export function toAdminRechargePaymentConfigDto(
     max_coins: row.max_coins,
     epay_url_prefix: row.epay_url_prefix,
     epay_platform_id: row.epay_platform_id,
-    epay_merchant_private_key: row.epay_merchant_private_key,
+    has_merchant_private_key: Boolean(row.epay_merchant_private_key.trim()),
     epay_platform_public_key: row.epay_platform_public_key,
-    epay_merchant_key: row.epay_merchant_key,
+    has_merchant_key: Boolean(row.epay_merchant_key.trim()),
     notify_url: callbackUrls.notifyUrl,
     return_url: callbackUrls.returnUrl,
     updated_at: row.updated_at,
@@ -241,9 +221,12 @@ export async function getAdminRechargePaymentConfig(
 }
 
 export async function updateAdminRechargePaymentConfig(
-  input: AdminRechargePaymentConfigInput,
+  input: AdminRechargePaymentConfigUpdateDto,
   callbackUrls: RechargeCallbackUrls,
-): Promise<AdminRechargePaymentConfigDto> {
+): Promise<ServiceResult<AdminRechargePaymentConfigDto>> {
+  if (input.enabled && !isSafeEpayUrlPrefix(input.epay_url_prefix)) {
+    return fail(400, '请填写有效的 HTTPS 支付网关地址');
+  }
   const saved = await updateRechargePaymentConfig({
     enabled: input.enabled,
     minCoins: input.min_coins,
@@ -252,11 +235,14 @@ export async function updateAdminRechargePaymentConfig(
     epayPlatformId: input.epay_platform_id,
     epayMerchantPrivateKey: input.epay_merchant_private_key,
     epayPlatformPublicKey: input.epay_platform_public_key,
-    epayMerchantKey: input.epay_merchant_key.trim(),
+    epayMerchantKey: input.epay_merchant_key,
     notifyUrl: callbackUrls.notifyUrl,
     returnUrl: callbackUrls.returnUrl,
   });
-  return toAdminRechargePaymentConfigDto(saved, callbackUrls);
+  if (!saved) {
+    return fail(400, '请为当前网关和商户填写商户私钥与查询密钥');
+  }
+  return ok(toAdminRechargePaymentConfigDto(saved, callbackUrls));
 }
 
 export async function createRechargeOrderForUser(input: {
@@ -357,7 +343,21 @@ export async function getRechargeStatsForUser(
   if (!user) {
     return fail(404, '用户不存在');
   }
-  return ok(toRechargeStatsDto(await getRechargeStatsByUserId(user.id)));
+  const [stats, config] = await Promise.all([
+    getRechargeStatsByUserId(user.id),
+    getRechargePaymentConfig(),
+  ]);
+  return ok(
+    toRechargeStatsDto(
+      stats,
+      resolveEpayBaseConfig(config)
+        ? {
+            min_coins: Number(config.min_coins),
+            max_coins: Number(config.max_coins),
+          }
+        : null,
+    ),
+  );
 }
 
 export async function syncRechargeOrderForUser(input: {

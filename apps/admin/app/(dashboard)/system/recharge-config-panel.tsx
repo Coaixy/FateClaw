@@ -16,9 +16,11 @@ import { PageHeading } from '@/components/ui/workspace';
 import { AdminAlert } from '@/components/ui/admin-states';
 import type {
   AdminRechargePaymentConfig,
-  AdminRechargePaymentConfigUpdate as RechargeDraft,
+  AdminRechargePaymentConfigUpdate,
 } from '@/lib/admin-api';
 import { useToast } from '@/lib/use-toast';
+
+type RechargeDraft = Required<AdminRechargePaymentConfigUpdate>;
 
 function fields(c: AdminRechargePaymentConfig): RechargeDraft {
   return {
@@ -27,8 +29,8 @@ function fields(c: AdminRechargePaymentConfig): RechargeDraft {
     max_coins: c.max_coins,
     epay_platform_id: c.epay_platform_id,
     epay_url_prefix: c.epay_url_prefix,
-    epay_merchant_key: c.epay_merchant_key,
-    epay_merchant_private_key: c.epay_merchant_private_key,
+    epay_merchant_key: '',
+    epay_merchant_private_key: '',
     epay_platform_public_key: c.epay_platform_public_key,
   };
 }
@@ -69,7 +71,7 @@ export function RechargeConfigPanel({
   error,
 }: {
   config: AdminRechargePaymentConfig;
-  onSave: (value: RechargeDraft) => Promise<void>;
+  onSave: (value: AdminRechargePaymentConfigUpdate) => Promise<void>;
   busy: boolean;
   error: string;
 }) {
@@ -81,28 +83,44 @@ export function RechargeConfigPanel({
   const update = (value: Partial<RechargeDraft>) =>
     setDraft((prev) => ({ ...prev, ...value }));
   const amountValid = [draft.min_coins, draft.max_coins].every(
-    (v) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0,
+    (v) => /^\d{1,12}(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0,
   );
+  const merchantChanged =
+    draft.epay_url_prefix.trim() !== config.epay_url_prefix ||
+    draft.epay_platform_id !== config.epay_platform_id;
+  const queryKey = draft.epay_merchant_key.trim();
+  const privateKey = draft.epay_merchant_private_key.trim();
+  const needsNewKeys =
+    merchantChanged &&
+    ((config.has_merchant_key && !queryKey) ||
+      (config.has_merchant_private_key && !privateKey));
   const complete = !!(
     draft.epay_url_prefix.trim() &&
     draft.epay_platform_id &&
-    draft.epay_merchant_key.trim() &&
-    draft.epay_merchant_private_key.trim() &&
+    (queryKey || config.has_merchant_key) &&
+    (privateKey || config.has_merchant_private_key) &&
     draft.epay_platform_public_key.trim()
   );
   const reason = !amountValid
-    ? '请填写大于 0 的金额，最多两位小数'
+    ? '请输入正数，最多 12 位整数和 2 位小数'
     : Number(draft.max_coins) < Number(draft.min_coins)
       ? '最高金额不能低于最低金额'
-      : draft.enabled && !complete
-        ? '开启前请补齐网关地址、商户 ID 和密钥'
-        : '';
+      : needsNewKeys
+        ? '网关或商户 ID 已更改，请重新填写商户私钥和查询密钥'
+        : draft.enabled && !complete
+          ? '开启前请补齐网关地址、商户 ID 和密钥'
+          : '';
   return (
     <form
       className="desk-stack"
       onSubmit={(e) => {
         e.preventDefault();
-        if (dirty && !busy && !reason) void onSave(draft);
+        if (dirty && !busy && !reason)
+          void onSave({
+            ...draft,
+            epay_merchant_key: queryKey || undefined,
+            epay_merchant_private_key: privateKey || undefined,
+          });
       }}
     >
       <PageHeading title="充值配置" icon={WalletCards}>
@@ -212,16 +230,20 @@ export function RechargeConfigPanel({
             <label className="desk-field">
               商户查询密钥
               <input
-                type="text"
+                type="password"
                 className="desk-key"
-                autoComplete="off"
+                autoComplete="new-password"
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
                 maxLength={1000}
                 value={draft.epay_merchant_key}
                 onChange={(e) => update({ epay_merchant_key: e.target.value })}
-                placeholder="填写查询密钥"
+                placeholder={
+                  config.has_merchant_key && !merchantChanged
+                    ? '已配置，留空保留原密钥'
+                    : '填写查询密钥'
+                }
               />
             </label>
             {(
@@ -238,7 +260,13 @@ export function RechargeConfigPanel({
                   maxLength={8000}
                   value={draft[field]}
                   onChange={(e) => update({ [field]: e.target.value })}
-                  placeholder={index === 0 ? '粘贴商户私钥' : '粘贴平台公钥'}
+                  placeholder={
+                    index === 0
+                      ? config.has_merchant_private_key && !merchantChanged
+                        ? '已配置，留空保留原私钥'
+                        : '粘贴商户私钥'
+                      : '粘贴平台公钥'
+                  }
                 />
               </label>
             ))}

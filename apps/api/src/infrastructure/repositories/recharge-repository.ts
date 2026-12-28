@@ -78,13 +78,11 @@ export interface RechargePaymentConfigRow {
 }
 
 export async function getRechargePaymentConfig(): Promise<RechargePaymentConfigRow> {
-  const { rows } = await getDbPool().query(
-    `INSERT INTO recharge_payment_config (id)
-     VALUES ('default')
-     ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
-     RETURNING *`,
+  const { rows } = await getDbPool().query<RechargePaymentConfigRow>(
+    `SELECT * FROM recharge_payment_config WHERE id = 'default'`,
   );
-  return rows[0] as RechargePaymentConfigRow;
+  if (!rows[0]) throw new Error('缺少默认充值配置');
+  return rows[0];
 }
 
 export async function updateRechargePaymentConfig(input: {
@@ -93,31 +91,30 @@ export async function updateRechargePaymentConfig(input: {
   maxCoins: string;
   epayUrlPrefix: string;
   epayPlatformId: number | null;
-  epayMerchantPrivateKey: string;
+  epayMerchantPrivateKey?: string;
   epayPlatformPublicKey: string;
-  epayMerchantKey: string;
+  epayMerchantKey?: string;
   notifyUrl: string;
   returnUrl: string;
-}): Promise<RechargePaymentConfigRow> {
-  const { rows } = await getDbPool().query(
-    `INSERT INTO recharge_payment_config (
-       id, enabled, min_coins, max_coins, epay_url_prefix, epay_platform_id,
-       epay_merchant_private_key, epay_platform_public_key, epay_merchant_key,
-       notify_url, return_url, updated_at
-     )
-     VALUES ('default', $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
-     ON CONFLICT (id) DO UPDATE SET
-       enabled = EXCLUDED.enabled,
-       min_coins = EXCLUDED.min_coins,
-       max_coins = EXCLUDED.max_coins,
-       epay_url_prefix = EXCLUDED.epay_url_prefix,
-       epay_platform_id = EXCLUDED.epay_platform_id,
-       epay_merchant_private_key = EXCLUDED.epay_merchant_private_key,
-       epay_platform_public_key = EXCLUDED.epay_platform_public_key,
-       epay_merchant_key = EXCLUDED.epay_merchant_key,
-       notify_url = EXCLUDED.notify_url,
-       return_url = EXCLUDED.return_url,
+}): Promise<RechargePaymentConfigRow | undefined> {
+  // Keep concurrent credential rotations intact. Never reuse saved keys for a different merchant.
+  const { rows } = await getDbPool().query<RechargePaymentConfigRow>(
+    `UPDATE recharge_payment_config SET
+       enabled = $1, min_coins = $2, max_coins = $3,
+       epay_url_prefix = $4, epay_platform_id = $5,
+       epay_merchant_private_key = COALESCE($6, epay_merchant_private_key),
+       epay_platform_public_key = $7,
+       epay_merchant_key = COALESCE($8, epay_merchant_key),
+       notify_url = $9, return_url = $10,
        updated_at = NOW()
+     WHERE id = 'default'
+       AND (NOT $1 OR (
+         btrim(COALESCE($6, epay_merchant_private_key)) <> ''
+         AND btrim(COALESCE($8, epay_merchant_key)) <> ''
+       ))
+       AND ((epay_url_prefix = $4 AND epay_platform_id IS NOT DISTINCT FROM $5)
+         OR (($6::text IS NOT NULL OR epay_merchant_private_key = '')
+             AND ($8::text IS NOT NULL OR epay_merchant_key = '')))
      RETURNING *`,
     [
       input.enabled,
@@ -132,7 +129,7 @@ export async function updateRechargePaymentConfig(input: {
       input.returnUrl,
     ],
   );
-  return rows[0] as RechargePaymentConfigRow;
+  return rows[0];
 }
 
 export async function insertRechargeOrder(input: {

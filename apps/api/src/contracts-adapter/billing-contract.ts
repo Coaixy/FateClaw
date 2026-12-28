@@ -82,8 +82,12 @@ export function toRechargeOrdersDto(
   return rows.map(toRechargeOrderDto);
 }
 
-export function toRechargeStatsDto(row: RechargeStatsRow): RechargeStatsDto {
+export function toRechargeStatsDto(
+  row: RechargeStatsRow,
+  limits: RechargeStatsDto['limits'],
+): RechargeStatsDto {
   return {
+    limits,
     total_paid_orders: row.total_paid_orders,
     total_recharge_coins: row.total_recharge_coins,
     last_paid_at: row.last_paid_at,

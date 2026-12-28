@@ -35,22 +35,20 @@ const ChargesQuery = z.strictObject({
 const RechargeMoneySchema = z
   .string()
   .trim()
-  .regex(/^\d+(\.\d{1,2})?$/, '金额最多支持 2 位小数')
+  .regex(/^\d{1,12}(\.\d{1,2})?$/, '金额最多支持 12 位整数和 2 位小数')
   .refine((value) => Number(value) > 0, '金额必须大于 0')
   .transform((value) => roundCoinsToCents(Number(value)).toFixed(2));
 
 const RechargePaymentConfigSchema = z
-  .object({
+  .strictObject({
     enabled: z.boolean(),
     min_coins: RechargeMoneySchema,
     max_coins: RechargeMoneySchema,
     epay_url_prefix: z.string().trim().max(500),
     epay_platform_id: z.number().int().positive().nullable(),
-    epay_merchant_private_key: z.string().max(8000),
-    epay_platform_public_key: z.string().max(8000),
-    epay_merchant_key: z.string().trim().max(1000),
-    notify_url: z.string().trim().max(500).optional(),
-    return_url: z.string().trim().max(500).optional(),
+    epay_merchant_private_key: z.string().trim().min(1).max(8000).optional(),
+    epay_platform_public_key: z.string().trim().max(8000),
+    epay_merchant_key: z.string().trim().min(1).max(1000).optional(),
   })
   .superRefine((value, ctx) => {
     if (Number(value.max_coins) < Number(value.min_coins)) {
@@ -64,9 +62,7 @@ const RechargePaymentConfigSchema = z
     const requiredFields: Array<[keyof typeof value, string]> = [
       ['epay_url_prefix', '易支付网关地址不能为空'],
       ['epay_platform_id', '易支付商户 ID 不能为空'],
-      ['epay_merchant_private_key', '商户私钥不能为空'],
       ['epay_platform_public_key', '平台公钥不能为空'],
-      ['epay_merchant_key', '商户查询密钥不能为空'],
     ];
     for (const [key, message] of requiredFields) {
       if (!value[key]) {
@@ -89,10 +85,13 @@ export async function adminBillingRoutes(app: FastifyInstance): Promise<void> {
         .code(400)
         .send({ error: parsed.error.issues[0]?.message || '参数错误' });
     }
-    return updateAdminRechargePaymentConfig(
+    const result = await updateAdminRechargePaymentConfig(
       parsed.data,
       resolvePaymentCallbackUrls(request),
     );
+    if (!result.ok)
+      return reply.code(result.statusCode).send({ error: result.error });
+    return result.data;
   });
 
   app.get('/billing/recharge-orders', async (request, reply) => {

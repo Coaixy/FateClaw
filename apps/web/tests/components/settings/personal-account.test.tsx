@@ -41,7 +41,10 @@ vi.mock('@/features/billing/hooks/use-wallet-overview', () => ({
     },
     transactions: [],
     rechargeOrders: [],
-    rechargeStats: { total_recharge_coins: 100 },
+    rechargeStats: {
+      total_recharge_coins: 100,
+      limits: { min_coins: 1.25, max_coins: 35 },
+    },
     refresh: vi.fn(),
   }),
 }));
@@ -85,6 +88,38 @@ async function click(label: string) {
   await act(async () => button!.click());
 }
 describe('personal account', () => {
+  it('checks both configured limits and cents before showing payment methods', async () => {
+    await show();
+    const field = active().querySelector<HTMLInputElement>(
+      'input[inputmode="decimal"]',
+    )!;
+    const next = Array.from(active().querySelectorAll('button')).find(
+      (b) => b.textContent === '选择支付方式',
+    )!;
+    expect(active().querySelector('input[value="50"]')).toBeNull();
+    expect(active().textContent).toContain('1.25 到 35.00');
+    for (const [value, invalid] of [
+      ['0.01', true],
+      ['1.24', true],
+      ['35.01', true],
+      ['2.002', true],
+      ['2e1', true],
+      ['1.25', false],
+      ['35', false],
+    ] as const) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value',
+        )!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(next.disabled, value).toBe(invalid);
+    }
+    await click('选择支付方式');
+    expect(active().textContent).toContain('支付宝');
+    expect(billingApi.createRechargeOrder).not.toHaveBeenCalled();
+  });
   it('keeps the overview, balance privacy and amount draft in place across tabs', async () => {
     await show('#recharge');
     const overview = host.querySelector('.lf-balance-card')!;

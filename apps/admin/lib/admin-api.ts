@@ -7,7 +7,11 @@ import type {
   SiteSkillDto,
   SiteSkillSummaryDto,
 } from '@fateclaw/contracts/skills';
-import type { AdminStatusStatsDto } from '@fateclaw/contracts/billing';
+import type {
+  AdminStatusStatsDto,
+  AdminRechargePaymentConfigDto,
+  AdminRechargePaymentConfigUpdateDto,
+} from '@fateclaw/contracts/billing';
 
 import { adminSystemApi } from './admin-system-api';
 import { adminBillingApi } from './admin-billing-api';
@@ -269,24 +273,9 @@ export interface AdminSkillGlobalConfig {
 export type AdminSiteSkill = SiteSkillDto;
 export type AdminSiteSkillSummary = SiteSkillSummaryDto;
 
-export interface AdminRechargePaymentConfig {
-  enabled: boolean;
-  min_coins: string;
-  max_coins: string;
-  epay_url_prefix: string;
-  epay_platform_id: number | null;
-  epay_merchant_private_key: string;
-  epay_platform_public_key: string;
-  epay_merchant_key: string;
-  notify_url: string;
-  return_url: string;
-  updated_at: string;
-}
-
-export type AdminRechargePaymentConfigUpdate = Omit<
-  AdminRechargePaymentConfig,
-  'notify_url' | 'return_url' | 'updated_at'
->;
+export type AdminRechargePaymentConfig = AdminRechargePaymentConfigDto;
+export type AdminRechargePaymentConfigUpdate =
+  AdminRechargePaymentConfigUpdateDto;
 
 export type AdminSystemConfigOverview = AdminModelSettingsOverviewDto;
 export type AdminModelSettingsUpdate = AdminModelSettingsUpdateDto;

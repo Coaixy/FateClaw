@@ -62,6 +62,10 @@ export interface BillingStatusDto {
 export type RechargePayTypeDto = 'alipay' | 'wechat';
 export type RechargeOrderStatusDto = 'pending' | 'paid' | 'failed';
 
+export function isRechargeAmount(value: string): boolean {
+  return /^\d{1,12}(\.\d{1,2})?$/.test(value) && Number(value) > 0;
+}
+
 export interface RechargeOrderDto {
   id: string;
   user_id: string | null;
@@ -88,4 +92,28 @@ export interface RechargeStatsDto {
   total_paid_orders: number;
   total_recharge_coins: number;
   last_paid_at: string | null;
+  limits: { min_coins: number; max_coins: number } | null;
+}
+
+interface RechargeSettings {
+  enabled: boolean;
+  min_coins: string;
+  max_coins: string;
+  epay_url_prefix: string;
+  epay_platform_id: number | null;
+  epay_platform_public_key: string;
+}
+
+export interface AdminRechargePaymentConfigDto extends RechargeSettings {
+  has_merchant_private_key: boolean;
+  has_merchant_key: boolean;
+  notify_url: string;
+  return_url: string;
+  updated_at: string;
+}
+
+/** Omit a credential to keep the value already stored for this merchant. */
+export interface AdminRechargePaymentConfigUpdateDto extends RechargeSettings {
+  epay_merchant_private_key?: string;
+  epay_merchant_key?: string;
 }

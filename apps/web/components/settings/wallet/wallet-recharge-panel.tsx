@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, ChoiceGroup, IconButton, Input } from '@fateclaw/chat-ui/ui';
+import { isRechargeAmount } from '@fateclaw/contracts/billing';
 import { useReducer, useState } from 'react';
 import {
   CheckCircle2,
@@ -72,7 +73,7 @@ function isFreshPendingOrder(order: RechargeOrder): boolean {
 }
 
 type FormState = {
-  amount: string;
+  amount: string | null;
   payType: RechargePayType;
   step: RechargeStep;
 };
@@ -96,7 +97,7 @@ function formReducer(state: FormState, action: FormAction): FormState {
 }
 
 const FORM_INITIAL: FormState = {
-  amount: '50',
+  amount: null,
   payType: 'alipay',
   step: 'amount',
 };
@@ -149,8 +150,10 @@ export function WalletRechargePanel({
   onChanged: () => Promise<void> | void;
 }) {
   const { formatNumber, locale, t } = useI18n();
-  const [{ amount: amountCoins, payType, step: rechargeStep }, formDispatch] =
-    useReducer(formReducer, FORM_INITIAL);
+  const [{ amount, payType, step: rechargeStep }, formDispatch] = useReducer(
+    formReducer,
+    FORM_INITIAL,
+  );
   const [{ creating, syncingTradeId, activeOrder }, orderDispatch] = useReducer(
     orderReducer,
     ORDER_INITIAL,
@@ -162,22 +165,35 @@ export function WalletRechargePanel({
     activeOrder && isFreshPendingOrder(activeOrder)
       ? activeOrder
       : (orders.find(isFreshPendingOrder) ?? null);
-  const amountNumber = Number(amountCoins);
-  const amountValid = Number.isFinite(amountNumber) && amountNumber > 0;
+  const limits = stats?.limits;
+  const inRange = (value: string) =>
+    !!limits &&
+    Number(value) >= limits.min_coins &&
+    Number(value) <= limits.max_coins;
+  const presets = AMOUNT_PRESETS.filter(inRange);
+  const amountCoins = amount ?? presets.at(-1) ?? '';
+  const value = amountCoins.trim();
+  const amountValid = isRechargeAmount(value) && inRange(value);
+  const range = limits
+    ? t('pages.wallet.amountRange', {
+        min: limits.min_coins.toFixed(2),
+        max: limits.max_coins.toFixed(2),
+      })
+    : '';
+  const amountHint =
+    value && !isRechargeAmount(value)
+      ? t('pages.wallet.amountPositive')
+      : range;
   const payTypeLabel =
     payType === 'alipay' ? t('pages.wallet.alipay') : t('pages.wallet.wechat');
   const goToPayment = () => {
-    if (!amountValid) {
-      setError(t('pages.wallet.amountPositive'));
-      return;
-    }
+    if (!amountValid) return;
     setError('');
     formDispatch({ type: 'setStep', step: 'payment' });
   };
 
   async function createOrder() {
     if (!amountValid) {
-      setError(t('pages.wallet.amountPositive'));
       formDispatch({ type: 'setStep', step: 'amount' });
       return;
     }
@@ -185,7 +201,7 @@ export function WalletRechargePanel({
     setError('');
     try {
       const result = await billingApi.createRechargeOrder({
-        amount_coins: amountCoins,
+        amount_coins: value,
         pay_type: payType,
       });
       orderDispatch({ type: 'setActiveOrder', order: result.order });
@@ -219,106 +235,145 @@ export function WalletRechargePanel({
 
   return (
     <section className="ui-block">
-      <div key={rechargeStep} className="lf-pay-step ui-block">
-        {rechargeStep === 'amount' && (
-          <>
-            <ChoiceGroup
-              title={t('pages.wallet.chooseAmount')}
-              value={amountCoins}
-              options={AMOUNT_PRESETS.map((value) => ({
-                value,
-                label: formatCoins(Number(value), locale),
-              }))}
-              onChange={(amount) => formDispatch({ type: 'setAmount', amount })}
-            />
-            <label>
-              <span className="mb-2 block text-sm">
-                {t('pages.wallet.customAmount')}
+      {stats && !limits && (
+        <p role="status" className="text-sm">
+          {t('pages.wallet.topUpClosed')}
+        </p>
+      )}
+      {limits && (
+        <div key={rechargeStep} className="lf-pay-step ui-block">
+          {rechargeStep === 'amount' && (
+            <>
+              {presets.length > 0 && (
+                <ChoiceGroup
+                  title={t('pages.wallet.chooseAmount')}
+                  value={amountCoins}
+                  options={presets.map((value) => ({
+                    value,
+                    label: formatCoins(Number(value), locale),
+                  }))}
+                  onChange={(amount) =>
+                    formDispatch({ type: 'setAmount', amount })
+                  }
+                />
+              )}
+              <label>
+                <span className="mb-2 block text-sm">
+                  {t('pages.wallet.customAmount')}
+                </span>
+                <Input
+                  value={amountCoins}
+                  inputMode="decimal"
+                  aria-describedby="recharge-amount-hint"
+                  aria-invalid={Boolean(value && !amountValid)}
+                  placeholder={t('pages.wallet.amountPlaceholder')}
+                  onChange={(event) =>
+                    formDispatch({
+                      type: 'setAmount',
+                      amount: event.target.value,
+                    })
+                  }
+                />
+              </label>
+              <p
+                id="recharge-amount-hint"
+                aria-live="polite"
+                className={
+                  value && !amountValid
+                    ? 'text-sm text-error'
+                    : 'text-sm text-muted'
+                }
+              >
+                {amountHint}
+              </p>
+              <Button
+                type="button"
+                onClick={goToPayment}
+                disabled={!amountValid}
+              >
+                {t('pages.wallet.choosePayment')}
+              </Button>
+            </>
+          )}
+          {rechargeStep !== 'amount' && (
+            <div className="flex justify-between gap-3">
+              <span className="ui-muted">
+                {t('pages.wallet.rechargeAmount')}
               </span>
-              <Input
-                value={amountCoins}
-                inputMode="decimal"
-                placeholder={t('pages.wallet.amountPlaceholder')}
-                onChange={(event) =>
-                  formDispatch({
-                    type: 'setAmount',
-                    amount: event.target.value,
-                  })
+              <span className="font-medium tabular-nums">
+                {formatRechargeCoins(amountCoins, locale)}
+              </span>
+            </div>
+          )}
+          {rechargeStep !== 'amount' && !amountValid && (
+            <p role="alert" className="text-sm text-error">
+              {amountHint}
+            </p>
+          )}
+          {rechargeStep === 'payment' && (
+            <>
+              <ChoiceGroup
+                title={t('pages.wallet.payType')}
+                value={payType}
+                options={(['alipay', 'wechat'] as const).map((value) => ({
+                  value,
+                  label: t('pages.wallet.' + value),
+                }))}
+                onChange={(payType) =>
+                  formDispatch({ type: 'setPayType', payType })
                 }
               />
-            </label>
-            <Button type="button" onClick={goToPayment} disabled={!amountValid}>
-              {t('pages.wallet.choosePayment')}
-            </Button>
-          </>
-        )}
-        {rechargeStep !== 'amount' && (
-          <div className="flex justify-between gap-3">
-            <span className="ui-muted">{t('pages.wallet.rechargeAmount')}</span>
-            <span className="font-medium tabular-nums">
-              {formatRechargeCoins(amountCoins, locale)}
-            </span>
-          </div>
-        )}
-        {rechargeStep === 'payment' && (
-          <>
-            <ChoiceGroup
-              title={t('pages.wallet.payType')}
-              value={payType}
-              options={(['alipay', 'wechat'] as const).map((value) => ({
-                value,
-                label: t('pages.wallet.' + value),
-              }))}
-              onChange={(payType) =>
-                formDispatch({ type: 'setPayType', payType })
-              }
-            />
-            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onClick={() =>
+                    formDispatch({ type: 'setStep', step: 'amount' })
+                  }
+                >
+                  {t('letfate.previousStep')}
+                </Button>
+                <Button
+                  className="flex-1"
+                  type="button"
+                  disabled={!amountValid}
+                  onClick={() =>
+                    formDispatch({ type: 'setStep', step: 'confirm' })
+                  }
+                >
+                  {t('pages.wallet.confirmRecharge')}
+                </Button>
+              </div>
+            </>
+          )}
+          {rechargeStep === 'confirm' && (
+            <>
+              <div className="flex justify-between gap-3">
+                <span className="ui-muted">{t('pages.wallet.payType')}</span>
+                <span className="font-medium">{payTypeLabel}</span>
+              </div>
               <Button
+                type="button"
+                loading={creating}
+                disabled={!amountValid}
+                onClick={() => void createOrder()}
+              >
+                {t('pages.wallet.createOrder')}
+              </Button>
+              <Button
+                type="button"
                 variant="ghost"
-                type="button"
+                disabled={creating}
                 onClick={() =>
-                  formDispatch({ type: 'setStep', step: 'amount' })
+                  formDispatch({ type: 'setStep', step: 'payment' })
                 }
               >
-                {t('letfate.previousStep')}
+                {t('pages.wallet.backToPayment')}
               </Button>
-              <Button
-                className="flex-1"
-                type="button"
-                onClick={() =>
-                  formDispatch({ type: 'setStep', step: 'confirm' })
-                }
-              >
-                {t('pages.wallet.confirmRecharge')}
-              </Button>
-            </div>
-          </>
-        )}
-        {rechargeStep === 'confirm' && (
-          <>
-            <div className="flex justify-between gap-3">
-              <span className="ui-muted">{t('pages.wallet.payType')}</span>
-              <span className="font-medium">{payTypeLabel}</span>
-            </div>
-            <Button
-              type="button"
-              loading={creating}
-              onClick={() => void createOrder()}
-            >
-              {t('pages.wallet.createOrder')}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={creating}
-              onClick={() => formDispatch({ type: 'setStep', step: 'payment' })}
-            >
-              {t('pages.wallet.backToPayment')}
-            </Button>
-          </>
-        )}
-      </div>
+            </>
+          )}
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-sm text-error">
           {error}

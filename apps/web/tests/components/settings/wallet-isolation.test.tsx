@@ -43,7 +43,10 @@ beforeEach(() => {
   api.status.mockResolvedValue(balance);
   api.transactions.mockResolvedValue([]);
   api.rechargeOrders.mockResolvedValue([]);
-  api.rechargeStats.mockResolvedValue({ total_recharge_coins: 200 });
+  api.rechargeStats.mockResolvedValue({
+    total_recharge_coins: 200,
+    limits: { min_coins: 1, max_coins: 1000 },
+  });
   history.replaceState(null, '', '/wallet/#recharge');
   host = document.createElement('div');
   document.body.append(host);
@@ -74,6 +77,7 @@ describe('independent wallet requests', () => {
       '解读费用',
     );
     expect(host.querySelector('.lf-total')?.textContent).toContain('—');
+    expect(host.textContent).not.toContain('选择支付方式');
     await act(async () =>
       host.querySelector<HTMLButtonElement>('[role=alert] button')!.click(),
     );
@@ -81,6 +85,16 @@ describe('independent wallet requests', () => {
     expect(api.rechargeStats).toHaveBeenCalledTimes(2);
     expect(api.status).toHaveBeenCalledTimes(1);
     expect(api.transactions).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the order history accessible when top-ups are closed', async () => {
+    api.rechargeStats.mockResolvedValueOnce({
+      total_recharge_coins: 200,
+      limits: null,
+    });
+    await show();
+    expect(host.textContent).toContain('暂未开放充值');
+    expect(host.textContent).not.toContain('选择支付方式');
+    expect(host.querySelector('.lf-total')?.textContent).toContain('200');
   });
   it('does not treat missing ledger as empty and leaves top ups accessible', async () => {
     api.status.mockRejectedValueOnce(new Error('503'));
