@@ -2,7 +2,7 @@
 
 import { Check } from 'lucide-react';
 import { useId } from 'react';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { useTheme } from '@/lib/use-theme';
 
 export function TabAppearance() {

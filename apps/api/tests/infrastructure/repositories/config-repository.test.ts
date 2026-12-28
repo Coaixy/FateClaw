@@ -4,10 +4,8 @@ vi.mock('#infrastructure/db-pool', () => ({
   getDbPool: getPool,
 }));
 import {
-  bindLocalModelCredentials,
   getAdminModelKey,
   getPlatformModelRuntimeSettings,
-  type PlatformModelRuntimeSettings,
   getPlatformModelSettings,
   savePlatformModelConfig,
 } from '#infrastructure/repositories/config-repository';
@@ -20,11 +18,13 @@ const model = {
   pi_api: 'openai-responses',
   base_url: null,
   model_name: 'gpt-4.1',
-  api_key_secret_key: 'synthetic-key-ref',
-  extra_json: { context_window_tokens: null },
+  auth_mode: 'openai_api_key',
+  context_window_tokens: null,
 };
 const snapshot = {
   pool: {
+    revision: 1,
+    enabled: true,
     primary_node_id: model.id,
     public_model_id: 'official',
     model_key: 'official',
@@ -55,6 +55,8 @@ const nodeInput = {
   weight: 2,
 };
 const input = {
+  enabled: true,
+  revision: 1,
   displayName: 'Pool',
   thinkingLevel: 'low' as const,
   inputTokenPricePerMillionCoins: 2,
@@ -90,7 +92,7 @@ describe('model pool repository', () => {
     });
     expect(query).toHaveBeenLastCalledWith('ROLLBACK');
     expect(query).not.toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO system_secrets'),
+      expect.stringContaining('INSERT INTO model_credentials'),
       expect.anything(),
     );
   });
@@ -103,38 +105,6 @@ describe('model pool repository', () => {
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[1][0]).toContain("'secretValue'");
   });
-  function localNode() {
-    const local = {
-      ...snapshot,
-      pool: { ...snapshot.pool, revision: 4 },
-      nodes: [
-        {
-          ...snapshot.nodes[0],
-          hasSecret: false,
-          model: { ...model, api_key_secret_key: 'runtime:' + model.id },
-        },
-      ],
-    };
-    const mocks = poolWithSnapshots(local);
-    const imported = [
-      { ...local.nodes[0], secretValue: 'synthetic-private' },
-    ] as PlatformModelRuntimeSettings['nodes'];
-    bindLocalModelCredentials(getPool(), imported);
-    return { ...mocks, local };
-  }
-  it('reads only the requested official node for the owner editor', async () => {
-    const { query } = localNode();
-    expect(await getAdminModelKey(model.id)).toEqual({
-      revision: 4,
-      api_key: 'synthetic-private',
-    });
-    expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('node.model_config_id=$2'),
-      ['default', model.id],
-    );
-    expect(await getAdminModelKey('removed')).toBeNull();
-    expect(JSON.stringify(query.mock.calls)).not.toContain('synthetic-private');
-  });
   it('returns an editable key from a local node without the other connection fields', async () => {
     poolWithSnapshots({
       ...snapshot,
@@ -145,56 +115,6 @@ describe('model pool repository', () => {
       revision: 8,
       api_key: 'local-test-key',
     });
-  });
-  it('edits local model metadata through the normal writer and keeps the imported key in memory', async () => {
-    const { query } = localNode();
-    expect((await getPlatformModelSettings()).nodes[0]).toMatchObject({
-      hasSecret: true,
-    });
-    const result = await savePlatformModelConfig({
-      ...input,
-      revision: 4,
-      nodes: [{ ...nodeInput, modelName: 'updated-model' }],
-    });
-    expect(result.nodes[0]).not.toHaveProperty('secretValue');
-    expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO official_model_configs'),
-      expect.arrayContaining(['updated-model', 'runtime:node-a']),
-    );
-    expect(query).toHaveBeenCalledWith(
-      'DELETE FROM provider_rates WHERE model_id=$1',
-      [model.id],
-    );
-    expect(query).not.toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO system_secrets'),
-      expect.anything(),
-    );
-    expect((await getPlatformModelRuntimeSettings()).nodes[0].secretValue).toBe(
-      'synthetic-private',
-    );
-    expect(JSON.stringify(query.mock.calls)).not.toContain('synthetic-private');
-    await expect(
-      savePlatformModelConfig({ ...input, revision: 3 }),
-    ).rejects.toThrow('配置已更新');
-  });
-  it('requires a separate local key when changing an imported connection', async () => {
-    const { query, local } = localNode();
-    const changed = { ...nodeInput, baseUrl: 'https://other.example' };
-    await expect(
-      savePlatformModelConfig({ ...input, nodes: [changed] }),
-    ).rejects.toThrow('新的 API 密钥');
-    await savePlatformModelConfig({
-      ...input,
-      nodes: [{ ...changed, secretValue: 'synthetic-local' }],
-    });
-    expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO system_secrets'),
-      ['official-model:node-a:secret', 'synthetic-local', 'admin'],
-    );
-    Object.assign(local.nodes[0].model, { base_url: changed.baseUrl });
-    expect(
-      (await getPlatformModelRuntimeSettings()).nodes[0].secretValue,
-    ).toBeNull();
   });
   it('promotes an enabled model and rejects an unknown primary', async () => {
     const second = { ...snapshot.nodes[0], model: { ...model, id: 'node-b' } };
@@ -208,8 +128,8 @@ describe('model pool repository', () => {
     ).rejects.toThrow('主节点');
     await savePlatformModelConfig({ ...input, nodes, primaryNodeId: 'node-b' });
     expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('SET primary_node_id=$2'),
-      ['default', 'node-b'],
+      expect.stringContaining('UPDATE model_service'),
+      ['Pool', 'low', 2, 8, 'node-b', 'default', true],
     );
   });
 
@@ -220,16 +140,16 @@ describe('model pool repository', () => {
       'default',
     ]);
     expect(query).not.toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO system_secrets'),
+      expect.stringContaining('INSERT INTO model_credentials'),
       expect.anything(),
     );
     expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO official_model_pool_nodes'),
-      [model.id, 2, false, 'default'],
+      expect.stringContaining('INSERT INTO model_nodes'),
+      expect.arrayContaining([model.id, 2, false]),
     );
     expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('UPDATE official_model_pool_settings'),
-      ['Pool', 'low', 2, 8, model.id, 'default', true, null],
+      expect.stringContaining('UPDATE model_service'),
+      ['Pool', 'low', 2, 8, model.id, 'default', true],
     );
     expect(query).toHaveBeenLastCalledWith('COMMIT');
     expect(release).toHaveBeenCalledOnce();
@@ -250,12 +170,12 @@ describe('model pool repository', () => {
       ],
     });
     expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO system_secrets'),
-      [expect.stringMatching(/^official-model:/), 'synthetic-new-key', 'admin'],
+      expect.stringContaining('INSERT INTO model_credentials'),
+      [expect.any(String), 'synthetic-new-key', 'admin'],
     );
     expect(query).toHaveBeenCalledWith(
-      expect.stringContaining('DELETE FROM official_model_pool_nodes'),
-      [[model.id, expect.any(String)], 'default'],
+      expect.stringContaining('DELETE FROM model_nodes'),
+      [[model.id, expect.any(String)]],
     );
   });
   it.each([
@@ -295,10 +215,8 @@ describe('model pool repository', () => {
           model: {
             ...model,
             pi_api: 'anthropic-messages',
-            extra_json: {
-              auth_mode: 'claude_code_oauth_token',
-              context_window_tokens: null,
-            },
+            auth_mode: 'claude_code_oauth_token',
+            context_window_tokens: null,
           },
         },
       ],
@@ -308,7 +226,7 @@ describe('model pool repository', () => {
       nodes: [{ ...nodeInput, piApi: 'anthropic-messages' }],
     });
     expect(query).not.toHaveBeenCalledWith(
-      expect.stringContaining('INSERT INTO system_secrets'),
+      expect.stringContaining('INSERT INTO model_credentials'),
       expect.anything(),
     );
     expect(query).toHaveBeenLastCalledWith('COMMIT');
@@ -330,7 +248,7 @@ describe('model pool repository', () => {
     const { query, release } = poolWithSnapshots();
     const original = query.getMockImplementation()!;
     query.mockImplementation(async (sql, params) => {
-      if (sql.includes('UPDATE official_model_pool_settings'))
+      if (sql.includes('UPDATE model_service'))
         throw new Error('Synthetic failure');
       return original(sql, params);
     });

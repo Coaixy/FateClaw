@@ -10,7 +10,7 @@ import {
   paipanApi,
   type PaipanGanzhiReverseResponse,
 } from '@/features/paipan/api';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 type BaziInputMode = 'solar' | 'ganzhi';
 

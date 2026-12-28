@@ -20,22 +20,17 @@ import {
   type MemoryScopeRow,
 } from './domain.js';
 import {
-  actorSubjectId,
   assertMemorySubject,
   captureMemorySource,
   ensureOwnerMemoryScope,
   getCurrentMemorySource,
-  hasOwnerMemoryAudience,
-  indexMemoryText,
   insertMemoryItem,
   lockMemoryRoot,
   queueMemoryJob,
   readMemoryRoot,
-  memorySpaceId,
   reauthorizeMemorySourceForBackfill,
   withMemoryTransaction,
 } from './repository.js';
-import { isMemoryPiContextCurrent } from './pi-contexts.js';
 import { getMemoryRuntimePolicy } from './policy.js';
 import {
   assertMemoryBudgetOpen,
@@ -92,12 +87,12 @@ export async function claimMemoryJobs(
          error_code=COALESCE(error_code,'MEMORY.ATTEMPTS_EXHAUSTED'),updated_at=clock_timestamp()
        WHERE attempts>=$1 AND (state='pending' OR state='running' AND lease_until<=clock_timestamp())
      ), owners AS MATERIALIZED (
-       SELECT root.id,root.owner_user_id,root.last_job_claimed_at
-       FROM memory_scopes root WHERE root.parent_scope_id IS NULL AND EXISTS(
+       SELECT root.owner_user_id,root.last_job_claimed_at
+       FROM memory_settings root WHERE EXISTS(
          SELECT 1 FROM memory_jobs j WHERE j.owner_user_id=root.owner_user_id AND j.attempts<$1
            AND j.next_attempt_at<=clock_timestamp()
            AND (j.state='pending' OR j.state='running' AND j.lease_until<=clock_timestamp()))
-       ORDER BY root.last_job_claimed_at NULLS FIRST,root.id
+       ORDER BY root.last_job_claimed_at NULLS FIRST,root.owner_user_id
        FOR NO KEY UPDATE OF root SKIP LOCKED LIMIT $2
      ), ranked AS (
        SELECT eligible.id,row_number() OVER(PARTITION BY eligible.owner_user_id
@@ -119,9 +114,9 @@ export async function claimMemoryJobs(
        error_code=NULL,updated_at=clock_timestamp()
        FROM candidates c WHERE j.id=c.id RETURNING j.*
      ), served AS (
-       UPDATE memory_scopes root SET last_job_claimed_at=clock_timestamp()
-       WHERE root.id IN(SELECT owners.id FROM owners JOIN claimed ON claimed.owner_user_id=owners.owner_user_id)
-       RETURNING root.id
+       UPDATE memory_settings root SET last_job_claimed_at=clock_timestamp()
+       WHERE root.owner_user_id IN(SELECT owner_user_id FROM claimed)
+       RETURNING root.owner_user_id
      ) SELECT claimed.* FROM claimed`,
     [
       policy.max_attempts,
@@ -152,9 +147,8 @@ async function jobScope(
   root?: MemoryScopeRow,
   needsLearning = false,
   identity?: MemoryRequestScope,
-  namespace?: string | null,
 ): Promise<MemoryRequestScope> {
-  const current = root ?? (await readMemoryRoot(job.scope_id, db));
+  const current = root ?? (await readMemoryRoot(job.owner_user_id, db));
   if (
     current.owner_user_id !== job.owner_user_id ||
     current.epoch !== job.epoch
@@ -162,50 +156,22 @@ async function jobScope(
     throw new StaleMemoryJob();
   if (needsLearning && !current.learning_enabled)
     throw new StaleMemoryJob('MEMORY.LEARNING_CHANGED');
-  const scoped = await db.query<MemoryScopeRow>(
-    'SELECT * FROM memory_scopes WHERE id=$1 AND owner_user_id=$2',
-    [job.scope_id, job.owner_user_id],
-  );
-  const row = scoped.rows[0];
-  if (!row) throw new StaleMemoryJob();
   if (
     identity &&
-    (identity.scopeId !== job.scope_id ||
-      identity.ownerUserId !== job.owner_user_id ||
-      identity.actorKey !== row.actor_key ||
-      identity.audienceKey !== row.audience_key ||
+    (identity.ownerUserId !== job.owner_user_id ||
       identity.subjectId !== job.subject_id ||
-      identity.epoch !== job.epoch ||
-      (needsLearning &&
-        (identity.bindingRevision ?? 1) !== (row.binding_revision ?? 1)))
+      identity.epoch !== job.epoch)
   )
-    throw new StaleMemoryJob('MEMORY.BINDING_CHANGED');
-  const space = namespace ?? identity?.memorySpaceId ?? row.id;
-  if (
-    space !== row.id &&
-    (space !== current.id || !identity || !hasOwnerMemoryAudience(identity))
-  )
-    throw new StaleMemoryJob('MEMORY.SPACE_DENIED');
+    throw new StaleMemoryJob('MEMORY.SOURCE_CHANGED');
   const scope: MemoryRequestScope = {
-    scopeId: row.id,
     ownerUserId: job.owner_user_id,
-    actorKey: row.actor_key,
-    audienceKey: row.audience_key,
-    subjectId: job.subject_id ?? `self:${job.owner_user_id}`,
+    subjectId: job.subject_id ?? 'self:' + job.owner_user_id,
     epoch: current.epoch,
     learningEnabled: current.learning_enabled,
     recallEnabled: current.recall_enabled,
     chatEditingEnabled: current.chat_editing_enabled,
-    contextGeneration: 0,
-    memorySpaceId: space,
-    speakerSubjectId:
-      identity?.speakerSubjectId ??
-      (identity
-        ? actorSubjectId(identity)
-        : (row.bound_subject_id ?? undefined)),
-    bindingRevision: identity?.bindingRevision ?? row.binding_revision ?? 1,
-    ownerMemoryAccess:
-      identity?.ownerMemoryAccess ?? row.share_subject_memory ?? false,
+    contextGeneration: identity?.contextGeneration ?? 0,
+    profileEnabled: false,
   };
   await assertMemorySubject(scope, scope.subjectId, db);
   return scope;
@@ -225,32 +191,27 @@ export async function assertAutomaticMemorySourceCurrent(
   db: DbQueryable = getDbPool(),
 ): Promise<void> {
   if (source.source_kind !== 'message') return;
-  const { rows } = await db.query<{ memory_learning_enabled: boolean }>(
-    `SELECT memory_learning_enabled FROM chat_sessions
-     WHERE id=$1 AND account_id=$2 AND user_id=$3 AND deleted_at IS NULL`,
-    [source.session_id, source.account_id, job.owner_user_id],
+  const {
+    rows: [session],
+  } = await db.query(
+    `SELECT s.memory_learning_enabled,s.memory_context_generation
+    FROM chat_sessions s JOIN messages m ON m.session_id=s.id AND m.user_id=s.user_id
+    WHERE s.id=$1 AND s.user_id=$2 AND m.id=$3 AND s.deleted_at IS NULL AND NOT s.temporary
+      AND m.deleted_at IS NULL AND m.role='user' AND m.metadata->>'skip_memory' IS DISTINCT FROM 'true'`,
+    [source.session_id, job.owner_user_id, source.message_id],
   );
-  const session = rows[0];
   if (!session) throw new StaleMemoryJob('MEMORY.SESSION_MISSING');
-  if (explicitBackfill(job)) return;
   const identity = source.identity_snapshot;
   if (
     !identity ||
-    identity.learningEnabled !== true ||
-    !session.memory_learning_enabled
-  )
-    throw new StaleMemoryJob('MEMORY.SESSION_LEARNING_CHANGED');
-  if (
-    !(await isMemoryPiContextCurrent(
-      {
-        sessionId: source.session_id!,
-        audience: identity.contextAudience ?? '',
-        generation: identity.contextGeneration,
-      },
-      db,
-    ))
+    identity.contextGeneration !== session.memory_context_generation
   )
     throw new StaleMemoryJob('MEMORY.CONTEXT_CHANGED');
+  if (
+    !explicitBackfill(job) &&
+    (!identity.learningEnabled || !session.memory_learning_enabled)
+  )
+    throw new StaleMemoryJob('MEMORY.SESSION_LEARNING_CHANGED');
 }
 
 async function currentSource(
@@ -263,7 +224,6 @@ async function currentSource(
   if (
     !source ||
     source.owner_user_id !== job.owner_user_id ||
-    source.scope_id !== job.scope_id ||
     source.epoch !== job.epoch ||
     !source.learning_enabled ||
     source.revision !== job.source_revision
@@ -296,9 +256,6 @@ async function supportedItem(
     if (
       !source ||
       source.owner_user_id !== item.owner_user_id ||
-      (source.memory_space_id ??
-        source.identity_snapshot?.memorySpaceId ??
-        source.scope_id) !== item.scope_id ||
       source.revision !== proof.source_revision ||
       source.content_hash !== proof.source_hash ||
       source.epoch !== item.epoch ||
@@ -324,17 +281,16 @@ async function activeFacts(
   limit: number,
 ): Promise<MemoryItemRow[]> {
   const { rows } = await db.query<MemoryItemRow>(
-    `SELECT i.* FROM memory_items i JOIN memory_entities e ON e.id=i.subject_id
-       LEFT JOIN client_profiles c ON c.id=e.client_id
-     WHERE i.scope_id=$1 AND i.owner_user_id=$2 AND i.subject_id=ANY($3::text[])
-       AND i.status='active' AND i.epoch=$4 AND i.assertion_type<>'inferred'
-       AND e.owner_user_id=$2 AND e.deleted_at IS NULL AND (e.client_id IS NULL OR c.user_id=$2 AND c.deleted_at IS NULL)
-       AND NOT EXISTS(SELECT 1 FROM memory_exclusions x WHERE x.scope_id=i.scope_id AND x.owner_user_id=$2
+    `SELECT i.* FROM memory_items i JOIN subjects e ON e.id=i.subject_id
+     WHERE i.owner_user_id=$1 AND i.subject_id=ANY($2::text[])
+       AND i.status='active' AND i.epoch=$3 AND i.assertion_type<>'inferred'
+       AND e.owner_user_id=$1 AND e.deleted_at IS NULL
+       AND NOT EXISTS(SELECT 1 FROM memory_exclusions x WHERE x.owner_user_id=$1
          AND (x.subject_id IS NULL OR x.subject_id=i.subject_id)
          AND (x.family_id=i.family_id OR x.content_hash=i.content_hash OR x.fact_key=i.fact_key)
          AND (x.persistent OR i.observed_at<=x.cutoff_at))
-     ORDER BY i.observed_at DESC,i.source_sequence DESC,i.id LIMIT $5`,
-    [memorySpaceId(scope), scope.ownerUserId, subjectIds, scope.epoch, limit],
+     ORDER BY i.observed_at DESC,i.source_sequence DESC,i.id LIMIT $4`,
+    [scope.ownerUserId, subjectIds, scope.epoch, limit],
   );
   const supported: MemoryItemRow[] = [];
   for (const item of rows)
@@ -351,7 +307,7 @@ async function recoverReservations(job: MemoryJobRow): Promise<void> {
     owner_user_id: string;
     reserved_tokens: string;
   }>(
-    `SELECT id,day::text,purpose,owner_user_id,reserved_tokens::text FROM memory_budget_reservations
+    `SELECT id,day::text,purpose,owner_user_id,reserved_tokens::text FROM memory_calls
      WHERE job_id=$1 AND state='pending' AND lease_token IS DISTINCT FROM $2`,
     [job.id, job.lease_token],
   );
@@ -438,7 +394,7 @@ async function applyJob(
   ) => Promise<Completion | void>,
 ): Promise<void> {
   await withMemoryTransaction(async (db) => {
-    const root = await lockMemoryRoot(job.scope_id, db);
+    const root = await lockMemoryRoot(job.owner_user_id, db);
     await assertLease(job, db, true);
     const policy = await getMemoryRuntimePolicy(db);
     if (!policy.enabled) throw new StaleMemoryJob('MEMORY.DISABLED');
@@ -451,7 +407,6 @@ async function applyJob(
       job.source_id &&
       (!source ||
         source.owner_user_id !== job.owner_user_id ||
-        source.scope_id !== job.scope_id ||
         source.epoch !== job.epoch ||
         source.revision !== job.source_revision)
     )
@@ -462,7 +417,6 @@ async function applyJob(
       root,
       needsLearning,
       source?.identity_snapshot,
-      source?.memory_space_id,
     );
     options.signal?.throwIfAborted();
     const completion = (await apply(db, scope)) ?? {};
@@ -500,12 +454,10 @@ function sourceInput(
     content,
     observedAt: isoDate(source.observed_at),
     subjectId: source.subject_id,
-    speakerSubjectId:
-      source.identity_snapshot?.speakerSubjectId ??
-      actorSubjectId(source.identity_snapshot ?? scope),
+    speakerSubjectId: 'self:' + scope.ownerUserId,
     subjectName: source.subject_name,
     subjectKind: source.subject_kind as MemorySourceInput['subjectKind'],
-    speakerKind: scope.actorKey.startsWith('user:') ? 'owner' : 'sender',
+    speakerKind: 'owner',
   };
 }
 
@@ -585,7 +537,6 @@ async function processExtract(
     undefined,
     true,
     source.identity_snapshot,
-    source.memory_space_id,
   );
   if (
     source.source_role === 'assistant' ||
@@ -608,7 +559,7 @@ async function processExtract(
   await assertMemoryBudgetOpen(policy);
   const supported = await activeFacts(
     scope,
-    [...new Set([scope.subjectId, actorSubjectId(scope)])],
+    [scope.subjectId],
     db,
     policy.recall_max_results,
   );
@@ -816,8 +767,6 @@ async function processExtract(
 
 export interface MemoryBackfillInput {
   session_ids?: string[];
-  scope_ids?: string[];
-  client_id?: string;
   from?: string;
   to?: string;
 }
@@ -825,16 +774,6 @@ export interface MemoryBackfillInput {
 function backfillInput(value: MemoryBackfillInput): MemoryBackfillInput {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new MemoryError('回填条件格式无效。');
-  if (
-    value.scope_ids !== undefined &&
-    (!Array.isArray(value.scope_ids) ||
-      !value.scope_ids.length ||
-      value.scope_ids.length > 1000 ||
-      value.scope_ids.some(
-        (id) => typeof id !== 'string' || !id || id.length > 200,
-      ))
-  )
-    throw new MemoryError('回填范围列表无效。');
   if (
     value.session_ids !== undefined &&
     (!Array.isArray(value.session_ids) ||
@@ -845,26 +784,15 @@ function backfillInput(value: MemoryBackfillInput): MemoryBackfillInput {
       ))
   )
     throw new MemoryError('回填会话列表无效。');
-  if (
-    value.client_id !== undefined &&
-    (typeof value.client_id !== 'string' ||
-      !value.client_id ||
-      value.client_id.length > 200)
-  )
-    throw new MemoryError('回填命主标识无效。');
   for (const date of [value.from, value.to])
     if (date !== undefined && !isMemoryIsoInstant(date))
       throw new MemoryError('回填时间范围无效。');
   if (value.from && value.to && Date.parse(value.from) > Date.parse(value.to))
     throw new MemoryError('回填开始时间不能晚于结束时间。');
   return {
-    ...(value.scope_ids
-      ? { scope_ids: [...new Set(value.scope_ids)].sort() }
-      : {}),
     ...(value.session_ids
       ? { session_ids: [...new Set(value.session_ids)].sort() }
       : {}),
-    ...(value.client_id ? { client_id: value.client_id } : {}),
     ...(value.from ? { from: new Date(value.from).toISOString() } : {}),
     ...(value.to ? { to: new Date(value.to).toISOString() } : {}),
   };
@@ -891,7 +819,7 @@ export async function startMemoryBackfill(
   const filter = backfillInput(input);
   return withMemoryTransaction(async (db) => {
     const root = await ensureOwnerMemoryScope(ownerUserId, db);
-    const locked = await lockMemoryRoot(root.id, db);
+    const locked = await lockMemoryRoot(root.owner_user_id, db);
     if (!locked.learning_enabled)
       throw new MemoryError(
         '请先开启自动学习，再回填历史记录。',
@@ -903,7 +831,7 @@ export async function startMemoryBackfill(
       throw new MemoryError('记忆功能已停用。', 409, 'MEMORY.DISABLED');
     if (filter.session_ids) {
       const sessions = await db.query<{ id: string }>(
-        `SELECT id FROM chat_sessions WHERE user_id=$1 AND deleted_at IS NULL AND id NOT LIKE 'session-temp-%' AND id=ANY($2::text[])`,
+        `SELECT id FROM chat_sessions WHERE user_id=$1 AND deleted_at IS NULL AND NOT temporary AND id=ANY($2::text[])`,
         [ownerUserId, filter.session_ids],
       );
       if (sessions.rows.length !== filter.session_ids.length)
@@ -913,34 +841,9 @@ export async function startMemoryBackfill(
           'MEMORY.SESSION_DENIED',
         );
     }
-    if (filter.scope_ids) {
-      const scopes = await db.query<{ id: string }>(
-        'SELECT id FROM memory_scopes WHERE owner_user_id=$1 AND id=ANY($2::text[])',
-        [ownerUserId, filter.scope_ids],
-      );
-      if (scopes.rows.length !== filter.scope_ids.length)
-        throw new MemoryError(
-          '部分记忆范围不存在或无权访问。',
-          403,
-          'MEMORY.SCOPE_DENIED',
-        );
-    }
-    if (filter.client_id) {
-      const client = await db.query(
-        'SELECT id FROM client_profiles WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL',
-        [filter.client_id, ownerUserId],
-      );
-      if (!client.rows[0])
-        throw new MemoryError(
-          '命主不存在或已归档。',
-          403,
-          'MEMORY.SUBJECT_INACTIVE',
-        );
-    }
     const scope = await jobScope(
       {
         owner_user_id: ownerUserId,
-        scope_id: root.id,
         subject_id: `self:${ownerUserId}`,
         epoch: locked.epoch,
       } as MemoryJobRow,
@@ -949,15 +852,15 @@ export async function startMemoryBackfill(
       true,
     );
     const active = await db.query<MemoryJobRow>(
-      `SELECT * FROM memory_jobs WHERE scope_id=$1 AND kind='backfill' AND epoch=$2
+      `SELECT * FROM memory_jobs WHERE owner_user_id=$1 AND kind='backfill' AND epoch=$2
        AND state IN ('pending','running','paused') AND payload->'filter'=$3::jsonb ORDER BY created_at LIMIT 1`,
-      [root.id, locked.epoch, JSON.stringify(filter)],
+      [root.owner_user_id, locked.epoch, JSON.stringify(filter)],
     );
     if (active.rows[0]) return dto(active.rows[0]);
     const clock = await db.query<{ cutoff: string }>(
       'SELECT clock_timestamp()::text AS cutoff',
     );
-    const key = `backfill:${root.id}:${locked.epoch}:${memoryHash(JSON.stringify(filter))}:${randomUUID()}`;
+    const key = `backfill:${root.owner_user_id}:${locked.epoch}:${memoryHash(JSON.stringify(filter))}:${randomUUID()}`;
     const id = await queueMemoryJob(db, {
       scope,
       kind: 'backfill',
@@ -975,68 +878,11 @@ export async function startMemoryBackfill(
 
 interface BackfillMessage {
   id: string;
-  account_id: string;
-  user_id: string | null;
   session_id: string;
-  sender: string;
   content: string;
   cursor_at: string;
-  is_from_me: boolean;
-  is_bot_message: boolean;
-  metadata: Record<string, unknown> | null;
-  admitted_scope: MemoryRequestScope | null;
-  admitted_request_id?: string | null;
-  historical_scope_id?: string | null;
-}
-
-async function backfillScope(
-  db: pg.PoolClient,
-  job: MemoryJobRow,
-  message: BackfillMessage,
-): Promise<{ scope: MemoryRequestScope; certain: boolean }> {
-  const admitted = message.admitted_scope;
-  if (admitted && admitted.ownerUserId === job.owner_user_id) {
-    const found = await db.query<MemoryScopeRow>(
-      'SELECT * FROM memory_scopes WHERE id=$1 AND owner_user_id=$2',
-      [admitted.scopeId, job.owner_user_id],
-    );
-    const row = found.rows[0];
-    if (row)
-      return {
-        scope: {
-          ...admitted,
-          epoch: job.epoch,
-          learningEnabled: true,
-        },
-        certain: true,
-      };
-  }
-  let scope = await jobScope(job, db, undefined, true);
-  if (
-    message.historical_scope_id &&
-    message.historical_scope_id !== scope.scopeId
-  ) {
-    const { rows } = await db.query<MemoryScopeRow>(
-      'SELECT * FROM memory_scopes WHERE id=$1 AND owner_user_id=$2',
-      [message.historical_scope_id, job.owner_user_id],
-    );
-    if (rows[0])
-      scope = {
-        ...scope,
-        scopeId: rows[0].id,
-        actorKey: rows[0].actor_key,
-        audienceKey: rows[0].audience_key,
-        speakerSubjectId: undefined,
-        bindingRevision: rows[0].binding_revision ?? 1,
-        ownerMemoryAccess: false,
-      };
-  }
-  const subjectId = `unresolved:${memoryHash(`${message.session_id}:${message.sender}`)}`;
-  await db.query(
-    "INSERT INTO memory_entities(id,owner_user_id,scope_id,kind,name) VALUES($1,$2,$3,'unresolved','身份未确认的历史对话') ON CONFLICT(id) DO NOTHING",
-    [subjectId, job.owner_user_id, scope.scopeId],
-  );
-  return { scope: { ...scope, subjectId }, certain: false };
+  admitted_scope: MemoryRequestScope;
+  admitted_request_id: string;
 }
 
 async function processBackfill(
@@ -1050,7 +896,6 @@ async function processBackfill(
   );
   const cursor = job.payload.cursor as {
     at: string;
-    accountId: string;
     id: string;
   } | null;
   if (
@@ -1058,11 +903,10 @@ async function processBackfill(
     (typeof cursor.at !== 'string' ||
       !cursor.at ||
       cursor.at.length > 100 ||
-      typeof cursor.accountId !== 'string' ||
       typeof cursor.id !== 'string')
   )
     throw new MemoryError('历史回填进度无效。', 409, 'MEMORY.INVALID_CURSOR');
-  const root = await readMemoryRoot(job.scope_id);
+  const root = await readMemoryRoot(job.owner_user_id);
   const cutoff = job.payload.cutoff;
   if (typeof cutoff !== 'string' || !cutoff || cutoff.length > 100)
     throw new MemoryError(
@@ -1071,66 +915,47 @@ async function processBackfill(
       'MEMORY.INVALID_CURSOR',
     );
   const { rows } = await getDbPool().query<BackfillMessage>(
-    `SELECT m.*,m.timestamp::text AS cursor_at,COALESCE(NULLIF(captured.identity_snapshot,'{}'::jsonb),r.memory_scope) AS admitted_scope,r.request_id AS admitted_request_id,historical_scope.id AS historical_scope_id FROM messages m JOIN chat_sessions s
-       ON s.id=m.session_id AND s.account_id=m.account_id
-     LEFT JOIN LATERAL(SELECT scope_id,identity_snapshot FROM memory_sources
-       WHERE owner_user_id=$1 AND message_id=m.id AND account_id=m.account_id ORDER BY revision DESC LIMIT 1) captured ON true
-     LEFT JOIN LATERAL(SELECT memory_scope,request_id FROM agent_requests WHERE owner_user_id=$1 AND session_id=s.id
-       AND (user_message_id=m.id OR request_id=m.metadata->>'request_id') AND memory_scope IS NOT NULL
-       ORDER BY created_at DESC LIMIT 1) r ON true
-     LEFT JOIN LATERAL(SELECT COALESCE(captured.scope_id,r.memory_scope->>'scopeId',
-       CASE WHEN m.metadata->>'source_channel'='wechat' THEN
-         (SELECT scoped.id FROM memory_scopes scoped WHERE scoped.owner_user_id=$1 AND scoped.actor_key=concat('wechat:',m.metadata->>'wechat_account_id',':',m.metadata->>'sender_hash') LIMIT 1)
-         ELSE $13::text END) AS id) historical_scope ON true
-     WHERE s.user_id=$1 AND s.deleted_at IS NULL AND m.deleted_at IS NULL AND m.content<>''
-       AND COALESCE(m.metadata->>'skip_memory','false')<>'true'
-       AND s.id NOT LIKE 'openapi:%' AND s.id NOT LIKE 'session-temp-%' AND historical_scope.id IS NOT NULL
-       AND ($2::text[] IS NULL OR s.id=ANY($2::text[])) AND ($3::text IS NULL OR s.client_id=$3)
-       AND m.timestamp>=COALESCE($4::timestamptz,'-infinity') AND m.timestamp<=LEAST(COALESCE($5::timestamptz,'infinity'),$6::timestamptz)
-       AND ($7::timestamptz IS NULL OR (m.timestamp,m.account_id,m.id)>($7::timestamptz,$8::text,$9::text))
-       AND ($10::timestamptz IS NULL OR m.timestamp>$10)
-       AND ($12::text[] IS NULL OR historical_scope.id=ANY($12::text[]))
-       AND NOT m.is_from_me AND m.is_bot_message IS NOT TRUE
-       AND m.metadata->>'interactive_answer' IS DISTINCT FROM 'true'
-     ORDER BY m.timestamp,m.account_id,m.id LIMIT $11`,
+    `SELECT m.id,m.session_id,m.content,m.timestamp::text AS cursor_at,r.memory_scope AS admitted_scope,r.request_id AS admitted_request_id
+     FROM messages m JOIN chat_sessions s ON s.id=m.session_id AND s.user_id=m.user_id
+     JOIN turns r ON r.user_message_id=m.id AND r.owner_user_id=s.user_id AND r.session_id=s.id
+     WHERE s.user_id=$1 AND s.deleted_at IS NULL AND NOT s.temporary AND m.deleted_at IS NULL AND m.content<>''
+       AND m.role='user' AND m.metadata->>'skip_memory' IS DISTINCT FROM 'true' AND m.metadata->>'interactive_answer' IS DISTINCT FROM 'true'
+       AND r.memory_scope->>'ownerUserId'=$1 AND r.memory_scope->>'contextGeneration'=s.memory_context_generation::text
+       AND ($2::text[] IS NULL OR s.id=ANY($2::text[]))
+       AND m.timestamp>=COALESCE($3::timestamptz,'-infinity') AND m.timestamp<=LEAST(COALESCE($4::timestamptz,'infinity'),$5::timestamptz)
+       AND ($6::timestamptz IS NULL OR (m.timestamp,m.id)>($6::timestamptz,$7::text))
+       AND ($8::timestamptz IS NULL OR m.timestamp>$8)
+     ORDER BY m.timestamp,m.id LIMIT $9`,
     [
       job.owner_user_id,
       filter.session_ids ?? null,
-      filter.client_id ?? null,
       filter.from ?? null,
       filter.to ?? null,
       cutoff,
       cursor?.at ?? null,
-      cursor?.accountId ?? null,
       cursor?.id ?? null,
       root.cleared_at ?? null,
       policy.backfill_batch_size,
-      filter.scope_ids ?? null,
-      job.scope_id,
     ],
   );
   await applyJob(job, options, true, async (db) => {
     for (const message of rows) {
       options.signal?.throwIfAborted();
       if (memorySourceHasNoStatement(message.content)) continue;
-      let identity: Awaited<ReturnType<typeof backfillScope>>;
-      try {
-        identity = await backfillScope(db, job, message);
-        await assertMemorySubject(identity.scope, identity.scope.subjectId, db);
-      } catch (error) {
-        if (
-          error instanceof MemoryError &&
-          ['MEMORY.SUBJECT_INACTIVE', 'MEMORY.SUBJECT_MISSING'].includes(
-            error.code,
-          )
-        )
-          continue;
-        throw error;
-      }
-      const { scope: messageScope, certain } = identity;
+      const messageScope = {
+        ...message.admitted_scope,
+        learningEnabled: true,
+        profileEnabled: false,
+      };
+      if (
+        messageScope.epoch !== job.epoch ||
+        messageScope.ownerUserId !== job.owner_user_id
+      )
+        continue;
+      await assertMemorySubject(messageScope, messageScope.subjectId, db);
       const prior = await db.query<{ id: string }>(
         "SELECT id FROM memory_sources WHERE owner_user_id=$1 AND source_kind='message' AND source_ref=$2 ORDER BY revision DESC LIMIT 1",
-        [job.owner_user_id, `${message.account_id}:${message.id}`],
+        [job.owner_user_id, message.id],
       );
       if (prior.rows[0]) {
         try {
@@ -1152,54 +977,15 @@ async function processBackfill(
         }
         continue;
       }
-      if (certain) {
-        if (!message.admitted_request_id)
-          throw new StaleMemoryJob('MEMORY.REQUEST_MISSING');
-        await captureMemorySource(db, {
-          scope: messageScope,
-          requestId: message.admitted_request_id,
-          messageId: message.id,
-          accountId: message.account_id,
-          sessionId: message.session_id,
-          content: message.content,
-          observedAt: message.cursor_at,
-          backfillJobId: job.id,
-        });
-      } else {
-        const id = memoryHash(
-          `${messageScope.scopeId}\0${message.account_id}:${message.id}\0${memoryHash(message.content)}`,
-        );
-        await db.query(
-          `INSERT INTO memory_sources(id,owner_user_id,scope_id,subject_id,source_kind,source_role,source_ref,
-           account_id,message_id,session_id,content_hash,observed_at,epoch,learning_enabled)
-           SELECT $1,$2,$3,$4,'message','user',$5,$6,$7,$8,$9,$10,$11,true
-           WHERE EXISTS(SELECT 1 FROM messages WHERE id=$7 AND account_id=$6 AND deleted_at IS NULL)
-           ON CONFLICT(id) DO NOTHING`,
-          [
-            id,
-            job.owner_user_id,
-            messageScope.scopeId,
-            messageScope.subjectId,
-            `${message.account_id}:${message.id}`,
-            message.account_id,
-            message.id,
-            message.session_id,
-            memoryHash(message.content),
-            message.cursor_at,
-            job.epoch,
-          ],
-        );
-        await indexMemoryText(db, {
-          ownerUserId: job.owner_user_id,
-          scopeId: messageScope.scopeId,
-          subjectId: messageScope.subjectId,
-          kind: 'source',
-          id,
-          revision: 1,
-          text: message.content,
-          observedAt: message.cursor_at,
-        });
-      }
+      await captureMemorySource(db, {
+        scope: messageScope,
+        requestId: message.admitted_request_id,
+        messageId: message.id,
+        sessionId: message.session_id,
+        content: message.content,
+        observedAt: message.cursor_at,
+        backfillJobId: job.id,
+      });
     }
     const last = rows.at(-1);
     const done = rows.length < policy.backfill_batch_size;
@@ -1210,7 +996,6 @@ async function processBackfill(
         cursor: last
           ? {
               at: last.cursor_at,
-              accountId: last.account_id,
               id: last.id,
             }
           : cursor,
@@ -1356,7 +1141,7 @@ export async function changeMemoryJobState(
     if (!found.rows[0])
       throw new MemoryError('记忆任务不存在。', 404, 'MEMORY.JOB_MISSING');
     const job = found.rows[0];
-    await lockMemoryRoot(job.scope_id, db);
+    await lockMemoryRoot(job.owner_user_id, db);
     const { rows } = await db.query<MemoryJobRow>(
       'SELECT * FROM memory_jobs WHERE id=$1 AND owner_user_id=$2 FOR UPDATE',
       [jobId, ownerUserId],
@@ -1392,7 +1177,7 @@ export async function retryMemoryJob(jobId: string): Promise<MemoryJobDto> {
     );
     if (!found.rows[0])
       throw new MemoryError('记忆任务不存在。', 404, 'MEMORY.JOB_MISSING');
-    await lockMemoryRoot(found.rows[0].scope_id, db);
+    await lockMemoryRoot(found.rows[0].owner_user_id, db);
     const { rows } = await db.query<MemoryJobRow>(
       'SELECT * FROM memory_jobs WHERE id=$1 FOR UPDATE',
       [jobId],
@@ -1415,10 +1200,8 @@ const RETENTION = [
      AND updated_at<clock_timestamp()-interval '7 days' LIMIT $1)`,
   `DELETE FROM memory_jobs WHERE id IN(SELECT id FROM memory_jobs WHERE state='failed'
      AND updated_at<clock_timestamp()-interval '30 days' LIMIT $1)`,
-  `DELETE FROM memory_usage WHERE id IN(SELECT id FROM memory_usage
-     WHERE created_at<clock_timestamp()-interval '90 days' LIMIT $1)`,
-  `DELETE FROM memory_budget_reservations WHERE id IN(SELECT id FROM memory_budget_reservations
-     WHERE state='settled' AND settled_at<clock_timestamp()-interval '7 days' LIMIT $1)`,
+  `DELETE FROM memory_calls WHERE id IN(SELECT id FROM memory_calls
+     WHERE state='settled' AND settled_at<clock_timestamp()-interval '90 days' LIMIT $1)`,
   `DELETE FROM memory_tool_results WHERE (request_id,tool_call_id) IN(SELECT request_id,tool_call_id FROM memory_tool_results
      WHERE created_at<clock_timestamp()-interval '7 days' LIMIT $1)`,
   `DELETE FROM memory_index_entries WHERE id IN(SELECT x.id FROM memory_index_entries x

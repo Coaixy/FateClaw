@@ -1,20 +1,16 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AiChatMessageList } from '@/components/ai-chat/ai-chat-message-list';
+import { AiChatMessageList } from '@fateclaw/chat-ui/components/ai-chat/ai-chat-message-list';
 import type { Message } from '@/features/chat/api';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 
 function message(id: string, kind: string, content = id): Message {
   return {
     id,
-    account_id: 'account',
-    sender: '',
-    sender_name: '',
     content,
     timestamp: '2026-12-26T01:00:00.000Z',
-    is_from_me: kind !== 'question',
-    is_bot_message: kind !== 'question',
+    role: kind !== 'question' ? 'assistant' : 'user',
     metadata: kind === 'question' ? null : { kind },
   };
 }

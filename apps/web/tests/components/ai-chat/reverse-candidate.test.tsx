@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { BaziFlow } from '@/components/ai-chat/paipan-flows/flows/bazi-flow';
 import { PAIPAN_FLOW_HELPERS as helpers } from '@/components/ai-chat/paipan-sheet-helpers';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 import { paipanApi } from '@/features/paipan/api';
 it('drops a stale candidate and ignores a late response after editing a pillar', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

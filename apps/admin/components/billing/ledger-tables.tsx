@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  type AdminBillingRequestReservation,
+  type AdminTurnCharge,
   type AdminRechargeOrder,
   type AdminRechargeOrderStatus,
   type AdminWalletTransaction,
@@ -18,8 +18,6 @@ import {
   userLabel,
   rechargeStatusLabel,
   payTypeLabel,
-  holdStateLabel,
-  chargeStateLabel,
   walletKindLabel,
 } from '@/components/billing/ledger-labels';
 
@@ -39,20 +37,13 @@ function OrderStatusBadge({ status }: { status: AdminRechargeOrderStatus }) {
   );
 }
 
-function ReservationStatusBadge({
-  reservation,
-}: {
-  reservation: AdminBillingRequestReservation;
-}) {
-  if (reservation.charge_state === 'charged') {
-    return <StatusBadge tone="success">已扣费</StatusBadge>;
-  }
-  if (reservation.hold_state === 'held') {
-    return <StatusBadge tone="warning">冻结中</StatusBadge>;
-  }
+function ChargeStatusBadge({ charge }: { charge: AdminTurnCharge }) {
+  if (charge.waived) return <StatusBadge tone="neutral">免扣</StatusBadge>;
+  if (charge.charge_state === 'charged')
+    return <StatusBadge tone="success">已结算</StatusBadge>;
   return (
-    <StatusBadge tone="neutral">
-      {holdStateLabel(reservation.hold_state)}
+    <StatusBadge tone="warning">
+      {charge.received_at ? '待结算' : '解读中'}
     </StatusBadge>
   );
 }
@@ -140,18 +131,15 @@ function HeadCell({ children }: { children: React.ReactNode }) {
 function BodyCell({
   label,
   children,
-  adjusted,
   className = '',
 }: {
   children: React.ReactNode;
   label: string;
-  adjusted?: boolean;
   className?: string;
 }) {
   return (
     <td
       data-label={label}
-      data-adjusted={adjusted}
       className={`border-b border-hairline px-4 py-3 align-top text-[13px] ${className}`}
     >
       {children}
@@ -254,13 +242,12 @@ export function TransactionsTable({
         <HeadCell>用户</HeadCell>
         <HeadCell>类型</HeadCell>
         <HeadCell>余额变动</HeadCell>
-        <HeadCell>预留变动</HeadCell>
         <HeadCell>来源</HeadCell>
         <HeadCell>请求</HeadCell>
       </TableHead>
       <tbody>
         {transactions.length === 0 ? (
-          <EmptyRows colSpan={7} text="暂无余额流水" />
+          <EmptyRows colSpan={6} text="暂无余额流水" />
         ) : (
           transactions.map((transaction) => (
             <tr
@@ -277,7 +264,9 @@ export function TransactionsTable({
                 </div>
                 <div className="mt-0.5 flex items-center gap-1 text-[11px] text-muted">
                   <span>{shortId(transaction.user_id)}</span>
-                  <AdminCopyButton text={transaction.user_id} />
+                  {transaction.user_id && (
+                    <AdminCopyButton text={transaction.user_id} />
+                  )}
                 </div>
               </BodyCell>
               <BodyCell label="类型" className="whitespace-nowrap">
@@ -299,13 +288,6 @@ export function TransactionsTable({
                 >
                   {formatSignedCoins(transaction.amount_coins)}
                 </span>
-              </BodyCell>
-              <BodyCell
-                label="预留变动"
-                adjusted={transaction.reserved_delta_coins !== 0}
-                className="whitespace-nowrap tabular-nums text-muted"
-              >
-                {formatSignedCoins(transaction.reserved_delta_coins)}
               </BodyCell>
               <BodyCell label="来源" className="whitespace-nowrap text-muted">
                 {(
@@ -334,79 +316,76 @@ export function TransactionsTable({
   );
 }
 
-export function ReservationsTable({
-  reservations,
-}: {
-  reservations: AdminBillingRequestReservation[];
-}) {
+export function ChargesTable({ charges }: { charges: AdminTurnCharge[] }) {
   return (
     <DataTable>
       <TableHead>
         <HeadCell>更新时间</HeadCell>
         <HeadCell>用户</HeadCell>
-        <HeadCell>月份</HeadCell>
+        <HeadCell>费用上限</HeadCell>
         <HeadCell>状态</HeadCell>
-        <HeadCell>预留</HeadCell>
+        <HeadCell>占用</HeadCell>
         <HeadCell>实扣</HeadCell>
         <HeadCell>Token</HeadCell>
         <HeadCell>请求</HeadCell>
       </TableHead>
       <tbody>
-        {reservations.length === 0 ? (
-          <EmptyRows colSpan={8} text="暂无计费预留" />
+        {charges.length === 0 ? (
+          <EmptyRows colSpan={8} text="暂无解读费用" />
         ) : (
-          reservations.map((reservation) => (
+          charges.map((charge) => (
             <tr
-              data-ledger="ReservationsTable"
-              key={reservation.request_id}
+              data-ledger="ChargesTable"
+              key={charge.request_id}
               className="transition-colors last:[&_td]:border-b-0 hover:bg-canvas"
             >
               <BodyCell
                 label="更新时间"
                 className="whitespace-nowrap text-muted"
               >
-                {formatDateTime(reservation.updated_at)}
+                {formatDateTime(charge.updated_at)}
               </BodyCell>
               <BodyCell label="用户" className="font-mono text-[12px]">
                 <span className="inline-flex items-center gap-1">
-                  {shortId(reservation.user_id)}
-                  <AdminCopyButton text={reservation.user_id} />
+                  {userLabel(null, charge.user_id)}
+                  {charge.user_id && <AdminCopyButton text={charge.user_id} />}
                 </span>
               </BodyCell>
-              <BodyCell label="月份" className="whitespace-nowrap">
-                {reservation.year_month}
+              <BodyCell label="费用上限" className="whitespace-nowrap">
+                {charge.max_charge_coins === null
+                  ? '未设置'
+                  : formatCoins(charge.max_charge_coins)}
               </BodyCell>
               <BodyCell label="状态">
-                <ReservationStatusBadge reservation={reservation} />
-                <div className="mt-1 text-[11px] text-muted">
-                  {reservation.charge_state === 'charged'
-                    ? holdStateLabel(reservation.hold_state)
-                    : chargeStateLabel(reservation.charge_state)}
-                </div>
+                <ChargeStatusBadge charge={charge} />
               </BodyCell>
               <BodyCell
-                label="预留"
+                label="占用"
                 className="whitespace-nowrap font-semibold tabular-nums"
               >
-                {formatCoins(reservation.reserved_coins)}
+                {formatCoins(charge.held)}
               </BodyCell>
               <BodyCell label="实扣" className="whitespace-nowrap tabular-nums">
-                {formatCoins(reservation.actual_charge_coins)}
+                {formatCoins(charge.actual_charge_coins)}
               </BodyCell>
               <BodyCell
                 label="Token"
                 className="whitespace-nowrap tabular-nums text-muted"
               >
-                {reservation.total_overage_tokens.toLocaleString('zh-CN')}
+                {charge.input_tokens === null || charge.output_tokens === null
+                  ? '待回传'
+                  : (charge.input_tokens + charge.output_tokens).toLocaleString(
+                      'zh-CN',
+                    )}
               </BodyCell>
               <BodyCell
                 label="请求"
                 className="font-mono text-[12px] text-muted"
               >
                 <span className="inline-flex items-center gap-1">
-                  {shortId(reservation.request_id)}
-                  {reservation.request_id ? (
-                    <AdminCopyButton text={reservation.request_id} />
+                  {shortId(charge.request_id)}
+                  {charge.request_id ? (
+                    <AdminCopyButton text={charge.request_id} />
                   ) : null}
                 </span>
               </BodyCell>

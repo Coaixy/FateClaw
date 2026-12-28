@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { FolderOpen, Save, FileText, Eye, Code2 } from 'lucide-react';
-import { admin, type AdminCustomSkill } from '@/lib/admin-api';
+import { admin, type AdminSiteSkill } from '@/lib/admin-api';
 import { toAdminDocumentHref } from '@/lib/admin-navigation';
 
 import { useConfirm } from '@/lib/use-confirm';
@@ -14,8 +14,8 @@ export function SkillDraftEditor({
   onSaved,
   onEditorState,
 }: {
-  skill?: AdminCustomSkill;
-  onSaved?: (skill: AdminCustomSkill) => void;
+  skill?: AdminSiteSkill;
+  onSaved?: (skill: AdminSiteSkill) => void;
   onEditorState?: (state: { busy: boolean; dirty: boolean }) => void;
 }) {
   const [view, setView] = useState<'edit' | 'preview'>('edit');
@@ -33,8 +33,8 @@ export function SkillDraftEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const directory = useRef<HTMLInputElement>(null);
-  const editing = skill?.user_id === null;
-  const current = skill?.storage.current_revision_id;
+  const editing = !!skill;
+  const current = skill?.current_revision_id;
   const dirty =
     name !== (skill?.skill_name ?? '') ||
     (skill
@@ -229,13 +229,7 @@ export function SkillDraftEditor({
           {files.length} 个文件 · 当前 {active.content.length.toLocaleString()}{' '}
           字
         </span>
-        <span>
-          {dirty
-            ? '尚未保存'
-            : skill?.user_id
-              ? '编辑后另存，原件保留'
-              : '保存后可单独启用或应用新版'}
-        </span>
+        <span>{dirty ? '尚未保存' : '保存后可单独启用或应用新版'}</span>
       </footer>
     </section>
   );

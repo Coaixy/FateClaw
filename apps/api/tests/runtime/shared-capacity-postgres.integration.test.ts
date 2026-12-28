@@ -12,7 +12,7 @@ import pg from 'pg';
 import { beforeAll, afterAll, it, describe, expect, vi } from 'vitest';
 import type { RunSharedTurn } from '@fateclaw/contracts/agent';
 import { closeDbPool, initDbPool, getDbPool } from '#infrastructure/db-pool';
-import { runDatabaseMigrations } from '#infrastructure/migrations/runner';
+import { initializeSchema } from '#infrastructure/schema/bootstrap';
 import { createChatSession } from '#infrastructure/repositories/chat-repository';
 import { sendOwnedChatSessionMessage } from '#modules/chat/chat-session-turn';
 import { startTurnWorker } from '#runtime/turns/worker';
@@ -23,10 +23,7 @@ vi.mock('#infrastructure/logger', () => ({
 }));
 vi.mock('#modules/system/system-config', async (original) => ({
   ...(await original<typeof import('#modules/system/system-config')>()),
-  resolveUserLlmRuntime: async () => ({
-    source: 'official',
-    poolKey: 'official',
-    billingMode: 'metered',
+  requireModelRuntime: async () => ({
     modelConfigId: 'published',
     poolRevision: 1,
     providerKey: 'offline',
@@ -53,7 +50,7 @@ vi.mock('#modules/system/system-config', async (original) => ({
   }),
 }));
 
-const root = process.env.FATECLAW_TEST_MIGRATIONS_DATABASE_URL;
+const root = process.env.FATECLAW_TEST_DATABASE_URL;
 describe.skipIf(!root)(
   'shared worker capacity with a recorded transport and no Redis',
   () => {
@@ -110,14 +107,13 @@ describe.skipIf(!root)(
       const db = initDbPool(uri);
       const client = await db.connect();
       try {
-        await runDatabaseMigrations(client);
+        await initializeSchema(client);
       } finally {
         client.release();
       }
-      await db.query(`INSERT INTO official_model_configs(id,model_key,pi_api,display_name,model_name,enabled)
-   VALUES('replay-node','replay-node','openai-completions','test','transport',true);
-   INSERT INTO official_model_pool_nodes(model_config_id,weight,pool_id,revision) VALUES('replay-node',1,'default',1);
-   UPDATE official_model_pool_settings SET enabled=true WHERE id='default'`);
+      await db.query(`INSERT INTO model_nodes(id,model_key,pi_api,auth_mode,display_name,model_name,enabled)
+   VALUES('replay-node','replay-node','openai-completions','openai_api_key','test','transport',true);
+   UPDATE model_service SET enabled=true WHERE id='default'`);
       runners.push(
         await startTurnWorker(run, uri),
         await startTurnWorker(run, uri),
@@ -141,7 +137,7 @@ describe.skipIf(!root)(
       expect(accepted.filter((x) => x.status === 'fulfilled')).toHaveLength(2);
       const active = (
         await db.query(
-          "SELECT id FROM provider_usage WHERE attempt_status='dispatching'",
+          "SELECT id FROM model_calls WHERE attempt_status='dispatching'",
         )
       ).rows;
       expect(active).toHaveLength(2);
@@ -155,45 +151,47 @@ describe.skipIf(!root)(
         outcome: 'success',
       });
       await db.query(
-        "UPDATE provider_usage SET created_at=now()-interval '10 minutes' WHERE id=$1",
+        "UPDATE model_calls SET created_at=now()-interval '10 minutes' WHERE id=$1",
         [active[1].id],
       );
       await expireBackgroundAttempts();
       expect(
         (
-          await db.query(
-            'SELECT attempt_status FROM provider_usage WHERE id=$1',
-            [active[1].id],
-          )
+          await db.query('SELECT attempt_status FROM model_calls WHERE id=$1', [
+            active[1].id,
+          ])
         ).rows[0].attempt_status,
       ).toBe('unknown');
-      await db.query(`INSERT INTO official_model_configs(id,model_key,pi_api,display_name,model_name,enabled)
-    VALUES('secondary','secondary','openai-completions','backup','transport',true);
-    INSERT INTO official_model_pool_nodes(model_config_id,weight,pool_id,revision) VALUES('secondary',1,'default',1);
-    INSERT INTO provider_usage(id,model_id,purpose,input_tokens,output_tokens,usage_known,attempt_status)
+      await db.query(`INSERT INTO model_nodes(id,model_key,pi_api,auth_mode,display_name,model_name,enabled)
+    VALUES('secondary','secondary','openai-completions','openai_api_key','backup','transport',true);
+    INSERT INTO model_calls(id,model_id,purpose,input_tokens,output_tokens,usage_known,attempt_status)
     SELECT 'capacity-'||i,'secondary','chat',0,0,false,'dispatching' FROM generate_series(1,8) i`);
       expect(
         await transaction((client) => checkCapacity(client, node, 'chat')),
       ).toBe('busy');
       await db.query(
-        "UPDATE official_model_configs SET base_url='https://separate.example/v1' WHERE id='secondary'",
+        "UPDATE model_nodes SET base_url='https://separate.example/v1' WHERE id='secondary'",
       );
       expect(
         await transaction((client) => checkCapacity(client, node, 'chat')),
       ).toEqual({ revision: 1 });
       await db.query(
-        "DELETE FROM provider_usage WHERE id LIKE 'capacity-%' OR purpose='preview'",
+        "DELETE FROM model_calls WHERE id LIKE 'capacity-%' OR purpose='preview'",
       );
     });
     const create = async (id: string, owner: string, credit = 15) => {
       const db = getDbPool();
-      await db.query(
-        'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),$2) ON CONFLICT DO NOTHING',
-        [owner, credit],
+      const added = await db.query(
+        'INSERT INTO users(id,created_at) VALUES($1,now()) ON CONFLICT DO NOTHING',
+        [owner],
       );
+      if (added.rowCount)
+        await db.query(
+          'UPDATE wallets SET purchased_coins=$2 WHERE user_id=$1',
+          [owner, credit],
+        );
       await createChatSession({
         id,
-        accountId: 'web:' + owner,
         userId: owner,
         title: 'test',
       });
@@ -213,8 +211,8 @@ describe.skipIf(!root)(
       a.metrics->>'queueMs' queue_ms,a.metrics->>'durationMs' total_ms,
       (SELECT count(*)::int FROM wallet_transactions w WHERE w.request_id=a.request_id) postings,
       b.actual_charge_coins::float8 fee
-     FROM agent_requests a JOIN agent_result_deliveries d USING(request_id) JOIN billing_request_reservations b USING(request_id)
-     JOIN messages m ON m.id=d.final_message_id AND m.account_id=a.account_id
+     FROM turns a JOIN turn_charges b USING(request_id)
+     JOIN messages m ON m.id=a.final_message_id AND m.user_id=a.owner_user_id
      WHERE a.session_id=ANY($1::text[]) AND a.state='completed' AND b.charge_state='charged'`,
               [ids],
             )
@@ -295,7 +293,7 @@ describe.skipIf(!root)(
         const {
           rows: [state],
         } = await getDbPool().query(
-          'SELECT purchased_coins::float8 credit FROM users WHERE id=$1',
+          'SELECT purchased_coins::float8 credit FROM wallets WHERE user_id=$1',
           [owner],
         );
         expect(state.credit).toBeCloseTo(15 - accepted.length * 0.03, 2);
@@ -311,7 +309,8 @@ describe.skipIf(!root)(
       expect(results.filter((x) => x.ok)).toHaveLength(1);
       await completed([results[1].ok ? 'session-low-b' : 'session-low-a']);
       expect(
-        (await getDbPool().query('SELECT 1 FROM turn_commitments')).rowCount,
+        (await getDbPool().query('SELECT 1 FROM turn_charges WHERE held>0'))
+          .rowCount,
       ).toBe(0);
     });
   },

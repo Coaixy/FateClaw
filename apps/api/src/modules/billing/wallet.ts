@@ -1,4 +1,3 @@
-import { expireUserBonusBalanceBefore, getUserById } from '#infrastructure/db';
 import {
   calculateAvailableSpendableCoins,
   isSpendableBalanceInArrears,
@@ -16,16 +15,3 @@ export function walletBalanceSummary(balance: SpendableBalanceState) {
 }
 
 export type WalletBalanceSummary = ReturnType<typeof walletBalanceSummary>;
-export interface RequestWalletSnapshot {
-  userId: string;
-  wallet: WalletBalanceSummary;
-}
-
-export async function getRequestWalletSnapshot(
-  userId: string,
-): Promise<RequestWalletSnapshot> {
-  await expireUserBonusBalanceBefore(userId, new Date().toISOString());
-  const user = await getUserById(userId);
-  if (!user) throw new Error('用户不存在');
-  return { userId, wallet: walletBalanceSummary(user) };
-}

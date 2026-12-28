@@ -99,7 +99,7 @@ export async function submitCostEvidence(raw: unknown) {
       "SELECT pg_advisory_xact_lock(hashtext('letfate:cost-evidence'))",
     );
     const { rows } = await db.query<{ id: string }>(
-      `SELECT u.id FROM provider_usage u
+      `SELECT u.id FROM model_calls u
    JOIN provider_cost_ledger c ON c.id=u.id
    WHERE u.model_id=$1 AND u.model_revision IS NOT DISTINCT FROM $2::integer
     AND u.attempt_status<>'dispatching'

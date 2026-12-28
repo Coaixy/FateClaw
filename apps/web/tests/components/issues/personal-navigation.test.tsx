@@ -1,12 +1,10 @@
 import { act, type PropsWithChildren, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 import { UserMenuDropdown } from '@/components/user-menu-dropdown';
 import { IssuesWorkspace } from '@/components/issues/issues-workspace';
 import { issuesApi } from '@/features/issues/api';
-import ClientsPage from '@/app/clients/page';
-import ClientDetail from '@/app/clients/detail/page';
 import { LanguageSwitcher } from '@/components/language-switcher';
 
 const { auth, router } = vi.hoisted(() => ({
@@ -83,15 +81,6 @@ describe('personal navigation', () => {
     ).toEqual(['/memory', '/wallet', '/profile', '/issues']);
     expect(container.querySelector('button')?.textContent).toBe('退出登录');
   });
-  it.each([ClientsPage, ClientDetail])(
-    'retires old client links without carrying the ID into chat',
-    async (Page) => {
-      window.history.replaceState(null, '', '/clients/detail?id=example');
-      await mount(<Page />);
-      expect(router.replace).toHaveBeenCalledWith('/');
-      expect(container.textContent).toBe('');
-    },
-  );
   it('uses one language trigger with a floating list and a single current value', async () => {
     await mount(<LanguageSwitcher row />);
     const trigger = container.querySelector('button[aria-expanded="false"]')!;

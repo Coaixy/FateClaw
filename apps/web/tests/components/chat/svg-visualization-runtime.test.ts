@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mountVisualization } from '@/components/chat/visualization-runtime';
+import { mountVisualization } from '@fateclaw/chat-ui/components/chat/visualization-runtime';
 import type { VisualizationArtifact } from '@fateclaw/contracts/visualization';
 
 const artifact: VisualizationArtifact = {

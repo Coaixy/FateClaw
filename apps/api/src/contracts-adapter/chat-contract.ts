@@ -2,10 +2,8 @@ import {
   hasToolMarkup,
   INVALID_OUTPUT_MESSAGE,
 } from '@fateclaw/contracts/chat';
-import { CHART_TITLES } from '@fateclaw/contracts/agent';
 import type {
   ChatSessionDto,
-  SharedChatSessionDto,
   MessageDto,
   QueryProcessResponseDto,
   QueryProcessStepDto,
@@ -14,36 +12,6 @@ import type {
 
 import type { ChatSession, NewMessage } from '#shared/types';
 import { normalizeOwnedChatSessionTitle } from '#shared/chat-session-title-policy';
-import { formatOfficialPaipan } from '#modules/chat/paipan-formatters';
-
-function refreshChartText(context: string | null | undefined): string | null {
-  if (!context) return context ?? null;
-  let entries: unknown;
-  try {
-    entries = JSON.parse(context);
-  } catch (error) {
-    if (error instanceof SyntaxError) return context;
-    throw error;
-  }
-  if (!Array.isArray(entries)) return context;
-  let changed = false;
-  const refreshed = entries.map((entry) => {
-    if (
-      !entry ||
-      typeof entry !== 'object' ||
-      !Object.hasOwn(CHART_TITLES, entry.skill) ||
-      entry.artifactData == null
-    ) {
-      return entry;
-    }
-    const output = formatOfficialPaipan(entry.skill, entry.artifactData);
-    if (!output || output === entry.output) return entry;
-    changed = true;
-    return { ...entry, output };
-  });
-  return changed ? JSON.stringify(refreshed) : context;
-}
-
 const publicActions: Record<string, string> = {
   consider_answer: '整理答复',
   read: '查阅解读资料',
@@ -70,7 +38,7 @@ export function actionTitle(name: string) {
 }
 
 function publishedMessage(message: NewMessage): NewMessage {
-  if (!message.is_bot_message || !hasToolMarkup(message.content))
+  if (message.role !== 'assistant' || !hasToolMarkup(message.content))
     return message;
   const metadata = message.metadata as MessageDto['metadata'];
   const actions = Array.isArray(metadata?.steps) ? metadata.steps : [];
@@ -92,7 +60,7 @@ function publishedMessage(message: NewMessage): NewMessage {
       questions: undefined,
       question_id: undefined,
     },
-    tool_context: null,
+    artifacts: [],
   };
 }
 
@@ -105,153 +73,33 @@ export function toMessageDto(raw: NewMessage): MessageDto {
       ? (message.metadata as MessageDto['metadata'])
       : null;
 
-  const legacy =
-    message.is_bot_message &&
-    (metadata?.kind === 'thinking' || metadata?.kind === 'tool_trace');
-  const name =
-    metadata?.kind === 'thinking'
-      ? 'consider_answer'
-      : (metadata?.tool_name ?? '');
-  const action = Object.hasOwn(publicActions, name) ? name : 'other';
   return {
     id: message.id,
-    ...((message as { session_sequence?: string }).session_sequence
-      ? {
-          sequence: Number(
-            (message as { session_sequence?: string }).session_sequence,
-          ),
-        }
+    ...(message.session_sequence
+      ? { sequence: Number(message.session_sequence) }
       : {}),
-    account_id: message.account_id,
-    sender: message.sender,
-    sender_name: message.sender_name,
-    content: legacy ? actionTitle(action) : message.content,
-    timestamp: message.timestamp,
-    is_from_me: Boolean(message.is_from_me),
-    is_bot_message: Boolean(message.is_bot_message),
-    metadata: legacy
-      ? {
-          kind: 'tool_trace',
-          tool_name: action,
-          tool_call_id: 'history-' + message.id,
-          tool_status:
-            metadata?.tool_status === 'failed' ? 'failed' : 'completed',
-        }
-      : metadata,
-    tool_context: legacy ? null : refreshChartText(message.tool_context),
+    role: message.role,
+    content: message.content,
+    timestamp: new Date(message.timestamp).toISOString(),
+    metadata,
+    ...(message.chart_version_id
+      ? { chart_version_id: message.chart_version_id }
+      : {}),
+    ...(message.artifacts?.length ? { artifacts: message.artifacts } : {}),
   };
 }
 
 export function toChatSessionDto(session: ChatSession): ChatSessionDto {
   return {
-    ...(session.id.startsWith('session-temp-') ? { temporary: true } : {}),
-    ...(session.model_pool_key
-      ? { model_pool_key: session.model_pool_key }
-      : {}),
     id: session.id,
-    account_id: session.account_id,
+    temporary: session.temporary,
     title: normalizeOwnedChatSessionTitle(session.title),
-    created_at: session.created_at,
-    updated_at: session.updated_at,
+    created_at: new Date(session.created_at).toISOString(),
+    updated_at: new Date(session.updated_at).toISOString(),
     ...(session.share_active ? { share_active: true } : {}),
-    share_token: session.share_token ?? null,
-    deleted_at: session.deleted_at ?? null,
-    client_id: session.client_id ?? null,
-  };
-}
-
-function shareableArtifacts(raw: string | null | undefined) {
-  if (!raw) return null;
-  try {
-    const entries: unknown = JSON.parse(raw);
-    if (!Array.isArray(entries)) return null;
-    const visible = entries.filter(
-      (item) =>
-        item &&
-        typeof item.skill === 'string' &&
-        (Object.hasOwn(CHART_TITLES, item.skill) ||
-          item.skill === 'visualization' ||
-          item.skill.startsWith('user-pasted-board::')),
-    );
-    return visible.length
-      ? refreshChartText(
-          JSON.stringify(
-            visible.map(
-              ({
-                chartInput: _input,
-                revision: _revision,
-                receipt: _receipt,
-                ...rest
-              }) => rest,
-            ),
-          ),
-        )
-      : null;
-  } catch (error) {
-    if (error instanceof SyntaxError) return null;
-    throw error;
-  }
-}
-
-function toSharedMessageDto(raw: NewMessage): MessageDto {
-  const message = publishedMessage(raw);
-  const sourceMetadata =
-    message.metadata &&
-    typeof message.metadata === 'object' &&
-    !Array.isArray(message.metadata)
-      ? (message.metadata as Record<string, unknown>)
-      : null;
-  const metadata =
-    typeof sourceMetadata?.kind === 'string'
-      ? ({
-          kind: sourceMetadata.kind,
-          turn_complete:
-            typeof sourceMetadata.turn_complete === 'boolean'
-              ? sourceMetadata.turn_complete
-              : undefined,
-        } satisfies MessageDto['metadata'])
-      : null;
-
-  return {
-    id: message.id,
-    account_id: 'shared',
-    sender: message.is_bot_message ? 'assistant' : 'user',
-    sender_name: message.sender_name,
-    content: message.content,
-    timestamp: message.timestamp,
-    is_from_me: Boolean(message.is_from_me),
-    is_bot_message: Boolean(message.is_bot_message),
-    metadata,
-    tool_context: shareableArtifacts(message.tool_context),
-  };
-}
-
-export function toSharedChatSessionDto(args: {
-  session: ChatSession;
-  messages: NewMessage[];
-}): SharedChatSessionDto {
-  return {
-    id: args.session.id,
-    title: normalizeOwnedChatSessionTitle(args.session.title),
-    created_at: args.session.created_at,
-    updated_at: args.session.updated_at,
-    messages: args.messages
-      .filter((message) => {
-        const kind = (message.metadata as { kind?: string } | null)?.kind;
-        return (
-          !kind ||
-          [
-            'user_pasted_board',
-            'final',
-            'assistant',
-            'error',
-            'board_request',
-            'board_result',
-            'visualization_result',
-          ].includes(kind)
-        );
-      })
-      .map(toSharedMessageDto),
+    deleted_at: session.deleted_at
+      ? new Date(session.deleted_at).toISOString()
+      : null,
   };
 }
 
@@ -260,18 +108,12 @@ export function toSessionMessageListResponseDto(
   processing: boolean,
   options?: {
     processingRequestId?: string | null;
-    continuationBlocked?: boolean;
-    continuationBlockReason?: 'pi_session_missing';
-    continuationBlockMessage?: string;
   },
 ): SessionMessageListResponseDto {
   return {
     messages: messages.map(toMessageDto),
     processing,
     processing_request_id: options?.processingRequestId ?? null,
-    continuation_blocked: options?.continuationBlocked,
-    continuation_block_reason: options?.continuationBlockReason,
-    continuation_block_message: options?.continuationBlockMessage,
   };
 }
 

@@ -2,7 +2,6 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const f = vi.hoisted(() => ({
   list: vi.fn(),
-  supply: vi.fn(),
   usage: vi.fn(),
   limit: vi.fn(),
 }));
@@ -25,7 +24,6 @@ describe('public service status', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-10-16T00:00:00Z'));
     f.list.mockResolvedValue([]);
-    f.supply.mockResolvedValue('disabled');
     f.usage.mockResolvedValue({
       total_tokens: 1234567,
       today_tokens: 4567,
@@ -87,16 +85,12 @@ describe('public service status', () => {
           daily: [{ date: '2026-10-16', tokens: 4567 }],
         },
       });
-      expect(response.json().services).toMatchObject([
-        { pool_key: 'official', status: 'operational', latency_ms: 120 },
-      ]);
       expect(JSON.stringify(response.json())).not.toContain(
         'synthetic-private-value',
       );
       expect(JSON.stringify(response.json())).not.toContain('private-model');
     }
     expect(f.list).toHaveBeenCalledTimes(1);
-    expect(f.supply).not.toHaveBeenCalled();
     expect(f.usage).toHaveBeenCalledOnce();
     const head = await app.inject({
       method: 'HEAD',
@@ -137,11 +131,11 @@ describe('public service status', () => {
       true,
     );
     expect(f.list).toHaveBeenCalledTimes(1);
-    const observedAt = responses[0].json().services[0].checked_at;
+    const observedAt = responses[0].json().checked_at;
 
     vi.setSystemTime(new Date('2026-10-16T00:00:30Z'));
     const cached = await app.inject('/api/service-status');
-    expect(cached.json().services[0].checked_at).toBe(observedAt);
+    expect(cached.json().checked_at).toBe(observedAt);
     expect(cached.headers['cache-control']).toContain('max-age=30');
     expect(f.list).toHaveBeenCalledTimes(1);
 
@@ -157,12 +151,9 @@ describe('public service status', () => {
       Array.from({ length: 20 }, () => app.inject('/api/service-status')),
     );
     expect(f.list).toHaveBeenCalledTimes(2);
-    expect(f.supply).not.toHaveBeenCalled();
     expect(f.usage).toHaveBeenCalledTimes(2);
     const refreshed = await app.inject('/api/service-status');
-    expect(refreshed.json().services[0].checked_at).toBe(
-      '2026-10-16T00:01:00.000Z',
-    );
+    expect(refreshed.json().checked_at).toBe('2026-10-16T00:01:00.000Z');
   });
 
   it('does not cache read failures or serve an expired snapshot as fresh', async () => {
@@ -182,9 +173,7 @@ describe('public service status', () => {
     expect(failed.headers['cache-control']).toBe('no-store');
     const recovered = await app.inject('/api/service-status');
     expect(recovered.statusCode).toBe(200);
-    expect(recovered.json().services[0].checked_at).toBe(
-      '2026-10-16T00:01:00.000Z',
-    );
+    expect(recovered.json().checked_at).toBe('2026-10-16T00:01:00.000Z');
     expect(f.list).toHaveBeenCalledTimes(3);
   });
 
@@ -197,7 +186,6 @@ describe('public service status', () => {
       const app = await createApp();
       await app.inject('/api/service-status');
       f.list.mockClear();
-      f.supply.mockClear();
       f.usage.mockClear();
       f.limit.mockResolvedValue({
         allowed: false,
@@ -217,7 +205,6 @@ describe('public service status', () => {
         60,
       );
       expect(f.list).not.toHaveBeenCalled();
-      expect(f.supply).not.toHaveBeenCalled();
       expect(f.usage).not.toHaveBeenCalled();
     },
   );

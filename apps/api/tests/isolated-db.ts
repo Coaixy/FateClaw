@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { beforeAll, afterAll, describe } from 'vitest';
 import { initDbPool, closeDbPool, getDbPool } from '#infrastructure/db-pool';
-import { runDatabaseMigrations } from '#infrastructure/migrations/runner';
+import { initializeSchema } from '#infrastructure/schema/bootstrap';
 
 export function isolatedDatabase(
   title: string,
   tests: (db: () => pg.Pool) => void,
+  options: { empty?: boolean } = {},
 ) {
-  const root = process.env.FATECLAW_TEST_MIGRATIONS_DATABASE_URL;
+  const root = process.env.FATECLAW_TEST_DATABASE_URL;
   describe.skipIf(!root)(title, () => {
     let control: pg.Pool | undefined;
     const name = 'letfate_test_' + randomUUID().replaceAll('-', '');
@@ -24,7 +25,7 @@ export function isolatedDatabase(
       url.pathname = '/' + name;
       const db = await initDbPool(url.href).connect();
       try {
-        await runDatabaseMigrations(db);
+        if (!options.empty) await initializeSchema(db);
       } finally {
         db.release();
       }

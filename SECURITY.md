@@ -20,6 +20,6 @@ Keep environment files, database URLs, signing and management keys, provider cre
 - Keep PostgreSQL and Redis on private networks. The bundled Compose configuration is for local development.
 - Avoid logging authorization headers, query tickets or private share URLs. Check access to application logs, configuration files and backups.
 - Before changing a running site, verify that you can restore its backups. Review [database initialization and read-only operation](README.md#数据库).
-- `pnpm v2 up` reads provider configuration from the database named in the checkout's `.env`. Use the [isolated setup](README.md#隔离联调) only with an authorized source. Test calls can reach that provider.
+- [The local launcher](README.md#快速开始) creates a dedicated database, configuration and owner key in `.fateclaw/letfate-v2/`. The first start has no provider credentials. If you configure a provider, testing conversations can send data to that service.
 
 See [environment variables](README.md#环境变量) and [deployment](README.md#部署).

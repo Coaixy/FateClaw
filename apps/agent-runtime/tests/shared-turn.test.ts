@@ -10,14 +10,11 @@ import {
   turnInstructions,
 } from '#agent/pi-runtime/turn-prompt';
 import { createQuestionTool } from '#agent/pi-runtime/question-tool';
-import { createRequestScope } from '#agent/request-scope';
-import { completePiToolExecution } from '#agent/pi-runtime/tools/tool-execution';
 
 function turn(userMessage: string): TurnRequest {
   return {
     requestId: 'turn',
     executionId: 'run',
-    accountId: 'web:a',
     ownerUserId: 'a',
     sessionId: 'session-x',
     userMessageId: 'm',
@@ -30,11 +27,8 @@ function turn(userMessage: string): TurnRequest {
     },
     memoryScope: {
       ownerUserId: 'a',
-      actorKey: 'user:a',
+      profileEnabled: false,
       subjectId: 'self:a',
-      contextAudience: '',
-      audienceKey: 'user:a',
-      scopeId: 'a',
       epoch: 1,
       contextGeneration: 0,
       learningEnabled: false,
@@ -48,6 +42,9 @@ function turn(userMessage: string): TurnRequest {
 function signals() {
   const controller = new AbortController();
   const host = {
+    health: { claim: vi.fn(), finish: vi.fn() },
+    soul: { read: vi.fn(), update: vi.fn(), canEdit: vi.fn() },
+    readReference: vi.fn(),
     signal: controller.signal,
     publish: vi.fn(),
     progress: vi.fn(),
@@ -64,7 +61,7 @@ describe('shared agent round', () => {
     const { host } = signals();
     const request = turn('看原盘');
     request.sessionBoardContexts = ['a', 'b'].map((id, i) => ({
-      sourceMessageId: id,
+      versionId: id,
       isCurrent: !i,
       source: 'official_paipan' as const,
       skill: 'iching-paipan',
@@ -84,30 +81,29 @@ describe('shared agent round', () => {
         result: {
           details: {
             mode: 'detail',
-            board: { sourceMessageId: id, promptText: 'private-board' },
+            board: { versionId: id, promptText: 'private-board' },
           },
         },
       } as AgentEvent);
     expect(events.reading()).toEqual({
-      format: 'ink-v1',
       userMessageId: 'm',
-      boardMessageId: 'a',
+      chartVersionIds: ['a'],
     });
     read('b', true);
     read('not-in-this-session');
-    expect(events.reading().boardMessageId).toBe('a');
+    expect(events.reading().chartVersionIds).toEqual(['a']);
     read('b');
-    expect(events.reading().boardMessageId).toBe('b');
+    expect(events.reading().chartVersionIds).toEqual(['b']);
     events.emit({
       type: 'message_update',
       assistantMessageEvent: { type: 'text_delta', delta: '**三爻**' },
     } as AgentEvent);
     read('a');
-    expect(events.reading().boardMessageId).toBeUndefined();
+    expect(events.reading().chartVersionIds).toEqual(['b', 'a']);
     events.close();
     expect(
       host.publish.mock.calls.find(([e]) => e.type === 'assistant_delta')?.[0],
-    ).toMatchObject({ reading: { boardMessageId: 'b' } });
+    ).toMatchObject({ reading: { chartVersionIds: ['b'] } });
     expect(JSON.stringify(host.publish.mock.calls)).not.toContain(
       'private-board',
     );
@@ -118,7 +114,7 @@ describe('shared agent round', () => {
     request.inputKind = 'user_pasted_board';
     request.sessionBoardContexts = [
       {
-        sourceMessageId: 'a',
+        versionId: 'a',
         isCurrent: true,
         source: 'user_pasted_board',
         skill: 'iching-paipan',
@@ -130,7 +126,7 @@ describe('shared agent round', () => {
       completionTokens: 0,
       totalTokens: 0,
     });
-    expect(events.reading()).toEqual({ format: 'ink-v1' });
+    expect(events.reading()).toEqual({ chartVersionIds: [] });
     events.close();
     request.inputKind = 'normal';
     request.questionReply = [{ title: '起卦？', answer: '不需要' }];
@@ -226,26 +222,6 @@ describe('shared agent round', () => {
       JSON.stringify([host.publish.mock.calls, host.progress.mock.calls]),
     ).not.toContain('private-');
   });
-  it('does not accumulate raw tool transcripts on shared requests', () => {
-    const scope = createRequestScope();
-    scope.shared = true;
-    const spy = vi.fn();
-    const reply = completePiToolExecution({
-      options: { requestScope: scope, recordExecution: spy },
-      toolName: 'read',
-      toolCallId: 'read-1',
-      params: { path: 'x' },
-      output: 'private',
-      details: { output: 'private' },
-      isError: false,
-      startedAt: 0,
-      traceType: 'test',
-    });
-    expect(reply.details.output).toBe('private');
-    expect(spy).not.toHaveBeenCalled();
-    expect(scope.transcript).toEqual([]);
-    expect(scope.traceEvents).toEqual([]);
-  });
   it('provides a catalogue on ordinary turns and only returns enabled methods', async () => {
     const { host } = signals();
     const request = turn('最近在准备复试，有点紧张');
@@ -302,7 +278,7 @@ describe('shared agent round', () => {
         mode: 'create',
         sessionId: request.sessionId,
         board: {
-          sourceMessageId: 'corrected',
+          versionId: 'corrected',
           source: 'official_paipan',
           skill: 'bazi-paipan',
           isCurrent: true,
@@ -317,7 +293,7 @@ describe('shared agent round', () => {
       { ok: true },
     );
     expect(host.paipan).toHaveBeenCalledTimes(3);
-    expect(board.created?.sourceMessageId).toBe('corrected');
+    expect(board.created?.versionId).toBe('corrected');
   });
   it('keeps the catalogue usable after creation, without repeating the actual operation or sending a form', async () => {
     const { host } = signals();
@@ -329,7 +305,7 @@ describe('shared agent round', () => {
         mode: 'create',
         sessionId: request.sessionId,
         board: {
-          sourceMessageId: 'm1',
+          versionId: 'm1',
           source: 'official_paipan',
           skill: 'bazi-paipan',
           promptText: '盘面',
@@ -368,7 +344,7 @@ describe('shared agent round', () => {
       if (kind === 'selected')
         request.sessionBoardContexts = [
           {
-            sourceMessageId: 'm1',
+            versionId: 'm1',
             source: 'official_paipan',
             skill: 'iching-paipan',
             promptText: '盘面',
@@ -570,7 +546,7 @@ it('keeps split protocol markers out of turn deltas and assistant messages', () 
 it('binds two selected sources without ever pointing the other board at a single line highlight', () => {
   const input = turn('对比');
   input.sessionBoardContexts = ['A', 'B'].map((id, i) => ({
-    sourceMessageId: id,
+    versionId: id,
     skill: 'qimen-paipan',
     promptText: id,
     source: 'official_paipan',
@@ -583,8 +559,7 @@ it('binds two selected sources without ever pointing the other board at a single
     completionTokens: 0,
     totalTokens: 0,
   });
-  expect(events.reading().boardMessageIds).toEqual(['A', 'B']);
-  expect(events.reading().boardMessageId).toBeUndefined();
+  expect(events.reading().chartVersionIds).toEqual(['A', 'B']);
   expect(turnInstructions(input, '', [], 0)).toContain('甲盘与乙盘');
 });
 
@@ -605,7 +580,7 @@ it('does not rehydrate a repeated board or skill page and invalidates the board 
       {
         skill: 'iching-paipan',
         source: 'official_paipan',
-        sourceMessageId: 'new',
+        versionId: 'new',
         promptText: '',
       },
     ],
@@ -653,7 +628,7 @@ it('does not stream a split conflicting palace claim or retain it as an assistan
     {
       source: 'official_paipan',
       skill: 'qimen-paipan',
-      sourceMessageId: 'q',
+      versionId: 'q',
       promptText: '开门在坎',
       isCurrent: true,
       artifactData: { 值符值使: { 值使门宫: ['开', '坎'] } },

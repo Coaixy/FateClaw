@@ -41,8 +41,6 @@ describe('executeDirectPaipan', () => {
     'preserves the selected method through catalog validation and saved context: $skillDir',
     async ({ skillDir, input, artifact, text }) => {
       const result = await executeDirectPaipan({
-        accountId: 'web:user-1',
-        userId: 'user-1',
         skillDir,
         input,
       });
@@ -66,8 +64,6 @@ describe('executeDirectPaipan', () => {
     async (input) => {
       await expect(
         executeDirectPaipan({
-          accountId: 'web:user-1',
-          userId: 'user-1',
           skillDir: 'liuren-paipan',
           input,
         }),
@@ -80,8 +76,6 @@ describe('executeDirectPaipan', () => {
 
   it('keeps structured artifactData and stores formatter text as output', async () => {
     const result = await executeDirectPaipan({
-      accountId: 'web:user-1',
-      userId: 'user-1',
       skillDir: 'bazi-paipan',
       input: {
         solarDate: '1990-05-15',
@@ -111,8 +105,6 @@ describe('executeDirectPaipan', () => {
   it('rejects an out-of-range decadeCount instead of driving the underlying unbounded loop', async () => {
     await expect(
       executeDirectPaipan({
-        accountId: 'web:user-1',
-        userId: 'user-1',
         skillDir: 'bazi-paipan',
         input: {
           solarDate: '1990-05-15',
@@ -129,8 +121,6 @@ describe('executeDirectPaipan', () => {
 
   it('accepts an in-range decadeCount', async () => {
     const result = await executeDirectPaipan({
-      accountId: 'web:user-1',
-      userId: 'user-1',
       skillDir: 'bazi-paipan',
       input: {
         solarDate: '1990-05-15',
@@ -143,28 +133,26 @@ describe('executeDirectPaipan', () => {
     expect(result.skillContextEntry.artifactData).toHaveProperty('fortune');
   });
 
-  it('strips undeclared keys before dispatching to the runner', async () => {
-    const result = await executeDirectPaipan({
-      accountId: 'web:user-1',
-      userId: 'user-1',
-      skillDir: 'bazi-paipan',
-      input: {
-        solarDate: '1990-05-15',
-        hour: 10,
-        gender: '男',
-        include: ['bazi'],
-        __proto_pollution: 'x',
-        someUnknownKnob: 999999999,
-        toString: 1,
-        constructor: 'x',
-      },
-    });
-    expect(result.skillContextEntry.artifactData).toMatchObject({
-      bazi: expect.objectContaining({
-        baziString: '庚午 辛巳 庚辰 辛巳',
-      }),
-    });
-  });
+  it.each(['__proto_pollution', 'someUnknownKnob', 'toString', 'constructor'])(
+    'rejects undeclared field %s before running the chart',
+    async (key) => {
+      await expect(
+        executeDirectPaipan({
+          skillDir: 'bazi-paipan',
+          input: {
+            solarDate: '1990-05-15',
+            hour: 10,
+            gender: '男',
+            include: ['bazi'],
+            [key]: 'unknown',
+          },
+        }),
+      ).rejects.toMatchObject({
+        code: 'PAIPAN.PARAM_INVALID',
+        statusCode: 400,
+      });
+    },
+  );
 });
 
 it.each(['qimen', 'liuren', 'bazi', 'ziwei', 'iching', 'jingzhan', 'meihua'])(
@@ -177,7 +165,6 @@ it.each(['qimen', 'liuren', 'bazi', 'ziwei', 'iching', 'jingzhan', 'meihua'])(
       executeDirectPaipan({
         skillDir: skill + '-paipan',
         input,
-        accountId: 'web:local',
       }),
     ).rejects.toMatchObject({ statusCode: 400 });
   },
@@ -187,7 +174,6 @@ it('retains actual coin tosses and distinguishes reported inputs that produce th
   const run = async (input: Record<string, unknown>) =>
     (
       await executeDirectPaipan({
-        accountId: 'web:demo',
         skillDir: 'iching-paipan',
         input,
       })
@@ -220,7 +206,6 @@ it('canonicalizes equivalent clocks and six-line input before creating a reprodu
   const run = async (yao: string | number[], datetime: string) =>
     (
       await executeDirectPaipan({
-        accountId: 'web:a',
         skillDir: 'iching-paipan',
         input: { method: 'manual', yao, datetime },
       })

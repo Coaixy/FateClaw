@@ -1,11 +1,13 @@
+import { databaseModelPoolHealth } from './model-health.js';
+import { turnSoul } from './soul.js';
 import { modelReason } from './failures.js';
 import { hasToolMarkup } from '@fateclaw/contracts/chat';
 import { cacheTurnText } from './snapshot.js';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { TurnHost } from '@fateclaw/contracts/agent';
-import { isMemoryIpcRequest } from '@fateclaw/contracts/agent/memory';
-import { isPaipanIpcRequest } from '@fateclaw/contracts/agent/paipan';
-import { isVisualizationIpcRequest } from '@fateclaw/contracts/agent/visualization';
+import { isMemoryCommand } from '@fateclaw/contracts/agent/memory';
+import { isPaipanCommand } from '@fateclaw/contracts/agent/paipan';
+import { isVisualizationCommand } from '@fateclaw/contracts/agent/visualization';
 import { getDbPool } from '#infrastructure/db-pool';
 import { logger } from '#infrastructure/logger';
 import { executeConversationPaipan } from '#modules/chat/conversation-paipan-service';
@@ -31,16 +33,15 @@ export function actionKey(input: object) {
 }
 export function createHost(row: SharedTurn, controller: AbortController) {
   const {
-    account_id: accountId,
     session_id: sessionId,
     request_id: requestId,
     execution_id: executionId,
     execution_epoch: epoch,
   } = row;
-  const envelope = <T>(operation: T) => ({
+  const command = <T>(operation: T) => ({
     requestId,
     executionId,
-    rpcId: randomUUID(),
+    epoch,
     operation,
   });
   const { signal } = controller;
@@ -55,6 +56,48 @@ export function createHost(row: SharedTurn, controller: AbortController) {
   const destinations = new Map<string, { model: string; provider: string }>();
   let answeredBy: { model: string; provider: string } | undefined;
   const host: TurnHost = {
+    health: databaseModelPoolHealth,
+    soul: turnSoul(row),
+    async readReference(ref, path, term) {
+      signal.throwIfAborted();
+      const { rows } = await getDbPool().query<{ path: string; body: string }>(
+        `
+ WITH allowed AS (
+ SELECT rev.files FROM turns a
+ JOIN site_skills s ON s.id=$4 AND s.generation=$5::uuid AND s.trashed_at IS NULL
+ JOIN skill_revisions rev ON rev.skill_id=s.id AND rev.id=$6 AND rev.checksum=$7
+ WHERE a.request_id=$1 AND a.execution_id=$2 AND a.execution_epoch=$3
+ AND a.state='running' AND a.lease_until>clock_timestamp() AND a.cancel_requested_at IS NULL AND a.deadline_at>clock_timestamp()
+ AND a.input->'capabilities'->'skills' @> jsonb_build_array(jsonb_build_object('id',$4::text,'revision',$6::text,'generation',$5::uuid,'checksum',$7::text))
+
+ ), hits AS (
+ SELECT f->>'path' path, CASE WHEN $9::text IS NULL THEN f->>'content'
+ ELSE substring(f->>'content' FROM greatest(1,strpos(lower(f->>'content'),lower($9))-65) FOR 240) END body
+ FROM allowed CROSS JOIN LATERAL jsonb_array_elements(files) f
+ WHERE lower(f->>'path') LIKE '%.md' AND (
+ ($9::text IS NULL AND f->>'path'=$8) OR ($9::text IS NOT NULL AND strpos(lower(f->>'content'),lower($9))>0))
+ ORDER BY 1 LIMIT 12
+ ), seen AS (
+ INSERT INTO skill_reads(request_id,skill_id,revision_id,name,path,operation)
+ SELECT $1,$4,$6,$10,path,CASE WHEN $9::text IS NULL THEN 'read' ELSE 'grep' END FROM hits ON CONFLICT DO NOTHING
+ )
+ SELECT path,body FROM hits`,
+        [
+          requestId,
+          executionId,
+          epoch,
+          ref.id,
+          ref.generation,
+          ref.revision,
+          ref.checksum,
+          path,
+          term ?? null,
+          ref.name,
+        ],
+      );
+      signal.throwIfAborted();
+      return rows;
+    },
     onPoolBusy() {
       rejection = 'model_busy';
     },
@@ -65,17 +108,15 @@ export function createHost(row: SharedTurn, controller: AbortController) {
       signal.throwIfAborted();
       const { rows } = await getDbPool().query(
         `SELECT s.id, r.files
-         FROM agent_requests a
+         FROM turns a
          CROSS JOIN LATERAL jsonb_to_recordset(a.input->'capabilities'->'skills')
            AS ref(id text, revision text, checksum text, generation uuid)
-         JOIN platform_skill_releases p ON p.skill_id=ref.id AND p.generation=ref.generation
-         JOIN user_custom_skills s ON s.id=p.skill_id AND s.deleted_at IS NULL AND s.install_status='installed'
-         JOIN skill_content_revisions r ON r.skill_id=s.id AND r.id=ref.revision AND r.checksum=ref.checksum
-         WHERE a.request_id=$1 AND a.execution_id=$2 AND a.execution_epoch=$3 AND a.account_id=$4
-           AND a.engine='shared' AND a.state='running' AND a.cancel_requested_at IS NULL
-           AND a.lease_until>clock_timestamp() AND a.deadline_at>clock_timestamp()
-           AND NOT EXISTS (SELECT FROM platform_skill_trash t WHERE t.skill_id=s.id)`,
-        [requestId, executionId, epoch, accountId],
+         JOIN site_skills s ON s.id=ref.id AND s.generation=ref.generation AND s.trashed_at IS NULL
+         JOIN skill_revisions r ON r.skill_id=s.id AND r.id=ref.revision AND r.checksum=ref.checksum
+         WHERE a.request_id=$1 AND a.execution_id=$2 AND a.execution_epoch=$3
+           AND a.state='running' AND a.cancel_requested_at IS NULL
+           AND a.lease_until>clock_timestamp() AND a.deadline_at>clock_timestamp()`,
+        [requestId, executionId, epoch],
       );
       signal.throwIfAborted();
       return rows;
@@ -94,7 +135,6 @@ export function createHost(row: SharedTurn, controller: AbortController) {
         metrics.firstAnswerMs ??= Date.now() - row.created_at.getTime();
       const value = {
         ...event,
-        accountId,
         sessionId,
         requestId,
         timestamp: event.timestamp ?? new Date().toISOString(),
@@ -124,7 +164,7 @@ export function createHost(row: SharedTurn, controller: AbortController) {
         .then(async () => {
           await getDbPool().query(
             `INSERT INTO turn_steps(request_id,execution_epoch,step_no,event)
-       SELECT request_id,execution_epoch,$4,$5 FROM agent_requests
+       SELECT request_id,execution_epoch,$4,$5 FROM turns
        WHERE request_id=$1 AND execution_id=$2 AND execution_epoch=$3 AND state='running'
        AND cancel_requested_at IS NULL AND lease_until>clock_timestamp() ON CONFLICT DO NOTHING`,
             [
@@ -186,17 +226,17 @@ export function createHost(row: SharedTurn, controller: AbortController) {
     },
     async paipan(operation) {
       signal.throwIfAborted();
-      const request = envelope(operation);
-      if (!isPaipanIpcRequest(request))
+      const request = command(operation);
+      if (!isPaipanCommand(request))
         return { ok: false, code: 'PAIPAN.INVALID', error: '请检查排盘参数' };
       try {
-        const result = await executeConversationPaipan(accountId, request);
+        const result = await executeConversationPaipan(request);
         if (
           result.ok &&
           result.mode === 'create' &&
-          !seen.has(result.board.sourceMessageId)
+          !seen.has(result.board.versionId)
         ) {
-          seen.add(result.board.sourceMessageId);
+          seen.add(result.board.versionId);
           host.publish({
             type: 'message',
             timestamp: result.board.createdAt,
@@ -227,18 +267,15 @@ export function createHost(row: SharedTurn, controller: AbortController) {
     async visualization(operation) {
       signal.throwIfAborted();
       const { toolCallId: _, ...body } = operation;
-      const request = envelope({ ...body, toolCallId: actionKey(body) });
-      if (!isVisualizationIpcRequest(request))
+      const request = command({ ...body, toolCallId: actionKey(body) });
+      if (!isVisualizationCommand(request))
         return {
           ok: false,
           code: 'VISUALIZATION.INVALID_SPEC',
           error: '请检查图形内容',
         };
       try {
-        const result = await executeConversationVisualization(
-          accountId,
-          request,
-        );
+        const result = await executeConversationVisualization(request);
         if (result.ok && !seen.has(result.artifact.id)) {
           seen.add(result.artifact.id);
           host.publish({
@@ -263,15 +300,15 @@ export function createHost(row: SharedTurn, controller: AbortController) {
         const { toolCallId: _, ...body } = operation;
         operation = { ...operation, toolCallId: actionKey(body) };
       }
-      const request = envelope(operation);
-      if (!isMemoryIpcRequest(request))
+      const request = command(operation);
+      if (!isMemoryCommand(request))
         return {
           ok: false,
           code: 'MEMORY.INVALID',
           error: '无法执行该记忆操作',
         };
       try {
-        return await executeMemoryOperation(accountId, request);
+        return await executeMemoryOperation(request);
       } catch (error) {
         if (error instanceof MemoryError)
           return { ok: false, code: error.code, error: error.message };

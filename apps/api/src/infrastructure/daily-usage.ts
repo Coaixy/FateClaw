@@ -68,9 +68,8 @@ function recentUtcDateKeys(days: number): string[] {
 async function countProcessingSessions(): Promise<number> {
   const {
     rows: [row],
-  } = await getDbPool()
-    .query(`SELECT count(*)::integer active FROM agent_requests
-   WHERE engine='shared' AND state IN ('queued','running','result_ready')`);
+  } = await getDbPool().query(`SELECT count(*)::integer active FROM turns
+   WHERE state IN ('queued','running','result_ready')`);
   return row.active;
 }
 
@@ -336,7 +335,7 @@ export async function getDailyUsageRows(
        SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
               COALESCE(SUM(-amount_coins), 0) AS official_model_charge_coins
        FROM wallet_transactions
-       WHERE user_id = $1
+       WHERE wallet_id=(SELECT id FROM wallets WHERE user_id=$1)
          AND kind = 'overage_charge'
          AND amount_coins < 0
        GROUP BY 1

@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
 import {
-  decodeControlIpc,
-  encodeControlIpc,
-  encodeRuntimeIpc,
-} from '#runtime/ipc-security';
+  decodeStreamTicket,
+  encodeStreamTicket,
+  encodeStreamEnvelope,
+} from '#runtime/stream-security';
 import Fastify from 'fastify';
 
 const { mockGetChatSession, mockGetUserById, mockRedis } = vi.hoisted(() => ({
@@ -32,8 +32,6 @@ import {
   aiChatStreamChannel,
   consumeAiChatStreamTicket,
   issueAiChatStreamTicket,
-  streamEventFromMessagePayload,
-  streamEventFromProgressPayload,
   streamEventFromResponsePayload,
 } from '#runtime/ai-chat-stream';
 
@@ -44,7 +42,6 @@ beforeEach(() => {
   mockGetChatSession.mockResolvedValue({
     id: 'session-1',
     user_id: 'user-1',
-    account_id: 'web:user-1',
   });
   mockGetUserById.mockResolvedValue({
     id: 'user-1',
@@ -54,46 +51,17 @@ beforeEach(() => {
 
 describe('AI Chat stream event helpers', () => {
   it('uses a stable per-session Redis channel', () => {
-    expect(aiChatStreamChannel('session-1')).toBe(
-      'ipc:ai-chat:stream:session-1',
-    );
-  });
-
-  it('maps progress payloads to stream progress events', () => {
-    const event = streamEventFromProgressPayload({
-      payload: {
-        type: 'progress',
-        requestId: 'req-1',
-        text: '查阅知识库',
-        metadata: { stage: 'knowledge_section', workflow: 'xuanxue' },
-      },
-      accountId: 'web:user-1',
-      sessionId: 'session-1',
-    });
-
-    expect(event).toMatchObject({
-      type: 'progress',
-      requestId: 'req-1',
-      accountId: 'web:user-1',
-      sessionId: 'session-1',
-      text: '查阅知识库',
-      stage: 'knowledge_section',
-      workflow: 'xuanxue',
-      metadata: { stage: 'knowledge_section', workflow: 'xuanxue' },
-    });
-    expect(event.timestamp).toEqual(expect.any(String));
+    expect(aiChatStreamChannel('session-1')).toBe('chat:stream:session-1');
   });
 
   it('maps successful responses to final stream events', () => {
     const event = streamEventFromResponsePayload({
       payload: {
-        type: 'response',
         requestId: 'req-2',
         text: '完成',
         status: 'success',
         usage: { promptTokens: 3, completionTokens: 5, totalTokens: 8 },
       },
-      accountId: 'web:user-1',
       sessionId: 'session-1',
       text: '完成',
       metadata: { kind: 'final' },
@@ -112,7 +80,6 @@ describe('AI Chat stream event helpers', () => {
   it('maps error responses to public error stream events', () => {
     const event = streamEventFromResponsePayload({
       payload: {
-        type: 'response',
         requestId: 'req-3',
         text: '内部错误',
         status: 'error',
@@ -120,7 +87,6 @@ describe('AI Chat stream event helpers', () => {
         publicErrorText: 'AI 服务暂时不可用',
         publicReasonCode: 'llm_unavailable',
       },
-      accountId: 'web:user-1',
       sessionId: 'session-1',
       text: 'AI 服务暂时不可用',
       metadata: { kind: 'final' },
@@ -129,20 +95,10 @@ describe('AI Chat stream event helpers', () => {
     expect(event).toMatchObject({
       type: 'error',
       requestId: 'req-3',
-      error: 'provider failed',
+      error: 'AI 服务暂时不可用',
       publicErrorText: 'AI 服务暂时不可用',
       publicReasonCode: 'llm_unavailable',
     });
-  });
-
-  it('ignores blank intermediate message payloads', () => {
-    expect(
-      streamEventFromMessagePayload({
-        payload: { type: 'message', requestId: 'req-4', text: '   ' },
-        accountId: 'web:user-1',
-        sessionId: 'session-1',
-      }),
-    ).toBeNull();
   });
 });
 
@@ -166,7 +122,7 @@ describe('AI Chat stream tickets', () => {
     const [key, raw] = mockRedis.set.mock.calls[0];
     expect(raw).not.toContain('"userId"');
     expect(
-      JSON.parse(decodeControlIpc('stream-ticket', key, raw)),
+      JSON.parse(decodeStreamTicket('stream-ticket', key, raw)),
     ).toMatchObject({ userId: 'user-1', sessionId: 'session-1' });
   });
 
@@ -187,7 +143,7 @@ describe('AI Chat stream tickets', () => {
 
   it('consumes a ticket once and validates its session owner', async () => {
     mockRedis.eval.mockResolvedValueOnce(
-      encodeControlIpc(
+      encodeStreamTicket(
         'stream-ticket',
         `aichat:stream-ticket:${createHash('sha256').update('ticket-1').digest('hex')}`,
         JSON.stringify({
@@ -263,7 +219,7 @@ describe('AI Chat WebSocket routes', () => {
     });
     mockRedis.duplicate.mockReturnValue(subscriber);
     mockRedis.eval.mockImplementation(async (_script, _count, key) =>
-      encodeControlIpc(
+      encodeStreamTicket(
         'stream-ticket',
         key,
         JSON.stringify({
@@ -297,7 +253,6 @@ describe('AI Chat WebSocket routes', () => {
       type: 'assistant_delta',
       delta: 'hello',
       snapshot: 'hello',
-      accountId: 'web:user-1',
       sessionId: 'session-1',
     });
     subscriber.emit(
@@ -308,7 +263,11 @@ describe('AI Chat WebSocket routes', () => {
     subscriber.emit(
       'message',
       aiChatStreamChannel('session-1'),
-      encodeRuntimeIpc('web:user-1', aiChatStreamChannel('session-1'), event),
+      encodeStreamEnvelope(
+        'session-1',
+        aiChatStreamChannel('session-1'),
+        event,
+      ),
     );
     expect(JSON.parse(await received)).toMatchObject(JSON.parse(event));
     const pong = new Promise<void>((resolve) =>

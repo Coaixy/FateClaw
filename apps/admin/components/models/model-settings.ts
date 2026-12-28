@@ -24,6 +24,7 @@ export function toDraft(
 ): AdminModelSettingsUpdate {
   return {
     revision: s.revision,
+    enabled: s.enabled,
     display_name: s.model.display_name,
     thinking_level: s.thinking_level,
     input_token_price_per_million_coins:

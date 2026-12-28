@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { TrendingUp } from 'lucide-react';
 import type { ServiceTokenUsageDto } from '@fateclaw/contracts/service-status';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import styles from './token-growth-panel.module.css';
 
 function useAnimatedCounter(

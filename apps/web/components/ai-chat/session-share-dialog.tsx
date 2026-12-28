@@ -4,8 +4,8 @@ import { ShareScope, type ShareDialogProps } from './share-scope';
 import { useEffect, useReducer, useState } from 'react';
 import { Copy, Download, Loader2, RotateCcw, Share2 } from 'lucide-react';
 import Image from 'next/image';
-import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/button';
+import { BottomSheet } from '@fateclaw/chat-ui/ui';
+import { Button } from '@fateclaw/chat-ui/components/ui/button';
 import {
   chatSessionsApi,
   type ChatSessionShareResponse,
@@ -14,9 +14,9 @@ import {
   getShareQuestion,
   renderSharePoster,
 } from '@/features/chat/share-poster';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { ApiError } from '@/lib/http/client';
-import { useToast } from '@/lib/use-toast';
+import { useToast } from '@fateclaw/chat-ui/lib/use-toast';
 
 type ShareState = {
   url: string;

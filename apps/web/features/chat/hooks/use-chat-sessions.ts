@@ -81,7 +81,6 @@ function mergeSessionPatch(
   if (!target) {
     if (
       patch.id === sessionId &&
-      typeof patch.account_id === 'string' &&
       typeof patch.title === 'string' &&
       typeof patch.created_at === 'string' &&
       typeof patch.updated_at === 'string'

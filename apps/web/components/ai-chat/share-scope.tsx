@@ -9,9 +9,8 @@ import type {
 } from '@fateclaw/contracts/chat';
 import { BottomSheet, Button, Input, SheetActions } from '@fateclaw/chat-ui/ui';
 import { chatSessionsApi } from '@/features/chat/api';
-import { useI18n } from '@/lib/i18n';
-import { parseToolContext } from '@/features/chat/utils/tool-context';
-import { ArtifactRenderer } from '@/components/chat/artifact-renderer';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import { ArtifactRenderer } from '@fateclaw/chat-ui/components/chat/artifact-renderer';
 
 export type ShareDialogProps = {
   sessionId: string;
@@ -81,7 +80,7 @@ export function ShareScope({
         setMore(page.messages.length === pageSize);
         setLinks(saved);
         const last = page.messages.findLast(
-          (m) => m.is_bot_message && available(m) && !isChart(m),
+          (m) => m.role === 'assistant' && available(m) && !isChart(m),
         );
         setScope({ ...defaults, message_ids: last ? [last.id] : [] });
         setTerms('');
@@ -97,7 +96,7 @@ export function ShareScope({
   const visible = list.filter(
     (m) =>
       available(m) &&
-      (m.is_bot_message || scope.include_questions) &&
+      (m.role === 'assistant' || scope.include_questions) &&
       (!isChart(m) || scope.include_charts),
   );
   const selected = {
@@ -243,13 +242,9 @@ export function ShareScope({
                 key={m.id}
                 className="space-y-1 border-b border-hairline pb-3"
               >
-                <strong>{m.sender_name}</strong>
+                <strong>{m.role === 'assistant' ? '守义' : '提问者'}</strong>
                 <p className="whitespace-pre-wrap break-words">{m.content}</p>
-                {m.tool_context && (
-                  <ArtifactRenderer
-                    entries={parseToolContext(m.tool_context)}
-                  />
-                )}
+                {m.artifacts && <ArtifactRenderer entries={m.artifacts} />}
               </article>
             ))}
           </>
@@ -267,12 +262,10 @@ export function ShareScope({
                     key={l.id}
                   >
                     <div className="min-w-0 text-xs leading-relaxed">
-                      {l.legacy
-                        ? '旧链接 · 已固定'
-                        : (l.follow ? '持续同步' : '固定') +
-                          ' · ' +
-                          l.count +
-                          ' 条'}{' '}
+                      {(l.follow ? '持续同步' : '固定') +
+                        ' · ' +
+                        l.count +
+                        ' 条'}{' '}
                       {l.include_questions ? '含提问' : '不含提问'}{' '}
                       {l.include_charts ? '含原盘' : '不含原盘'}
                       <p>
@@ -393,8 +386,12 @@ export function ShareScope({
                       onChange={() => toggle(m.id)}
                     />
                     <span className="line-clamp-3 min-w-0 break-words">
-                      {isChart(m) ? '盘面' : m.is_bot_message ? '守义' : '我'} ·{' '}
-                      {m.content}
+                      {isChart(m)
+                        ? '盘面'
+                        : m.role === 'assistant'
+                          ? '守义'
+                          : '我'}{' '}
+                      · {m.content}
                     </span>
                   </label>
                 ))}

@@ -64,9 +64,9 @@ describe('skills repository official skill settings', () => {
   it('resolves official skill enablement from global switches', async () => {
     const { calls } = createMockPool([{ skill_name: 'bazi' }]);
 
-    await expect(
-      getResolvedEnabledOfficialSkillNames('user-1'),
-    ).resolves.toEqual(['bazi']);
+    await expect(getResolvedEnabledOfficialSkillNames()).resolves.toEqual([
+      'bazi',
+    ]);
 
     expect(calls[0]?.sql).toContain('globally_enabled = true');
     expect(calls[0]?.sql).not.toContain('user_skills');

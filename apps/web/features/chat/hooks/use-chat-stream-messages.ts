@@ -1,15 +1,9 @@
 'use client';
 
-import {
-  useCallback,
-  useRef,
-  type Dispatch,
-  type RefObject,
-  type SetStateAction,
-} from 'react';
+import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react';
 
-import type { ChatSession, ChatSessionStreamEvent, Message } from '../api';
-import { sanitizeToolPath } from '../utils/tool-path';
+import type { ChatSessionStreamEvent, Message } from '../api';
+import { sanitizeToolPath } from '@fateclaw/chat-ui/features/chat/utils/tool-path';
 
 const STREAMING_UPDATE_INTERVAL_MS = 50;
 
@@ -64,7 +58,6 @@ export function mergeStreamingMessageUpdates(
 
 export function useChatStreamMessages(
   setMessages: Dispatch<SetStateAction<Message[]>>,
-  sessionsRef: RefObject<ChatSession[]>,
 ) {
   const streamingUpdateTimerRef = useRef<number | null>(null);
   const pendingStreamingUpdatesRef = useRef<Map<string, Message>>(new Map());
@@ -168,25 +161,18 @@ export function useChatStreamMessages(
       if (streamOptions?.updateLatestKey !== false) {
         latestStreamingMessageKeyRef.current = key;
       }
-      const accountId =
-        sessionsRef.current.find((session) => session.id === sessionId)
-          ?.account_id ?? 'web';
 
       queueStreamingMessageUpdate({
         id: entry.id,
-        account_id: accountId,
-        sender: '',
-        sender_name: '',
         content,
         timestamp: new Date().toISOString(),
-        is_from_me: true,
-        is_bot_message: true,
+        role: 'assistant',
         metadata: metadata ?? {
           kind: 'streaming',
         },
       });
     },
-    [queueStreamingMessageUpdate, sessionsRef],
+    [queueStreamingMessageUpdate],
   );
 
   const upsertThinkingMessage = useCallback(
@@ -251,23 +237,15 @@ export function useChatStreamMessages(
         entry.args = traceOptions.args;
       }
 
-      const accountId =
-        sessionsRef.current.find((session) => session.id === sessionId)
-          ?.account_id ?? 'web';
-
       setMessages((previous) => {
         const existingIndex = previous.findIndex(
           (message) => message.id === entry.id,
         );
         const nextMessage: Message = {
           id: entry.id,
-          account_id: accountId,
-          sender: '',
-          sender_name: '',
           content,
           timestamp: new Date().toISOString(),
-          is_from_me: true,
-          is_bot_message: true,
+          role: 'assistant',
           metadata: {
             kind: 'tool_trace',
             request_id: traceOptions.requestId,
@@ -290,7 +268,7 @@ export function useChatStreamMessages(
         return [...previous, nextMessage];
       });
     },
-    [flushStreamingMessageUpdates, sessionsRef, setMessages],
+    [flushStreamingMessageUpdates, setMessages],
   );
 
   const projectToolCall = useCallback(

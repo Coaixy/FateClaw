@@ -5,13 +5,14 @@ isolatedDatabase('read-only V2 continuity', (db) => {
   it('serves only owned visible history and ledger pages and refuses writes, including GET callbacks', async () => {
     await db()
       .query(`INSERT INTO users(id,created_at) VALUES('reader',now()),('second',now());
-    INSERT INTO chat_sessions(id,account_id,user_id) VALUES('session-visible','web:reader','reader'),('session-foreign','web:second','second');
-    INSERT INTO messages(id,session_id,user_id,account_id,sender,sender_name,content,timestamp)
-     SELECT 'q'||i,'session-visible','reader','web:reader','demo','demo','hello '||i,now() FROM generate_series(1,31)i;
-    INSERT INTO messages(id,session_id,user_id,account_id,sender,sender_name,content,timestamp,is_bot_message,metadata)
-     VALUES('private','session-foreign','second','web:second','a','b','private',now(),false,null),
-           ('hidden','session-visible','reader','web:reader','a','b','internal',now(),true,'{"kind":"progress"}');
-    INSERT INTO wallet_transactions(id,user_id,kind,amount_coins) VALUES('w1','reader','recharge_topup',20),('w2','second','recharge_topup',50)`);
+    INSERT INTO chat_sessions(id,user_id) VALUES('session-visible','reader'),('session-foreign','second');
+    INSERT INTO messages(id,session_id,user_id,role,content)
+     SELECT 'q'||i,'session-visible','reader','user','hello '||i FROM generate_series(1,31)i;
+    INSERT INTO messages(id,session_id,user_id,role,content,metadata)
+     VALUES('private','session-foreign','second','user','private',null),
+           ('hidden','session-visible','reader','assistant','internal','{"kind":"progress"}');
+    INSERT INTO wallet_transactions(id,wallet_id,kind,amount_coins) SELECT
+      CASE WHEN user_id='reader' THEN 'w1' ELSE 'w2' END,id,'recharge_topup',CASE WHEN user_id='reader' THEN 20 ELSE 50 END FROM wallets`);
     const app = await createApiServer(true);
     try {
       await app.ready();

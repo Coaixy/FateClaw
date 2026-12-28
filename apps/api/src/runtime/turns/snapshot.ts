@@ -5,7 +5,10 @@ import {
 } from '@fateclaw/contracts/chat';
 import { getDbPool } from '#infrastructure/db-pool';
 import { getRedis } from '#infrastructure/redis';
-import { decodeRuntimeIpc, encodeRuntimeIpc } from '#runtime/ipc-security';
+import {
+  decodeStreamEnvelope,
+  encodeStreamEnvelope,
+} from '#runtime/stream-security';
 import { toMessageDto } from '#contracts-adapter/chat-contract';
 import type { NewMessage } from '#shared/types';
 
@@ -16,15 +19,15 @@ export async function cacheTurnText(event: ChatSessionStreamEvent) {
   if (
     event.type !== 'assistant_delta' ||
     !event.requestId ||
-    !event.accountId ||
+    !event.sessionId ||
     !event.epoch ||
     event.snapshot.length > 60000 ||
     hasToolMarkup(event.snapshot)
   )
     return;
   const key = cacheKey(event.requestId, event.epoch);
-  const sealed = encodeRuntimeIpc(
-    event.accountId,
+  const sealed = encodeStreamEnvelope(
+    event.sessionId,
     key,
     JSON.stringify({ ...event, delta: '' }),
     120000,
@@ -45,20 +48,18 @@ export async function readTurn(
   } = await db.query<{
     state: string;
     epoch: number;
-    account_id: string;
     outcome: string;
     charge: string;
     final: NewMessage | null;
     cancelled: boolean;
   }>(
     `
-  SELECT a.account_id,a.state,a.execution_epoch epoch,a.outcome,b.charge_state charge,
+  SELECT a.state,a.execution_epoch epoch,a.outcome,b.charge_state charge,
    CASE WHEN m.id IS NOT NULL THEN to_jsonb(m) END final,a.cancel_requested_at IS NOT NULL cancelled
-  FROM agent_requests a JOIN chat_sessions s ON s.id=a.session_id AND s.user_id=a.owner_user_id AND s.account_id=a.account_id AND s.deleted_at IS NULL
-  LEFT JOIN agent_result_deliveries d ON d.request_id=a.request_id AND d.account_id=a.account_id AND d.delivered
-  LEFT JOIN messages m ON m.id=d.final_message_id AND m.session_id=s.id AND m.account_id=s.account_id AND m.deleted_at IS NULL
-  LEFT JOIN billing_request_reservations b ON b.request_id=a.request_id AND b.user_id=s.user_id
-  WHERE a.owner_user_id=$1 AND a.session_id=$2 AND a.request_id=$3`,
+  FROM turns a JOIN chat_sessions s ON s.id=a.session_id AND s.user_id=a.owner_user_id AND s.deleted_at IS NULL
+  LEFT JOIN messages m ON m.id=a.final_message_id AND m.session_id=s.id AND m.deleted_at IS NULL
+  LEFT JOIN turn_charges b ON b.request_id=a.request_id
+  WHERE a.owner_user_id=$1 AND a.session_id=$2 AND a.request_id=$3 AND EXISTS(SELECT FROM messages u WHERE u.id=a.user_message_id AND u.deleted_at IS NULL)`,
     [owner, sessionId, id],
   );
   if (!row) return null;
@@ -109,7 +110,7 @@ export async function readTurn(
   if (sealed) {
     let snapshot: ChatSessionStreamEvent | undefined;
     try {
-      const part = JSON.parse(decodeRuntimeIpc(row.account_id, key, sealed));
+      const part = JSON.parse(decodeStreamEnvelope(sessionId, key, sealed));
       if (
         part.type === 'assistant_delta' &&
         typeof part.snapshot === 'string' &&
@@ -118,8 +119,7 @@ export async function readTurn(
         part.requestId === id &&
         part.epoch === row.epoch &&
         part.sequence > cursor &&
-        part.sessionId === sessionId &&
-        part.accountId === row.account_id
+        part.sessionId === sessionId
       )
         snapshot = part;
     } catch {

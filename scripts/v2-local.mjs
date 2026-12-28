@@ -24,6 +24,7 @@ import {
   home,
   postgresRunning,
   project,
+  createLocalDatabase,
   rehearse,
   run,
   runtime,
@@ -33,15 +34,12 @@ import {
 } from './v2-local-db.mjs';
 
 process.umask(0o077);
-const web = 'http://127.0.0.1:3620';
-const admin = 'http://127.0.0.1:3621';
+const web = 'http://127.0.0.1:3630';
+const admin = 'http://127.0.0.1:3631';
 const settings = join(runtime, '.env');
 const passfile = join(home, 'db.pass');
 const firstRun = join(home, 'initialize');
-const launcher = [
-  '--env-file=.env',
-  join(project, 'scripts/start-local-v2.mjs'),
-];
+const launcher = ['--env-file=.env', 'apps/api/dist/app/index.js'];
 const secret = () => randomBytes(24).toString('hex');
 const read = (path) => readFileSync(path, 'utf8').trim();
 const dirs = {
@@ -49,46 +47,37 @@ const dirs = {
   dashboard: join(runtime, 'apps/admin/out'),
   redis: join(home, 'cache'),
 };
-const ports = { api: 3620, dashboard: 3621, redis: 56482 };
+const ports = { api: 3630, dashboard: 3631, redis: 56483 };
 const log = (name) => join(home, 'logs', name + '.log');
 
 function configure() {
   for (const dir of [home, runtime, join(home, 'logs'), dirs.redis])
     mkdirSync(dir, { recursive: true });
-  if (realpathSync(runtime) !== runtime)
+  if ([home, runtime, dirs.redis].some((dir) => realpathSync(dir) !== dir))
     throw new Error('本机运行目录不能是软链接');
   if (!existsSync(settings)) {
     if (
-      [passfile, join(home, 'db'), join(home, 'local-login.txt')].some(
-        existsSync,
-      )
+      [passfile, join(home, 'db'), join(home, 'owner-key.txt')].some(existsSync)
     )
       throw new Error('本地配置不完整，已保留原有数据。请恢复 runtime/.env');
     const pass = secret(),
       owner = secret();
     writeFileSync(passfile, pass + '\n', { flag: 'wx' });
-    writeFileSync(
-      join(home, 'local-login.txt'),
-      `用户 13900003620\n测试 13900003621\n登录密码 ${secret()}\n管理站所有者密钥 ${owner}\n`,
-      { flag: 'wx' },
-    );
+    writeFileSync(join(home, 'owner-key.txt'), owner + '\n', { flag: 'wx' });
     writeFileSync(firstRun, '', { flag: 'wx' });
     writeFileSync(
       settings,
       `TZ=Asia/Shanghai
-DATABASE_URL=postgresql://letfate:${pass}@127.0.0.1:55482/postgres
-REDIS_URL=redis://127.0.0.1:56482/0
+DATABASE_URL=postgresql://letfate:${pass}@127.0.0.1:55483/letfate_v2
+REDIS_URL=redis://127.0.0.1:56483/0
 JWT_SECRET=${secret()}
 MANAGER_KEY=${owner}
-SETTINGS_MASTER_KEY=${secret()}
-API_PORT=3620
+API_PORT=3630
 API_HOST=127.0.0.1
 NODE_ENV=production
-AGENT_RUNTIME=local
-LOCAL_AGENT_ENTRY_MODE=dist
 PUBLIC_API_BASE_URL=${web}
 PUBLIC_WEB_BASE_URL=${web}
-ALLOWED_ORIGINS=${web},http://localhost:3620,${admin}
+ALLOWED_ORIGINS=${web},http://localhost:3630,${admin}
 LOG_PRETTY=false
 `,
       { flag: 'wx' },
@@ -97,10 +86,10 @@ LOG_PRETTY=false
   const local = parseEnv(read(settings));
   if (
     local.DATABASE_URL !==
-      `postgresql://letfate:${read(passfile)}@127.0.0.1:55482/postgres` ||
-    local.REDIS_URL !== 'redis://127.0.0.1:56482/0' ||
+      `postgresql://letfate:${read(passfile)}@127.0.0.1:55483/letfate_v2` ||
+    local.REDIS_URL !== 'redis://127.0.0.1:56483/0' ||
     local.API_HOST !== '127.0.0.1' ||
-    local.API_PORT !== '3620' ||
+    local.API_PORT !== '3630' ||
     local.PUBLIC_API_BASE_URL !== web ||
     local.PUBLIC_WEB_BASE_URL !== web
   )
@@ -245,7 +234,7 @@ async function stop(name) {
 async function check() {
   const pg = postgresRunning() ? await status() : null;
   const api = owned('api');
-  console.log('PostgreSQL 55482', pg ?? '已关闭');
+  console.log('PostgreSQL 55483', pg ?? '已关闭');
   const missing = [];
   for (const name of ['redis', 'api', 'dashboard']) {
     const pid = owned(name);
@@ -262,7 +251,7 @@ async function check() {
     if (!response.ok) throw new Error(`${url} HTTP ${response.status}`);
   }
   console.log(
-    `用户站与 API ${web} (PID ${api})\n管理站 ${admin}\nRedis 56482 已就绪`,
+    `用户站与 API ${web} (PID ${api})\n管理站 ${admin}\nRedis 56483 已就绪`,
   );
 }
 
@@ -274,9 +263,13 @@ async function idle() {
 async function up() {
   const hadPostgres = postgresRunning();
   const hadRedis = owned('redis');
+  const hadApi = owned('api');
+  const hadDashboard = owned('dashboard');
   try {
     await startServices();
   } catch (error) {
+    if (!hadDashboard) await stop('dashboard');
+    if (!hadApi) await stop('api');
     if (!owned('api')) {
       if (!hadRedis) await stop('redis');
       if (!hadPostgres && postgresRunning()) stopPostgres();
@@ -297,34 +290,34 @@ async function startServices() {
     build('all');
     sync('all');
   }
-  if (!postgresRunning() && listener(55482))
-    throw new Error('55482 端口已占用');
+  if (!postgresRunning() && listener(55483))
+    throw new Error('55483 端口已占用');
   startPostgres();
+  if (fresh) await createLocalDatabase();
   const pg = await status();
-  if (fresh) {
-    run(process.execPath, [...launcher, '--initialize'], { cwd: runtime });
-    rmSync(firstRun);
-  } else if (!pg.version) throw new Error('原数据库缺少迁移记录，已中止');
+  if (!fresh && pg.version !== 'letfate_v2_0001')
+    throw new Error('本地库缺少 V2 初始化记录，已停止启动。');
   const redis = join(home, 'redis-server');
   await launch('redis', existsSync(redis) ? redis : 'redis-server', [
     '--bind',
     '127.0.0.1',
     '--port',
-    '56482',
+    '56483',
     '--dir',
     dirs.redis,
   ]);
   if (!fresh && !owned('api')) await backup();
-  await launch('api', process.execPath, [...launcher, '--official-pool']);
+  await launch('api', process.execPath, launcher);
   await launch('dashboard', 'python3', [
     '-m',
     'http.server',
-    '3621',
+    '3631',
     '--bind',
     '127.0.0.1',
   ]);
   await check();
-  console.log('登录资料', join(home, 'local-login.txt'));
+  if (fresh) rmSync(firstRun);
+  console.log('管理站密钥文件', join(home, 'owner-key.txt'));
 }
 
 async function refresh(part) {
@@ -341,14 +334,12 @@ async function refresh(part) {
     await stop('api');
   }
   sync(part);
-  if (api)
-    await launch('api', process.execPath, [...launcher, '--official-pool']);
+  if (api) await launch('api', process.execPath, launcher);
   await check();
 }
 
 async function main([cmd, part]) {
-  if (!['up', 'down', 'refresh', 'import-skills'].includes(cmd))
-    return execute(cmd, part);
+  if (!['up', 'down', 'refresh'].includes(cmd)) return execute(cmd, part);
   mkdirSync(home, { recursive: true });
   const lock = join(home, 'control.pid');
   if (existsSync(lock)) {
@@ -371,15 +362,6 @@ async function execute(cmd, part) {
       return up();
     case 'status':
       return check();
-    case 'import-skills':
-      configure();
-      if (part && part !== 'public') throw new Error('请选择 public');
-      await backup();
-      return run(
-        process.execPath,
-        [...launcher, '--import-skills', part ?? 'public'],
-        { cwd: runtime },
-      );
     case 'test':
     case 'verify':
       return run('bash', [
@@ -393,16 +375,6 @@ async function execute(cmd, part) {
       return audit();
     case 'backup':
       return backup();
-    case 'rollback-check':
-      if (!part)
-        throw new Error('请指定 --demo 或脱敏的 PostgreSQL 自定义格式备份');
-      run('pnpm', ['run', 'build:backend']);
-      return run(process.execPath, ['scripts/v2-rollback.mjs', part]);
-    case 'migrate-check':
-      if (!part)
-        throw new Error('请指定 --demo 或脱敏的 PostgreSQL 自定义格式备份');
-      run('pnpm', ['run', 'build:backend']);
-      return run(process.execPath, ['scripts/v2-rehearsal.mjs', part]);
     case 'rehearse':
       return rehearse();
     case 'refresh':
@@ -415,7 +387,7 @@ async function execute(cmd, part) {
     }
     default:
       throw new Error(
-        'pnpm v2 up | status | import-skills | refresh [web|admin|api|all] | backup | audit | estimate [days] | test | verify | rehearse | migrate-check <--demo|copy.dump> | rollback-check <--demo|copy.dump> | down',
+        'pnpm v2 up | status | refresh [web|admin|api|all] | backup | audit | estimate [days] | test | verify | rehearse | down',
       );
   }
 }

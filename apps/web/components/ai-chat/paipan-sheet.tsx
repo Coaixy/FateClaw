@@ -30,7 +30,7 @@ import {
 import { readTosses, tossCoins } from './paipan-flows/coin-toss';
 import { ChartCatalog, chartLabel } from './chart-catalog';
 import { CastTitle } from './cast-title';
-import { ArtifactRenderer } from '@/components/chat/artifact-renderer';
+import { ArtifactRenderer } from '@fateclaw/chat-ui/components/chat/artifact-renderer';
 import {
   resolvePaipanFlow,
   type PaipanFlowChange,
@@ -50,9 +50,9 @@ import {
   type PaipanSchema,
   paipanApi,
 } from '@/features/paipan/api';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { ApiError } from '@/lib/http/client';
-import { useToast } from '@/lib/use-toast';
+import { useToast } from '@fateclaw/chat-ui/lib/use-toast';
 
 type PaipanSheetMode = 'pre-chat' | 'current-session';
 
@@ -63,6 +63,7 @@ interface PaipanSheetProps {
   catalogLoading: boolean;
   preferenceOwner?: string;
   sessionId?: string;
+  temporary?: boolean;
   collect?: {
     initial?: Record<string, unknown>;
     onInput: (input: Record<string, unknown>) => void;
@@ -76,6 +77,7 @@ interface PaipanSheetProps {
   chooseFirst?: boolean;
   onPaste?: () => void;
   onBoards?: () => void;
+  onTurnOptions?: () => void;
   onReload?: () => void;
   onAuthRequired?: (preview?: GuestPreview) => void;
   onCommitted: (result: PaipanCommitResponse) => Promise<void> | void;
@@ -551,6 +553,7 @@ export function PaipanSheet({
   catalog,
   catalogLoading,
   sessionId,
+  temporary,
   preferenceOwner,
   collect,
   initialSkill,
@@ -562,6 +565,7 @@ export function PaipanSheet({
   chooseFirst = false,
   onPaste,
   onBoards,
+  onTurnOptions,
   onReload,
   onAuthRequired,
   onCommitted,
@@ -718,11 +722,11 @@ export function PaipanSheet({
       const result = await paipanApi.preview({
         skill: selectedCatalogItem.skill,
         input: submitInput,
-        ...(revision && sessionId
+        ...(revision
           ? {
               revisionOf: {
                 sessionId,
-                messageId: revision.summary.source_message_id,
+                versionId: revision.summary.version_id,
               },
             }
           : {}),
@@ -777,6 +781,28 @@ export function PaipanSheet({
           }
         : undefined,
     );
+  };
+
+  const [savingToLibrary, setSavingToLibrary] = useState(false);
+  const saveToLibrary = async () => {
+    if (!canCommit || !preview || sheet.submitting) return;
+    setSavingToLibrary(true);
+    dispatchSheet({ type: 'setSubmitting', value: true });
+    try {
+      await paipanApi.save(preview.previewId);
+      toast('success', t('letfate.savedToLibrary'));
+      onClose();
+    } catch (error) {
+      toast(
+        'error',
+        error instanceof Error
+          ? error.message
+          : t('aiChat.paipanSheet.toast.insertFailed'),
+      );
+    } finally {
+      setSavingToLibrary(false);
+      dispatchSheet({ type: 'setSubmitting', value: false });
+    }
   };
 
   const handleCommitIntoCurrentSession = async () => {
@@ -904,10 +930,22 @@ export function PaipanSheet({
           >
             {t('aiChat.paipanSheet.actions.editInput')}
           </Button>
+          {canCommit && !expired && !temporary && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={sheet.submitting}
+              loading={savingToLibrary}
+              onClick={() => void saveToLibrary()}
+            >
+              {t('letfate.onlySave')}
+            </Button>
+          )}
           {!expired && (
             <Button
               type="button"
-              loading={sheet.submitting}
+              disabled={savingToLibrary}
+              loading={sheet.submitting && !savingToLibrary}
               aria-describedby={!canCommit ? previewRateId : undefined}
               onClick={() =>
                 void (mode === 'pre-chat'
@@ -916,9 +954,7 @@ export function PaipanSheet({
               }
             >
               {canCommit
-                ? revision
-                  ? '保存为新版'
-                  : t('letfate.keep')
+                ? t('letfate.keep')
                 : t('aiChat.paipanSheet.actions.loginStartChat')}
             </Button>
           )}
@@ -1042,6 +1078,7 @@ export function PaipanSheet({
             }
             onPaste={onPaste}
             onBoards={onBoards}
+            onTurnOptions={onTurnOptions}
             onReload={onReload}
           />
         ) : (

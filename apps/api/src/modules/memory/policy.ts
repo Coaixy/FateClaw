@@ -13,16 +13,12 @@ export async function getMemoryRuntimePolicy(
     "SELECT enabled, revision FROM memory_control WHERE id='default'",
   );
   if (!rows[0])
-    throw new MemoryError(
-      '记忆数据库迁移尚未完成',
-      503,
-      'MEMORY.MIGRATION_MISSING',
-    );
+    throw new MemoryError('记忆服务缺少站点配置', 503, 'MEMORY.CONFIG_MISSING');
   const { enabled, revision } = rows[0];
   return {
     ...DEFAULT_MEMORY_RUNTIME_POLICY,
     enabled: enabled === true,
-    revision: revision ?? 1,
+    revision,
   };
 }
 

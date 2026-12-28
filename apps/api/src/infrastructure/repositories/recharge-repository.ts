@@ -145,10 +145,10 @@ export async function insertRechargeOrder(input: {
 }): Promise<RechargeOrderRow> {
   const { rows } = await getDbPool().query(
     `INSERT INTO recharge_orders
-       (id, user_id, trade_id, provider, pay_type, amount_coins,
+       (id, wallet_id, trade_id, provider, pay_type, amount_coins,
         status, metadata, created_at, updated_at)
-     VALUES ($1, $2, $3, 'epay', $4, $5, 'pending', $6, NOW(), NOW())
-     RETURNING *`,
+     VALUES ($1, (SELECT id FROM wallets WHERE user_id=$2 FOR UPDATE), $3, 'epay', $4, $5, 'pending', $6, NOW(), NOW())
+     RETURNING *, (SELECT user_id FROM wallets WHERE id=recharge_orders.wallet_id) AS user_id`,
     [
       input.id,
       input.userId,
@@ -173,8 +173,9 @@ export async function markRechargeOrderPaymentCreated(input: {
          pay_url = $3,
          metadata = COALESCE(metadata, '{}'::jsonb) || $4::jsonb,
          updated_at = NOW()
-     WHERE trade_id = $1
-     RETURNING *`,
+     WHERE trade_id = $1 AND wallet_id IN (SELECT id FROM wallets WHERE user_id IS NOT NULL)
+       AND status='pending'
+     RETURNING *, (SELECT user_id FROM wallets WHERE id=recharge_orders.wallet_id) AS user_id`,
     [
       input.tradeId,
       input.providerTradeId ?? null,
@@ -183,7 +184,9 @@ export async function markRechargeOrderPaymentCreated(input: {
     ],
   );
   if (rows.length === 0) {
-    throw new Error('补充积分订单不存在');
+    const paid = await getRechargeOrderByTradeId(input.tradeId);
+    if (paid?.user_id && paid.status === 'paid') return paid;
+    throw new Error('订单已关闭或不可用');
   }
   return normalizeRechargeOrderRow(rows[0] as RechargeOrderRow);
 }
@@ -197,7 +200,7 @@ export async function markRechargeOrderFailed(
      SET status = 'failed',
          metadata = COALESCE(metadata, '{}'::jsonb) || $2::jsonb,
          updated_at = NOW()
-     WHERE trade_id = $1 AND status = 'pending'`,
+     WHERE trade_id = $1 AND status = 'pending' AND wallet_id IN (SELECT id FROM wallets WHERE user_id IS NOT NULL)`,
     [tradeId, JSON.stringify({ failure_reason: reason })],
   );
 }
@@ -206,7 +209,7 @@ export async function getRechargeOrderByTradeId(
   tradeId: string,
 ): Promise<RechargeOrderRow | undefined> {
   const { rows } = await getDbPool().query(
-    `SELECT * FROM recharge_orders WHERE trade_id = $1`,
+    `SELECT ro.*, w.user_id FROM recharge_orders ro JOIN wallets w ON w.id=ro.wallet_id WHERE trade_id = $1`,
     [tradeId],
   );
   const row = rows[0] as RechargeOrderRow | undefined;
@@ -218,7 +221,7 @@ export async function getRechargeOrderByTradeIdForUser(
   tradeId: string,
 ): Promise<RechargeOrderRow | undefined> {
   const { rows } = await getDbPool().query(
-    `SELECT * FROM recharge_orders
+    `SELECT ro.*, w.user_id FROM recharge_orders ro JOIN wallets w ON w.id=ro.wallet_id
      WHERE user_id = $1 AND trade_id = $2`,
     [userId, tradeId],
   );
@@ -231,7 +234,7 @@ export async function listRechargeOrdersByUserId(
   limit = 20,
 ): Promise<RechargeOrderRow[]> {
   const { rows } = await getDbPool().query(
-    `SELECT * FROM recharge_orders
+    `SELECT ro.*, w.user_id FROM recharge_orders ro JOIN wallets w ON w.id=ro.wallet_id
      WHERE user_id = $1
      ORDER BY created_at DESC
      LIMIT $2`,
@@ -254,7 +257,7 @@ export async function listRechargeOrdersForAdmin(
   let idx = 1;
 
   if (opts.userId) {
-    where.push(`ro.user_id = $${idx++}`);
+    where.push(`w.user_id = $${idx++}`);
     values.push(opts.userId);
   }
   if (opts.status) {
@@ -272,18 +275,18 @@ export async function listRechargeOrdersForAdmin(
 
   const { rows: countRows } = await getDbPool().query(
     `SELECT COUNT(*) AS cnt
-     FROM recharge_orders ro
+     FROM recharge_orders ro JOIN wallets w ON w.id=ro.wallet_id
      ${whereClause}`,
     values,
   );
 
   const { rows } = await getDbPool().query(
-    `SELECT ro.*, u.phone AS user_phone
-     FROM recharge_orders ro
-     LEFT JOIN users u ON u.id = ro.user_id
+    `SELECT ro.*, w.user_id,u.phone AS user_phone
+     FROM recharge_orders ro JOIN wallets w ON w.id=ro.wallet_id
+     LEFT JOIN users u ON u.id = w.user_id
      ${whereClause}
      ORDER BY ro.created_at DESC
-     LIMIT $${idx++} OFFSET $${idx++}`,
+     LIMIT $${idx++} OFFSET $${idx}`,
     [...values, limit, offset],
   );
 
@@ -304,7 +307,7 @@ export async function getRechargeStatsByUserId(
        COALESCE(SUM(amount_coins) FILTER (WHERE status = 'paid'), 0)::float8
          AS total_recharge_coins,
        MAX(paid_at) FILTER (WHERE status = 'paid') AS last_paid_at
-     FROM recharge_orders
+     FROM recharge_orders ro JOIN wallets w ON w.id=ro.wallet_id
      WHERE user_id = $1`,
     [userId],
   );
@@ -322,7 +325,7 @@ export async function settleRechargeOrderPaid(input: {
   try {
     await client.query('BEGIN');
     const owner = await client.query<{ user_id: string | null }>(
-      'SELECT user_id FROM recharge_orders WHERE trade_id=$1',
+      'SELECT w.user_id FROM recharge_orders ro JOIN wallets w ON w.id=ro.wallet_id WHERE trade_id=$1',
       [input.tradeId],
     );
     if (owner.rows[0]?.user_id) {
@@ -331,7 +334,7 @@ export async function settleRechargeOrderPaid(input: {
       ]);
     }
     const { rows: orderRows } = await client.query(
-      `SELECT * FROM recharge_orders
+      `SELECT ro.*, w.user_id FROM recharge_orders ro JOIN wallets w ON w.id=ro.wallet_id
        WHERE trade_id = $1
        FOR UPDATE`,
       [input.tradeId],
@@ -353,9 +356,9 @@ export async function settleRechargeOrderPaid(input: {
 
     if (order.user_id !== null) {
       const credited = await client.query(
-        `UPDATE users
+        `UPDATE wallets
        SET purchased_coins = purchased_coins + $1
-       WHERE id = $2`,
+       WHERE user_id = $2`,
         [order.amount_coins, order.user_id],
       );
       if (!credited.rowCount) throw new Error('充值用户不存在');
@@ -384,16 +387,18 @@ export async function settleRechargeOrderPaid(input: {
            pay_type = COALESCE($3::text, pay_type),
            paid_at = COALESCE($4::timestamptz, NOW()),
            notified_at = NOW(),
-           metadata = COALESCE(metadata, '{}'::jsonb) || $5::jsonb,
+           metadata = CASE WHEN $6='credited' THEN COALESCE(metadata, '{}'::jsonb) || $5::jsonb END,
            updated_at = NOW()
        WHERE trade_id = $1
-       RETURNING *`,
+       RETURNING *, (SELECT user_id FROM wallets WHERE id=recharge_orders.wallet_id) AS user_id`,
       [
         order.trade_id,
         input.providerTradeId ?? null,
         input.payType ?? null,
         input.paidAt ?? null,
-        JSON.stringify({ notify_payload: input.notifyPayload ?? null }),
+        JSON.stringify(
+          order.user_id ? { notify_payload: input.notifyPayload ?? null } : {},
+        ),
         order.user_id === null ? 'reconciliation_required' : 'credited',
       ],
     );

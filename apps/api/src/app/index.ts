@@ -1,3 +1,4 @@
+import { verifySchema } from '#infrastructure/schema/bootstrap';
 import { startChartCalculators } from '#modules/chat/paipan-runtime';
 import { superviseExecutor } from './executor-supervisor.js';
 import { pathToFileURL } from 'url';
@@ -8,7 +9,6 @@ import {
   closeDatabase,
   attachDatabase,
 } from '#infrastructure/db';
-import { runRuntimeUpgrades } from '#runtime/runtime-upgrades';
 import { connectRedis, disconnectRedis } from '#infrastructure/redis';
 import { startRetentionWorker, stopRetentionWorker } from '#runtime/retention';
 import {
@@ -35,8 +35,14 @@ export async function main(): Promise<void> {
     } = await db.query('SHOW default_transaction_read_only');
     if (status.default_transaction_read_only !== 'on')
       throw new Error('回退连接未进入只读状态');
+    const client = await db.connect();
+    try {
+      await verifySchema(client);
+    } finally {
+      client.release();
+    }
     const server = await startApiServer(true);
-    logger.info('LetFate 只读维护模式，未启动迁移、执行器或后台写入');
+    logger.info('LetFate 只读维护模式，未启动执行器和后台写入');
     const stop = async () => {
       await server.close();
       await closeDatabase();
@@ -53,7 +59,6 @@ export async function main(): Promise<void> {
   await connectRedis();
   logger.info('Redis 已连接');
 
-  await runRuntimeUpgrades();
   const stopCharts = startChartCalculators();
   const stopExecutor = await superviseExecutor();
 

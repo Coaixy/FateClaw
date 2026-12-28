@@ -9,9 +9,9 @@ import {
   isAnnouncementDismissed,
   isAnnouncementStorageKey,
 } from '@/features/announcements/dismissal';
-import { useI18n } from '@/lib/i18n';
-import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/button';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import { BottomSheet } from '@fateclaw/chat-ui/ui';
+import { Button } from '@fateclaw/chat-ui/components/ui/button';
 import { AnnouncementPoll } from './announcement-poll';
 
 const AnnouncementMarkdown = lazy(() =>

@@ -10,7 +10,6 @@ import {
   startBackgroundAttempt,
   endBackgroundAttempt,
 } from '#modules/billing/model-attempts';
-import { legacyEstimateBasis } from '#modules/billing/deepseek-estimate-sql';
 
 isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
   const seed = async (
@@ -19,13 +18,9 @@ isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
     url: string | null = 'https://api.deepseek.com/v1',
   ) => {
     await db().query(
-      `INSERT INTO official_model_configs(id,model_key,pi_api,display_name,model_name,enabled,base_url)
-      VALUES($1,$1,'openai-completions',$1,$2,true,$3)`,
+      `INSERT INTO model_nodes(id,model_key,pi_api,auth_mode,display_name,model_name,enabled,base_url)
+      VALUES($1,$1,'openai-completions','openai_api_key',$1,$2,true,$3)`,
       [id, model, url],
-    );
-    await db().query(
-      "INSERT INTO official_model_pool_nodes(model_config_id,pool_id) VALUES($1,'default')",
-      [id],
     );
   };
   const record = async (
@@ -36,7 +31,7 @@ isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
     known = true,
   ) => {
     await db().query(
-      `INSERT INTO provider_usage(id,model_id,purpose,attempt_status,input_tokens,output_tokens,usage_known,created_at,cache_read_tokens,model_revision,estimated_input)
+      `INSERT INTO model_calls(id,model_id,purpose,attempt_status,input_tokens,output_tokens,usage_known,created_at,cache_read_tokens,model_revision,estimated_input)
       VALUES($1,$2,'chat','success',$3,$4,$5,$6,$7,1,9000)`,
       [id, node, known ? 1000000 : 0, known ? 250000 : 0, known, at, cache],
     );
@@ -86,7 +81,7 @@ isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
       (await record('hit', 'flash', '2026-12-26 10:00+08', 1000000)).price,
     ).toBe(1.02);
     await db().query(
-      "UPDATE official_model_configs SET model_name='deepseek-v4-pro' WHERE id='flash'",
+      "UPDATE model_nodes SET model_name='deepseek-v4-pro' WHERE id='flash'",
     );
     expect(
       (
@@ -149,7 +144,7 @@ isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
     expect(
       (
         await db().query(
-          "SELECT usage_known,input_tokens::int FROM provider_usage WHERE id='missing'",
+          "SELECT usage_known,input_tokens::int FROM model_calls WHERE id='missing'",
         )
       ).rows[0],
     ).toEqual({ usage_known: false, input_tokens: 0 });
@@ -160,7 +155,7 @@ isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
   it('excludes dispatching work and keeps background estimates out of the original usage', async () => {
     await seed('preview-node', 'deepseek-v4.1-flash', null);
     await db().query(
-      "UPDATE official_model_pool_settings SET enabled=true WHERE id='default'",
+      "UPDATE model_service SET enabled=true WHERE id='default'",
     );
     await startBackgroundAttempt(
       'preview',
@@ -225,33 +220,10 @@ isolatedDatabase('DeepSeek public estimates, in CNY only', (db) => {
     );
     expect((await estimatedCost(db(), 1)).series[0].label).toBe('00:00');
     expect((await estimatedCost(db(), 90)).series).toHaveLength(90);
-    expect((await estimatedCost(db(), 30, true)).series).toHaveLength(30);
+    expect((await estimatedCost(db(), 30)).series).toHaveLength(30);
     expect(actual.deepseek.currency).toBe('CNY');
     expect(actual.deepseek.calls).toBe(actual.summary.calls);
-    expect((await publicEstimates(db(), 30, true)).calls).toBe(
-      actual.deepseek.calls,
-    );
+    expect((await publicEstimates(db(), 30)).calls).toBe(actual.deepseek.calls);
     await expect(publicEstimates(db(), 0)).rejects.toThrow('天数');
-  });
-  it('uses a retained first question plus median overhead and never assigns a later retry to the failed dispatch', async () => {
-    await db().query(`INSERT INTO users(id,created_at) VALUES('u',now());
-   INSERT INTO chat_sessions(id,user_id,account_id) VALUES('s','u','web:u');
-   INSERT INTO messages(id,session_id,account_id,user_id,sender,sender_name,content,timestamp)
-     SELECT 'q'||i,'s','web:u','u','u','u',repeat('问',i),now() FROM generate_series(1,4)i;
-   INSERT INTO agent_requests(request_id,execution_id,owner_user_id,user_message_id,account_id,session_id,state,deadline_at,input,runtime)
-     SELECT 't'||i,'e'||i,'u','q'||i,'web:u','s','completed',now(),'{}','{"poolNodes":[{"modelConfigId":"proxy","revision":1,"model":"deepseek-flash"}]}' FROM generate_series(1,4)i;
-   INSERT INTO provider_usage(id,model_id,request_id,purpose,attempt_status,input_tokens,output_tokens,usage_known,model_revision,created_at)
-    SELECT 'a'||i,'proxy','t'||i,'chat','completed',CASE WHEN i<4 THEN 3000+i ELSE 0 END,0,i<4,1,now() FROM generate_series(1,4)i;
-   INSERT INTO provider_usage(id,model_id,request_id,purpose,attempt_status,input_tokens,output_tokens,usage_known,model_revision,created_at)
-    VALUES('retry','proxy','t4','chat','success',12000,350,true,1,now()+interval '1 second')`);
-    const past = await db().query(
-      `WITH past AS (${legacyEstimateBasis}) SELECT estimated_model,estimated_input::int,estimated_output,estimate_method FROM past WHERE id='a4'`,
-    );
-    expect(past.rows[0]).toEqual({
-      estimated_model: 'deepseek-flash',
-      estimated_input: 3004,
-      estimated_output: null,
-      estimate_method: 'median',
-    });
   });
 });

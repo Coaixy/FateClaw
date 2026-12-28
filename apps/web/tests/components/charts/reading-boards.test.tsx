@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import BaziChart from '@/components/charts/bazi-chart';
-import JingzhanChart from '@/components/charts/jingzhan-chart';
-import LiuyaoChart from '@/components/charts/liuyao-chart';
-import MeihuaChart from '@/components/charts/meihua-chart';
+import BaziChart from '@fateclaw/chat-ui/components/charts/bazi-chart';
+import JingzhanChart from '@fateclaw/chat-ui/components/charts/jingzhan-chart';
+import LiuyaoChart from '@fateclaw/chat-ui/components/charts/liuyao-chart';
+import MeihuaChart from '@fateclaw/chat-ui/components/charts/meihua-chart';
 
 function render(element: React.ReactElement) {
   const host = document.createElement('div');

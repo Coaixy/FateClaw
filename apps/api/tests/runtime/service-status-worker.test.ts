@@ -32,9 +32,7 @@ beforeEach(async () => {
   vi.resetAllMocks();
   vi.resetModules();
   worker = await import('#runtime/service-status-worker');
-  f.claim.mockImplementation(async (poolKey) =>
-    poolKey === 'benefit' ? null : 'lease',
-  );
+  f.claim.mockResolvedValue('lease');
   f.listNodes.mockResolvedValue(nodes);
   f.complete.mockResolvedValue(undefined);
 });
@@ -78,13 +76,13 @@ describe('shared service status worker', () => {
       worker.runServiceStatusCheckOnce(),
       worker.runServiceStatusCheckOnce(),
     ]);
-    expect(f.claim).toHaveBeenCalledExactlyOnceWith('official');
+    expect(f.claim).toHaveBeenCalledOnce();
     expect(f.probe).toHaveBeenCalledOnce();
-    expect(f.complete).toHaveBeenCalledWith(
-      'lease',
-      { status: 'operational', latency_ms: 23, checked_at: expect.any(String) },
-      'official',
-    );
+    expect(f.complete).toHaveBeenCalledWith('lease', {
+      status: 'operational',
+      latency_ms: 23,
+      checked_at: expect.any(String),
+    });
   });
   it('does not load nodes or probe when the shared interval is not due', async () => {
     f.claim.mockResolvedValue(null);
@@ -109,7 +107,6 @@ describe('shared service status worker', () => {
     expect(f.complete).toHaveBeenCalledWith(
       'lease',
       expect.objectContaining({ status: 'unknown' }),
-      'official',
     );
   });
 });

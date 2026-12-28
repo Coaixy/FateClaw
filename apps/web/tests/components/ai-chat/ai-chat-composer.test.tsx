@@ -6,7 +6,7 @@ import {
   shouldSendOnEnter,
 } from '@/components/ai-chat/ai-chat-composer';
 
-vi.mock('@/lib/i18n', () => ({
+vi.mock('@fateclaw/chat-ui/lib/i18n', () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
 

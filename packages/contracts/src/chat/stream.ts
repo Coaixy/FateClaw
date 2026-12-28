@@ -4,7 +4,6 @@ interface ChatStreamEventIdentity {
   sequence?: number;
   timestamp?: string;
   requestId?: string;
-  accountId?: string;
   sessionId?: string;
 }
 
@@ -14,9 +13,7 @@ export interface ChatSessionStreamTicket {
 }
 
 export interface ReadingSource {
-  format: 'ink-v1';
-  boardMessageId?: string;
-  boardMessageIds?: string[];
+  chartVersionIds: string[];
   userMessageId?: string;
 }
 

@@ -1,6 +1,5 @@
 import { buildSessionBoardDetail } from '#agent/pi-runtime/tools/session-board-tool';
 import { describe, expect, it, vi } from 'vitest';
-import { createRequestScope } from '#agent/request-scope';
 import type { SessionBoardContext } from '#agent/types';
 import { createPiCustomTools } from '#agent/pi-runtime/tools';
 import type { CreatePiToolsOptions } from '#agent/pi-runtime/tools';
@@ -16,7 +15,7 @@ const DEFAULT_PI_TOOL_NAMES = [
 function createSessionBoardFixtures(): SessionBoardContext[] {
   return [
     {
-      sourceMessageId: 'msg-board-1',
+      versionId: 'msg-board-1',
       source: 'official_paipan',
       skill: 'bazi-paipan',
       artifactTitle: '八字排盘',
@@ -26,7 +25,7 @@ function createSessionBoardFixtures(): SessionBoardContext[] {
       isCurrent: true,
     },
     {
-      sourceMessageId: 'msg-board-2',
+      versionId: 'msg-board-2',
       source: 'user_pasted_board',
       skill: 'user-pasted-board::八字',
       artifactTitle: '自贴盘面: 八字',
@@ -45,16 +44,16 @@ function createTools(
   const soulStore = overrides.soulStore ?? {
     read: vi.fn(async () => soulContent),
     canEdit: vi.fn(async () => true),
-    update: vi.fn(async (_accountId: string, content: string) => {
+    update: vi.fn(async (content: string) => {
       soulContent = content;
       return true;
     }),
   };
   return createPiCustomTools({
-    requestScope: createRequestScope(),
-    accountId: 'web:user-1',
+    memoryScope: {
+      profileEnabled: true,
+    } as import('@fateclaw/contracts/memory').MemoryRequestScope,
     soulStore,
-    recordExecution: vi.fn(),
     ...overrides,
   });
 }
@@ -78,9 +77,7 @@ describe('createPiCustomTools', () => {
   });
 
   it('returns current time in the requested timezone', async () => {
-    const recordExecution = vi.fn();
     const tools = createTools({
-      recordExecution,
       now: () => new Date('2026-04-25T06:00:00.000Z'),
     });
     const timeTool = tools.find((tool) => tool.name === 'get_current_time')!;
@@ -100,17 +97,10 @@ describe('createPiCustomTools', () => {
       unixMs: 1777096800000,
       local: '2026-04-25 14:00:00',
     });
-    expect(recordExecution).toHaveBeenCalledWith(
-      expect.objectContaining({
-        invocation: expect.objectContaining({ toolName: 'get_current_time' }),
-        isError: false,
-      }),
-    );
   });
 
   it('can include current calendar and ganzhi details in current time', async () => {
     const tools = createTools({
-      recordExecution: vi.fn(),
       now: () => new Date('2026-04-25T06:00:00.000Z'),
     });
     const timeTool = tools.find((tool) => tool.name === 'get_current_time')!;
@@ -138,9 +128,7 @@ describe('createPiCustomTools', () => {
   });
 
   it('calculates ganzhi pillars for a Gregorian datetime', async () => {
-    const tools = createTools({
-      recordExecution: vi.fn(),
-    });
+    const tools = createTools({});
     const ganzhiTool = tools.find(
       (tool) => tool.name === 'get_ganzhi_by_datetime',
     )!;
@@ -182,9 +170,7 @@ describe('createPiCustomTools', () => {
   });
 
   it('converts a lunar datetime before calculating ganzhi pillars', async () => {
-    const tools = createTools({
-      recordExecution: vi.fn(),
-    });
+    const tools = createTools({});
     const ganzhiTool = tools.find(
       (tool) => tool.name === 'get_ganzhi_by_datetime',
     )!;
@@ -226,9 +212,7 @@ describe('createPiCustomTools', () => {
   });
 
   it('reverses four-pillar ganzhi to matching Gregorian datetimes', async () => {
-    const tools = createTools({
-      recordExecution: vi.fn(),
-    });
+    const tools = createTools({});
     const reverseTool = tools.find((tool) => tool.name === 'reverse_ganzhi')!;
 
     const result = await reverseTool.execute(
@@ -268,7 +252,7 @@ describe('createPiCustomTools', () => {
     const soulStore = {
       read: vi.fn(async () => soulContent),
       canEdit: vi.fn(async () => true),
-      update: vi.fn(async (_accountId: string, content: string) => {
+      update: vi.fn(async (content: string) => {
         soulContent = content;
         return true;
       }),
@@ -276,7 +260,6 @@ describe('createPiCustomTools', () => {
     const tools = createTools({
       soulStore,
       userMessage: '帮我记住：以后叫我阿七，回答更直接。',
-      recordExecution: vi.fn(),
     });
     const readSoul = tools.find((tool) => tool.name === 'read_soul')!;
     const editSoul = tools.find((tool) => tool.name === 'edit_soul')!;
@@ -312,11 +295,7 @@ describe('createPiCustomTools', () => {
       previousHash: baseHash,
       charCount: newSoul.length,
     });
-    expect(soulStore.update).toHaveBeenCalledWith(
-      'web:user-1',
-      newSoul,
-      baseHash,
-    );
+    expect(soulStore.update).toHaveBeenCalledWith(newSoul, baseHash);
   });
 
   it('reports a conflict when Soul changes after the tool preflight read', async () => {
@@ -352,7 +331,7 @@ describe('createPiCustomTools', () => {
     const soulStore = {
       read: vi.fn(async () => soulContent),
       canEdit: vi.fn(async () => true),
-      update: vi.fn(async (_accountId: string, content: string) => {
+      update: vi.fn(async (content: string) => {
         soulContent = content;
         return true;
       }),
@@ -360,7 +339,6 @@ describe('createPiCustomTools', () => {
     const missingHashTools = createTools({
       soulStore,
       userMessage: '今天聊点别的',
-      recordExecution: vi.fn(),
     });
     const missingHashEdit = missingHashTools.find(
       (tool) => tool.name === 'edit_soul',
@@ -381,7 +359,6 @@ describe('createPiCustomTools', () => {
     const intentTools = createTools({
       soulStore,
       userMessage: '把我的记忆改一下',
-      recordExecution: vi.fn(),
     });
     const staleEdit = intentTools.find((tool) => tool.name === 'edit_soul')!;
     const stale = await staleEdit.execute(
@@ -442,12 +419,11 @@ describe('createPiCustomTools', () => {
   it('pages old boards without renumbering and exposes the remainder of long chart results', async () => {
     const source = Array.from({ length: 17 }, (_, i) => ({
       ...createSessionBoardFixtures()[0],
-      sourceMessageId: 'board-' + i,
+      versionId: 'board-' + i,
       promptText: '中'.repeat(4000) + '尾页',
     }));
     const tool = createTools({
       sessionBoards: source,
-      recordExecution: vi.fn(),
     }).find((t) => t.name === 'get_session_board')!;
     const run = async (args: object) =>
       (
@@ -465,18 +441,16 @@ describe('createPiCustomTools', () => {
     });
     expect(await run({ mode: 'list', page: 2 })).toMatchObject({
       boards: expect.arrayContaining([
-        expect.objectContaining({ index: 13, sourceMessageId: 'board-12' }),
+        expect.objectContaining({ index: 13, versionId: 'board-12' }),
       ]),
     });
     expect(await run({ mode: 'detail', index: 13, page: 2 })).toMatchObject({
-      board: { promptText: '尾页', sourceMessageId: 'board-12' },
+      board: { promptText: '尾页', versionId: 'board-12' },
     });
   });
   it('adds one session board tool for listing and reading visible boards', async () => {
-    const recordExecution = vi.fn();
     const tools = createTools({
       sessionBoards: createSessionBoardFixtures(),
-      recordExecution,
     });
 
     expect(tools.map((tool) => tool.name)).toEqual([
@@ -501,7 +475,7 @@ describe('createPiCustomTools', () => {
     );
     const missingResult = await boardTool.execute(
       'board-missing',
-      { mode: 'detail', sourceMessageId: 'missing' },
+      { mode: 'detail', versionId: 'missing' },
       undefined,
       undefined,
       undefined as never,
@@ -514,7 +488,7 @@ describe('createPiCustomTools', () => {
       boards: [
         {
           index: 1,
-          sourceMessageId: 'msg-board-1',
+          versionId: 'msg-board-1',
           skill: 'bazi-paipan',
           isCurrent: true,
           preview: '当前选中八字盘面正文',
@@ -522,7 +496,7 @@ describe('createPiCustomTools', () => {
         },
         {
           index: 2,
-          sourceMessageId: 'msg-board-2',
+          versionId: 'msg-board-2',
           skill: 'user-pasted-board::八字',
           isCurrent: false,
           preview: '用户自贴盘面正文',
@@ -535,7 +509,7 @@ describe('createPiCustomTools', () => {
       mode: 'detail',
       board: {
         index: 2,
-        sourceMessageId: 'msg-board-2',
+        versionId: 'msg-board-2',
         promptText: '用户自贴盘面正文',
         artifactData: {
           category: '八字',
@@ -545,26 +519,12 @@ describe('createPiCustomTools', () => {
     });
     expect(missingResult.details).toMatchObject({
       isError: true,
-      error: '未找到 sourceMessageId=missing 的盘面。',
+      error: '未找到 versionId=missing 的盘面。',
     });
-    expect(recordExecution).toHaveBeenCalledWith(
-      expect.objectContaining({
-        invocation: expect.objectContaining({ toolName: 'get_session_board' }),
-        isError: false,
-      }),
-    );
-    expect(recordExecution).toHaveBeenCalledWith(
-      expect.objectContaining({
-        invocation: expect.objectContaining({ id: 'board-missing' }),
-        isError: true,
-      }),
-    );
   });
 
   it('does not expose FateClaw deterministic or legacy domain-specific tools as Pi custom tools', () => {
-    const tools = createTools({
-      recordExecution: vi.fn(),
-    });
+    const tools = createTools({});
 
     const legacyToolNames = [
       'prepare_xuanxue_interpretation',

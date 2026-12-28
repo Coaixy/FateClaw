@@ -6,7 +6,6 @@ import {
   CalendarDays,
   CircleDot,
   Compass,
-  CloudDownload,
   FilePenLine,
   Flower,
   Grid3X3,
@@ -23,7 +22,7 @@ import {
 import {
   admin,
   type AdminSkillGlobalConfig,
-  type AdminCustomSkillSummary,
+  type AdminSiteSkillSummary,
 } from '@/lib/admin-api';
 import { AdminAlert, AdminLoadingState } from '@/components/ui/admin-states';
 import { PageHeading, Segments } from '@/components/ui/workspace';
@@ -33,7 +32,7 @@ import { SkillTrash } from '@/components/skills/skill-trash';
 import { SkillReleaseControl } from '@/components/skills/skill-release-control';
 import { toAdminDocumentHref } from '@/lib/admin-navigation';
 import { useToast } from '@/lib/use-toast';
-import { formatSkillDate, SKILL_STORAGE_META } from '@/lib/skill-storage';
+import { formatSkillDate } from '@/lib/skill-storage';
 
 const chartTypes: Record<string, [LucideIcon, string]> = {
   'bazi-paipan': [CalendarDays, '四柱、十神、大运与流年'],
@@ -45,14 +44,10 @@ const chartTypes: Record<string, [LucideIcon, string]> = {
   'ziwei-paipan': [Orbit, '十二宫、星曜与四化'],
 };
 type Tab = 'charts' | 'reading';
-function origin(skill: AdminCustomSkillSummary) {
-  if (skill.import_scope === 'public') return '线上公开';
-  return skill.user_id ? '历史技能' : '站点技能';
-}
 export default function SkillsPage() {
   const [tab, setTab] = useState<Tab>('charts');
   const [charts, setCharts] = useState<AdminSkillGlobalConfig[]>([]);
-  const [skills, setSkills] = useState<AdminCustomSkillSummary[]>([]);
+  const [skills, setSkills] = useState<AdminSiteSkillSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -66,13 +61,10 @@ export default function SkillsPage() {
     try {
       const [a, b] = await Promise.all([
         admin.globalSkills(),
-        admin.customSkills(),
+        admin.siteSkills(),
       ]);
       setCharts(a);
       setSkills(b);
-      setFilter((f) =>
-        f === 'enabled' || b.some((s) => origin(s) === f) ? f : '',
-      );
     } catch (e) {
       setError(e instanceof Error ? e.message : '未能读取技能');
     } finally {
@@ -109,8 +101,11 @@ export default function SkillsPage() {
       (!filter ||
         (filter === 'enabled'
           ? !!s.released_revision_id
-          : origin(s) === filter)) &&
-      [s.skill_name, s.catalogue_description, origin(s)]
+          : filter === 'pending'
+            ? !!s.released_revision_id &&
+              s.current_revision_id !== s.released_revision_id
+            : !s.released_revision_id)) &&
+      [s.skill_name, s.catalogue_description]
         .join(' ')
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -200,11 +195,8 @@ export default function SkillsPage() {
               >
                 <option value="">全部 · {skills.length}</option>
                 <option value="enabled">已启用 · {enabled}</option>
-                {[...new Set(skills.map(origin))].map((value) => (
-                  <option key={value} value={value}>
-                    {value} · {skills.filter((s) => origin(s) === value).length}
-                  </option>
-                ))}
+                <option value="pending">新版待应用</option>
+                <option value="drafts">未启用</option>
               </select>
               <AdminSearchInput
                 value={search}
@@ -215,21 +207,13 @@ export default function SkillsPage() {
             </div>
           </header>
           {matches.map((s) => {
-            const ready =
-              s.storage.state === 'stored' && s.install_status === 'installed';
             const pending =
               s.released_revision_id &&
-              s.storage.current_revision_id !== s.released_revision_id;
+              s.current_revision_id !== s.released_revision_id;
             return (
               <article key={s.id} className="agent-row">
                 <i className="agent-stamp">
-                  {s.import_scope ? (
-                    <CloudDownload />
-                  ) : s.user_id ? (
-                    <ScrollText />
-                  ) : (
-                    <Sparkles />
-                  )}
+                  <Sparkles />
                 </i>
                 <div className="agent-copy">
                   <h3>
@@ -240,7 +224,6 @@ export default function SkillsPage() {
                     >
                       {s.skill_name}
                     </a>
-                    <span className="agent-tag">{origin(s)}</span>
                     {pending && (
                       <span className="agent-tag warm">新版待应用</span>
                     )}
@@ -251,14 +234,8 @@ export default function SkillsPage() {
                     </p>
                   )}
                   <small>
-                    {s.user_id ? '原件 ' + s.id.slice(0, 8) + ' · ' : ''}
-                    {ready
-                      ? s.storage.file_count +
-                        ' 个文件 · ' +
-                        s.content_length.toLocaleString() +
-                        ' 字'
-                      : SKILL_STORAGE_META[s.storage.state].label}{' '}
-                    · {formatSkillDate(s.updated_at)}
+                    {s.file_count} 个文件 · {s.content_length.toLocaleString()}{' '}
+                    字 · {s.revision_count} 版 · {formatSkillDate(s.updated_at)}
                   </small>
                 </div>
                 <div className="desk-actions skill-actions">
@@ -269,7 +246,7 @@ export default function SkillsPage() {
                     )}
                   >
                     <FilePenLine size={15} />
-                    {!ready ? '查看' : s.user_id ? '查看与另存' : '编辑'}
+                    编辑
                   </a>
                   <SkillReleaseControl
                     skill={s}
@@ -277,14 +254,6 @@ export default function SkillsPage() {
                       setSkills((prev) =>
                         prev.filter((row) => row.id !== s.id),
                       );
-                      if (
-                        filter === origin(s) &&
-                        !skills.some(
-                          (other) =>
-                            other.id !== s.id && origin(other) === filter,
-                        )
-                      )
-                        setFilter('');
                     }}
                     onChanged={(row) =>
                       setSkills((prev) =>

@@ -7,7 +7,7 @@ import type {
 
 import { MemoryEvidenceList } from '@/components/memory/memory-evidence-panel';
 import { MemoryJobList } from '@/components/memory/memory-job-list';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 
 const job: MemoryJobDto = {
   id: 'backfill-1',

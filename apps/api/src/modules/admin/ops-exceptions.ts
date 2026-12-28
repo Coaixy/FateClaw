@@ -33,8 +33,8 @@ export const exceptionPatch = z
 
 const sources = `
  SELECT 'billing' kind,b.request_id id,'结算或占用超时' title,b.created_at AS time,b.request_id,
-   b.charge_state||' / '||b.hold_state AS reason
- FROM billing_request_reservations b WHERE (b.charge_state='pending' OR b.hold_state='held')
+   CASE WHEN b.received_at IS NOT NULL THEN '等待结算' ELSE '等待用量' END AS reason
+ FROM turn_charges b WHERE b.charge_state='pending'
   AND b.updated_at<now()-interval '10 minutes'
  UNION ALL
  SELECT 'order',id,'已支付待核对',created_at,NULL,credit_status FROM recharge_orders
@@ -43,19 +43,19 @@ const sources = `
  SELECT 'provider',p.id,'用量缺失且无法估算',p.created_at,p.request_id,p.purpose
  FROM provider_public_estimates p WHERE NOT p.usage_known AND p.estimate_cny IS NULL
  UNION ALL
- SELECT 'model',u.id,'模型调用失败',u.created_at,u.request_id,coalesce(u.failure_code,'unknown') FROM provider_usage u
+ SELECT 'model',u.id,'模型调用失败',u.created_at,u.request_id,coalesce(u.failure_code,'unknown') FROM model_calls u
  WHERE u.attempt_status='failure' AND coalesce(u.failure_code,'') NOT IN ('invalid_request','context','content_filter')
  UNION ALL
  SELECT 'delivery',a.request_id,
-   CASE WHEN a.state='completed' AND d.delivered IS NOT TRUE THEN '缺少交付记录'
+   CASE WHEN a.state='completed' AND a.delivered_at IS NULL THEN '缺少交付记录'
     WHEN a.state='result_ready' THEN '回复等待交付' WHEN a.state IN ('running','queued') THEN '请求已超时'
     ELSE '解读未完成' END,
    a.created_at,a.request_id,coalesce(a.outcome,a.state)
- FROM agent_requests a LEFT JOIN agent_result_deliveries d ON a.request_id=d.request_id AND a.account_id=d.account_id
- WHERE a.engine='shared' AND (
+ FROM turns a
+ WHERE (
    (a.state='result_ready' AND a.updated_at<now()-interval '2 minutes') OR
    (a.state IN ('queued','running') AND a.deadline_at<now()) OR
-   (a.state='completed' AND (d.delivered IS NOT TRUE OR a.outcome NOT IN ('success','user_stop','insufficient_balance','charge_limit','context_limit','invalid_chart'))))
+   (a.state='completed' AND (a.delivered_at IS NULL OR a.outcome NOT IN ('success','user_stop','insufficient_balance','charge_limit','context_limit','invalid_chart'))))
  UNION ALL
  SELECT 'skill',s.request_id||'/'||s.execution_epoch||'/'||s.step_no,'技能或工具失败',s.created_at,s.request_id,left(s.event->>'tool_name',80)
  FROM turn_steps s WHERE s.event->>'tool_status'='failed'

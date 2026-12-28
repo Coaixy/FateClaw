@@ -1,7 +1,7 @@
 // Creates one conversation and two chart messages on the local API.
 import assert from 'node:assert/strict';
 
-const api = new URL('/api/', process.argv[2] ?? 'http://localhost:3000');
+const api = new URL('/api/', process.argv[2] ?? 'http://127.0.0.1:3630');
 const token = process.env.FATECLAW_TOKEN;
 if (!token) throw new Error('请设置普通测试用户的 FATECLAW_TOKEN');
 
@@ -47,7 +47,15 @@ assert.equal(replay.resultMessage.id, saved.resultMessage.id);
 const prefix = 'chat-sessions/s/' + encodeURIComponent(saved.session.id) + '/';
 const { boards } = await request(prefix + 'boards');
 assert.equal(boards.length, 1);
-assert.equal(boards[0].source_message_id, saved.resultMessage.id);
+assert.equal(boards[0].version_id, saved.version_id);
+assert.equal(boards[0].chart_id, saved.chart_id);
+assert.equal(saved.resultMessage.chart_version_id, saved.version_id);
+assert.equal(replay.version_id, saved.version_id);
+const original = await request(
+  'chat-sessions/boards/' + encodeURIComponent(saved.version_id),
+);
+assert.deepEqual(original.entry.receipt, preview.skillContextEntry.receipt);
+assert.equal(original.summary.generation, 1);
 
 const { ticket } = await request(prefix + 'stream-ticket', {});
 const url = new URL(prefix + 'stream', api);
@@ -72,7 +80,7 @@ try {
       reject(new Error('WebSocket 连接失败'));
     };
   });
-  console.log('connected', saved.session.id, saved.resultMessage.id);
+  console.log('connected', saved.session.id, saved.version_id);
 } finally {
   socket.close();
 }

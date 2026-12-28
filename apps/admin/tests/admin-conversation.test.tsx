@@ -8,13 +8,9 @@ import { ToastProvider } from '../components/ui/toast';
 
 const message: MessageDto = {
   id: 'reply',
-  account_id: 'account-1',
-  sender: 'assistant',
-  sender_name: 'AI',
   content: '## 共享渲染\n\n**同一条回答**',
   timestamp: '2026-10-25T10:00:00.000Z',
-  is_from_me: true,
-  is_bot_message: true,
+  role: 'assistant' as const,
   metadata: { kind: 'final' },
 };
 
@@ -39,7 +35,7 @@ describe('embedded admin conversation', () => {
             <AdminConversation messages={[message]} />
           </ToastProvider>,
         );
-        await import('../../web/components/chat/markdown-content');
+        await import('@fateclaw/chat-ui/components/chat/markdown-content');
       });
       expect(container.querySelector('h2')?.textContent).toBe('共享渲染');
       expect(container.querySelector('strong')?.textContent).toBe('同一条回答');

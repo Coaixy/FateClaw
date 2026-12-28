@@ -1,7 +1,7 @@
-import type { ResponseIpcPayload } from '@fateclaw/contracts/agent';
+import type { TurnResult } from '@fateclaw/contracts/agent';
 
 export function waiveFailedModelCharge(
-  result: Pick<ResponseIpcPayload, 'status' | 'publicReasonCode'>,
+  result: Pick<TurnResult, 'status' | 'publicReasonCode'>,
 ): boolean {
   return result.status === 'error' && result.publicReasonCode !== 'user_stop';
 }

@@ -16,8 +16,6 @@ import {
   parseMemoryResult,
   type RequestMemoryExcerpts,
 } from '#agent/memory-client';
-import { traceEvent } from '#agent/trace';
-import type { RequestScope } from '#agent/request-scope';
 import {
   MANAGED_MEMORY_TOOL_NAMES,
   MEMORY_READ_TOOL_NAMES,
@@ -108,7 +106,6 @@ export function installManagedMemoryProjection(options: {
   memory?: MemoryCaller;
   scope: MemoryRequestScope;
   query: string;
-  requestScope: RequestScope;
   projected?: (references: MemoryReference[]) => void;
   excerpts: RequestMemoryExcerpts;
 }): void {
@@ -136,7 +133,6 @@ export function installManagedMemoryProjection(options: {
       -MAX_MEMORY_HYDRATE_REFERENCES,
     );
     let status = 'unavailable';
-    let added = 0;
     try {
       const result = parseMemoryResult(
         await options.memory(
@@ -162,22 +158,9 @@ export function installManagedMemoryProjection(options: {
             const key = memoryReferenceKey(excerpt.reference);
             if (options.excerpts.has(key)) continue;
             options.excerpts.set(key, excerpt);
-            added += 1;
           }
       }
     } catch {}
-    if (!options.requestScope.shared)
-      traceEvent(
-        {
-          type: 'pi_memory_context',
-          status,
-          referenceCount: supplied.length,
-          excerptCount: added,
-          epoch: options.scope.epoch,
-          contextGeneration: options.scope.contextGeneration,
-        },
-        options.requestScope,
-      );
   };
 
   const previous = options.agent.transformContext;

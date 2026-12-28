@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Loader2, Save, Sparkles, ToggleLeft, ToggleRight } from 'lucide-react';
 
-import { accountsApi } from '@/features/accounts/api';
+import { profileApi } from '@/features/profile/api';
 import { ApiError } from '@/lib/http/client';
-import { useI18n } from '@/lib/i18n';
-import { useToast } from '@/lib/use-toast';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import { useToast } from '@fateclaw/chat-ui/lib/use-toast';
 
 interface SoulStatus {
   loading: boolean;
@@ -66,14 +66,14 @@ export function UserSoulCard() {
   const read = useRef<AbortController | null>(null);
   const mutation = useRef<AbortController | null>(null);
 
-  const loadSoul = async () => {
+  const loadSoul = useCallback(async () => {
     if (mutation.current) return;
     read.current?.abort();
     const controller = new AbortController();
     read.current = controller;
     statusDispatch({ type: 'loadStart' });
     try {
-      const result = await accountsApi.getUserSoul(controller.signal);
+      const result = await profileApi.getUserSoul(controller.signal);
       if (controller.signal.aborted) return;
       setContent(result.content);
       setSavedContent(result.content);
@@ -99,7 +99,7 @@ export function UserSoulCard() {
     } finally {
       if (!controller.signal.aborted) statusDispatch({ type: 'loadEnd' });
     }
-  };
+  }, [t]);
 
   useEffect(() => {
     alive.current = true;
@@ -109,7 +109,7 @@ export function UserSoulCard() {
       read.current?.abort();
       mutation.current?.abort();
     };
-  }, []);
+  }, [loadSoul]);
 
   const saveSoul = async () => {
     if (
@@ -126,7 +126,7 @@ export function UserSoulCard() {
     mutation.current = controller;
     statusDispatch({ type: 'saveStart' });
     try {
-      const result = await accountsApi.updateUserSoul(
+      const result = await profileApi.updateUserSoul(
         submitted,
         baseHash,
         controller.signal,
@@ -165,7 +165,7 @@ export function UserSoulCard() {
     setEditEnabled(nextValue);
     statusDispatch({ type: 'toggleStart' });
     try {
-      await accountsApi.updateUserSoulEditEnabled(nextValue, controller.signal);
+      await profileApi.updateUserSoulEditEnabled(nextValue, controller.signal);
       if (controller.signal.aborted) return;
       toast(
         'success',
@@ -205,8 +205,8 @@ export function UserSoulCard() {
           <button
             type="button"
             onClick={() => void toggleEditEnabled()}
-            disabled={loading || saving || savingEditEnabled}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-card/70 px-3 text-[12px] font-medium text-ink transition-colors hover:border-primary/45 disabled:cursor-not-allowed disabled:opacity-45"
+            disabled={loading || !baseHash || saving || savingEditEnabled}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-hairline bg-surface-card/70 px-3 text-sm active:bg-surface-soft focus-visible:ring-2 focus-visible:ring-primary font-medium text-ink transition-colors hover:border-primary/45 disabled:cursor-not-allowed disabled:opacity-45"
             role="switch"
             aria-checked={editEnabled}
           >
@@ -232,7 +232,7 @@ export function UserSoulCard() {
               saving ||
               savingEditEnabled
             }
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-[13px] font-semibold text-on-primary disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex min-h-11 items-center hover:brightness-110 active:brightness-95 focus-visible:ring-2 focus-visible:ring-primary justify-center gap-2 rounded-lg bg-primary px-4 text-[13px] font-semibold text-on-primary disabled:cursor-not-allowed disabled:opacity-45"
           >
             {saving ? (
               <Loader2 size={14} className="animate-spin" />
@@ -245,25 +245,27 @@ export function UserSoulCard() {
       </div>
 
       {loading ? (
-        <div className="h-[220px] rounded-xl border border-hairline/50 bg-surface-card/50 animate-pulse" />
+        <div
+          role="status"
+          aria-label={t('common.loading')}
+          className="h-[220px] rounded-xl border border-hairline/50 bg-surface-card/50 animate-pulse"
+        />
       ) : (
         <div className="relative">
           <textarea
             aria-label={t('pages.persona.soulTitle')}
             value={content}
-            disabled={saving}
+            disabled={saving || !baseHash}
+            maxLength={50000}
             onChange={(event) => setContent(event.target.value)}
-            className="h-[220px] w-full resize-y rounded-xl border border-hairline bg-surface-card/70 px-3.5 py-3 pr-20 font-mono text-[12px] leading-[1.7] text-ink transition-colors focus:border-primary/60 focus:bg-surface-card/90 focus:outline-none"
+            className="h-[220px] w-full resize-y rounded-xl border border-hairline bg-surface-card/70 px-3.5 py-3 text-base leading-[1.7] text-ink transition-colors focus:border-primary/60 focus:bg-surface-card/90 focus-visible:ring-2 focus-visible:ring-primary"
             placeholder={t('pages.persona.placeholder')}
             spellCheck={false}
           />
-          <div className="pointer-events-none absolute right-2 top-2 rounded-md border border-hairline/60 bg-canvas/80 px-1.5 py-0.5 font-mono text-[10px] text-muted">
-            markdown
-          </div>
         </div>
       )}
 
-      <div className="flex flex-col gap-1 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-1 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
         <span
           role={error || conflict ? 'alert' : undefined}
           className={error || conflict ? 'text-error' : ''}
@@ -280,7 +282,7 @@ export function UserSoulCard() {
           type="button"
           disabled={saving || savingEditEnabled}
           onClick={() => void loadSoul()}
-          className="min-h-10 rounded-lg border border-hairline px-3 text-[12px] text-primary disabled:opacity-40"
+          className="min-h-11 hover:bg-surface-soft active:brightness-95 focus-visible:ring-2 focus-visible:ring-primary rounded-lg border border-hairline px-3 text-[12px] text-primary disabled:opacity-40"
         >
           {t('pages.persona.loadLatest')}
         </button>

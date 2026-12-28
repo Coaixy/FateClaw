@@ -3,15 +3,15 @@ services:
     image: postgres:18-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: fateclaw
+      POSTGRES_DB: letfate_v2
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - '5432:5432'
+      - '127.0.0.1:55485:5432'
     volumes:
-      - fateclaw-postgres-data:/var/lib/postgresql
+      - letfate-v2-postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres -d fateclaw']
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d letfate_v2']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -21,9 +21,9 @@ services:
     restart: unless-stopped
     command: ['redis-server', '--appendonly', 'yes']
     ports:
-      - '6379:6379'
+      - '127.0.0.1:56485:6379'
     volumes:
-      - fateclaw-redis-data:/data
+      - letfate-v2-redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 10s
@@ -31,5 +31,5 @@ services:
       retries: 5
 
 volumes:
-  fateclaw-postgres-data:
-  fateclaw-redis-data:
+  letfate-v2-postgres-data:
+  letfate-v2-redis-data:

@@ -21,10 +21,10 @@
       "import": "./dist/auth/index.js",
       "default": "./dist/auth/index.js"
     },
-    "./account": {
-      "types": "./dist/account/index.d.ts",
-      "import": "./dist/account/index.js",
-      "default": "./dist/account/index.js"
+    "./profile": {
+      "types": "./dist/profile/index.d.ts",
+      "import": "./dist/profile/index.js",
+      "default": "./dist/profile/index.js"
     },
     "./chat": {
       "types": "./dist/chat/index.d.ts",
@@ -51,16 +51,6 @@
       "import": "./dist/skills/content.js",
       "default": "./dist/skills/content.js"
     },
-    "./membership": {
-      "types": "./dist/membership/index.d.ts",
-      "import": "./dist/membership/index.js",
-      "default": "./dist/membership/index.js"
-    },
-    "./api-keys": {
-      "types": "./dist/api-keys/index.d.ts",
-      "import": "./dist/api-keys/index.js",
-      "default": "./dist/api-keys/index.js"
-    },
     "./service-status": {
       "types": "./dist/service-status/index.d.ts",
       "import": "./dist/service-status/index.js",
@@ -71,15 +61,10 @@
       "import": "./dist/agent/index.js",
       "default": "./dist/agent/index.js"
     },
-    "./runtime-ipc": {
-      "types": "./dist/runtime-ipc/index.d.ts",
-      "import": "./dist/runtime-ipc/index.js",
-      "default": "./dist/runtime-ipc/index.js"
-    },
-    "./agent/session": {
-      "types": "./dist/agent/session.d.ts",
-      "import": "./dist/agent/session.js",
-      "default": "./dist/agent/session.js"
+    "./stream-envelope": {
+      "types": "./dist/stream-envelope/index.d.ts",
+      "import": "./dist/stream-envelope/index.js",
+      "default": "./dist/stream-envelope/index.js"
     },
     "./agent/paipan": {
       "types": "./dist/agent/paipan.d.ts",

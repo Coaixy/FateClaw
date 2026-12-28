@@ -19,8 +19,6 @@ import {
   INVALID_OUTPUT_MESSAGE,
 } from '@fateclaw/contracts/chat';
 
-import { bindSoulStoreToRequest, getDefaultAgentRuntimeDeps } from './deps.js';
-import { createRequestScope } from './request-scope.js';
 import { createAiChatStreamPublisher } from './stream-batches.js';
 import {
   buildSharedMaterials,
@@ -111,20 +109,16 @@ export function turnEvents(
     const candidates = new Set<string>();
     const selected = boards
       .filter((b) => b.selectedByUser)
-      .map((b) => b.sourceMessageId);
+      .map((b) => b.versionId);
     for (const id of selected) candidates.add(id);
-    for (const b of board?.drawn ?? []) candidates.add(b.sourceMessageId);
-    if (board?.created) candidates.add(board.created.sourceMessageId);
+    for (const b of board?.drawn ?? []) candidates.add(b.versionId);
+    if (board?.created) candidates.add(board.created.versionId);
     if (!selected.length && !turn.newChartPair && !board?.created)
       for (const id of reads) candidates.add(id);
     if (!candidates.size && current?.source === 'official_paipan')
-      candidates.add(current.sourceMessageId);
+      candidates.add(current.versionId);
     return {
-      format: 'ink-v1',
-      ...(candidates.size > 1 ? { boardMessageIds: [...candidates] } : {}),
-      ...(candidates.size === 1 && turn.inputKind !== 'user_pasted_board'
-        ? { boardMessageId: [...candidates][0] }
-        : {}),
+      chartVersionIds: [...candidates],
       ...(turn.inputKind === 'normal' && !turn.questionReply?.length
         ? { userMessageId: turn.userMessageId }
         : {}),
@@ -139,7 +133,7 @@ export function turnEvents(
     toolCallId: string,
     status: 'running' | 'completed' | 'failed',
   ) => {
-    const { accountId, requestId } = turn;
+    const { requestId } = turn;
     stream.publish({
       type: status === 'running' ? 'tool_start' : 'tool_end',
       toolName,
@@ -148,7 +142,6 @@ export function turnEvents(
     });
     host.progress(
       buildToolProgressMessage({
-        accountId,
         requestId,
         toolName,
         toolCallId,
@@ -269,10 +262,10 @@ export function turnEvents(
         if (!failed && tool === 'get_session_board') {
           const id = (
             event.result as {
-              details?: { board?: { sourceMessageId?: string } };
+              details?: { board?: { versionId?: string } };
             }
-          )?.details?.board?.sourceMessageId;
-          if (id && boards.some((b) => b.sourceMessageId === id)) reads.add(id);
+          )?.details?.board?.versionId;
+          if (id && boards.some((b) => b.versionId === id)) reads.add(id);
         }
         if (
           board &&
@@ -310,7 +303,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
   const {
     requestId,
     executionId,
-    accountId,
     ownerUserId,
     sessionId,
     userMessageId,
@@ -321,7 +313,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
     type: 'response' as const,
     requestId,
     sessionId,
-    accountId,
     ownerUserId,
     userMessageId,
   };
@@ -330,9 +321,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
     completionTokens: 0,
     totalTokens: 0,
   };
-  const scope = createRequestScope();
-  scope.requestId = requestId;
-  scope.shared = true;
   const board = prepareTurnBoard(turn, host);
   const { emit, action, close, invalidOutput, reading, check, missingChart } =
     turnEvents(turn, host, usage, board);
@@ -355,9 +343,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
         )
       : undefined;
   const knowledge = {
-    requestId,
-    executionId,
-    accountId,
     skills,
     opened: usedSkills,
     search,
@@ -366,24 +351,17 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
   try {
     host.signal.throwIfAborted();
     host.publish({ type: 'agent_start' });
-    if (
-      llmRuntime.source !== 'official' ||
-      !llmRuntime.poolNodes?.length ||
-      !memoryScope
-    )
+    if (!llmRuntime.poolNodes?.length || !memoryScope)
       throw new Error('本轮未配置运行节点或访问范围');
-    const soulStore = bindSoulStoreToRequest(
-      getDefaultAgentRuntimeDeps().soulStore,
-      { requestId, executionId },
-    );
+    const soulStore = host.soul;
     const soulEditEnabled =
       turn.memoryAction === 'soul' &&
       soulToolsAvailable(turn) &&
-      (await soulStore.canEdit(accountId));
+      (await soulStore.canEdit());
     const [ctx, matches] = await Promise.all([
       buildSharedMaterials({
         input: turn,
-        runtime: { deps: { soulStore } },
+        soulStore,
         soulEditEnabled,
       }),
       search?.suggest(turn.userMessage, (status) =>
@@ -393,8 +371,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
     host.signal.throwIfAborted();
     const tools = createPiCustomTools({
       knowledge,
-      requestScope: scope,
-      accountId,
       sessionBoards: buildVisibleSessionBoardContexts(turn),
       paipan: board.paipan,
       charts: turn.capabilities?.charts,
@@ -404,7 +380,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       memoryScope,
       memory: host.memory,
       memoryExcerpts: excerpts,
-      recordExecution() {},
     }).filter((tool) => allowTurnTool(turn, tool));
     let question: string | undefined, items: ChatQuestion[] | undefined;
     let operations = 0,
@@ -493,7 +468,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
       memory: host.memory,
       scope: memoryScope,
       query: turn.userMessage,
-      requestScope: scope,
       projected(refs) {
         for (const { kind, id, revision, offset, limit } of refs)
           referenced.set(JSON.stringify([kind, id, revision, offset, limit]), {
@@ -603,7 +577,6 @@ export const runSharedTurn: RunSharedTurn = async (turn, host) => {
         ...(!question ? { reading: reading() } : {}),
         question_format: 'native',
       },
-      skillContext: ctx.persistedSkillContext,
     };
   } finally {
     close();

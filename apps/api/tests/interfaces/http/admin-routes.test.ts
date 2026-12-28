@@ -1,3 +1,7 @@
+const listTurnCharges = vi.hoisted(() => vi.fn());
+vi.mock('#infrastructure/repositories/model-billing-repository', () => ({
+  listTurnCharges,
+}));
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,7 +20,6 @@ const {
 }));
 
 vi.mock('#infrastructure/config', () => ({
-  BILLING_RESERVATION_STALE_MS: 2_400_000,
   MANAGER_KEY: 'test-manager-key',
   USER_MANAGER_KEY: 'test-user-manager-key',
 }));
@@ -57,30 +60,23 @@ vi.mock('#modules/admin/admin-service', () => ({
   getAdminUserDetail: vi.fn(),
   getBalanceGrantsByUserId: vi.fn(),
   getChatSessionsForAdmin: vi.fn(),
-  getConversationLogById: vi.fn(),
-  getConversationLogByRequestId: vi.fn(),
   getConversationLogSummaries: vi.fn(),
-  getCustomSkillForAdmin: vi.fn(),
-  getCustomSkillsForAdmin: vi.fn(),
+  getSiteSkill: vi.fn(),
+  listSiteSkills: vi.fn(),
   getMessagesForAdmin: vi.fn(),
   getSystemConfigOverview: vi.fn(),
   getAdminModelKey: vi.fn(),
   saveOfficialModelSettings: vi.fn(),
   getUserById: vi.fn(),
-  getUserCustomSkillById: vi.fn(),
   getWalletTransactionsByUserId: vi.fn(),
   grantBonusBalance: vi.fn(),
   hasOfficialSkill: vi.fn(),
   listAdminGlobalSkills: vi.fn(),
   listAdminUsersWithStats: vi.fn(),
-  listBillingRequestReservations: vi.fn(),
-  listBillingRequestReservationsPageForAdmin: vi.fn(),
   listRechargeOrdersForAdmin: vi.fn(),
   listWalletTransactionsForAdmin: vi.fn(),
-  reconcileStaleBillingReservations: vi.fn(),
   resetAdminUserPassword: vi.fn(),
   setSkillGlobalEnabled: vi.fn(),
-  setUserCustomSkillAdminState: vi.fn(),
   updateAdminRechargePaymentConfig: vi.fn(),
 }));
 
@@ -103,7 +99,6 @@ import {
   getAdminStatusOverview,
   grantBonusBalance,
   getMessagesForAdmin,
-  listBillingRequestReservationsPageForAdmin,
   listRechargeOrdersForAdmin,
   listAdminUsersWithStats,
   listWalletTransactionsForAdmin,
@@ -145,12 +140,7 @@ describe('adminRoutes authentication throttling', () => {
       total: 0,
     } as Awaited<ReturnType<typeof getMessagesForAdmin>>);
     vi.mocked(listAdminUsersWithStats).mockResolvedValue([]);
-    vi.mocked(listBillingRequestReservationsPageForAdmin).mockResolvedValue({
-      reservations: [],
-      total: 0,
-    } as Awaited<
-      ReturnType<typeof listBillingRequestReservationsPageForAdmin>
-    >);
+    listTurnCharges.mockResolvedValue({ charges: [], total: 0 });
     vi.mocked(listRechargeOrdersForAdmin).mockResolvedValue({
       orders: [],
       total: 0,
@@ -361,9 +351,9 @@ describe('adminRoutes authentication throttling', () => {
         'x-admin-key': 'test-manager-key',
       },
     });
-    const reservationsResponse = await app.inject({
+    const chargesResponse = await app.inject({
       method: 'GET',
-      url: '/billing/reservations?include_total=true&user_id=user-1&hold_state=held&charge_state=pending&limit=20&offset=40',
+      url: '/billing/charges?user_id=user-1&charge_state=pending&limit=20&offset=40',
       headers: {
         'x-admin-key': 'test-manager-key',
       },
@@ -371,7 +361,7 @@ describe('adminRoutes authentication throttling', () => {
 
     expect(ordersResponse.statusCode).toBe(200);
     expect(transactionsResponse.statusCode).toBe(200);
-    expect(reservationsResponse.statusCode).toBe(200);
+    expect(chargesResponse.statusCode).toBe(200);
     expect(listRechargeOrdersForAdmin).toHaveBeenCalledWith({
       userId: 'user-1',
       status: 'paid',
@@ -385,10 +375,9 @@ describe('adminRoutes authentication throttling', () => {
       limit: 30,
       offset: 10,
     });
-    expect(listBillingRequestReservationsPageForAdmin).toHaveBeenCalledWith({
-      userId: 'user-1',
-      holdState: 'held',
-      chargeState: 'pending',
+    expect(listTurnCharges).toHaveBeenCalledWith({
+      user_id: 'user-1',
+      charge_state: 'pending',
       limit: 20,
       offset: 40,
     });
@@ -641,6 +630,8 @@ describe('adminRoutes authentication throttling', () => {
 
   it('saves mixed-model pool nodes and common pricing atomically', async () => {
     const payload = {
+      revision: 1,
+      enabled: false,
       display_name: '官方模型池',
       thinking_level: 'low',
       input_token_price_per_million_coins: 2,
@@ -669,6 +660,8 @@ describe('adminRoutes authentication throttling', () => {
       ],
     };
     const overview = {
+      revision: 2,
+      enabled: false,
       model: {
         id: 'official',
         model_key: 'official',
@@ -700,6 +693,10 @@ describe('adminRoutes authentication throttling', () => {
 
   it.each([
     { thinking_level: 'unlimited' },
+    { revision: undefined },
+    { enabled: undefined },
+    { input_token_price_per_million_coins: 0 },
+    { output_token_price_per_million_coins: 0 },
     { nodes: [] },
     {
       nodes: [
@@ -749,6 +746,8 @@ describe('adminRoutes authentication throttling', () => {
       url: '/system-config/model',
       headers: { 'x-admin-key': 'test-manager-key' },
       payload: {
+        revision: 1,
+        enabled: true,
         display_name: 'Pool',
         thinking_level: 'low',
         input_token_price_per_million_coins: 2,
@@ -783,18 +782,18 @@ describe('adminRoutes authentication throttling', () => {
   });
 
   it.each([
-    ['GET', '/skills/custom'],
-    ['GET', '/skills/custom/test/activity'],
+    ['GET', '/skills/site'],
+    ['GET', '/skills/site/test/activity'],
     ['GET', '/skills/trash'],
-    ['DELETE', '/skills/custom/test'],
-    ['POST', '/skills/custom/test/restore'],
+    ['DELETE', '/skills/site/test'],
+    ['POST', '/skills/site/test/restore'],
     ['GET', '/skills/global'],
     ['POST', '/skills/drafts'],
-    ['PUT', '/skills/custom/test/routing'],
-    ['POST', '/skills/custom/test/preview'],
+    ['PUT', '/skills/site/test/routing'],
+    ['POST', '/skills/site/test/preview'],
     ['GET', '/provider-costs'],
     ['POST', '/skills/global/test/disable'],
-    ['PUT', '/skills/custom/test/release'],
+    ['PUT', '/skills/site/test/release'],
   ] as const)(
     'protects skill management for the owner only: %s %s',
     async (method, url) => {
@@ -810,7 +809,7 @@ describe('adminRoutes authentication throttling', () => {
   it('requires the currently displayed revision when deleting from the owner catalog', async () => {
     const response = await app.inject({
       method: 'DELETE',
-      url: '/skills/custom/test',
+      url: '/skills/site/test',
       headers: { 'x-admin-key': 'test-manager-key' },
     });
     expect(response.statusCode).toBe(400);

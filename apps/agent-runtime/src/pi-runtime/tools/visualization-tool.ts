@@ -7,15 +7,12 @@ import {
   visualizationReference,
 } from '@fateclaw/contracts/visualization';
 
-import {
-  makeToolResponder,
-  type PiToolRuntimeOptions,
-} from './tool-execution.js';
+import { toolResponse } from './tool-execution.js';
 import { toJsonOutput } from './param-utils.js';
 
-export function createPiVisualizationTool(
-  options: PiToolRuntimeOptions & { visualization: VisualizationCaller },
-): ToolDefinition {
+export function createPiVisualizationTool(options: {
+  visualization: VisualizationCaller;
+}): ToolDefinition {
   return defineTool({
     name: 'render_visualization',
     label: 'render_visualization',
@@ -56,16 +53,8 @@ export function createPiVisualizationTool(
     }),
     executionMode: 'sequential',
     async execute(toolCallId, params, signal) {
-      const respond = makeToolResponder({
-        options,
-        toolCallId,
-        toolName: 'render_visualization',
-        params,
-        traceType: 'pi_visualization_completed',
-        startedAt: Date.now(),
-      });
       const finish = (fields: Record<string, unknown> & { isError: boolean }) =>
-        respond({ ...fields, output: toJsonOutput(fields) });
+        toolResponse({ ...fields, output: toJsonOutput(fields) });
       const parsed = parseVisualizationInput(params);
       if (!parsed.ok)
         return finish({

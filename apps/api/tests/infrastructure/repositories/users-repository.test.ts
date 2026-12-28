@@ -9,8 +9,6 @@ vi.mock('#infrastructure/db-pool', () => ({
 }));
 
 import {
-  createUser,
-  getUserByAccountId,
   getUserByIdUsing,
   listUsersPageForAdmin,
   updateUserPasswordHash,
@@ -57,26 +55,6 @@ describe('users repository', () => {
     vi.clearAllMocks();
   });
 
-  it('inserts all persisted user balance columns', async () => {
-    const { calls } = createMockPool();
-    const input = user({ purchased_coins: 100, bonus_coins: 20 });
-
-    await createUser(input);
-
-    expect(calls[0]?.sql).toContain('INSERT INTO users');
-    expect(calls[0]?.params).toEqual([
-      input.id,
-      input.phone,
-      input.phone_verified,
-      input.password_hash,
-      input.role,
-      input.purchased_coins,
-      input.bonus_coins,
-      input.reserved_coins,
-      input.created_at,
-    ]);
-  });
-
   it('supports FOR UPDATE when querying users inside transactions', async () => {
     const { calls, pool } = createMockPool([
       { match: 'FROM users u', rows: [user()] },
@@ -110,19 +88,6 @@ describe('users repository', () => {
      WHERE id = $2`,
       params: ['next-hash', 'user-1'],
     });
-  });
-
-  it('looks up a user through an owned account', async () => {
-    const { calls } = createMockPool([
-      { match: 'JOIN accounts', rows: [user()] },
-    ]);
-
-    await expect(getUserByAccountId('account-1')).resolves.toMatchObject({
-      id: 'user-1',
-    });
-
-    expect(calls[0]?.sql).toContain('JOIN accounts a ON a.owner_id = u.id');
-    expect(calls[0]?.params).toEqual(['account-1']);
   });
 
   it('matches admin user queries by case-insensitive substring on phone and id', async () => {

@@ -51,9 +51,9 @@ describe('canAdminSessionAccessPath', () => {
     expect(canAdminSessionAccessPath(ownerSession, '/system/memory/')).toBe(
       true,
     );
-    expect(
-      canAdminSessionAccessPath(ownerSession, '/system/registration-invites'),
-    ).toBe(true);
+    expect(canAdminSessionAccessPath(ownerSession, '/operations/metrics')).toBe(
+      true,
+    );
   });
 
   test('user_manager 只能访问用户和消息路径', () => {
@@ -71,10 +71,7 @@ describe('canAdminSessionAccessPath', () => {
       canAdminSessionAccessPath(userManagerSession, '/system/memory/'),
     ).toBe(false);
     expect(
-      canAdminSessionAccessPath(
-        userManagerSession,
-        '/system/registration-invites',
-      ),
+      canAdminSessionAccessPath(userManagerSession, '/operations/metrics'),
     ).toBe(false);
   });
 });

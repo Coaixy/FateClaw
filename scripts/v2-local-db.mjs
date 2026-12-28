@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 export const project = realpathSync(
   fileURLToPath(new URL('..', import.meta.url)),
 );
-export const home = join(project, '.fateclaw/v2-local');
+export const home = join(project, '.fateclaw/letfate-v2');
 export const runtime = join(home, 'runtime');
 export const env = Object.fromEntries(
   ['PATH', 'HOME', 'USER', 'LANG', 'TMPDIR', 'SHELL'].map((key) => [
@@ -25,9 +25,10 @@ export const env = Object.fromEntries(
   ]),
 );
 const { Client } = createRequire(join(project, 'apps/api/package.json'))('pg');
-const port = 55482;
+const port = 55483;
 const user = 'letfate';
 const data = join(home, 'db');
+const database = 'letfate_v2';
 export const bin = (name) => {
   const path = join(home, 'pg/bin', name);
   return existsSync(path) ? path : name;
@@ -102,11 +103,43 @@ export function stopPostgres(dir = home) {
   run(bin('pg_ctl'), ['-D', join(dir, 'db'), '-m', 'fast', '-w', 'stop']);
 }
 
-async function withDatabase(dir, pgPort, role, work) {
+export async function createLocalDatabase(
+  dir = home,
+  pgPort = port,
+  role = user,
+) {
   const client = new Client({
     host: dir,
     port: pgPort,
     database: 'postgres',
+    user: role,
+    connectionTimeoutMillis: 3000,
+  });
+  try {
+    await client.connect();
+    const {
+      rows: [local],
+    } = await client.query('SHOW data_directory');
+    if (realpathSync(local.data_directory) !== join(dir, 'db'))
+      throw Error('数据库目录与本机实例不符');
+    if (
+      !(
+        await client.query('SELECT FROM pg_database WHERE datname=$1', [
+          database,
+        ])
+      ).rowCount
+    )
+      await client.query('CREATE DATABASE letfate_v2');
+  } finally {
+    await client.end();
+  }
+}
+
+async function withDatabase(dir, pgPort, role, work) {
+  const client = new Client({
+    host: dir,
+    port: pgPort,
+    database,
     user: role,
     connectionTimeoutMillis: 3000,
     options: '-c default_transaction_read_only=on',
@@ -125,15 +158,15 @@ async function withDatabase(dir, pgPort, role, work) {
 export async function status() {
   return withDatabase(home, port, user, async (client) => {
     const { rows } = await client.query(
-      "SELECT to_regclass('public.schema_migrations') AS ledger",
+      "SELECT to_regclass('public.letfate_schema') AS ledger",
     );
     if (!rows[0].ledger) return { version: null };
     return (
       await client.query(`
-      SELECT (SELECT max(id) FROM schema_migrations) AS version,
+      SELECT (SELECT id FROM letfate_schema) AS version,
         (SELECT count(*) FROM chat_sessions) AS sessions,
         (SELECT count(*) FROM messages) AS messages,
-        (SELECT count(*)::int FROM agent_requests WHERE state IN ('queued','dispatched','running','result_ready')) AS busy
+        (SELECT count(*)::int FROM turns WHERE state<>'completed') AS busy
     `)
     ).rows[0];
   });
@@ -178,7 +211,7 @@ export async function backup(verify = false) {
         '-U',
         user,
         '-d',
-        'postgres',
+        database,
         '-w',
         '-Fc',
         '--no-owner',
@@ -218,12 +251,13 @@ export async function estimate(days = 30) {
   return withDatabase(home, port, user, async (client) => {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     try {
-      const {
-        rows: [schema],
-      } = await client.query(
-        "SELECT to_regclass('provider_public_estimates') IS NOT NULL AS ready",
-      );
-      const report = await publicEstimates(client, Number(days), !schema.ready);
+      if (
+        !Number.isInteger(Number(days)) ||
+        Number(days) < 1 ||
+        Number(days) > 365
+      )
+        throw Error('统计天数应在 1 至 365 之间');
+      const report = await publicEstimates(client, Number(days));
       const amount = report.total;
       console.log(
         amount === null
@@ -259,6 +293,7 @@ export async function rehearse() {
       join(dir, 'pg.log'),
     );
     running = true;
+    await createLocalDatabase(dir, pgPort, role);
     await withDatabase(dir, pgPort, role, async (client) => {
       run(bin('pg_restore'), [
         '-h',
@@ -268,7 +303,7 @@ export async function rehearse() {
         '-U',
         role,
         '-d',
-        'postgres',
+        database,
         '-w',
         '--exit-on-error',
         '--no-owner',
@@ -287,30 +322,6 @@ export async function rehearse() {
         `已恢复并核对 ${Object.keys(expected).length} 张表，含 ${restored.chat_sessions.total} 个会话及 ${restored.messages.total} 条消息`,
       );
     });
-    run(
-      'pnpm',
-      [
-        'exec',
-        'vitest',
-        'run',
-        '--maxWorkers=1',
-        'apps/api/tests/infrastructure/migrations-postgres.integration.test.ts',
-        'apps/api/tests/infrastructure/skill-bundles-postgres.integration.test.ts',
-        'apps/api/tests/runtime/v2-scenarios-postgres.integration.test.ts',
-        'apps/api/tests/runtime/shared-capacity-postgres.integration.test.ts',
-      ],
-      {
-        env: {
-          ...env,
-          TZ: 'UTC',
-          NODE_ENV: 'test',
-          DATABASE_URL: 'postgresql://127.0.0.1:1/test',
-          REDIS_URL: 'redis://127.0.0.1:1',
-          FATECLAW_TEST_V2_RESTORED: '1',
-          FATECLAW_TEST_MIGRATIONS_DATABASE_URL: `postgresql://${role}@localhost:${pgPort}/postgres?host=${encodeURIComponent(dir)}`,
-        },
-      },
-    );
     await withDatabase(dir, pgPort, role, auditConnection);
   } finally {
     if (running) stopPostgres(dir);

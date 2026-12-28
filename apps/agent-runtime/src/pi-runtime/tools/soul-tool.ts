@@ -8,11 +8,8 @@ import {
 import { Type, type Static } from 'typebox';
 
 import type { MemoryRequestScope } from '@fateclaw/contracts/memory';
-import type { SoulStore } from '#agent/deps';
-import {
-  completePiToolExecution,
-  type PiToolRuntimeOptions,
-} from './tool-execution.js';
+import type { SoulStore } from '@fateclaw/contracts/agent';
+import { toolResponse } from './tool-execution.js';
 
 const MAX_SOUL_CONTENT_CHARS = 50_000;
 
@@ -52,8 +49,7 @@ interface PiSoulEditDetails {
   error?: string;
 }
 
-export interface CreatePiSoulToolOptions extends PiToolRuntimeOptions {
-  accountId: string;
+export interface CreatePiSoulToolOptions {
   soulStore: SoulStore;
   soulEditEnabled?: boolean;
 }
@@ -61,7 +57,7 @@ export interface CreatePiSoulToolOptions extends PiToolRuntimeOptions {
 export function soulToolsAvailable(input: {
   memoryScope?: MemoryRequestScope;
 }): boolean {
-  return !input.memoryScope || input.memoryScope.ownerAudience === true;
+  return input.memoryScope?.profileEnabled === true;
 }
 
 function hashSoul(content: string): string {
@@ -119,9 +115,8 @@ export function createPiSoulReadTool(
       params,
       signal,
     ): Promise<AgentToolResult<PiSoulReadDetails>> {
-      const startedAt = Date.now();
       signal?.throwIfAborted();
-      const content = await options.soulStore.read(options.accountId);
+      const content = await options.soulStore.read();
       signal?.throwIfAborted();
       const details: PiSoulReadDetails = {
         output: '',
@@ -139,20 +134,7 @@ export function createPiSoulReadTool(
         maxContentChars: details.maxContentChars,
       });
 
-      return completePiToolExecution({
-        options,
-        toolCallId,
-        toolName: 'read_soul',
-        params: params as Record<string, unknown>,
-        output: details.output,
-        details,
-        isError: false,
-        traceType: 'pi_soul_read_completed',
-        startedAt,
-        traceFields: {
-          charCount: content.length,
-        },
-      });
+      return toolResponse(details);
     },
   });
 }
@@ -179,9 +161,8 @@ export function createPiSoulEditTool(
       params,
       signal,
     ): Promise<AgentToolResult<PiSoulEditDetails>> {
-      const startedAt = Date.now();
       signal?.throwIfAborted();
-      const currentContent = await options.soulStore.read(options.accountId);
+      const currentContent = await options.soulStore.read();
       signal?.throwIfAborted();
       const currentHash = hashSoul(currentContent);
       const normalizedNewContent = params.newContent.trimEnd();
@@ -216,7 +197,6 @@ export function createPiSoulEditTool(
       } else {
         signal?.throwIfAborted();
         const updated = await options.soulStore.update(
-          options.accountId,
           normalizedNewContent,
           params.baseHash,
         );
@@ -251,21 +231,7 @@ export function createPiSoulEditTool(
           : 'Soul 已更新；新的 Soul 会从下一次 Pi Runtime 请求开始重新注入 system prompt。',
       });
 
-      return completePiToolExecution({
-        options,
-        toolCallId,
-        toolName: 'edit_soul',
-        params: params as Record<string, unknown>,
-        output: details.output,
-        details,
-        isError: details.isError,
-        traceType: 'pi_soul_edit_completed',
-        startedAt,
-        traceFields: {
-          charCount: details.charCount,
-          hasError: details.isError,
-        },
-      });
+      return toolResponse(details);
     },
   });
 }

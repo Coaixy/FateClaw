@@ -6,18 +6,14 @@ import type { AdminStatusStatsDto } from '@fateclaw/contracts/billing';
 import {
   adjustUserPurchasedBalance,
   createUser,
-  deleteConversationLogsByAccountIds,
+  deleteTurnLogsForUser,
   deleteUser,
-  getAccountCountsByOwnerIds,
-  getAccountsByUserId,
   getAdminGlobalStats,
   getAllSkillGlobalConfigs,
   getChatSessionsForAdmin,
-  getConversationLogById,
-  getConversationLogByRequestId,
   getConversationLogSummaries,
-  getCustomSkillForAdmin,
-  getCustomSkillsForAdmin,
+  getSiteSkill,
+  listSiteSkills,
   getMessagesForAdmin,
   getBalanceGrantsByUserId,
   getUserById,
@@ -25,15 +21,11 @@ import {
   getWalletTransactionsByUserId,
   grantBonusBalance,
   listUsersPageForAdmin,
-  listBillingRequestReservations,
-  listBillingRequestReservationsPageForAdmin,
   listRechargeOrdersForAdmin,
   listWalletTransactionsForAdmin,
-  reconcileStaleBillingReservations,
   setSkillGlobalEnabled,
   updateUserPasswordHash,
   getChatSessionByIdForAdmin,
-  getClientProfileByIdForAdmin,
   getSessionMessagesForAdmin,
 } from '#infrastructure/db';
 import { calculateAvailableSpendableCoins } from '#shared/balance-coins';
@@ -55,22 +47,16 @@ import {
   updateAdminRechargePaymentConfig,
 } from '#modules/billing/recharge-service';
 import { listPaipanRegistry } from '#modules/chat/paipan-registry';
-import { getWebChatRuntimeId } from '#modules/chat/web-chat-runtime';
 import {
   isValidMainlandChinaPhone,
   normalizePhoneNumber,
 } from '#modules/user/phone';
 import type { User, UserRole } from '#shared/types';
-import type {
-  ChatSessionDto,
-  ClientProfileDto,
-  MessageDto,
-} from '@fateclaw/contracts/chat';
+import type { ChatSessionDto, MessageDto } from '@fateclaw/contracts/chat';
 import {
   toChatSessionDto,
   toMessageDto,
 } from '#contracts-adapter/chat-contract';
-import { toClientProfileDto } from '#modules/chat/client-profile-service';
 import { fail, ok, type ServiceResult } from '#shared/service-result';
 
 export { getAdminModelKey } from '#infrastructure/repositories/config-repository';
@@ -80,16 +66,14 @@ const ADMIN_CREATE_USER_PASSWORD_MIN_LENGTH = 8;
 
 export {
   adjustUserPurchasedBalance,
-  deleteConversationLogsByAccountIds,
+  deleteTurnLogsForUser,
   deleteUser,
   getAdminGlobalStats,
   getAdminRechargePaymentConfig,
   getChatSessionsForAdmin,
-  getConversationLogById,
-  getConversationLogByRequestId,
   getConversationLogSummaries,
-  getCustomSkillForAdmin,
-  getCustomSkillsForAdmin,
+  getSiteSkill,
+  listSiteSkills,
   getMessagesForAdmin,
   getBalanceGrantsByUserId,
   getSystemConfigOverview,
@@ -97,11 +81,8 @@ export {
   getUserById,
   getWalletTransactionsByUserId,
   grantBonusBalance,
-  listBillingRequestReservations,
-  listBillingRequestReservationsPageForAdmin,
   listRechargeOrdersForAdmin,
   listWalletTransactionsForAdmin,
-  reconcileStaleBillingReservations,
   setSkillGlobalEnabled,
   updateAdminRechargePaymentConfig,
 };
@@ -110,7 +91,6 @@ export async function getAdminChatSessionDetail(sessionId: string): Promise<
   ServiceResult<{
     session: ChatSessionDto;
     messages: MessageDto[];
-    client?: ClientProfileDto;
   }>
 > {
   const sessionRow = await getChatSessionByIdForAdmin(sessionId);
@@ -120,18 +100,9 @@ export async function getAdminChatSessionDetail(sessionId: string): Promise<
 
   const messageRows = await getSessionMessagesForAdmin(sessionId);
 
-  let client: ClientProfileDto | undefined;
-  if (sessionRow.client_id) {
-    const clientRow = await getClientProfileByIdForAdmin(sessionRow.client_id);
-    if (clientRow) {
-      client = toClientProfileDto(clientRow);
-    }
-  }
-
   return ok({
     session: toChatSessionDto(sessionRow),
     messages: messageRows.map(toMessageDto),
-    ...(client !== undefined ? { client } : {}),
   });
 }
 
@@ -142,7 +113,6 @@ export interface AdminUserListOptions {
 }
 
 export type AdminUserListItem = Omit<User, 'password_hash'> & {
-  account_count: number;
   usage: Awaited<ReturnType<typeof getUsageStats>>;
   monthly_tokens_used: number;
   monthly_charged_coins: number;
@@ -169,12 +139,7 @@ export async function getAdminStatusOverview(): Promise<AdminStatusStatsDto> {
 export async function deleteConversationLogsForAdminUser(
   userId: string,
 ): Promise<number> {
-  const accounts = await getAccountsByUserId(userId);
-  const accountIds = new Set<string>([getWebChatRuntimeId(userId)]);
-  for (const account of accounts) {
-    accountIds.add(account.id);
-  }
-  return deleteConversationLogsByAccountIds([...accountIds]);
+  return deleteTurnLogsForUser(userId);
 }
 
 export async function createAdminUser(input: {
@@ -263,8 +228,7 @@ export async function listAdminUsersWithStats(
     query: options.query,
   });
   const userIds = users.map((user) => user.id);
-  const [accountCounts, usageStats, monthlyBillings] = await Promise.all([
-    getAccountCountsByOwnerIds(userIds),
+  const [usageStats, monthlyBillings] = await Promise.all([
     getUsageStatsByUserIds(userIds),
     getMonthlyMeteredBillingSummariesByUserIds(userIds),
   ]);
@@ -277,7 +241,6 @@ export async function listAdminUsersWithStats(
       };
       return {
         ...safe,
-        account_count: accountCounts.get(safe.id) ?? 0,
         usage:
           usageStats.get(safe.id) ??
           ({
@@ -307,7 +270,6 @@ export async function listAdminUsersWithStats(
 
 export async function getAdminUserDetail(userId: string): Promise<{
   user: AdminUserListItem;
-  accounts: Array<Record<string, unknown>>;
   usage: Awaited<ReturnType<typeof getUsageStats>>;
 } | null> {
   const user = await getUserById(userId);
@@ -316,8 +278,7 @@ export async function getAdminUserDetail(userId: string): Promise<{
   }
 
   const { password_hash: _passwordHash, ...safe } = user;
-  const [accounts, usage, monthlyBilling] = await Promise.all([
-    getAccountsByUserId(userId),
+  const [usage, monthlyBilling] = await Promise.all([
     getUsageStats(userId),
     getMonthlyMeteredBillingSummary(userId),
   ]);
@@ -325,13 +286,11 @@ export async function getAdminUserDetail(userId: string): Promise<{
   return {
     user: {
       ...safe,
-      account_count: accounts.length,
       usage,
       monthly_tokens_used: monthlyBilling.usedTokens,
       monthly_charged_coins: monthlyBilling.chargedCoins,
       available_coins: calculateAvailableSpendableCoins(safe),
     },
-    accounts: accounts.map(({ bot_token: _botToken, ...rest }) => rest),
     usage,
   };
 }

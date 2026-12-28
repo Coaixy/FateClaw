@@ -1,23 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createPiCustomTools } from '#agent/pi-runtime/tools';
-import { createRequestScope } from '#agent/request-scope';
 
 function setup(paipan = vi.fn()) {
-  const recordExecution = vi.fn();
   const tools = createPiCustomTools({
-    requestScope: createRequestScope(),
-    accountId: 'web:synthetic-user',
     soulStore: { read: vi.fn(), canEdit: vi.fn(), update: vi.fn() },
-    recordExecution,
     paipan,
   });
-  return { tools, paipan, recordExecution };
+  return { tools, paipan };
 }
 
 describe('conversation paipan tool', () => {
   it('discovers authorized parameters and makes a newly saved board readable in the same turn', async () => {
-    const { tools, paipan, recordExecution } = setup();
+    const { tools, paipan } = setup();
     const create = tools.find((tool) => tool.name === 'create_paipan');
     const read = tools.find((tool) => tool.name === 'get_session_board');
     expect(create).toBeDefined();
@@ -41,7 +36,7 @@ describe('conversation paipan tool', () => {
     expect(discovery.details).toMatchObject({ isError: false, catalog });
 
     const board = {
-      sourceMessageId: 'saved-board',
+      versionId: 'saved-board',
       source: 'official_paipan',
       skill: 'jingzhan-paipan',
       artifactTitle: '经占排盘',
@@ -63,7 +58,7 @@ describe('conversation paipan tool', () => {
     );
     expect(created.details).toMatchObject({
       isError: false,
-      board: { sourceMessageId: 'saved-board', promptText: '本卦：乾为天' },
+      board: { versionId: 'saved-board', promptText: '本卦：乾为天' },
       interpretationGuidance: expect.stringContaining('与六爻纳甲分属不同方法'),
     });
     expect(paipan).toHaveBeenLastCalledWith(
@@ -78,7 +73,7 @@ describe('conversation paipan tool', () => {
 
     const detail = await read!.execute(
       'read-1',
-      { mode: 'detail', sourceMessageId: 'saved-board' },
+      { mode: 'detail', versionId: 'saved-board' },
       undefined,
       undefined,
       undefined as never,
@@ -88,10 +83,6 @@ describe('conversation paipan tool', () => {
       total: 1,
       board: { promptText: '本卦：乾为天', isCurrent: true },
     });
-    expect(
-      recordExecution.mock.calls.some(([record]) => record.skillContextEntry),
-    ).toBe(false);
-
     await create!.execute(
       'create-1',
       {

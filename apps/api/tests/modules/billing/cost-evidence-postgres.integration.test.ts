@@ -34,7 +34,7 @@ isolatedDatabase('independent supplier reconciliation', (db) => {
     status = 'unknown',
   ) =>
     db().query(
-      `INSERT INTO provider_usage
+      `INSERT INTO model_calls
    (id,model_id,purpose,usage_known,input_tokens,output_tokens,model_revision,attempt_status,created_at)
    VALUES($1,'node','chat',false,0,0,$2,$3,$4)`,
       [id, revision, status, date],
@@ -84,7 +84,7 @@ isolatedDatabase('independent supplier reconciliation', (db) => {
     ).toBeNull();
     expect(
       (
-        await db().query('SELECT input_rate FROM provider_usage WHERE id=$1', [
+        await db().query('SELECT input_rate FROM model_calls WHERE id=$1', [
           'a',
         ])
       ).rows[0].input_rate,
@@ -121,7 +121,7 @@ isolatedDatabase('independent supplier reconciliation', (db) => {
       ).rows[0].cost,
     ).toBe(1);
     expect(
-      (await db().query("SELECT usage_known FROM provider_usage WHERE id='a'"))
+      (await db().query("SELECT usage_known FROM model_calls WHERE id='a'"))
         .rows[0].usage_known,
     ).toBe(false);
     expect(

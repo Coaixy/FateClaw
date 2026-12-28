@@ -47,7 +47,6 @@ vi.mock('next/navigation', () => {
 const timestamp = '2026-10-17T00:00:00.000Z';
 const sessions: ChatSession[] = ['A', 'B', 'created'].map((id) => ({
   id,
-  account_id: 'synthetic-account',
   title: id,
   created_at: timestamp,
   updated_at: timestamp,
@@ -71,13 +70,9 @@ function message(
 ): Message {
   return {
     id,
-    account_id: 'synthetic-account',
-    sender: bot ? 'assistant' : 'user',
-    sender_name: '',
     content: id,
     timestamp,
-    is_from_me: bot,
-    is_bot_message: bot,
+    role: bot ? 'assistant' : 'user',
     ...(kind ? { metadata: { kind, request_id: requestId } } : {}),
   };
 }
@@ -315,9 +310,8 @@ describe('chat lifecycle', () => {
       },
     };
     const reading = {
-      format: 'ink-v1' as const,
       userMessageId: user.id,
-      boardMessageId: board.id,
+      chartVersionIds: [board.id],
     };
     vi.mocked(chatSessionsApi.messages).mockResolvedValue(
       history([user], requestId),
@@ -627,13 +621,13 @@ describe('chat lifecycle', () => {
     });
     const board = {
       ...message('saved-board', true, 'board_result', 'request-1'),
-      tool_context: JSON.stringify([
+      artifacts: [
         {
           skill: 'bazi-paipan',
           output: '合成盘面',
           artifactData: { synthetic: true },
         },
-      ]),
+      ],
     };
     vi.mocked(chatSessionsApi.messages).mockResolvedValue(
       history([user, board], 'request-1'),
@@ -648,8 +642,8 @@ describe('chat lifecycle', () => {
     );
     expect(
       latest.chat.messages.find((entry) => entry.id === 'saved-board')
-        ?.tool_context,
-    ).toBe(board.tool_context);
+        ?.artifacts,
+    ).toBe(board.artifacts);
     expect(latest.chat.run.phase).toBe('running');
     expect(latest.chat.sending).toBe(true);
   });
@@ -829,7 +823,7 @@ describe('chat lifecycle', () => {
     await act(async () => latest.draft.setInput('Original first message'));
     let sent!: Promise<boolean>;
     await act(async () => {
-      sent = latest.sendDraft({ selectedBoardMessageId: 'board-1' });
+      sent = latest.sendDraft({ selectedVersionId: 'board-1' });
     });
     await act(async () => latest.draft.setInput('Next question'));
     await act(async () => creation.resolve(sessions[2]));
@@ -851,7 +845,7 @@ describe('chat lifecycle', () => {
     expect(vi.mocked(chatSessionsApi.send).mock.calls[0].slice(0, 3)).toEqual([
       'created',
       'Original first message',
-      { selectedBoardMessageId: 'board-1' },
+      { selectedVersionId: 'board-1' },
     ]);
     expect(latest.draft.input).toBe('Next question');
   });
@@ -1013,7 +1007,7 @@ describe('chat lifecycle', () => {
     expect(latest.chat.run.phase).toBe('syncing');
     expect(latest.chat.sending).toBe(true);
     expect(
-      latest.chat.messages.filter((entry) => !entry.is_bot_message).at(-1),
+      latest.chat.messages.filter((entry) => entry.role === 'user').at(-1),
     ).toMatchObject({ content: 'New uncertain message' });
   });
 
@@ -1037,10 +1031,10 @@ describe('chat lifecycle', () => {
     });
     expect(latest.chat.run.phase).toBe('syncing');
     const optimistic = latest.chat.messages.find(
-      (entry) => !entry.is_bot_message,
+      (entry) => entry.role === 'user',
     );
     expect(optimistic?.content).toBe(pastedBoard.question);
-    expect(optimistic?.tool_context).toContain(pastedBoard.content);
+    expect(optimistic?.artifacts?.[0].output).toContain(pastedBoard.content);
     expect(optimistic?.metadata?.kind).toBe('user_pasted_board');
     vi.mocked(chatSessionsApi.messages).mockResolvedValue(
       history([

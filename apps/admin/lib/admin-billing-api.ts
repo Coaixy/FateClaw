@@ -3,10 +3,8 @@ import type {
   AdminRechargeOrderStatus,
   AdminRechargePayType,
   AdminRechargeOrdersResponse,
-  AdminBillingHoldState,
   AdminBillingChargeState,
-  AdminBillingReservationsResponse,
-  AdminBillingReconcileResult,
+  AdminTurnChargesResponse,
   AdminWalletTransactionsResponse,
   AdminRechargePaymentConfig,
   AdminRechargePaymentConfigUpdate,
@@ -47,33 +45,22 @@ export const adminBillingApi = {
       `/api/admin/billing/wallet-transactions${query ? `?${query}` : ''}`,
     );
   },
-  billingReservations: (opts?: {
+  billingCharges: (opts?: {
     user_id?: string;
-    hold_state?: AdminBillingHoldState;
     charge_state?: AdminBillingChargeState;
     limit?: number;
     offset?: number;
   }) => {
     const params = new URLSearchParams();
-    params.set('include_total', 'true');
     if (opts?.user_id) params.set('user_id', opts.user_id);
-    if (opts?.hold_state) params.set('hold_state', opts.hold_state);
     if (opts?.charge_state) params.set('charge_state', opts.charge_state);
     if (opts?.limit) params.set('limit', String(opts.limit));
     if (opts?.offset) params.set('offset', String(opts.offset));
     const query = params.toString();
-    return adminRequest<AdminBillingReservationsResponse>(
-      `/api/admin/billing/reservations${query ? `?${query}` : ''}`,
+    return adminRequest<AdminTurnChargesResponse>(
+      `/api/admin/billing/charges${query ? `?${query}` : ''}`,
     );
   },
-  reconcileBillingReservations: (data?: {
-    stale_ms?: number;
-    limit?: number;
-  }) =>
-    adminRequest<AdminBillingReconcileResult>('/api/admin/billing/reconcile', {
-      method: 'POST',
-      body: data ? JSON.stringify(data) : undefined,
-    }),
   rechargeConfig: () =>
     adminRequest<AdminRechargePaymentConfig>('/api/admin/recharge-config', {
       cache: 'no-store',

@@ -2,7 +2,7 @@
 
 import { PaipanForm } from '../shared/paipan-form';
 import type { PaipanFlowProps } from '../types';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 const QIMEN_RANDOM_SHICHEN_START_HOURS = [
   23, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21,

@@ -9,7 +9,7 @@ import {
   useChatSessions,
 } from '@/features/chat/hooks/use-chat-sessions';
 import { buildLoginHref } from '@/lib/auth-redirect';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { LetFateFrame } from './ai-chat/letfate-frame';
 import { Sidebar } from './sidebar';
 import { TopBar } from './top-bar';

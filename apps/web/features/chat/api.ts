@@ -39,10 +39,13 @@ export type ChatInputKind = ChatInputKindDto;
 export type UserPastedBoardInput = UserPastedBoardInputDto;
 
 type NormalChatSessionSendOptions = {
-  comparisonBoardMessageId?: string;
+  chartMode?: import('@fateclaw/contracts/chat').ChartMode;
+  memoryAction?: import('@fateclaw/contracts/chat').MemoryPermission;
+  newChartPair?: [string, string];
+  comparisonVersionId?: string;
   skipMemory?: boolean;
   maxChargeCoins?: number;
-  selectedBoardMessageId?: string;
+  selectedVersionId?: string;
   inputKind?: 'normal';
   interactiveAnswer?: boolean;
   questionId?: string;
@@ -53,7 +56,6 @@ type NormalChatSessionSendOptions = {
 type UserPastedBoardChatSessionSendOptions = {
   skipMemory?: boolean;
   maxChargeCoins?: number;
-  selectedBoardMessageId?: string;
   inputKind: 'user_pasted_board';
   pastedBoard: UserPastedBoardInput;
 };
@@ -72,7 +74,6 @@ export type {
 } from '@fateclaw/contracts/chat';
 
 export type { SkillContextEntryDto as SkillContextEntry } from '@fateclaw/contracts/chat';
-export { parseToolContext } from './utils/tool-context';
 
 export function buildChatSessionStreamUrl(sessionId: string, ticket: string) {
   const base = getApiBase();
@@ -129,24 +130,18 @@ export async function findReceipt(
     return (error as { status?: number })?.status === 404 ? null : undefined;
   }
 }
-const bookmarkPath = (session: string, id: string) =>
-  '/api/chat-sessions/s/' +
-  encodeURIComponent(session) +
-  '/boards/' +
-  encodeURIComponent(id) +
-  '/bookmark';
+const bookmarkPath = (id: string) =>
+  '/api/chat-sessions/boards/' + encodeURIComponent(id) + '/bookmark';
 export const chatSessionsApi = {
-  bookmark: (session: string, id: string, signal?: AbortSignal) =>
-    requestJson<{ bookmark: ChartBookmarkDto | null }>(
-      bookmarkPath(session, id),
-      { signal },
-    ),
+  bookmark: (id: string, signal?: AbortSignal) =>
+    requestJson<{ bookmark: ChartBookmarkDto | null }>(bookmarkPath(id), {
+      signal,
+    }),
   changeBookmark: (
-    session: string,
     id: string,
     change: ChartBookmarkDto | { revision: number; remove: true },
   ) =>
-    requestJson<SuccessResponse>(bookmarkPath(session, id), {
+    requestJson<SuccessResponse>(bookmarkPath(id), {
       method: 'PUT',
       body: JSON.stringify(change),
     }),
@@ -170,10 +165,6 @@ export const chatSessionsApi = {
       signal: options.signal,
       timeoutMs: 15_000,
     }),
-  byClient: (clientId: string) =>
-    requestJson<ChatSession[]>(
-      `/api/chat-sessions/by-client/${encodeURIComponent(clientId)}`,
-    ),
   create: async (title?: string, temporary = false) => {
     const submissionId = globalThis.crypto?.randomUUID?.();
     const token = getAuthTokenSnapshot();
@@ -273,16 +264,19 @@ export const chatSessionsApi = {
         timeoutMs: 15_000,
       },
     ),
-  board: (sessionId: string, messageId: string) =>
+  board: (versionId: string, sessionId?: string) =>
     requestJson<OriginalBoardDto>(
-      `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/boards/${encodeURIComponent(messageId)}`,
+      `/api/chat-sessions/boards/${encodeURIComponent(versionId)}${sessionId ? '?session_id=' + encodeURIComponent(sessionId) : ''}`,
     ),
 
-  boards: (sessionId: string) =>
-    requestJson<SessionBoardListResponseDto>(
-      `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/boards`,
-      { timeoutMs: 15_000 },
-    ),
+  boards: (sessionId: string, signal?: AbortSignal, versions?: string[]) => {
+    const params = new URLSearchParams();
+    for (const id of versions ?? []) params.append('version', id);
+    return requestJson<SessionBoardListResponseDto>(
+      `/api/chat-sessions/s/${encodeURIComponent(sessionId)}/boards${params.size ? '?' + params.toString() : ''}`,
+      { timeoutMs: 15_000, signal },
+    );
+  },
   messages: (
     sessionId: string,
     limit = 50,
@@ -300,8 +294,7 @@ export const chatSessionsApi = {
     requestOptions?: ChatSessionRequestOptions,
   ) => {
     let body: ChatSessionSendRequestDto;
-    const skipMemory =
-      sessionId.startsWith('session-temp-') || options?.skipMemory;
+    const skipMemory = options?.skipMemory;
 
     if (options?.inputKind === 'user_pasted_board') {
       const pastedBoard = options.pastedBoard;
@@ -309,10 +302,8 @@ export const chatSessionsApi = {
         throw new Error('pastedBoard is required for user_pasted_board input');
       }
       body = {
-        content,
         skip_memory: skipMemory,
         max_charge_coins: options?.maxChargeCoins,
-        selected_board_message_id: options.selectedBoardMessageId,
         input_kind: 'user_pasted_board',
         pasted_board: pastedBoard,
       };
@@ -321,8 +312,11 @@ export const chatSessionsApi = {
         content,
         skip_memory: skipMemory,
         max_charge_coins: options?.maxChargeCoins,
-        selected_board_message_id: options?.selectedBoardMessageId,
-        comparison_board_message_id: options?.comparisonBoardMessageId,
+        chart_mode: options?.chartMode,
+        memory_action: options?.memoryAction,
+        new_chart_pair: options?.newChartPair,
+        selected_version_id: options?.selectedVersionId,
+        comparison_version_id: options?.comparisonVersionId,
         input_kind: options?.inputKind,
         interactive_answer: options?.interactiveAnswer,
         question_id: options?.questionId,

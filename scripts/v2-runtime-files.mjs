@@ -79,6 +79,11 @@ export function runtimeFiles(name) {
             ),
           );
         }
+        if (
+          name === 'agent-runtime' &&
+          ['pg', 'ioredis', 'redis'].includes(path)
+        )
+          throw new Error('Agent must use the turn host: ' + path);
         if (path === '@earendil-works/pi-coding-agent')
           throw new Error('Editor SDK on request path');
       }

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { IssueDetailDto } from '@fateclaw/contracts';
 import { Button, Input, TextArea } from '@fateclaw/chat-ui/ui';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { AppShell } from '@/components/app-shell';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { issuesApi } from '@/features/issues/api';

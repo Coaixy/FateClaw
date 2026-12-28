@@ -4,7 +4,7 @@ import { Button, Input } from '@fateclaw/chat-ui/ui';
 import { chatSessionsApi } from '@/features/chat/api';
 import type { ChartBookmarkDto } from '@fateclaw/contracts/chat';
 
-export function Bookmark({ session, id }: { session: string; id: string }) {
+export function Bookmark({ id }: { id: string }) {
   const [saved, setSaved] = useState<ChartBookmarkDto | null>();
   const [tags, setTags] = useState('');
   const [note, setNote] = useState('');
@@ -15,7 +15,7 @@ export function Bookmark({ session, id }: { session: string; id: string }) {
     const controller = new AbortController();
     setError('');
     void chatSessionsApi
-      .bookmark(session, id, controller.signal)
+      .bookmark(id, controller.signal)
       .then(({ bookmark }) => {
         if (controller.signal.aborted) return;
         setSaved(bookmark);
@@ -26,7 +26,7 @@ export function Bookmark({ session, id }: { session: string; id: string }) {
         if (!controller.signal.aborted) setError('未能加载收藏');
       });
     return () => controller.abort();
-  }, [id, session, version]);
+  }, [id, version]);
   async function save(remove = false) {
     if (busy || saved === undefined) return;
     const values = [
@@ -46,7 +46,6 @@ export function Bookmark({ session, id }: { session: string; id: string }) {
     const revision = saved?.revision ?? 0;
     try {
       await chatSessionsApi.changeBookmark(
-        session,
         id,
         remove ? { remove: true, revision } : { tags: values, note, revision },
       );

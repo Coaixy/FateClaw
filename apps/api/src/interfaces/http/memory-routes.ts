@@ -25,11 +25,6 @@ import {
   startMemoryBackfill,
 } from '#modules/memory/jobs';
 import {
-  listMemoryScopes,
-  memoryScopeBindingSchema,
-  updateMemoryScopeBinding,
-} from '#modules/memory/scope-management';
-import {
   listMemorySessions,
   memorySessionSettingsSchema,
   updateMemorySessionSettings,
@@ -49,7 +44,6 @@ const content = z.string().trim().min(1).max(MAX_MEMORY_CONTENT_CHARS);
 const filters = z.strictObject({
   q: z.string().trim().max(MAX_MEMORY_QUERY_CHARS).optional(),
   subject_id: identifier.optional(),
-  scope_id: identifier.optional(),
   status: z
     .enum(['active', 'superseded', 'disputed', 'forgotten', 'all'])
     .optional(),
@@ -74,13 +68,6 @@ const backfill = z
       .max(1000)
       .refine((ids) => new Set(ids).size === ids.length)
       .optional(),
-    scope_ids: z
-      .array(identifier.max(200))
-      .min(1)
-      .max(1000)
-      .refine((ids) => new Set(ids).size === ids.length)
-      .optional(),
-    client_id: identifier.max(200).optional(),
     from: date.optional(),
     to: date.optional(),
   })
@@ -142,7 +129,6 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
     return listMemory(request.user.userId, {
       q: query.q,
       subjectId: query.subject_id,
-      ...(query.scope_id ? { scopeId: query.scope_id } : {}),
       status: query.status,
       kind: query.kind,
       cursor: query.cursor,
@@ -155,10 +141,6 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
   app.get('/settings', async (request) => {
     empty.parse(request.query);
     return getMemorySettings(request.user.userId);
-  });
-  app.get('/scopes', async (request) => {
-    empty.parse(request.query);
-    return listMemoryScopes(request.user.userId);
   });
   app.get('/sessions', async (request) => {
     const query = z
@@ -175,14 +157,6 @@ export async function memoryRoutes(app: FastifyInstance): Promise<void> {
       request.user.userId,
       params.parse(request.params).id,
       memorySessionSettingsSchema.parse(request.body),
-    );
-  });
-  app.patch('/scopes/:id/binding', async (request) => {
-    empty.parse(request.query);
-    return updateMemoryScopeBinding(
-      request.user.userId,
-      params.parse(request.params).id,
-      memoryScopeBindingSchema.parse(request.body),
     );
   });
   app.patch('/settings', async (request) => {

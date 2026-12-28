@@ -2,23 +2,20 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowLeft, BookOpen, FolderClock } from 'lucide-react';
-import { admin, type AdminCustomSkill } from '@/lib/admin-api';
+import { ArrowLeft, BookOpen } from 'lucide-react';
+import { admin, type AdminSiteSkill } from '@/lib/admin-api';
 import { useToast } from '@/lib/use-toast';
 import { SkillOperations } from '@/components/skills/skill-operations';
 import { SkillDraftEditor } from '@/components/skills/skill-draft-editor';
 import { SkillReleaseControl } from '@/components/skills/skill-release-control';
-import { SkillFileBrowser } from '@/components/skills/skill-file-browser';
 import { PageHeading } from '@/components/ui/workspace';
 import { AdminAlert, AdminLoadingState } from '@/components/ui/admin-states';
-import { formatSkillDate, SKILL_STORAGE_META } from '@/lib/skill-storage';
 
 function SkillDocument() {
   const params = useSearchParams();
   const id = params.get('id');
-  const [skill, setSkill] = useState<AdminCustomSkill>();
+  const [skill, setSkill] = useState<AdminSiteSkill>();
   const [error, setError] = useState('');
-  const [copy, setCopy] = useState(false);
   const [editor, setEditor] = useState({ busy: false, dirty: false });
   const [deleted, setDeleted] = useState(false);
   useEffect(() => {
@@ -29,7 +26,7 @@ function SkillDocument() {
     if (!id) return;
     let active = true;
     admin
-      .customSkill(id)
+      .siteSkill(id)
       .then((row) => {
         if (active) setSkill(row);
       })
@@ -42,10 +39,9 @@ function SkillDocument() {
     };
   }, [id]);
   if (deleted) return <AdminLoadingState label="已移到回收站" />;
-  const original = !!skill?.user_id;
   const pending =
     skill?.released_revision_id &&
-    skill.storage.current_revision_id !== skill.released_revision_id;
+    skill.current_revision_id !== skill.released_revision_id;
   return (
     <div className="desk-stack">
       <a className="desk-button w-fit" href="/skills/#reading">
@@ -53,7 +49,7 @@ function SkillDocument() {
         解读技能
       </a>
       <PageHeading
-        title={!id ? '新建解读技能' : original ? '历史技能' : '编辑解读技能'}
+        title={!id ? '新建解读技能' : '编辑解读技能'}
         icon={BookOpen}
       >
         {skill && (
@@ -83,56 +79,26 @@ function SkillDocument() {
         <>
           {skill && (
             <SkillOperations
-              key={skill.id + skill.storage.current_revision_id}
+              key={skill.id + skill.current_revision_id}
               dirty={editor.dirty || editor.busy}
               skill={skill}
               onChanged={setSkill}
             />
           )}
-          {original && skill && (
-            <section className="desk-panel agent-row">
-              <i className="agent-stamp">
-                <FolderClock />
-              </i>
-              <div className="agent-copy">
-                <h3>{skill.skill_name}</h3>
-                <p>
-                  原件 {skill.id.slice(0, 8)} ·{' '}
-                  {formatSkillDate(skill.updated_at)}。另存后可独立编辑和启用。
-                </p>
-              </div>
-              {!copy && skill.files.length > 0 && (
-                <button className="desk-button" onClick={() => setCopy(true)}>
-                  编辑副本
-                </button>
-              )}
-            </section>
-          )}
-          {skill && !skill.files.length ? (
-            <AdminAlert tone="warning">
-              {SKILL_STORAGE_META[skill.storage.state].description}
-            </AdminAlert>
-          ) : original && !copy && skill ? (
-            <SkillFileBrowser
-              files={skill.files}
-              revisionId={skill.storage.current_revision_id}
-            />
-          ) : (
-            <SkillDraftEditor
-              key={skill?.storage.current_revision_id ?? 'new'}
-              skill={skill}
-              onEditorState={setEditor}
-              onSaved={(next) => {
-                setSkill(next);
-                toast(
-                  'success',
-                  next.released_revision_id
-                    ? '已保存草稿，应用新版后生效'
-                    : '已保存草稿',
-                );
-              }}
-            />
-          )}
+          <SkillDraftEditor
+            key={skill?.current_revision_id ?? 'new'}
+            skill={skill}
+            onEditorState={setEditor}
+            onSaved={(next) => {
+              setSkill(next);
+              toast(
+                'success',
+                next.released_revision_id
+                  ? '已保存草稿，应用新版后生效'
+                  : '已保存草稿',
+              );
+            }}
+          />
         </>
       )}
     </div>

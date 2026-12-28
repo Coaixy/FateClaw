@@ -7,21 +7,16 @@ import type {
   MemoryExcerpt,
   MemoryRequestScope,
 } from '@fateclaw/contracts/memory';
-import type { AgentSessionEvent } from '@earendil-works/pi-coding-agent';
 
-import { createRequestScope } from '#agent/request-scope';
 import {
   memoryReferenceKey,
   type RequestMemoryExcerpts,
 } from '#agent/memory-client';
 import { createPiManagedMemoryTools } from '#agent/pi-runtime/tools/memory-tool';
-import { createPiEventCollector } from '#agent/pi-runtime/events';
 
 const scope: MemoryRequestScope = {
-  scopeId: 'synthetic-scope',
+  profileEnabled: true,
   ownerUserId: 'synthetic-owner',
-  actorKey: 'synthetic-actor',
-  audienceKey: 'private',
   subjectId: 'synthetic-subject',
   epoch: 1,
   learningEnabled: false,
@@ -53,11 +48,7 @@ function tools(
   memoryScope = scope,
   excerpts: RequestMemoryExcerpts = new Map(),
 ) {
-  const requestScope = createRequestScope();
-  const recordExecution = vi.fn();
   const list = createPiManagedMemoryTools({
-    requestScope,
-    recordExecution,
     memory,
     memoryScope,
     excerpts,
@@ -66,7 +57,7 @@ function tools(
     list
       .find((tool) => tool.name === name)!
       .execute(`call-${name}`, params, undefined, undefined, {} as never);
-  return { list, run, excerpts, requestScope, recordExecution };
+  return { list, run, excerpts };
 }
 
 describe('managed memory tools', () => {
@@ -122,9 +113,8 @@ describe('managed memory tools', () => {
       mode: 'read',
       hydration: {
         status: 'ready',
-        epoch: 1,
+        epoch: audience ? 2 : 1,
         contextGeneration: 1,
-        contextAudience: audience,
         tokenBudget: 2000,
         excerpts: audience
           ? [{ reference: item, text: 'OTHER_AUDIENCE', label: 'Fact' }]
@@ -251,26 +241,12 @@ describe('managed memory tools', () => {
           text: 'HOST_READ_TEXT_MUST_NOT_RETURN',
         }) as Awaited<ReturnType<MemoryCaller>>,
     );
-    const { list, requestScope, recordExecution } = tools(memory);
+    const { list } = tools(memory);
     const tool = list.find((entry) => entry.name === 'remember_memory')!;
     const params = {
       content: 'SYNTHETIC_WRITE_MUST_NOT_BE_TRACED',
       kind: 'preference',
     };
-    const publishStreamEvent = vi.fn();
-    const collector = createPiEventCollector({
-      requestScope,
-      accountId: 'web:synthetic',
-      usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-      setLastAssistantText() {},
-      publishStreamEvent,
-    });
-    collector({
-      type: 'tool_execution_start',
-      toolName: tool.name,
-      toolCallId: 'synthetic-write',
-      args: params,
-    } as AgentSessionEvent);
     const result = await tool.execute(
       'synthetic-write',
       params,
@@ -278,13 +254,6 @@ describe('managed memory tools', () => {
       undefined,
       {} as never,
     );
-    collector({
-      type: 'tool_execution_end',
-      toolName: tool.name,
-      toolCallId: 'synthetic-write',
-      result,
-      isError: false,
-    } as AgentSessionEvent);
     expect(memory).toHaveBeenCalledWith(
       {
         mode: 'remember',
@@ -294,19 +263,11 @@ describe('managed memory tools', () => {
       },
       undefined,
     );
-    expect(recordExecution.mock.calls[0][0].invocation.args).toEqual(params);
     expect(JSON.stringify(result)).toContain('synthetic-item');
     expect(JSON.stringify(result)).not.toContain(params.content);
     expect(JSON.stringify(result)).not.toContain(
       'HOST_READ_TEXT_MUST_NOT_RETURN',
     );
-    expect(JSON.stringify(requestScope.traceEvents)).not.toContain(
-      params.content,
-    );
-    expect(JSON.stringify(publishStreamEvent.mock.calls)).not.toContain(
-      params.content,
-    );
-    expect(JSON.stringify(requestScope.transcript)).toContain(params.content);
   });
 
   it('uses separate recall and explicit editing switches, requires revision 1 and exposes no identity arguments', () => {

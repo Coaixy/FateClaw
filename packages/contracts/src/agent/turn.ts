@@ -1,8 +1,8 @@
 import type {
   AgentRequestData,
   LlmRuntimeSnapshot,
-  ProgressIpcPayload,
-  ResponseIpcPayload,
+  TurnProgress,
+  TurnResult,
 } from './index.js';
 import type { MemoryCaller } from './memory.js';
 import type { PaipanCaller } from './paipan.js';
@@ -13,13 +13,21 @@ import type {
   ModelFailureKind,
 } from '../model-settings/index.js';
 
+export interface SoulStore {
+  read(): Promise<string>;
+  canEdit(): Promise<boolean>;
+  update(content: string, expectedHash: string): Promise<boolean>;
+}
+
 export interface TurnHost {
+  soul: SoulStore;
+  health: import('../model-settings/index.js').ModelPoolHealthStore;
   onPoolBusy?: () => void;
   onContextOverflow?: () => void;
   skillDocuments?: () => Promise<
     { id: string; files: { path: string; content: string }[] }[]
   >;
-  readReference?: (
+  readReference: (
     ref: import('./index.js').OfficialSkillRef,
     path: string,
     term?: string,
@@ -29,7 +37,7 @@ export interface TurnHost {
   memory: MemoryCaller;
   visualization: VisualizationCaller;
   publish: (event: ChatSessionStreamEvent) => void;
-  progress: (event: ProgressIpcPayload) => void;
+  progress: (event: TurnProgress) => void;
   beforeModel: (data: {
     node: RuntimeModelPoolNode;
     attemptId: string;
@@ -62,4 +70,4 @@ export interface TurnRequest extends AgentRequestData {
 export type RunSharedTurn = (
   turn: TurnRequest,
   host: TurnHost,
-) => Promise<ResponseIpcPayload>;
+) => Promise<TurnResult>;

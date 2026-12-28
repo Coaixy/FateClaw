@@ -1,7 +1,4 @@
-import type {
-  ResponseIpcPayload,
-  RunSharedTurn,
-} from '@fateclaw/contracts/agent';
+import type { TurnResult, RunSharedTurn } from '@fateclaw/contracts/agent';
 import pg from 'pg';
 import { DATABASE_URL } from '#infrastructure/config';
 import { logger } from '#infrastructure/logger';
@@ -44,13 +41,14 @@ export async function executeTurn(
     }
   }, 10000);
   const hooks = createHost(row, controller);
-  let answer: ResponseIpcPayload | undefined;
+  let answer: TurnResult | undefined;
   let reason: FailureReason = 'unavailable';
   try {
     const [llmRuntime, context] = await Promise.all([
       loadRuntime(row),
       loadTurnHistory(row),
     ]);
+    row.input.sessionBoardContexts = context.sessionBoardContexts;
     const input = {
       ...row.input,
       ...context,
@@ -58,7 +56,6 @@ export async function executeTurn(
       requestId: row.request_id,
       executionId: row.execution_id,
       ownerUserId: row.owner_user_id,
-      accountId: row.account_id,
       sessionId: row.session_id,
       userMessageId: row.user_message_id!,
       acceptedAtMs: row.created_at.getTime(),

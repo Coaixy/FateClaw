@@ -1,26 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_BENEFIT_POLICY } from '@fateclaw/contracts/model-settings';
 vi.mock('#modules/system/model-preflight', () => ({
   preflightModels: vi.fn(async () => ({ ok: true, checks: [] })),
 }));
-const entitlement = vi.hoisted(() => vi.fn());
-vi.mock('#modules/billing/wallet', () => ({
-  getRequestWalletSnapshot: entitlement,
-}));
-
 const db = vi.hoisted(() => ({
   getPlatformModelSettings: vi.fn(),
   getPlatformModelRuntimeSettings: vi.fn(),
   getSystemSecret: vi.fn(),
   savePlatformModelConfig: vi.fn(),
-  getUserModelSelection: vi.fn(),
-  getUserModelConfig: vi.fn(),
 }));
 vi.mock('#infrastructure/db', () => db);
 import {
   getSystemConfigOverview,
-  getUserModelSettingsOverview,
-  resolveUserLlmRuntime,
+  getPublicModelSettings,
+  requireModelRuntime,
   saveOfficialModelSettings,
 } from '#modules/system/system-config';
 import type { PlatformModelSettings } from '#infrastructure/repositories/config-repository';
@@ -31,13 +23,10 @@ const model = {
   pi_api: 'openai-responses' as const,
   display_name: 'Provider A',
   enabled: true,
-  priority: 0,
   base_url: null,
   model_name: 'gpt-4.1',
-  api_key_secret_key: 'synthetic-key-ref',
-  input_token_price_per_million_coins: 99,
-  output_token_price_per_million_coins: 99,
-  extra_json: { context_window_tokens: 256_000 },
+  auth_mode: 'openai_api_key' as const,
+  context_window_tokens: 256_000,
   created_at: '2026-01-01T00:00:00.000Z',
   updated_at: '2026-01-01T00:00:00.000Z',
 };
@@ -45,7 +34,6 @@ const settings: PlatformModelSettings = {
   pool: {
     enabled: true,
     revision: 1,
-    benefit_policy: null,
     primary_node_id: model.id,
     public_model_id: 'official-pool',
     model_key: 'official',
@@ -66,6 +54,8 @@ const settings: PlatformModelSettings = {
   ],
 };
 const update = {
+  revision: 1,
+  enabled: true,
   display_name: 'Official pool',
   thinking_level: 'low' as const,
   input_token_price_per_million_coins: 2,
@@ -83,23 +73,13 @@ const update = {
     },
   ],
 };
-const benefitSettings: PlatformModelSettings = {
-  ...settings,
-  pool: {
-    ...settings.pool,
-    enabled: false,
-    benefit_policy: DEFAULT_BENEFIT_POLICY,
-  },
-  nodes: [],
-};
 beforeEach(() => {
   vi.resetAllMocks();
-  entitlement.mockResolvedValue({ membershipActive: true });
-  db.getPlatformModelSettings.mockImplementation(async (poolKey) =>
-    structuredClone(poolKey === 'benefit' ? benefitSettings : settings),
+  db.getPlatformModelSettings.mockImplementation(async () =>
+    structuredClone(settings),
   );
-  db.getPlatformModelRuntimeSettings.mockImplementation(async (poolKey) => {
-    const result = await db.getPlatformModelSettings(poolKey);
+  db.getPlatformModelRuntimeSettings.mockImplementation(async () => {
+    const result = await db.getPlatformModelSettings();
     return {
       ...result,
       nodes: result.nodes.map((node: object) => ({
@@ -112,20 +92,13 @@ beforeEach(() => {
 });
 
 describe('official model pool', () => {
-  it.each([true, false])(
-    'uses one configured price with no allowance or markup, previous membership=%s',
-    async (member) => {
-      entitlement.mockResolvedValue({ membershipActive: member });
-      const overview = await getUserModelSettingsOverview('user');
-      expect(overview.preferred_pool).toBeUndefined();
-      expect(overview.benefit).toBeUndefined();
-      expect(overview.model).toMatchObject({
-        input_token_price_per_million_coins: 2,
-        output_token_price_per_million_coins: 8,
-      });
-      expect(entitlement).not.toHaveBeenCalled();
-    },
-  );
+  it('uses the common price in the user overview', async () => {
+    const overview = await getPublicModelSettings();
+    expect(overview.model).toMatchObject({
+      input_token_price_per_million_coins: 2,
+      output_token_price_per_million_coins: 8,
+    });
+  });
   it('captures different providers together with independent capacities, prices and thinking level', async () => {
     db.getPlatformModelSettings.mockResolvedValue({
       ...settings,
@@ -141,15 +114,14 @@ describe('official model pool', () => {
             model_key: 'provider-b',
             pi_api: 'anthropic-messages',
             model_name: 'synthetic-claude',
-            extra_json: { context_window_tokens: 32_000 },
+            auth_mode: 'anthropic_api_key',
+            context_window_tokens: 32_000,
           },
         },
       ],
     });
-    const runtime = await resolveUserLlmRuntime('user');
+    const runtime = await requireModelRuntime();
     expect(runtime).toMatchObject({
-      source: 'official',
-      billingMode: 'metered',
       modelConfigId: 'official-pool',
       thinkingLevel: 'high',
       contextWindowTokens: 256_000,
@@ -175,12 +147,10 @@ describe('official model pool', () => {
     });
     expect(runtime.maxOutputTokens).toBeLessThan(runtime.contextWindowTokens);
     expect(db.getSystemSecret).not.toHaveBeenCalled();
-    expect(db.getUserModelSelection).not.toHaveBeenCalled();
-    expect(db.getUserModelConfig).not.toHaveBeenCalled();
   });
 
   it('publishes a single stable pool alias and hides node connections and credentials', async () => {
-    const overview = await getUserModelSettingsOverview('user');
+    const overview = await getPublicModelSettings();
     expect(overview.model).toMatchObject({
       model_name: 'official',
       input_token_price_per_million_coins: 2,
@@ -209,7 +179,7 @@ describe('official model pool', () => {
             ...model,
             id: 'disabled',
             enabled: false,
-            extra_json: { context_window_tokens: 8192 },
+            context_window_tokens: 8192,
           },
         },
         {
@@ -218,25 +188,21 @@ describe('official model pool', () => {
           model: {
             ...model,
             id: 'unconfigured',
-            extra_json: { context_window_tokens: 8192 },
+            context_window_tokens: 8192,
           },
         },
       ],
     });
-    expect(await resolveUserLlmRuntime('user')).toMatchObject({
+    expect(await requireModelRuntime()).toMatchObject({
       contextWindowTokens: 256_000,
       poolNodes: [{ modelConfigId: 'node-a' }],
     });
   });
 
   it('fails explicitly when no configured node can run', async () => {
-    db.getPlatformModelSettings.mockImplementation(async (poolKey) =>
-      poolKey === 'benefit' ? benefitSettings : { ...settings, nodes: [] },
-    );
-    await expect(resolveUserLlmRuntime('user')).rejects.toThrow(
-      '对话服务暂不可用',
-    );
-    expect(await getUserModelSettingsOverview()).toMatchObject({ model: null });
+    db.getPlatformModelSettings.mockResolvedValue({ ...settings, nodes: [] });
+    await expect(requireModelRuntime()).rejects.toThrow('对话服务暂不可用');
+    expect(await getPublicModelSettings()).toMatchObject({ model: null });
     expect(await getSystemConfigOverview()).toMatchObject({
       model: { has_secret: false },
       nodes: [],
@@ -278,12 +244,12 @@ describe('official model pool', () => {
           model: {
             ...model,
             pi_api: 'anthropic-messages',
-            extra_json: { auth_mode: 'claude_code_oauth_token' },
+            auth_mode: 'claude_code_oauth_token',
           },
         },
       ],
     });
-    expect(await resolveUserLlmRuntime('user')).toMatchObject({
+    expect(await requireModelRuntime()).toMatchObject({
       poolNodes: [{ authMode: 'claude_code_oauth_token' }],
     });
   });
@@ -303,9 +269,8 @@ describe('pool updates', () => {
       actor: 'manager',
     });
     expect(db.savePlatformModelConfig).toHaveBeenCalledWith({
-      poolKey: 'official',
-      revision: undefined,
-      enabled: undefined,
+      revision: 1,
+      enabled: true,
       displayName: 'Official pool',
       thinkingLevel: 'low',
       inputTokenPricePerMillionCoins: 2,

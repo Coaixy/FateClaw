@@ -11,27 +11,19 @@ import {
 } from '#infrastructure/repositories/platform-skills-repository';
 import type { FastifyInstance } from 'fastify';
 import {
-  getCustomSkillForAdmin,
-  getCustomSkillsForAdmin,
+  getSiteSkill,
+  listSiteSkills,
   hasOfficialSkill,
   listAdminGlobalSkills,
   setSkillGlobalEnabled,
 } from '#modules/admin/admin-service';
 export async function adminSkillsRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/skills/custom', async (request) => {
-    const query = request.query as {
-      user_id?: string;
-    };
-    return getCustomSkillsForAdmin({
-      userId: query.user_id,
-    });
-  });
-
+  app.get('/skills/site', async () => listSiteSkills());
   app.get<{ Params: { id: string } }>(
-    '/skills/custom/:id',
+    '/skills/site/:id',
     async (request, reply) => {
       const { id } = request.params;
-      const skill = await getCustomSkillForAdmin(id);
+      const skill = await getSiteSkill(id);
       if (!skill) {
         return reply.code(404).send({ error: '技能不存在' });
       }
@@ -39,14 +31,12 @@ export async function adminSkillsRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get('/skills/trash', async () =>
-    getCustomSkillsForAdmin({ trashed: true }),
-  );
+  app.get('/skills/trash', async () => listSiteSkills({ trashed: true }));
   const deleteSchema = z.strictObject({
     revision_id: z.string().min(1).nullable(),
   });
   app.delete<{ Params: { id: string } }>(
-    '/skills/custom/:id',
+    '/skills/site/:id',
     async (request, reply) => {
       const body = deleteSchema.safeParse(request.body);
       if (!body.success)
@@ -63,7 +53,7 @@ export async function adminSkillsRoutes(app: FastifyInstance): Promise<void> {
     },
   );
   app.post<{ Params: { id: string } }>(
-    '/skills/custom/:id/restore',
+    '/skills/site/:id/restore',
     async (request, reply) => {
       const result = await restorePlatformSkill(request.params.id);
       if (result === 'missing')
@@ -102,13 +92,13 @@ export async function adminSkillsRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send({ error: '请输入有效的技能文件。' });
       try {
         const id = await saveSiteSkillDraft({ ...body.data, files });
-        return await getCustomSkillForAdmin(id);
+        return await getSiteSkill(id);
       } catch (error) {
         if (error instanceof SkillContentValidationError)
           return reply.code(400).send({ error: error.message });
         if (error instanceof SkillRevisionConflictError)
           return reply.code(409).send({
-            error: '无法更新该版本，请刷新后核对。历史技能可另存为站点副本。',
+            error: '版本已变化，请刷新后核对。',
           });
         throw error;
       }
@@ -116,7 +106,7 @@ export async function adminSkillsRoutes(app: FastifyInstance): Promise<void> {
   );
 
   app.put<{ Params: { id: string }; Body: { revision_id?: unknown } }>(
-    '/skills/custom/:id/release',
+    '/skills/site/:id/release',
     async (request, reply) => {
       if (request.adminPrincipal?.role !== 'owner')
         return reply.code(403).send({ error: '仅站点所有者可发布技能' });
@@ -133,11 +123,7 @@ export async function adminSkillsRoutes(app: FastifyInstance): Promise<void> {
         return reply
           .code(409)
           .send({ error: '该版本尚未入库或已更新，请刷新后重新核对。' });
-      if (result === 'duplicate')
-        return reply
-          .code(409)
-          .send({ error: '已有同目录名的技能在使用，请先停用旧技能。' });
-      const updated = await getCustomSkillForAdmin(request.params.id);
+      const updated = await getSiteSkill(request.params.id);
       if (!updated) return reply.code(404).send({ error: '技能不存在' });
       return updated;
     },

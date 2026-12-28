@@ -5,14 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   mockCommitDirectPaipanForOwnedUser,
   mockGetUserById,
-  mockListDirectPaipanCatalogForOwnedUser,
   mockPreviewDirectPaipanForOwnedUser,
   mockReverseGanzhiForPaipan,
   mockFixedWindowRateLimit,
 } = vi.hoisted(() => ({
   mockCommitDirectPaipanForOwnedUser: vi.fn(),
   mockGetUserById: vi.fn(),
-  mockListDirectPaipanCatalogForOwnedUser: vi.fn(),
   mockPreviewDirectPaipanForOwnedUser: vi.fn(),
   mockReverseGanzhiForPaipan: vi.fn(),
   mockFixedWindowRateLimit: vi.fn(),
@@ -28,7 +26,6 @@ vi.mock('#infrastructure/db', () => ({
 
 vi.mock('#modules/chat/paipan-service', () => ({
   commitDirectPaipanForOwnedUser: mockCommitDirectPaipanForOwnedUser,
-  listDirectPaipanCatalogForOwnedUser: mockListDirectPaipanCatalogForOwnedUser,
   previewDirectPaipanForOwnedUser: mockPreviewDirectPaipanForOwnedUser,
 }));
 
@@ -47,10 +44,7 @@ describe('paipanRoutes', () => {
       allowed: true,
       retryAfterSec: 0,
     });
-    mockListDirectPaipanCatalogForOwnedUser.mockResolvedValue({
-      ok: true,
-      data: [],
-    });
+
     mockGetUserById.mockResolvedValue({
       id: 'user-1',
       auth_token_version: 2,

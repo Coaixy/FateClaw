@@ -41,7 +41,7 @@ isolatedDatabase('isolated model configuration preflight', (db) => {
     expect(result.checks[3].nodes[0].fits).toBe(false);
     expect(result.checks[3].retained).toBe(24);
     expect(JSON.stringify(result)).not.toMatch(/test-do-not-copy|127.0.0.1/);
-    expect((await db().query('SELECT * FROM provider_usage')).rowCount).toBe(0);
+    expect((await db().query('SELECT * FROM model_calls')).rowCount).toBe(0);
   });
   it('uses built-in instructions and compacts old history for constrained nodes', async () => {
     const caps = await captureCapabilities(db());
@@ -71,6 +71,7 @@ isolatedDatabase('isolated model configuration preflight', (db) => {
     await expect(
       saveOfficialModelSettings({
         revision: original.revision,
+        enabled: original.enabled,
         display_name: 'Check',
         thinking_level: 'off',
         nodes: [node(8192)],

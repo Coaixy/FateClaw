@@ -12,19 +12,19 @@ const query = z
   .strict();
 
 const history = `SELECT s.id,s.title,s.updated_at AS time FROM chat_sessions s
- WHERE s.account_id='web:'||$1 AND s.user_id=$1 AND s.deleted_at IS NULL
- AND s.id NOT LIKE 'openapi:%' AND ($2::text IS NULL OR (s.updated_at,s.id)<
-  (SELECT c.updated_at,c.id FROM chat_sessions c WHERE c.user_id=$1 AND c.account_id=s.account_id AND c.id=$2 AND c.deleted_at IS NULL))
+ WHERE s.user_id=$1 AND s.deleted_at IS NULL
+ AND ($2::text IS NULL OR (s.updated_at,s.id)<
+  (SELECT c.updated_at,c.id FROM chat_sessions c WHERE c.user_id=$1 AND c.id=$2 AND c.deleted_at IS NULL))
  ORDER BY s.updated_at DESC,s.id DESC LIMIT 31`;
-const lines = `SELECT m.id,m.content,m.timestamp AS time,m.is_bot_message AS assistant
- FROM messages m JOIN chat_sessions s ON s.id=m.session_id AND s.account_id=m.account_id AND s.user_id=m.user_id
- WHERE s.account_id='web:'||$1 AND s.user_id=$1 AND s.deleted_at IS NULL AND s.id=$3 AND s.id NOT LIKE 'openapi:%'
- AND m.deleted_at IS NULL AND (NOT m.is_bot_message OR m.metadata->>'kind' IN ('final','error','board_result'))
- AND ($2::text IS NULL OR m.session_sequence<(SELECT p.session_sequence FROM messages p WHERE p.id=$2 AND p.session_id=s.id AND p.account_id=s.account_id AND p.user_id=$1 AND p.deleted_at IS NULL))
+const lines = `SELECT m.id,m.content,m.timestamp AS time,m.role='assistant' AS assistant
+ FROM messages m JOIN chat_sessions s ON s.id=m.session_id AND s.user_id=m.user_id
+ WHERE s.user_id=$1 AND s.deleted_at IS NULL AND s.id=$3
+ AND m.deleted_at IS NULL AND (m.role='user' OR m.metadata->>'kind' IN ('final','error','board_result'))
+ AND ($2::text IS NULL OR m.session_sequence<(SELECT p.session_sequence FROM messages p WHERE p.id=$2 AND p.session_id=s.id AND p.user_id=$1 AND p.deleted_at IS NULL))
  ORDER BY m.session_sequence DESC LIMIT 31`;
 const ledger = `SELECT w.id,w.created_at AS time,w.kind,w.amount_coins AS amount,w.request_id AS request
- FROM wallet_transactions w WHERE w.user_id=$1 AND w.amount_coins<>0
- AND ($2::text IS NULL OR (w.created_at,w.id)<(SELECT t.created_at,t.id FROM wallet_transactions t WHERE t.user_id=$1 AND t.id=$2))
+ FROM wallet_transactions w WHERE w.wallet_id=(SELECT id FROM wallets WHERE user_id=$1) AND w.amount_coins<>0
+ AND ($2::text IS NULL OR (w.created_at,w.id)<(SELECT t.created_at,t.id FROM wallet_transactions t WHERE t.wallet_id=w.wallet_id AND t.id=$2))
  ORDER BY w.created_at DESC,w.id DESC LIMIT 31`;
 
 export async function recoveryRoutes(app: FastifyInstance) {

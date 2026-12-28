@@ -41,10 +41,10 @@ import {
   useSessionDay,
   type SessionDateFilter,
 } from '@/features/chat/hooks/use-session-day';
-import { useI18n } from '@/lib/i18n';
-import { useToast } from '@/lib/use-toast';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import { useToast } from '@fateclaw/chat-ui/lib/use-toast';
 import { ThemeMode, useTheme } from '@/lib/use-theme';
-import { BrandSeal } from './brand/brand-marks';
+import { BrandSeal } from '@fateclaw/chat-ui/components/brand/brand-marks';
 import { LanguageSwitcher } from './language-switcher';
 import { TopBar } from './top-bar';
 
@@ -676,7 +676,7 @@ export function Sidebar({
                               formatDate,
                             )}
                           </span>
-                          {session.share_active || session.share_token ? (
+                          {session.share_active ? (
                             <span className="inline-flex items-center gap-1 text-primary">
                               <Share2 size={10} aria-hidden="true" />
                               {t('sidebar.shared')}
@@ -685,17 +685,19 @@ export function Sidebar({
                         </p>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            shareSession(session.id);
-                          }}
-                          className="w-5 h-5 rounded flex items-center justify-center opacity-40 group-hover:opacity-60 hover:!opacity-100 text-muted hover:text-primary hover:bg-primary/10 transition-all duration-200 cursor-pointer disabled:cursor-wait disabled:opacity-40"
-                          aria-label={t('sharePoster.title')}
-                          title={t('sharePoster.title')}
-                        >
-                          <Share2 size={11} />
-                        </button>
+                        {!session.temporary && (
+                          <button
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              shareSession(session.id);
+                            }}
+                            className="w-5 h-5 rounded flex items-center justify-center opacity-40 group-hover:opacity-60 hover:!opacity-100 text-muted hover:text-primary hover:bg-primary/10 transition-all duration-200 cursor-pointer disabled:cursor-wait disabled:opacity-40"
+                            aria-label={t('sharePoster.title')}
+                            title={t('sharePoster.title')}
+                          >
+                            <Share2 size={11} />
+                          </button>
+                        )}
                         <button
                           onClick={(event) => {
                             event.stopPropagation();

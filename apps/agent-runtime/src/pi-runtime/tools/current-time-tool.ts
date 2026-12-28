@@ -6,10 +6,7 @@ import {
 import { SolarTime } from 'tyme4ts';
 import { Type, type Static } from 'typebox';
 
-import {
-  makeToolResponder,
-  type PiToolRuntimeOptions,
-} from './tool-execution.js';
+import { toolResponse } from './tool-execution.js';
 import {
   buildCalendarDetailsFromSolarTime,
   eightCharProviderSchema,
@@ -64,7 +61,7 @@ interface PiCurrentTimeDetails {
   error?: string;
 }
 
-export interface CreatePiCurrentTimeToolOptions extends PiToolRuntimeOptions {
+export interface CreatePiCurrentTimeToolOptions {
   now?: () => Date;
   defaultTimeZone?: string;
 }
@@ -144,15 +141,6 @@ export function createPiCurrentTimeTool(
       toolCallId,
       params,
     ): Promise<AgentToolResult<PiCurrentTimeDetails>> {
-      const startedAt = Date.now();
-      const respond = makeToolResponder({
-        options,
-        toolCallId,
-        toolName: 'get_current_time',
-        params: params as Record<string, unknown>,
-        traceType: 'pi_current_time_completed',
-        startedAt,
-      });
       const timezone =
         params.timezone ?? options.defaultTimeZone ?? DEFAULT_TIME_ZONE;
       const includeCalendar = params.includeCalendar ?? false;
@@ -171,7 +159,7 @@ export function createPiCurrentTimeTool(
           error: `无效时区：${timezone}`,
         };
         details.output = toJsonOutput(details);
-        return respond(details, { timezone });
+        return toolResponse(details);
       }
 
       const parts = getZonedParts(date, timezone);
@@ -202,7 +190,7 @@ export function createPiCurrentTimeTool(
       };
       details.output = toJsonOutput(details);
 
-      return respond(details, { timezone });
+      return toolResponse(details);
     },
   });
 }

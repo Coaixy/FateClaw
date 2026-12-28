@@ -28,22 +28,20 @@ export async function checkCapacity(
   const {
     rows: [current],
   } = await db.query(
-    `SELECT n.revision, n.cooldown_until>now() AS paused,
+    `SELECT m.revision, m.cooldown_until>now() AS paused,
     CASE WHEN $3::boolean THEN
-      (SELECT count(*)::int FROM agent_requests WHERE engine='shared' AND
-        (state='queued' OR (state='running' AND lease_until>now())))
+      (SELECT count(*)::int FROM turns WHERE (state='queued' OR (state='running' AND lease_until>now())))
       ELSE 0 END AS foreground,
-    (SELECT count(*)::int FROM provider_usage u LEFT JOIN official_model_configs x ON x.id=u.model_id
+    (SELECT count(*)::int FROM model_calls u LEFT JOIN model_nodes x ON x.id=u.model_id
        WHERE u.attempt_status='dispatching' AND u.created_at>now()-interval '8 minutes'
-       AND (u.model_id=m.id OR (nullif(x.api_key_secret_key,'')=m.api_key_secret_key)
+       AND (u.model_id=m.id
          OR coalesce(nullif(lower(split_part(x.base_url,'/',3)),''),x.pi_api)
           =coalesce(nullif(lower(split_part(m.base_url,'/',3)),''),m.pi_api))) AS used,
-    (SELECT count(*)::int FROM provider_usage WHERE attempt_status='dispatching' AND purpose<>'chat'
+    (SELECT count(*)::int FROM model_calls WHERE attempt_status='dispatching' AND purpose<>'chat'
        AND created_at>now()-interval '8 minutes') AS background
-  FROM official_model_pool_nodes n JOIN official_model_configs m ON m.id=n.model_config_id
-    JOIN official_model_pool_settings p ON p.id=n.pool_id
-  WHERE n.model_config_id=$1 AND n.pool_id='default' AND m.enabled AND p.enabled
-    AND ($2::integer IS NULL OR n.revision=$2) FOR SHARE OF n,m,p`,
+  FROM model_nodes m CROSS JOIN model_service p
+  WHERE m.id=$1 AND p.id='default' AND m.enabled AND p.enabled
+    AND ($2::integer IS NULL OR m.revision=$2) FOR SHARE OF m,p`,
     [node.modelConfigId, node.revision ?? null, purpose !== 'chat'],
   );
   if (!current) return 'missing';
@@ -72,7 +70,7 @@ export async function startBackgroundAttempt(
       throw new Error('该节点已更改或停用，请刷新后重试。');
     if (capacity === 'busy') throw new BackgroundBusy();
     const result = await db.query(
-      `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known,attempt_status,model_revision,estimated_input)
+      `INSERT INTO model_calls(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known,attempt_status,model_revision,estimated_input)
     VALUES($1,$2,$3,$4,0,0,false,'dispatching',$5,$6) ON CONFLICT DO NOTHING`,
       [
         id,
@@ -91,7 +89,7 @@ export async function endBackgroundAttempt(
   usage: Omit<Parameters<TurnHost['afterModel']>[0], 'attemptId'>,
 ) {
   await getDbPool().query(
-    `UPDATE provider_usage SET attempt_status=$2,input_tokens=$3,output_tokens=$4,usage_known=$5,
+    `UPDATE model_calls SET attempt_status=$2,input_tokens=$3,output_tokens=$4,usage_known=$5,
   first_content_ms=$6,finished_at=clock_timestamp(),failure_code=$7,cache_read_tokens=$8,estimated_output=$9 WHERE id=$1 AND attempt_status IN('dispatching','unknown') AND purpose<>'chat'`,
     [
       id,
@@ -109,6 +107,6 @@ export async function endBackgroundAttempt(
 
 export async function expireBackgroundAttempts() {
   await getDbPool()
-    .query(`UPDATE provider_usage SET attempt_status='unknown',finished_at=clock_timestamp()
+    .query(`UPDATE model_calls SET attempt_status='unknown',finished_at=clock_timestamp()
    WHERE purpose<>'chat' AND attempt_status='dispatching' AND created_at<=now()-interval '8 minutes'`);
 }

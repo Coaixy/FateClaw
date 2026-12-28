@@ -205,7 +205,7 @@ describe('iching-paipan reference alignment', () => {
 
 describe('verified six-line results', () => {
   const official = (artifactData: unknown) => ({
-    sourceMessageId: 'saved-cast',
+    versionId: 'saved-cast',
     source: 'official_paipan' as const,
     skill: 'iching-paipan',
     isCurrent: true,

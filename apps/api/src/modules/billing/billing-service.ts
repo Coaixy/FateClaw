@@ -1,3 +1,6 @@
+import { transaction } from '#infrastructure/transaction';
+import { resetMessagesInTransaction } from '#infrastructure/repositories/chat-repository';
+import { clearMemoryInTransaction } from '#modules/memory/service';
 import type {
   BillingStatusDto,
   DailyUsageRowDto,
@@ -7,13 +10,8 @@ import type {
 import type { SuccessResponse } from '@fateclaw/contracts/common';
 
 import {
-  getAccountsByUserId,
   getUserById,
   getVisibleWalletTransactionsByUserId,
-  resetUserData,
-  resetUserMessages,
-  updateSoulContent,
-  updateUserSoulContent,
 } from '#infrastructure/db';
 import { getDailyUsageRows, getUsageStats } from '#infrastructure/daily-usage';
 import { getMonthlyMeteredBillingSummary } from './plans.js';
@@ -84,28 +82,13 @@ export async function resetBillingScope(
     return fail(404, '用户不存在');
   }
 
-  const clearSoulAndMemory = async (accountIds: string[]) => {
-    await updateUserSoulContent(user.id, '');
-    for (const accountId of accountIds) await updateSoulContent(accountId, '');
-    const { clearMemory } = await import('#modules/memory/service');
-    await clearMemory(user.id);
-  };
-
-  switch (scope) {
-    case 'messages':
-      await resetUserMessages(user.id);
-      break;
-    case 'memories':
-      await clearSoulAndMemory(
-        (await getAccountsByUserId(user.id)).map((a) => a.id),
-      );
-      break;
-    case 'all':
-    default: {
-      await clearSoulAndMemory(await resetUserData(user.id));
-      break;
+  await transaction(async (db) => {
+    await db.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [user.id]);
+    if (scope !== 'memories') await resetMessagesInTransaction(db, user.id);
+    if (scope !== 'messages') {
+      await db.query("UPDATE users SET soul_content='' WHERE id=$1", [user.id]);
+      await clearMemoryInTransaction(db, user.id, false);
     }
-  }
-
+  });
   return ok({ success: true });
 }

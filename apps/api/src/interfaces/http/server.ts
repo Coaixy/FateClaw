@@ -20,13 +20,12 @@ import {
 import { getUserById } from '#infrastructure/db';
 import { logger } from '#infrastructure/logger';
 import { resolveProjectRoot } from '#infrastructure/project-root';
-import { accountRoutes } from './account-routes.js';
+import { profileRoutes } from './profile-routes.js';
 import { memoryRoutes } from './memory-routes.js';
 import { adminRoutes } from './admin-routes.js';
 import { authRoutes } from './auth-routes.js';
 import { billingRoutes } from './billing-routes.js';
 import { chatSessionsRoutes } from './chat-sessions-routes.js';
-import { messagesRoutes } from './messages-routes.js';
 import { modelSettingsRoutes } from './model-settings-routes.js';
 import { serviceStatusRoutes } from './service-status-routes.js';
 import { issuesRoutes } from './issues-routes.js';
@@ -52,11 +51,7 @@ function requestLogUrl(request: FastifyRequest): string {
   if (request.url.startsWith('/api/chat-sessions/shared/'))
     return '/api/chat-sessions/shared/[private]';
   if (request.url.startsWith('/ai-chat/share')) return '/ai-chat/share';
-  return /^(?:\/login(?:[/?]|$)|\/api\/auth\/invites(?:[/?]|$)|\/api\/admin\/registration-invites(?:[/?]|$)|\/api\/chat-sessions\/s\/[^/?]+\/stream(?:\?|$)|\/api\/(?:admin\/)?(?:issues|memory)(?:[/?]|$))/.test(
-    request.url,
-  )
-    ? request.url.split('?')[0]
-    : request.url;
+  return request.url.split('?')[0];
 }
 
 function unauthorizedError(): Error & { statusCode: number } {
@@ -321,10 +316,9 @@ export async function createApiServer(
 
   await app.register(adminRoutes, { prefix: '/api/admin' });
   await app.register(authRoutes, { prefix: '/api/auth' });
-  await app.register(accountRoutes, { prefix: '/api/account' });
+  await app.register(profileRoutes, { prefix: '/api/profile' });
   await app.register(memoryRoutes, { prefix: '/api/memory' });
   await app.register(chatSessionsRoutes, { prefix: '/api/chat-sessions' });
-  await app.register(messagesRoutes, { prefix: '/api/messages' });
   await app.register(modelSettingsRoutes, { prefix: '/api/model-settings' });
   await app.register(serviceStatusRoutes, { prefix: '/api/service-status' });
   await app.register(issuesRoutes, { prefix: '/api/issues' });

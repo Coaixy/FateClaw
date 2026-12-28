@@ -33,12 +33,9 @@ export async function submitTurnOnce(
       input_hash: string | null;
       session_id: string;
       request_id: string;
-      received: boolean;
     }>(
-      `SELECT c.input_hash,c.session_id,c.request_id,(c.accepted OR r.request_id IS NOT NULL) AS received
-    FROM chat_sessions s
-    LEFT JOIN chat_submissions c ON c.user_id=s.user_id AND c.submission_id=$2
-    LEFT JOIN agent_requests r ON r.request_id=c.request_id AND r.owner_user_id=c.user_id AND r.session_id=c.session_id
+      `SELECT c.input_hash,c.session_id,c.request_id
+    FROM chat_sessions s LEFT JOIN turns c ON c.owner_user_id=s.user_id AND c.submission_id=$2
     WHERE s.user_id=$1 AND s.id=$3 AND s.deleted_at IS NULL`,
       [userId, submissionId, sessionId],
     );
@@ -46,7 +43,6 @@ export async function submitTurnOnce(
     if (stored.input_hash === null) return;
     if (stored.input_hash !== hash || stored.session_id !== sessionId)
       return fail(409, '本次提交的内容或对话已改变');
-    if (!stored.received) return fail(409, '提交状态尚未确认，请先同步对话');
     return ok({
       accepted: true as const,
       text: '',

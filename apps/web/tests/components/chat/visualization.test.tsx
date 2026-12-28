@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { MarkdownContent } from '@/components/chat/markdown-content';
-import { VisualizationContext } from '@/components/chat/visualization-context';
-import { I18nProvider } from '@/lib/i18n';
+import { MarkdownContent } from '@fateclaw/chat-ui/components/chat/markdown-content';
+import { VisualizationContext } from '@fateclaw/chat-ui/components/chat/visualization-context';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 import { visualizationReference } from '@fateclaw/contracts/visualization';
 
 vi.mock('@fateclaw/chat-ui/components/chat/artifact-renderer', () => ({

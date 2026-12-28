@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getArtifactHeightBudget } from '@/components/chat/artifact-layout';
+import { getArtifactHeightBudget } from '@fateclaw/chat-ui/components/chat/artifact-layout';
 
 const viewport = {
   height: 600,

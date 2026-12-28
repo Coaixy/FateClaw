@@ -285,15 +285,6 @@ export const creditGroups: readonly CreditGroup[] = [
           'https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.2.5/LICENSE',
         role: 'font',
       },
-      {
-        name: 'openclaw-weixin',
-        href: 'https://github.com/Tencent/openclaw-weixin',
-        license: 'MIT',
-        licenseHref:
-          'https://github.com/Tencent/openclaw-weixin/blob/main/LICENSE',
-        role: 'weixin',
-        note: 'weixin',
-      },
     ],
   },
   {

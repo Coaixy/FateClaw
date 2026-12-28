@@ -1,15 +1,12 @@
 import { startChartCalculators } from '#modules/chat/paipan-runtime';
 import type { RunSharedTurn } from '@fateclaw/contracts/agent';
 import { attachDatabase, closeDatabase } from '#infrastructure/db';
-import { bindLocalModelCredentials } from '#infrastructure/repositories/config-repository';
 import { connectRedis, disconnectRedis } from '#infrastructure/redis';
 import { logger } from '#infrastructure/logger';
 import { startTurnWorker } from '#runtime/turns/worker';
 
-type Bindings = Parameters<typeof bindLocalModelCredentials>[1];
-async function boot(nodes: Bindings) {
-  const pool = attachDatabase();
-  bindLocalModelCredentials(pool, nodes);
+async function boot() {
+  attachDatabase();
   await connectRedis();
   const engine = import.meta.url.endsWith('.ts')
     ? 'src/shared-turn.ts'
@@ -38,12 +35,7 @@ async function boot(nodes: Bindings) {
   if (!process.connected) await stop();
   process.send?.('ready');
 }
-process.once('message', (msg: { nodes: Bindings }) => {
-  void boot(msg.nodes).catch((error) => {
-    logger.error(
-      { code: error?.code, type: error?.name },
-      '共享对话执行器无法启动',
-    );
-    process.exit(1);
-  });
+void boot().catch((error) => {
+  logger.error({ code: error?.code, type: error?.name }, '对话执行器无法启动');
+  process.exit(1);
 });

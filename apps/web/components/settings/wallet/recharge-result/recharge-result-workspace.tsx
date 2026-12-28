@@ -19,7 +19,7 @@ import {
 import { AppShell } from '@/components/app-shell';
 import { resolveReturnedOrder } from './resolve-order';
 import { type RechargeOrder } from '@/features/billing/api';
-import { formatCoins } from '@/lib/soft-currency';
+import { formatCoins } from '@fateclaw/chat-ui/lib/soft-currency';
 
 type ResultStatus =
   'loading' | 'paid' | 'pending' | 'failed' | 'missing' | 'error';

@@ -1,18 +1,32 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { AiChatMessageList, ToolResultSources } from '@/components/ai-chat/ai-chat-message-list';
+import {
+  AiChatMessageList,
+  ToolResultSources,
+} from '@fateclaw/chat-ui/components/ai-chat/ai-chat-message-list';
 import type { Message } from '@/features/chat/api';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 
 describe('AiChatMessageList trajectory collapse', () => {
   it('offers an accessible copy action only after the answer settles', () => {
     const finalHtml = renderMessages([
-      createMessage({ id: 'final', content: '可复用的回答', metadata: { kind: 'final' } }),
+      createMessage({
+        id: 'final',
+        content: '可复用的回答',
+        metadata: { kind: 'final' },
+      }),
     ]);
-    const streamingHtml = renderMessages([
-      createMessage({ id: 'streaming', content: '尚未完成的回答', metadata: { kind: 'streaming' } }),
-    ], true);
+    const streamingHtml = renderMessages(
+      [
+        createMessage({
+          id: 'streaming',
+          content: '尚未完成的回答',
+          metadata: { kind: 'streaming' },
+        }),
+      ],
+      true,
+    );
 
     expect(finalHtml).toContain('aria-label="复制回答"');
     expect(streamingHtml).not.toContain('aria-label="复制回答"');
@@ -20,12 +34,18 @@ describe('AiChatMessageList trajectory collapse', () => {
 
   it('links only absolute web sources and shows the actual destination domain', () => {
     const html = renderToStaticMarkup(
-      <ToolResultSources items={[
-        { title: 'Article', url: 'https://example.test/article', domain: 'unrelated.test' },
-        { title: 'Local document', url: 'file:///private/document' },
-        { title: 'Script', url: 'javascript:alert(1)' },
-        { title: 'Relative', url: '/internal/document' },
-      ]} />,
+      <ToolResultSources
+        items={[
+          {
+            title: 'Article',
+            url: 'https://example.test/article',
+            domain: 'unrelated.test',
+          },
+          { title: 'Local document', url: 'file:///private/document' },
+          { title: 'Script', url: 'javascript:alert(1)' },
+          { title: 'Relative', url: '/internal/document' },
+        ]}
+      />,
     );
 
     expect(html).toContain('href="https://example.test/article"');
@@ -42,7 +62,8 @@ describe('AiChatMessageList trajectory collapse', () => {
     const html = renderMessages([
       createMessage({
         id: 'final',
-        content: '## Analysis\nReading details\n\n## ⚠ Notes\nAdditional context',
+        content:
+          '## Analysis\nReading details\n\n## ⚠ Notes\nAdditional context',
         metadata: { kind: 'final' },
       }),
     ]);
@@ -141,7 +162,7 @@ describe('AiChatMessageList trajectory collapse', () => {
 describe('LetFate failed replies', () => {
   const question = {
     ...createMessage({ id: 'q', content: '上次的盘怎么看？', metadata: null }),
-    is_bot_message: false,
+    role: 'user' as const,
   };
   const error = createMessage({
     id: 'error',
@@ -160,7 +181,11 @@ describe('LetFate failed replies', () => {
   });
 
   it('keeps specific guidance and does not guess the cost of an unsettled turn', () => {
-    const wallet = { ...error, content: '积分不足', metadata: { kind: 'error' } };
+    const wallet = {
+      ...error,
+      content: '积分不足',
+      metadata: { kind: 'error' },
+    };
     const html = renderMessages([question, wallet], false, modern);
     expect(html).toContain('积分不足');
     expect(html).toContain('href="/wallet"');
@@ -169,72 +194,103 @@ describe('LetFate failed replies', () => {
 
   it('never restores from shared, pending, historical or pasted-board turns', () => {
     const pasted = { ...question, metadata: { kind: 'user_pasted_board' } };
-    expect(renderMessages([question, error], false, { ...modern, readOnly: true })).not.toContain('取回问题');
-    expect(renderMessages([question, error], true, modern)).not.toContain('取回问题');
-    expect(renderMessages([question, error, pasted], false, modern)).not.toContain('取回问题');
-    expect(renderMessages([pasted, error], false, modern)).not.toContain('取回问题');
+    expect(
+      renderMessages([question, error], false, { ...modern, readOnly: true }),
+    ).not.toContain('取回问题');
+    expect(renderMessages([question, error], true, modern)).not.toContain(
+      '取回问题',
+    );
+    expect(
+      renderMessages([question, error, pasted], false, modern),
+    ).not.toContain('取回问题');
+    expect(renderMessages([pasted, error], false, modern)).not.toContain(
+      '取回问题',
+    );
   });
-});
-
-it('collapses only forced fields from a linked legacy form and keeps the original answer readable', () => {
-  const choice = '不用生辰，改起一卦问财';
-  const title = '按生辰起盘吗？';
-  const questions = [
-    { title, options: [{ label: '按生辰起盘' }, { label: choice }] },
-    { title: '出生地是哪里？', options: [], when: { question: 1, options: [1] } },
-  ];
-  const form = createMessage({
-    id: 'q', content: title + '\n出生地是哪里？',
-    metadata: { kind: 'final', question_id: 'q', questions },
-  });
-  const answer = {
-    ...form, id: 'a', is_bot_message: false, metadata: { answer_to: 'q' },
-    content: title + ' ' + choice + '\n出生地是哪里？ 无',
-  };
-  const html = renderMessages([form, answer], false, { modern: true });
-  expect(html).toContain('<p>' + choice + '</p>');
-  expect(html).toContain('<details class="lf-original-answer">');
-  expect(html).toContain('原始回答');
-  expect(html.split('</summary>')[1]).toContain('出生地是哪里？ 无');
-  expect(renderMessages([answer], false, { modern: true })).not.toContain('原始回答');
 });
 
 it('shows the casting method and exact moving position on the saved board', () => {
-  const lines = (code: string) => Array.from(code, (v,i) => ({ position: i+1, yaoValue: Number(v) }));
+  const lines = (code: string) =>
+    Array.from(code, (v, i) => ({ position: i + 1, yaoValue: Number(v) }));
   const raw = {
-    method: 'lueshifa', yaoString: '786877', ganZhiDay: {gz:'甲戌'},
-    benGua: { guaName: '益', yaoList:lines('786877') },
-    zhiGua: { guaName: '家人', yaoList:lines('787877') },
+    method: 'lueshifa',
+    yaoString: '786877',
+    ganZhiDay: { gz: '甲戌' },
+    benGua: { guaName: '益', yaoList: lines('786877') },
+    zhiGua: { guaName: '家人', yaoList: lines('787877') },
   };
-  const message = createMessage({id:'board', content:'已生成六爻排盘。',metadata:{kind:'board_result'}});
-  message.tool_context = JSON.stringify([{skill:'iching-paipan',output:message.content,artifactType:'skill.iching-paipan',artifactTitle:'六爻排盘',artifactData:raw}]);
-  const html=renderMessages([message],false,{modern:true});
+  const message = createMessage({
+    id: 'board',
+    content: '已生成六爻排盘。',
+    metadata: { kind: 'board_result' },
+  });
+  message.artifacts = [
+    {
+      skill: 'iching-paipan',
+      output: message.content,
+      artifactType: 'skill.iching-paipan',
+      artifactTitle: '六爻排盘',
+      artifactData: raw,
+    },
+  ];
+  const html = renderMessages([message], false, { modern: true });
   expect(html).toContain('风雷益 → 风火家人');
   expect(html).toContain('略筮法 · 三爻动 · 甲戌日');
 });
 
 it('omits zero-duration billing footers on server rules, but always shows a charge', () => {
-  const meta = { kind: 'final', rule: true, duration_ms: 13, actual_charge_coins: 0 };
-  const reply = createMessage({ id: 'q', content: '想怎么起卦？', metadata: meta });
+  const meta = {
+    kind: 'final',
+    rule: true,
+    duration_ms: 13,
+    actual_charge_coins: 0,
+  };
+  const reply = createMessage({
+    id: 'q',
+    content: '想怎么起卦？',
+    metadata: meta,
+  });
   const options = { modern: true, questionCard: 'interact' };
-  expect(renderMessages([reply], false, options)).not.toContain('lf-reply-meta');
-  const charged = { ...reply, metadata: { ...meta, actual_charge_coins: 0.23 } };
+  expect(renderMessages([reply], false, options)).not.toContain(
+    'lf-reply-meta',
+  );
+  const charged = {
+    ...reply,
+    metadata: { ...meta, actual_charge_coins: 0.23 },
+  };
   expect(renderMessages([charged], false, options)).toContain('lf-reply-meta');
 });
 
 it('keeps interactive questions exclusive to the latest settled reply in an editable conversation', () => {
-  const reply = createMessage({ id: 'q', content: '你的出生地是哪里？', metadata: { kind: 'final' } });
+  const reply = createMessage({
+    id: 'q',
+    content: '你的出生地是哪里？',
+    metadata: { kind: 'final' },
+  });
   const options = { modern: true, questionCard: 'interact' };
   expect(renderMessages([reply], false, options)).toContain('interact');
-  expect(renderMessages([reply], false, { ...options, readOnly: true })).toContain(reply.content);
+  expect(
+    renderMessages([reply], false, { ...options, readOnly: true }),
+  ).toContain(reply.content);
   expect(renderMessages([reply], true, options)).not.toContain('interact');
-  expect(renderMessages([reply, { ...reply, id: 'a', is_bot_message: false }], false, options)).not.toContain('interact');
+  expect(
+    renderMessages(
+      [reply, { ...reply, id: 'a', role: 'user' as const }],
+      false,
+      options,
+    ),
+  ).not.toContain('interact');
 });
 
 function renderMessages(
   messages: Message[],
   sending = false,
-  options: { modern?: boolean; readOnly?: boolean; questionCard?: string; onRestoreQuestion?: () => void } = {},
+  options: {
+    modern?: boolean;
+    readOnly?: boolean;
+    questionCard?: string;
+    onRestoreQuestion?: () => void;
+  } = {},
 ): string {
   return renderToStaticMarkup(
     <I18nProvider>
@@ -264,13 +320,9 @@ function createMessage({
 }): Message {
   return {
     id,
-    account_id: 'account-1',
-    sender: 'assistant',
-    sender_name: 'AI',
     content,
     timestamp: '2026-07-16T00:00:00.000Z',
-    is_from_me: false,
-    is_bot_message: true,
+    role: 'assistant' as const,
     metadata,
   };
 }

@@ -123,15 +123,20 @@ const OfficialModelSettingsSchema = z
   .strictObject({
     display_name: z.string().trim().min(1).max(120),
     thinking_level: z.enum(PI_THINKING_LEVELS),
-    input_token_price_per_million_coins: z.number().int().min(0).max(1_000_000),
+    input_token_price_per_million_coins: z
+      .number()
+      .int()
+      .min(1, '对话输入和输出单价都必须大于 0')
+      .max(1_000_000),
     output_token_price_per_million_coins: z
       .number()
       .int()
-      .min(0)
+      .min(1, '对话输入和输出单价都必须大于 0')
       .max(1_000_000),
     primary_node_id: z.string().trim().min(1).max(120).optional(),
     nodes: z.array(OfficialModelPoolNodeSchema).min(1).max(20),
-    revision: z.number().int().positive().optional(),
+    revision: z.number().int().positive(),
+    enabled: z.boolean(),
   })
   .superRefine((config, ctx) => {
     const ids = config.nodes.flatMap((node) => (node.id ? [node.id] : []));

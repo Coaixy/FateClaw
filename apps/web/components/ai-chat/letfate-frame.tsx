@@ -27,8 +27,8 @@ import {
 } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useChatSessions } from '@/features/chat/hooks/use-chat-sessions';
-import { useToast } from '@/lib/use-toast';
-import { useI18n } from '@/lib/i18n';
+import { useToast } from '@fateclaw/chat-ui/lib/use-toast';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { useTheme } from '@/lib/use-theme';
 import { TopBar } from '@/components/top-bar';
 import {
@@ -170,7 +170,7 @@ export function LetFateFrame({
             <MessageCircleDashed size={19} />
           </IconButton>
         )}
-        {current && (
+        {current && !current.temporary && (
           <IconButton
             onClick={() => shareSession(current.id)}
             label={t('sharePoster.title')}

@@ -7,7 +7,7 @@ import {
   creditGroups,
   type ProjectCredit,
 } from '@/features/acknowledgements/projects';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export function AcknowledgementsPage() {
   const { t, formatNumber } = useI18n();

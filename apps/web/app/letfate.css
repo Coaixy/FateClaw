@@ -1226,13 +1226,107 @@
     background: var(--color-surface-cream-strong);
   }
 }
-.lf-catalog .lf-existing {
+.lf-catalog-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   grid-column: 1/-1;
-  padding: 16px 10px 0;
-  margin: 4px 10px 0;
-  width: calc(100% - 20px);
-  border-radius: 0;
+  gap: 8px;
   border-top: 1px solid var(--lf-edge);
+  padding-top: 12px;
+  margin: 4px 10px 0;
+}
+.lf-catalog-actions .lf-existing {
+  padding: 10px;
+  border-radius: var(--ui-radius);
+}
+.lf-turn-choices {
+  padding: 0 var(--ui-pad) var(--ui-pad);
+  display: grid;
+  gap: 20px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.lf-turn-choices fieldset,
+.lf-turn-choices label {
+  min-width: 0;
+}
+.lf-turn-choices legend {
+  font-weight: 600;
+  font-size: 16px;
+  margin-bottom: 10px;
+}
+.lf-turn-choices fieldset > * + * {
+  margin-top: 12px;
+}
+.lf-turn-choices .ui-input {
+  margin-top: 6px;
+  min-height: 44px;
+  width: 100%;
+}
+.lf-mode-buttons,
+.lf-permissions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  gap: 8px;
+}
+.lf-mode-buttons {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.lf-mode-buttons button,
+.lf-permissions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--lf-edge);
+  border-radius: var(--ui-radius);
+  min-height: 44px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition:
+    background-color var(--ui-press),
+    border-color var(--ui-press);
+}
+.lf-mode-buttons button {
+  justify-content: center;
+  padding-inline: 6px;
+}
+.lf-mode-buttons button:is(:hover, :active),
+.lf-permissions label:not(:has(:disabled)):is(:hover, :active) {
+  background: var(--lf-wash);
+  border-color: var(--lf-dim);
+}
+.lf-mode-buttons button[aria-pressed='true'],
+.lf-permissions label:has(:checked) {
+  background: var(--lf-wash);
+  border-color: var(--lf-ink);
+  font-weight: 600;
+}
+.lf-mode-buttons button:focus-visible,
+.lf-permissions label:has(:focus-visible) {
+  outline: 2px solid var(--lf-accent);
+  outline-offset: 2px;
+}
+.lf-permissions label {
+  padding-inline: 9px;
+  gap: 6px;
+  text-wrap: balance;
+}
+.lf-permissions input {
+  flex: none;
+  accent-color: var(--lf-ink);
+  width: 16px;
+  height: 16px;
+}
+.lf-permissions label:has(:disabled) {
+  cursor: not-allowed;
+  color: var(--lf-dim);
+  background: var(--lf-paper);
+}
+.lf-mode-buttons button:active,
+.lf-permissions label:not(:has(:disabled)):active {
+  transform: scale(0.98);
 }
 .lf-method-form {
   display: grid;
@@ -1258,6 +1352,60 @@
   display: grid;
   gap: 12px;
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+.lf-board-picker {
+  display: grid;
+  gap: 12px;
+  padding: 4px var(--ui-pad)
+    calc(var(--ui-pad) + env(safe-area-inset-bottom, 0px));
+}
+.lf-board-picker > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.lf-board-picker .ui-row-label {
+  display: flex;
+  gap: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.lf-board-picker .ui-row {
+  height: 100%;
+  padding: 12px;
+  text-align: start;
+}
+.lf-board-picker .ui-row small,
+.lf-board-picker .ui-row time {
+  margin-top: 3px;
+  line-height: 1.5;
+  color: var(--lf-dim);
+}
+.lf-board-rank {
+  display: grid;
+  place-items: center;
+  flex: none;
+  align-self: flex-start;
+  padding-inline: 4px;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  color: var(--lf-ink);
+  background: var(--lf-wash);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.lf-board-picker .ui-row[aria-pressed='true'] .lf-board-rank {
+  background: var(--lf-ink);
+  color: var(--lf-paper);
+}
+.lf-board-picker label:has(input[type='checkbox']) {
+  min-height: 40px;
+  cursor: pointer;
+  accent-color: var(--lf-accent);
+}
+.lf-board-picker input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
 }
 .lf-board-view {
   padding-inline: clamp(6px, 2vw, 20px);
@@ -1641,4 +1789,15 @@
   84% {
     transform: translateY(2px) rotate(var(--turn, 3deg)) rotateX(10deg);
   }
+}
+.lf-memory-jobs summary {
+  border-radius: var(--ui-radius);
+  transition: background-color var(--ui-press);
+}
+.lf-memory-jobs summary:is(:hover, :active) {
+  background: var(--lf-wash);
+}
+.lf-memory-jobs summary:focus-visible {
+  outline: 2px solid var(--lf-accent);
+  outline-offset: 2px;
 }

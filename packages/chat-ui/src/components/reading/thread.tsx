@@ -63,14 +63,18 @@ export function bindReading(
   board: BoardBinding | undefined,
   user: MessageDto | undefined,
 ): Reading | null {
-  if (source?.format !== 'ink-v1' || !requestId) return null;
+  if (!source || !requestId) return null;
   return {
     requestId,
     live,
-    board: board?.id === source.boardMessageId ? board : undefined,
+    board:
+      source.chartVersionIds.length === 1 &&
+      board?.id === source.chartVersionIds[0]
+        ? board
+        : undefined,
     user:
       user &&
-      !user.is_bot_message &&
+      user.role !== 'assistant' &&
       !user.metadata?.kind &&
       user.id === source.userMessageId &&
       user.metadata?.request_id === requestId

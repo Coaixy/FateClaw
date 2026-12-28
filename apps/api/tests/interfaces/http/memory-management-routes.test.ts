@@ -12,7 +12,6 @@ vi.mock('#modules/memory/session-settings', async (importOriginal) => ({
   listMemorySessions: services.sessions,
   updateMemorySessionSettings: services.updateSession,
 }));
-vi.mock('#infrastructure/env', () => ({ readEnvFile: () => ({}) }));
 import { memoryRoutes } from '#interfaces/http/memory-routes';
 
 describe('private memory management routes', () => {

@@ -2,21 +2,14 @@
 
 import {
   type AdminBillingChargeState,
-  type AdminBillingHoldState,
   type AdminRechargeOrderStatus,
   type AdminRechargePayType,
 } from '@/lib/admin-api';
 import { AdminAlert, AdminLoadingState } from '@/components/ui/admin-states';
 import { AdminSearchInput } from '@/components/ui/admin-search';
 import { AdminActiveFilters } from '@/components/ui/admin-filter-chips';
-import {
-  PageHeading,
-  Figures,
-  Segments,
-  SidePanel,
-} from '@/components/ui/workspace';
-import { ReconcileSection } from '@/components/billing/ReconcileSection';
-import { ReceiptText, Scale, ArrowLeftRight, LockKeyhole } from 'lucide-react';
+import { PageHeading, Figures, Segments } from '@/components/ui/workspace';
+import { ReceiptText, ArrowLeftRight, LockKeyhole } from 'lucide-react';
 import {
   PAGE_SIZE,
   WALLET_KIND_OPTIONS,
@@ -24,7 +17,7 @@ import {
 import {
   OrdersTable,
   TransactionsTable,
-  ReservationsTable,
+  ChargesTable,
   PaginationControls,
 } from '@/components/billing/ledger-tables';
 import { useBillingLedger } from '@/components/billing/use-billing-ledger';
@@ -35,38 +28,26 @@ export default function AdminBillingPage() {
     chargeState,
     clearAllFilters,
     error,
-    handleReconcile,
-    holdState,
     load,
     orderPage,
     orderStatus,
     orderTotal,
     orders,
     payType,
-    reconcileLimit,
-    reconcileMessage,
-    reconcileRequestIds,
-    reconcileStaleMinutes,
-    reconciling,
     refreshing,
-    reservationPage,
-    reservationTotal,
-    reservations,
+    chargePage,
+    chargeTotal,
+    charges,
     resetPages,
     setChargeState,
-    setHoldState,
     setOrderPage,
     setOrderStatus,
     setPayType,
-    setReconcileLimit,
-    setReconcileStaleMinutes,
-    setReservationPage,
-    setShowReconcile,
+    setChargePage,
     setTab,
     setTransactionPage,
     setUserId,
     setWalletKind,
-    showReconcile,
     summary,
     tab,
     transactionPage,
@@ -84,12 +65,7 @@ export default function AdminBillingPage() {
         icon={ReceiptText}
         onRefresh={() => void load()}
         busy={refreshing}
-      >
-        <button className="desk-button" onClick={() => setShowReconcile(true)}>
-          <Scale size={16} />
-          手动对账
-        </button>
-      </PageHeading>
+      />
       {error && <AdminAlert tone="error">{error}</AdminAlert>}
       {summary && <Figures items={summary} />}
       <section className="desk-panel">
@@ -111,10 +87,10 @@ export default function AdminBillingPage() {
                   count: orderTotal,
                 },
                 {
-                  id: 'reservations',
-                  name: '计费预留',
+                  id: 'charges',
+                  name: '解读费用',
                   icon: LockKeyhole,
-                  count: reservationTotal,
+                  count: chargeTotal,
                 },
               ] as const
             }
@@ -183,24 +159,7 @@ export default function AdminBillingPage() {
               ))}
             </select>
           )}
-          {tab === 'reservations' && (
-            <select
-              aria-label="预留状态"
-              value={holdState}
-              onChange={(event) => {
-                setHoldState(
-                  event.target.value as 'all' | AdminBillingHoldState,
-                );
-                resetPages();
-              }}
-            >
-              <option value="all">全部预留</option>
-              <option value="none">未冻结</option>
-              <option value="held">冻结中</option>
-              <option value="released">已释放</option>
-            </select>
-          )}
-          {tab === 'reservations' && (
+          {tab === 'charges' && (
             <select
               aria-label="结算状态"
               value={chargeState}
@@ -213,7 +172,7 @@ export default function AdminBillingPage() {
             >
               <option value="all">全部结算</option>
               <option value="pending">待结算</option>
-              <option value="charged">已扣费</option>
+              <option value="charged">已结算</option>
             </select>
           )}
         </div>
@@ -230,7 +189,7 @@ export default function AdminBillingPage() {
         ) : tab === 'transactions' ? (
           <TransactionsTable transactions={transactions} />
         ) : (
-          <ReservationsTable reservations={reservations} />
+          <ChargesTable charges={charges} />
         )}
         <div className="desk-page">
           <PaginationControls
@@ -239,7 +198,7 @@ export default function AdminBillingPage() {
                 ? orderPage
                 : tab === 'transactions'
                   ? transactionPage
-                  : reservationPage
+                  : chargePage
             }
             pageSize={PAGE_SIZE}
             total={
@@ -247,7 +206,7 @@ export default function AdminBillingPage() {
                 ? orderTotal
                 : tab === 'transactions'
                   ? transactionTotal
-                  : reservationTotal
+                  : chargeTotal
             }
             disabled={refreshing}
             onPageChange={
@@ -255,26 +214,11 @@ export default function AdminBillingPage() {
                 ? setOrderPage
                 : tab === 'transactions'
                   ? setTransactionPage
-                  : setReservationPage
+                  : setChargePage
             }
           />
         </div>
       </section>
-      {showReconcile && (
-        <SidePanel title="手动对账" onClose={() => setShowReconcile(false)}>
-          {' '}
-          <ReconcileSection
-            staleMinutes={reconcileStaleMinutes}
-            limit={reconcileLimit}
-            busy={reconciling}
-            message={reconcileMessage}
-            requestIds={reconcileRequestIds}
-            onStaleMinutesChange={setReconcileStaleMinutes}
-            onLimitChange={setReconcileLimit}
-            onRun={() => void handleReconcile()}
-          />
-        </SidePanel>
-      )}
     </div>
   );
 }

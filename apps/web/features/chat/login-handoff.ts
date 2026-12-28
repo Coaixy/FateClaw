@@ -1,5 +1,5 @@
 import type { PaipanPreviewResponse } from '@/features/paipan/api';
-import { PAIPAN_SKILLS } from './utils/display';
+import { PAIPAN_SKILLS } from '@fateclaw/chat-ui/features/chat/utils/display';
 
 export const STAGE_GUEST_CHAT = 'letfate:stage-guest-chat';
 const claimKey = 'letfate:unclaimed-preview';

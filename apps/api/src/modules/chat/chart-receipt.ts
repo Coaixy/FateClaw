@@ -45,7 +45,7 @@ function validate(
     case 'jingzhan-paipan': {
       const cast = readHexagram({
         skill,
-        sourceMessageId: '',
+        versionId: '',
         source: 'official_paipan',
         promptText: '',
         artifactData: d,
@@ -162,7 +162,12 @@ export function chartReceipt(
   return { output, receipt };
 }
 export function validStoredReceipt(entry: SkillContextEntryDto) {
-  if (entry.receipt === undefined) return true;
+  if (entry.skill.startsWith('user-pasted-board::'))
+    return (
+      entry.receipt === undefined &&
+      typeof entry.output === 'string' &&
+      entry.output.trim().length > 0
+    );
   const receipt = entry.receipt;
   if (!receipt || typeof receipt.engine !== 'string' || !entry.chartInput)
     return false;

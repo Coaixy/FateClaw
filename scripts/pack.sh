@@ -178,43 +178,6 @@ enable_runtime_openai_sse_patch() {
   " "$package_file"
 }
 
-load_frontend_public_env() {
-  if [ -n "${NEXT_PUBLIC_API_BASE:-}" ]; then
-    return
-  fi
-  if [ ! -f .env ]; then
-    return
-  fi
-
-  local api_base
-  api_base=$(node -e "
-    const fs = require('node:fs');
-    const env = fs.readFileSync('.env', 'utf8');
-    const keys = new Set(['NEXT_PUBLIC_API_BASE', 'PUBLIC_API_BASE_URL']);
-    for (const line of env.split(/\\r?\\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const index = trimmed.indexOf('=');
-      if (index < 0) continue;
-      const key = trimmed.slice(0, index).trim();
-      if (!keys.has(key)) continue;
-      let value = trimmed.slice(index + 1).trim();
-      if (
-        (value.startsWith('\"') && value.endsWith('\"')) ||
-        (value.startsWith(\"'\") && value.endsWith(\"'\"))
-      ) {
-        value = value.slice(1, -1);
-      }
-      process.stdout.write(value);
-      break;
-    }
-  ")
-
-  if [ -n "$api_base" ]; then
-    export NEXT_PUBLIC_API_BASE="$api_base"
-  fi
-}
-
 pack_backend_source() {
   local outfile="${1:-fateclaw-backend-v${VERSION}-source.tar.gz}"
   local tmp_out="$WORK_DIR/backend-source.tar.gz"
@@ -230,7 +193,7 @@ pack_backend_source() {
     --exclude='.vscode' \
     --exclude='.fateclaw' \
     --exclude='.env' \
-    --exclude='.env.local' \
+    --exclude='.env.*' \
     --exclude='.tmp-*' \
     --exclude='*.keys.json' \
     --exclude='*.tar.gz' \
@@ -326,12 +289,6 @@ pack_admin_static() {
   mv "$tmp_out" "$outfile"
   report_archive "$outfile" "$step_start"
 }
-
-case "$MODE" in
-  all|www|admin)
-    load_frontend_public_env
-    ;;
-esac
 
 case "$MODE" in
   backend|api|backend-source|api-source|source)

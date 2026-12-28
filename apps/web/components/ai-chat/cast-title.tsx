@@ -1,7 +1,7 @@
 import { readHexagram } from '@fateclaw/contracts/chat';
 import { ArrowDown } from 'lucide-react';
 import type { PaipanPreviewResponse } from '@/features/paipan/api';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 function Gua({
   code,
@@ -49,7 +49,7 @@ export function CastTitle({
   const { skill, output, artifactData } = preview.skillContextEntry;
   const cast = readHexagram({
     source: 'official_paipan',
-    sourceMessageId: preview.previewId,
+    versionId: preview.previewId,
     promptText: output,
     skill,
     artifactData,

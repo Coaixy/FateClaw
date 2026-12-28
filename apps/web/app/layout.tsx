@@ -4,7 +4,7 @@ import { AuthProvider } from '@/features/auth/providers/auth-provider';
 import { ToastProvider } from '@/components/ui/toast';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { SiteNotices } from '@/components/site-notices';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 import './globals.css';
 
 export const metadata: Metadata = {

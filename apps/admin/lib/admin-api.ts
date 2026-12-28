@@ -2,14 +2,10 @@ import type {
   AdminModelSettingsOverviewDto,
   AdminModelSettingsUpdateDto,
 } from '@fateclaw/contracts/model-settings';
+import type { ChatSessionDto, MessageDto } from '@fateclaw/contracts/chat';
 import type {
-  ChatSessionDto,
-  ClientProfileDto,
-  MessageDto,
-} from '@fateclaw/contracts/chat';
-import type {
-  AdminCustomSkillDto,
-  AdminCustomSkillSummaryDto,
+  SiteSkillDto,
+  SiteSkillSummaryDto,
 } from '@fateclaw/contracts/skills';
 import type { AdminStatusStatsDto } from '@fateclaw/contracts/billing';
 
@@ -45,9 +41,8 @@ export interface AdminUser {
   id: string;
   phone: string | null;
   phone_verified: boolean;
-  role: 'consumer' | 'creator' | 'both' | 'admin';
+  role: 'consumer' | 'admin';
   created_at: string;
-  account_count: number;
   usage: UsageStats;
   monthly_tokens_used: number;
   monthly_charged_coins: number;
@@ -69,7 +64,6 @@ export interface WalletTransaction {
   user_id: string;
   kind: string;
   amount_coins: number;
-  reserved_delta_coins: number;
   balance_source: 'purchased' | 'bonus' | 'mixed' | null;
   balance_grant_id: string | null;
   request_id: string | null;
@@ -90,16 +84,6 @@ export interface AdminBalanceGrant {
   status: 'active' | 'exhausted' | 'expired' | 'revoked';
   created_at: string;
   updated_at: string;
-}
-
-export interface AdminAccount {
-  id: string;
-  user_id: string;
-  name: string;
-  base_url: string;
-  enabled: boolean;
-  created_at: string;
-  owner_id: string | null;
 }
 
 export interface UsageStats {
@@ -129,7 +113,6 @@ export interface AdminRechargePeriodStats {
 
 export interface UserDetail {
   user: AdminUser;
-  accounts: AdminAccount[];
   usage: UsageStats;
 }
 
@@ -142,15 +125,13 @@ export interface GlobalStats {
   paid_recharge_users: number;
   total_recharge_coins: number;
   today_recharge_coins: number;
-  held_billing_reservations: number;
-  pending_billing_reservations: number;
+  active_holds: number;
+  pending_charges: number;
   total_purchased_coins: number;
   total_bonus_coins: number;
   total_reserved_coins: number;
   total_available_coins: number;
   negative_balance_users: number;
-  total_accounts: number;
-  enabled_accounts: number;
   total_messages: number;
   total_input_tokens: number;
   total_output_tokens: number;
@@ -203,39 +184,36 @@ export interface AdminRechargeOrdersResponse {
   total: number;
 }
 
-export type AdminBillingHoldState = 'none' | 'held' | 'released';
 export type AdminBillingChargeState = 'pending' | 'charged';
-
-export interface AdminBillingRequestReservation {
+export interface AdminTurnCharge {
   request_id: string;
-  user_id: string;
-  model_config_id: string | null;
-  year_month: string;
-  reserved_coins: number;
-  hold_state: AdminBillingHoldState;
+  user_id: string | null;
+  model_config_id: string;
   charge_state: AdminBillingChargeState;
+  held: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
   actual_charge_coins: number;
-  total_overage_tokens: number;
-  total_overage_cost_coins: number;
-  note: string | null;
-  metadata: unknown;
-  released_at: string | null;
+  raw_charge_coins: number;
+  max_charge_coins: number | null;
+  input_rate: number;
+  output_rate: number;
+  waived: boolean;
+  received_at: string | null;
   charged_at: string | null;
   created_at: string;
   updated_at: string;
 }
-
-export interface AdminBillingReservationsResponse {
-  reservations: AdminBillingRequestReservation[];
+export interface AdminTurnChargesResponse {
+  charges: AdminTurnCharge[];
   total: number;
 }
 
-export interface AdminBillingReconcileResult {
-  released: number;
-  requestIds: string[];
-}
-
-export interface AdminWalletTransaction extends WalletTransaction {
+export interface AdminWalletTransaction extends Omit<
+  WalletTransaction,
+  'user_id'
+> {
+  user_id: string | null;
   user_phone: string | null;
 }
 
@@ -244,15 +222,8 @@ export interface AdminWalletTransactionsResponse {
   total: number;
 }
 
-export interface AdminMessage {
-  id: string;
-  account_id: string;
-  sender: string;
-  sender_name: string;
-  content: string;
-  timestamp: string;
-  is_from_me: boolean;
-  is_bot_message: boolean;
+export interface AdminMessage extends MessageDto {
+  user_id: string;
   session_id: string | null;
   session_title: string | null;
   deleted_at: string | null;
@@ -266,8 +237,6 @@ export interface AdminMessagesResponse {
 
 export interface AdminChatSession {
   id: string;
-  account_id: string;
-  account_name: string;
   owner_user_id: string | null;
   owner_phone: string | null;
   title: string;
@@ -277,8 +246,6 @@ export interface AdminChatSession {
   last_message_at: string | null;
   last_message_preview: string | null;
   deleted_at: string | null;
-  pi_session_archived_at: string | null;
-  pi_session_archive_reason: string | null;
 }
 
 export interface AdminChatSessionsResponse {
@@ -289,7 +256,6 @@ export interface AdminChatSessionsResponse {
 export interface AdminChatSessionDetailResponse {
   session: ChatSessionDto;
   messages: MessageDto[];
-  client?: ClientProfileDto;
 }
 
 export interface AdminSkillGlobalConfig {
@@ -300,8 +266,8 @@ export interface AdminSkillGlobalConfig {
   dir: string;
 }
 
-export type AdminCustomSkill = AdminCustomSkillDto;
-export type AdminCustomSkillSummary = AdminCustomSkillSummaryDto;
+export type AdminSiteSkill = SiteSkillDto;
+export type AdminSiteSkillSummary = SiteSkillSummaryDto;
 
 export interface AdminRechargePaymentConfig {
   enabled: boolean;
@@ -367,7 +333,7 @@ export type ConversationLogSummary =
 
 export const adminLogs = {
   list: (filters: {
-    accountId?: string;
+    userId?: string;
     q?: string;
     source?: string;
     result?: string;

@@ -6,12 +6,11 @@ export async function costReport() {
   const {
     rows: [summary],
   } = await db.query(`
-    WITH turns AS (
-      SELECT request_id,actual_charge_coins FROM billing_request_reservations b
+    WITH billed AS (
+      SELECT request_id,actual_charge_coins FROM turn_charges b
       WHERE charged_at BETWEEN now()-interval '30 days' AND now() AND charge_state='charged'
-        AND NOT EXISTS(SELECT 1 FROM agent_requests a WHERE a.request_id=b.request_id AND a.engine='shared'
+        AND NOT EXISTS(SELECT 1 FROM turns a WHERE a.request_id=b.request_id
           AND a.first_attempt_at IS NULL)
-        AND (metadata ? 'wallet' OR metadata->>'metered'='true' OR EXISTS(SELECT 1 FROM provider_usage u WHERE u.request_id=b.request_id AND u.purpose='chat'))
     ), totals AS (
       SELECT COALESCE(sum(cost) FILTER(WHERE purpose='chat'),0)::float8 chat,
         COALESCE(sum(cost) FILTER(WHERE purpose='memory'),0)::float8 memory,
@@ -27,19 +26,18 @@ export async function costReport() {
         count(*) FILTER(WHERE cost IS NULL)::int incomplete
       FROM provider_cost_ledger WHERE created_at BETWEEN now()-interval '30 days' AND now()
     )
-    SELECT totals.*, (SELECT count(*)::int FROM turns) turns,
-      (SELECT COALESCE(sum(actual_charge_coins),0)::float8 FROM turns) revenue,
-      (SELECT count(*)::int FROM turns t WHERE NOT EXISTS(
-        SELECT 1 FROM provider_usage c WHERE c.request_id=t.request_id AND c.purpose='chat'
+    SELECT totals.*, (SELECT count(*)::int FROM billed) turns,
+      (SELECT COALESCE(sum(actual_charge_coins),0)::float8 FROM billed) revenue,
+      (SELECT count(*)::int FROM billed t WHERE NOT EXISTS(
+        SELECT 1 FROM model_calls c WHERE c.request_id=t.request_id AND c.purpose='chat'
       )) missing
     FROM totals`);
   const { rows: rates } = await db.query(`
-    SELECT n.model_config_id id,m.display_name name,m.model_name model,p.revision,n.revision node_revision,
+    SELECT m.id,m.display_name name,m.model_name model,p.revision,m.revision node_revision,
       r.input_rate::float8 input,r.output_rate::float8 output
-    FROM official_model_pool_nodes n JOIN official_model_configs m ON m.id=n.model_config_id
-    JOIN official_model_pool_settings p ON p.id=n.pool_id
-    LEFT JOIN provider_rates r ON r.model_id=n.model_config_id
-    WHERE n.pool_id='default' ORDER BY m.created_at,m.id`);
+    FROM model_nodes m CROSS JOIN model_service p
+    LEFT JOIN provider_rates r ON r.model_id=m.id
+    WHERE p.id='default' ORDER BY m.created_at,m.id`);
   return { summary, rates, deepseek: await publicEstimates(db) };
 }
 export async function setRate(
@@ -51,11 +49,11 @@ export async function setRate(
   return (
     await getDbPool().query(
       `WITH current_pool AS (
-       SELECT id FROM official_model_pool_settings WHERE id='default' AND revision=$4 FOR SHARE
+       SELECT id FROM model_service WHERE id='default' AND revision=$4 FOR SHARE
      )
      INSERT INTO provider_rates(model_id,input_rate,output_rate)
-     SELECT model_config_id,$2,$3 FROM official_model_pool_nodes JOIN current_pool ON pool_id=current_pool.id
-     WHERE model_config_id=$1
+     SELECT m.id,$2,$3 FROM model_nodes m CROSS JOIN current_pool
+     WHERE m.id=$1
      ON CONFLICT(model_id) DO UPDATE SET input_rate=EXCLUDED.input_rate,output_rate=EXCLUDED.output_rate,updated_at=clock_timestamp()`,
       [id, input, output, revision],
     )

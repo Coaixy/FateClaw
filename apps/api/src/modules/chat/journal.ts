@@ -20,17 +20,16 @@ const change = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('remove') }),
 ]);
 
-const source = `FROM agent_requests a
- JOIN chat_sessions s ON s.id=a.session_id AND s.account_id=a.account_id AND s.user_id=a.owner_user_id
- JOIN messages q ON q.account_id=s.account_id AND q.session_id=s.id AND q.id=a.user_message_id AND q.user_id=s.user_id AND NOT q.is_bot_message AND q.deleted_at IS NULL
- JOIN agent_result_deliveries d ON d.request_id=a.request_id AND d.account_id=a.account_id AND d.delivered
- JOIN messages m ON m.session_id=s.id AND m.account_id=s.account_id AND m.id=d.final_message_id AND m.is_bot_message AND m.metadata->>'request_id'=a.request_id AND m.metadata->>'kind'='final' AND m.deleted_at IS NULL
- LEFT JOIN reading_matters j ON j.request_id=a.request_id AND j.owner_id=a.owner_user_id AND j.session_id=s.id
- WHERE a.owner_user_id=$1 AND a.account_id='web:'||$1 AND s.deleted_at IS NULL AND s.id NOT LIKE 'session-temp-%' AND a.outcome='success'`;
+const source = `FROM turns a
+ JOIN chat_sessions s ON s.id=a.session_id AND s.user_id=a.owner_user_id
+ JOIN messages q ON q.session_id=s.id AND q.id=a.user_message_id AND q.user_id=s.user_id AND q.role='user' AND q.deleted_at IS NULL
+ JOIN messages m ON m.session_id=s.id AND m.id=a.final_message_id AND m.role='assistant' AND m.metadata->>'request_id'=a.request_id AND m.metadata->>'kind'='final' AND m.deleted_at IS NULL
+ LEFT JOIN reading_matters j ON j.request_id=a.request_id AND j.owner_id=a.owner_user_id
+ WHERE a.owner_user_id=$1 AND s.deleted_at IS NULL AND NOT s.temporary AND a.outcome='success'`;
 const projection =
   `SELECT a.request_id,s.id AS session_id,m.id AS reply_id,q.content AS question,m.content AS answer,
  coalesce(j.title,left(q.content,80)) AS title,j.request_id IS NOT NULL AS pinned,m.timestamp AS created_at,
- coalesce(m.metadata#>'{reading,boardMessageIds}',CASE WHEN m.metadata#>>'{reading,boardMessageId}' IS NOT NULL THEN jsonb_build_array(m.metadata#>>'{reading,boardMessageId}') ELSE '[]'::jsonb END) AS board_ids,
+ ARRAY(SELECT jsonb_array_elements_text(m.metadata->'reading'->'chartVersionIds')) AS board_ids,
  coalesce((SELECT jsonb_agg(jsonb_build_object('id',u.id,'content',u.content,'created_at',u.created_at) ORDER BY u.created_at,u.id) FROM reading_updates u WHERE u.request_id=j.request_id),'[]'::jsonb) AS updates ` +
   source;
 
@@ -63,17 +62,15 @@ export async function changeMatter(
     const {
       rows: [row],
     } = await db.query(
-      'SELECT s.id,q.id question,m.id reply ' +
-        source +
-        ' AND a.request_id=$2 FOR SHARE OF s,m,q',
+      'SELECT 1 ' + source + ' AND a.request_id=$2 FOR SHARE OF s,m,q',
       [user, id],
     );
     if (!row) return false;
     if (edit.action === 'pin') {
       await db.query(
-        `INSERT INTO reading_matters(request_id,owner_id,session_id,question_id,reply_id,title) VALUES($1,$2,$3,$4,$5,$6)
+        `INSERT INTO reading_matters(request_id,owner_id,title) VALUES($1,$2,$3)
    ON CONFLICT(request_id) DO UPDATE SET title=excluded.title,updated_at=now() WHERE reading_matters.owner_id=excluded.owner_id`,
-        [id, user, row.id, row.question, row.reply, edit.title],
+        [id, user, edit.title],
       );
       return true;
     }

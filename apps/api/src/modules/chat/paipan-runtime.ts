@@ -33,11 +33,10 @@ function getPaipanSkillCatalogEntry(
 }
 
 async function loadAvailablePaipanSkillCatalog(
-  userId?: string,
   db?: DbQueryable,
 ): Promise<PaipanRegistryEntry[]> {
   const enabledSkillNames = new Set(
-    await getResolvedEnabledOfficialSkillNames(userId, db),
+    await getResolvedEnabledOfficialSkillNames(db),
   );
   return listPaipanRegistry().filter(
     (skill) =>
@@ -50,10 +49,9 @@ export function isDirectPaipanSkill(skillDir: string): boolean {
 }
 
 export async function listDirectPaipanCatalog(
-  userId?: string,
   db?: DbQueryable,
 ): Promise<PaipanCatalogItemDto[]> {
-  const skills = await loadAvailablePaipanSkillCatalog(userId, db);
+  const skills = await loadAvailablePaipanSkillCatalog(db);
   return skills.map((skill) => ({
     skill: skill.dir,
     name: skill.name,
@@ -64,7 +62,6 @@ export async function listDirectPaipanCatalog(
 }
 
 export async function resolveDirectPaipanSkillOrThrow(args: {
-  userId?: string;
   skillDir: string;
   db?: DbQueryable;
 }): Promise<PaipanRegistryEntry> {
@@ -76,7 +73,7 @@ export async function resolveDirectPaipanSkillOrThrow(args: {
     );
   }
 
-  const skills = await loadAvailablePaipanSkillCatalog(args.userId, args.db);
+  const skills = await loadAvailablePaipanSkillCatalog(args.db);
   const skill = getPaipanSkillCatalogEntry(args.skillDir, skills);
   if (skill) {
     return skill;
@@ -296,8 +293,11 @@ function validateDirectPaipanInput(
   for (const [key, value] of Object.entries(data)) {
     const prop = Object.hasOwn(properties, key) ? properties[key] : undefined;
     if (!prop) {
-      delete data[key];
-      continue;
+      throw new DirectPaipanError(
+        'PAIPAN.PARAM_INVALID',
+        '参数表中没有该字段：' + key,
+        400,
+      );
     }
     validateFieldType(key, value, prop);
     validateFieldValue(key, value, prop);
@@ -350,15 +350,15 @@ export function normalizeChartParameters(args: {
     };
   const issue = chartInputIssue(args.skill.dir, args.input);
   if (issue) throw new DirectPaipanError('PAIPAN.PARAM_INVALID', issue, 400);
+  const acceptsTosses = ['iching-paipan', 'jingzhan-paipan'].includes(
+    args.skill.dir,
+  );
+  const { coinTosses: tosses, ...fields } = args.input;
   const validatedInput = validateDirectPaipanInput(
-    args.input,
+    acceptsTosses ? fields : args.input,
     args.skill.parameters,
   );
-  if (
-    ['iching-paipan', 'jingzhan-paipan'].includes(args.skill.dir) &&
-    args.input.coinTosses !== undefined
-  ) {
-    const tosses = args.input.coinTosses;
+  if (acceptsTosses && tosses !== undefined) {
     if (
       validatedInput.method !== 'manual' ||
       !Array.isArray(tosses) ||
@@ -404,8 +404,6 @@ export async function executeInternalPaipan(args: {
 
 export async function executeDirectPaipan(args: {
   acceptedAt?: Date;
-  accountId: string;
-  userId?: string;
   skillDir: string;
   input: Record<string, unknown>;
   db?: DbQueryable;
@@ -417,13 +415,11 @@ export async function executeDirectPaipan(args: {
 }> {
   const acceptedAt = args.acceptedAt ?? new Date();
   const skill = await resolveDirectPaipanSkillOrThrow({
-    userId: args.userId,
     skillDir: args.skillDir,
     db: args.db,
   });
   const title = skill.name;
 
-  void args.accountId;
   const { artifactData, chartInput } = await executeInternalPaipan({
     skill,
     input: applyChartClock(skill.dir, args.input, acceptedAt),

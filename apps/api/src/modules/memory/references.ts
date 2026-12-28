@@ -15,13 +15,10 @@ export async function turnMemory(owner: string, request: string) {
       rows: [row],
     } = await db.query<{ scope: MemoryRequestScope; refs: MemoryReference[] }>(
       `SELECT a.memory_scope AS scope,m.metadata->'memory_references' AS refs
- FROM agent_requests a JOIN chat_sessions s ON s.id=a.session_id AND s.account_id=a.account_id AND s.user_id=a.owner_user_id
- JOIN agent_result_deliveries d ON d.request_id=a.request_id AND d.account_id=a.account_id AND d.delivered
- JOIN messages m ON m.session_id=s.id AND m.account_id=s.account_id AND m.id=d.final_message_id
- JOIN pi_session_contexts c ON c.session_id=s.id AND c.context_audience=coalesce(a.memory_scope->>'contextAudience','')
- AND c.context_generation=(a.memory_scope->>'contextGeneration')::int AND c.reset_revision=s.memory_context_generation
- WHERE a.owner_user_id=$1 AND a.request_id=$2 AND a.account_id='web:'||$1 AND s.deleted_at IS NULL
- AND s.id NOT LIKE 'session-temp-%' AND m.deleted_at IS NULL AND m.metadata->>'request_id'=a.request_id`,
+ FROM turns a JOIN chat_sessions s ON s.id=a.session_id AND s.user_id=a.owner_user_id
+ JOIN messages m ON m.id=a.final_message_id AND m.user_id=s.user_id
+ WHERE a.owner_user_id=$1 AND a.request_id=$2 AND s.deleted_at IS NULL AND NOT s.temporary
+ AND s.memory_context_generation=(a.memory_scope->>'contextGeneration')::int AND m.deleted_at IS NULL AND m.metadata->>'request_id'=a.request_id`,
       [owner, request],
     );
     if (!row || row.scope?.ownerUserId !== owner)

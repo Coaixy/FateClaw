@@ -2,21 +2,14 @@ import { defineTool } from './define-tool.js';
 import { type ToolDefinition } from '@earendil-works/pi-coding-agent';
 import { Type } from 'typebox';
 import type { OfficialSkillRef } from '@fateclaw/contracts/agent';
-import { getAgentDbPool } from '#agent/agent-db';
 import type { createSkillSearch } from './skill-search.js';
-import {
-  completePiToolExecution,
-  type PiToolRuntimeOptions,
-} from './tool-execution.js';
+import { toolResponse } from './tool-execution.js';
 
 export type KnowledgeAccess = {
-  requestId: string;
-  executionId: string;
-  accountId: string;
   skills: OfficialSkillRef[];
   opened?: Set<string>;
   search?: ReturnType<typeof createSkillSearch>;
-  readReference?: import('@fateclaw/contracts/agent').TurnHost['readReference'];
+  readReference: import('@fateclaw/contracts/agent').TurnHost['readReference'];
 };
 export async function lookupSkill(
   access: KnowledgeAccess,
@@ -24,48 +17,10 @@ export async function lookupSkill(
   path: string,
   term?: string,
 ) {
-  if (access.readReference) return access.readReference(ref, path, term);
-  const { rows } = await getAgentDbPool().query<{ path: string; body: string }>(
-    `
- WITH allowed AS (
- SELECT rev.files FROM agent_requests a
- JOIN platform_skill_releases p ON p.skill_id=$4 AND p.generation=$5::uuid
- JOIN user_custom_skills s ON s.id=p.skill_id AND s.deleted_at IS NULL AND s.install_status='installed'
- JOIN skill_content_revisions rev ON rev.skill_id=p.skill_id AND rev.id=$6 AND rev.checksum=$7
- WHERE a.request_id=$1 AND a.execution_id=$2 AND a.account_id=$3
- AND a.state='running' AND (a.engine='legacy' OR a.lease_until>clock_timestamp()) AND a.cancel_requested_at IS NULL AND a.deadline_at>clock_timestamp()
- AND a.input->'capabilities'->'skills' @> jsonb_build_array(jsonb_build_object('id',$4::text,'revision',$6::text,'generation',$5::uuid,'checksum',$7::text))
- AND NOT EXISTS(SELECT 1 FROM platform_skill_trash t WHERE t.skill_id=p.skill_id)
- ), hits AS (
- SELECT f->>'path' path, CASE WHEN $9::text IS NULL THEN f->>'content'
- ELSE substring(f->>'content' FROM greatest(1,strpos(lower(f->>'content'),lower($9))-65) FOR 240) END body
- FROM allowed CROSS JOIN LATERAL jsonb_array_elements(files) f
- WHERE lower(f->>'path') LIKE '%.md' AND (
- ($9::text IS NULL AND f->>'path'=$8) OR ($9::text IS NOT NULL AND strpos(lower(f->>'content'),lower($9))>0))
- ORDER BY 1 LIMIT 12
- ), seen AS (
- INSERT INTO agent_skill_reads(request_id,skill_id,revision_id,name,path,operation)
- SELECT $1,$4,$6,$10,path,CASE WHEN $9::text IS NULL THEN 'read' ELSE 'grep' END FROM hits ON CONFLICT DO NOTHING
- )
- SELECT path,body FROM hits`,
-    [
-      access.requestId,
-      access.executionId,
-      access.accountId,
-      ref.id,
-      ref.generation,
-      ref.revision,
-      ref.checksum,
-      path,
-      term ?? null,
-      ref.name,
-    ],
-  );
-  return rows;
+  return access.readReference(ref, path, term);
 }
 
 export function officialKnowledgeTools(
-  options: PiToolRuntimeOptions,
   access: KnowledgeAccess,
 ): ToolDefinition[] {
   const entries = new Set<string>();
@@ -116,19 +71,8 @@ export function officialKnowledgeTools(
             ],
       parameters: name === 'read' ? readParams : grepParams,
       async execute(toolCallId, args) {
-        const startedAt = Date.now();
         const respond = (output: string, isError = false) =>
-          completePiToolExecution({
-            options,
-            toolCallId,
-            toolName: name,
-            params: args,
-            output,
-            isError,
-            startedAt,
-            traceType: 'pi_skill_' + name + '_completed',
-            details: { output, isError },
-          });
+          toolResponse({ output, isError });
         if (!access.skills.length)
           return respond(
             '当前没有已发布的解读资料。请直接回应用户，不要编造资料。',

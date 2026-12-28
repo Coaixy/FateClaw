@@ -20,22 +20,14 @@ export interface MemoryReference {
 export interface MemoryRequestScope {
   settingsRevision?: number;
   controlRevision?: number;
-  scopeId: string;
   ownerUserId: string;
-  actorKey: string;
-  audienceKey: string;
   subjectId: string;
   epoch: number;
   learningEnabled: boolean;
   recallEnabled: boolean;
   chatEditingEnabled: boolean;
   contextGeneration: number;
-  contextAudience?: string;
-  memorySpaceId?: string;
-  speakerSubjectId?: string;
-  bindingRevision?: number;
-  ownerMemoryAccess?: boolean;
-  ownerAudience?: boolean;
+  profileEnabled: boolean;
 }
 
 export interface MemorySettingsDto {
@@ -48,22 +40,11 @@ export interface MemorySettingsDto {
 
 export interface MemorySubjectDto {
   id: string;
-  kind: 'self' | 'client' | 'sender' | 'unresolved';
+  kind: 'self' | 'other' | 'unresolved';
   name: string;
 }
 
-export interface MemoryScopeDto {
-  id: string;
-  channel: 'web' | 'wechat';
-  display_name: string;
-  speaker_subject_id: string | null;
-  share_subject_memory: boolean;
-  binding_revision: number;
-}
-
 export interface MemoryItemDto {
-  scope_id?: string;
-  scope_name?: string;
   id: string;
   subject_id: string;
   subject_name: string;
@@ -84,8 +65,6 @@ export interface MemoryItemDto {
 
 export interface MemoryEvidenceDto {
   source_revision?: number;
-  scope_id?: string;
-  scope_name?: string;
   id: string;
   source_id: string;
   session_id: string | null;
@@ -226,7 +205,6 @@ export interface MemoryHydration {
   status: 'ready' | 'partial' | 'disabled' | 'unavailable';
   epoch: number;
   contextGeneration: number;
-  contextAudience?: string;
   tokenBudget: number;
   excerpts: MemoryExcerpt[];
 }

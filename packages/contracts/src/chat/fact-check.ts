@@ -35,7 +35,7 @@ function checkSentence(
 ): ChartConflict | undefined {
   const data = record(board.artifactData);
   const conflict = (field: string, expected: string) => ({
-    boardId: board.sourceMessageId,
+    boardId: board.versionId,
     field,
     expected,
   });
@@ -163,14 +163,10 @@ export function checkChartClaims(
   source: ReadingSource | undefined,
   boards: SessionBoardContext[],
 ): ChartConflict | undefined {
-  const ids =
-    source?.boardMessageIds ??
-    (source?.boardMessageId ? [source.boardMessageId] : []);
+  const ids = source?.chartVersionIds ?? [];
   if (!ids.length) return;
   const targets = ids.map((id) =>
-    boards.find(
-      (b) => b.sourceMessageId === id && b.source === 'official_paipan',
-    ),
+    boards.find((b) => b.versionId === id && b.source === 'official_paipan'),
   );
   const sentences = text
     .replace(/“[^”]{0,512}”|‘[^’]{0,512}’/g, '')

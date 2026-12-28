@@ -23,7 +23,7 @@ isolatedDatabase('expiring reviewed conversation shares', (db) => {
     follow: false,
     days: 7,
   };
-  const sid = 'session-temp-demo';
+  const sid = 'session-share-demo';
   async function add(
     id: string,
     text: string,
@@ -31,7 +31,7 @@ isolatedDatabase('expiring reviewed conversation shares', (db) => {
     kind = bot ? 'final' : '',
   ) {
     await db().query(
-      `INSERT INTO messages(id,session_id,user_id,account_id,sender,sender_name,timestamp,content,is_bot_message,metadata,tool_context) VALUES($1,$2,'owner','web:owner','owner','个人名',now(),$3,$4,$5,$6)`,
+      `INSERT INTO messages(id,session_id,user_id,role,content,metadata,artifacts) VALUES($1,$2,'owner',CASE WHEN $4::boolean THEN 'assistant' ELSE 'user' END,$3,$5,$6)`,
       [
         id,
         sid,
@@ -46,13 +46,13 @@ isolatedDatabase('expiring reviewed conversation shares', (db) => {
                 chartInput: { private: true },
               },
             ])
-          : null,
+          : '[]',
       ],
     );
   }
   beforeAll(async () => {
     await db().query(
-      `INSERT INTO users(id,created_at) VALUES('owner',now()),('other',now());INSERT INTO chat_sessions(id,user_id,account_id,title) VALUES('session-temp-demo','owner','web:owner','私密标题');`,
+      `INSERT INTO users(id,created_at) VALUES('owner',now()),('other',now());INSERT INTO chat_sessions(id,user_id,title) VALUES('session-share-demo','owner','私密标题');`,
     );
     await add('u', '私密题目', false);
     await add('a', '阿明出生于 1990-02-06 08:20，答复');
@@ -122,7 +122,7 @@ isolatedDatabase('expiring reviewed conversation shares', (db) => {
   });
   it('removes a link on archive, even after restore, or removing its source', async () => {
     const one = await create();
-    await archiveChatSession(sid);
+    await archiveChatSession('owner', sid);
     await restoreArchivedChatSession({ userId: 'owner', sessionId: sid });
     expect((await getSharedChatSessionByShareToken(one.share_token)).ok).toBe(
       false,

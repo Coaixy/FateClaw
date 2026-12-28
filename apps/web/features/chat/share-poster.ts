@@ -24,7 +24,7 @@ export function getShareQuestion(session: SharedChatSession): string {
   const question = session.messages
     .filter(
       (message) =>
-        !message.is_bot_message &&
+        message.role !== 'assistant' &&
         message.metadata?.kind !== 'board_request' &&
         message.content.trim(),
     )

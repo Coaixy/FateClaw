@@ -16,7 +16,6 @@ export function resolvePiProvider(
 }
 
 export function resolveBaseUrl(runtime: LlmRuntimeSnapshot): string {
-  if (runtime.source !== 'official') throw new Error('仅支持站点配置的模型');
   if (runtime.baseUrl) return runtime.baseUrl;
   switch (runtime.piApi) {
     case 'anthropic-messages':

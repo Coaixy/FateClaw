@@ -12,16 +12,16 @@ it('edits private notes under the exact version and removes only that bookmark',
     bookmark: { tags: ['计划'], note: '下月', revision: 7 },
   });
   try {
-    await act(async () => root.render(<Bookmark session="s" id="b" />));
+    await act(async () => root.render(<Bookmark id="b" />));
     expect(node.textContent).toContain('#计划');
     await act(async () => node.querySelector('button')!.click());
-    expect(api.changeBookmark).toHaveBeenLastCalledWith('s', 'b', {
+    expect(api.changeBookmark).toHaveBeenLastCalledWith('b', {
       tags: ['计划'],
       note: '下月',
       revision: 7,
     });
     await act(async () => node.querySelectorAll('button')[1].click());
-    expect(api.changeBookmark).toHaveBeenLastCalledWith('s', 'b', {
+    expect(api.changeBookmark).toHaveBeenLastCalledWith('b', {
       remove: true,
       revision: 8,
     });

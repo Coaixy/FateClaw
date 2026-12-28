@@ -43,5 +43,5 @@ it('restores both bindings together and never silently falls back to one', () =>
     parseBoardChoice(JSON.stringify({ ...choice, newPair: [] })),
   ).toBeNull();
   const pair = { newPair: ['iching-paipan', 'bazi-paipan'], title: '双盘' };
-  expect(parseBoardChoice(JSON.stringify(pair))).toBeUndefined();
+  expect(parseBoardChoice(JSON.stringify(pair))).toBeNull();
 });

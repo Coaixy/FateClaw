@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { it, expect, vi } from 'vitest';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 import { TurnMemory } from '@/components/ai-chat/turn-memory';
 const api = vi.hoisted(() => ({
   turn: vi.fn(),

@@ -1,19 +1,7 @@
 import type {
   ServiceStatusDetailsDto,
   ServiceStatusSampleDto,
-  ServiceStatusServiceDto,
 } from '@fateclaw/contracts/service-status';
-import type { BenefitSupplyState } from '@fateclaw/contracts/model-settings';
-
-export function visibleBenefitSupply(
-  service: ServiceStatusServiceDto,
-  now = Date.now(),
-): BenefitSupplyState {
-  const checked = Date.parse(service.supply_checked_at ?? '');
-  if (!Number.isFinite(checked) || now - checked > 600_000) return 'unknown';
-  return service.supply ?? 'unknown';
-}
-
 export function visibleServiceStatus(
   data: ServiceStatusDetailsDto,
   now = Date.now(),

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type {
-  MemoryIpcRequest,
+  MemoryCommand,
   MemoryResult,
 } from '@fateclaw/contracts/agent/memory';
 import type {
@@ -33,14 +33,10 @@ import {
   getCurrentMemorySource,
   insertMemoryItem,
   indexMemoryText,
-  hasOwnerMemoryAudience,
-  assertMemoryBindingCurrent,
-  memorySpaceId,
   lockMemoryRoot,
   memoryItemDto,
   memoryItemDtos,
   memorySettingsDto,
-  readableMemorySpaces,
   revokeMemorySource,
   withMemoryReadTransaction,
   withMemoryTransaction,
@@ -61,35 +57,21 @@ export async function ownerMemorySnapshot(
 ): Promise<MemoryRequestScope> {
   const root = await ensureOwnerMemoryScope(ownerUserId, db);
   const id = subjectId ?? `self:${ownerUserId}`;
-  if (id.startsWith('client:'))
-    await db.query(
-      `INSERT INTO memory_entities(id,owner_user_id,scope_id,kind,client_id,name)
-     SELECT 'client:'||id,user_id,$3,'client',id,name FROM client_profiles WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL
-     ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name WHERE memory_entities.owner_user_id=EXCLUDED.owner_user_id AND memory_entities.deleted_at IS NULL`,
-      [id.slice('client:'.length), ownerUserId, root.id],
-    );
   const entity = await db.query<{ id: string }>(
-    'SELECT id FROM memory_entities WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL',
+    'SELECT id FROM subjects WHERE id=$1 AND owner_user_id=$2 AND deleted_at IS NULL',
     [id, ownerUserId],
   );
   if (!entity.rows[0])
     throw new MemoryError('记忆主体不存在', 404, 'MEMORY.SUBJECT_MISSING');
   return {
-    scopeId: root.id,
     ownerUserId,
-    actorKey: root.actor_key,
-    audienceKey: root.audience_key,
     subjectId: id,
     epoch: root.epoch,
     learningEnabled: root.learning_enabled,
     recallEnabled: root.recall_enabled,
     chatEditingEnabled: root.chat_editing_enabled,
     contextGeneration: 0,
-    speakerSubjectId: `self:${ownerUserId}`,
-    bindingRevision: root.binding_revision ?? 1,
-    ownerMemoryAccess: true,
-    ownerAudience: true,
-    memorySpaceId: root.id,
+    profileEnabled: true,
   };
 }
 
@@ -105,7 +87,7 @@ export async function updateMemorySettings(
 ): Promise<MemorySettingsDto> {
   return withMemoryTransaction(async (db) => {
     const root = await ensureOwnerMemoryScope(ownerUserId, db);
-    const locked = await lockMemoryRoot(root.id, db);
+    const locked = await lockMemoryRoot(root.owner_user_id, db);
     if (locked.revision !== input.revision)
       throw new MemoryError(
         '记忆设置已变化，请刷新后重试',
@@ -125,9 +107,9 @@ export async function updateMemorySettings(
     )
       throw new MemoryError('记忆开关格式错误');
     const { rows } = await db.query<import('./domain.js').MemoryScopeRow>(
-      `UPDATE memory_scopes SET learning_enabled=$2,recall_enabled=$3,chat_editing_enabled=$4,
-       revision=revision+1,updated_at=clock_timestamp() WHERE id=$1 RETURNING *`,
-      [root.id, learning, recall, editing],
+      `UPDATE memory_settings SET learning_enabled=$2,recall_enabled=$3,chat_editing_enabled=$4,
+       revision=revision+1,updated_at=clock_timestamp() WHERE owner_user_id=$1 RETURNING *`,
+      [root.owner_user_id, learning, recall, editing],
     );
     if (!learning && locked.learning_enabled)
       await db.query(
@@ -144,7 +126,6 @@ export async function listMemory(
   args: {
     q?: string;
     subjectId?: string;
-    scopeId?: string;
     status?: string;
     kind?: string;
     cursor?: string;
@@ -178,12 +159,11 @@ export async function listMemory(
   const { rows } = await getDbPool().query<
     MemoryItemRow & { cursor_at: string }
   >(
-    `SELECT i.*,i.updated_at::text AS cursor_at FROM memory_items i JOIN memory_entities e ON e.id=i.subject_id
-     LEFT JOIN client_profiles c ON c.id=e.client_id WHERE i.owner_user_id=$1
+    `SELECT i.*,i.updated_at::text AS cursor_at FROM memory_items i JOIN subjects e ON e.id=i.subject_id
+     WHERE i.owner_user_id=$1
       AND ($2::text IS NULL OR i.subject_id=$2) AND ($3='all' OR i.status=$3)
       AND ($4::text IS NULL OR i.kind=$4) AND ($5::text IS NULL OR i.content ILIKE $5)
-      AND ($6::text IS NULL OR (i.updated_at,i.id)<($9::timestamptz,$6::text)) AND e.deleted_at IS NULL AND (e.client_id IS NULL OR c.deleted_at IS NULL)
-      AND ($8::text IS NULL OR EXISTS(SELECT 1 FROM memory_evidence proof JOIN memory_sources origin ON origin.id=proof.source_id WHERE proof.item_id=i.id AND origin.scope_id=$8 AND proof.revoked_at IS NULL))
+      AND ($6::text IS NULL OR (i.updated_at,i.id)<($8::timestamptz,$6::text)) AND e.deleted_at IS NULL
      ORDER BY i.updated_at DESC,i.id DESC LIMIT $7`,
     [
       ownerUserId,
@@ -193,18 +173,15 @@ export async function listMemory(
       args.q ? `%${escapeMemoryLike(args.q)}%` : null,
       cursor?.id ?? null,
       limit + 1,
-      args.scopeId ?? null,
       cursor?.at ?? null,
     ],
   );
   const subjects = await getDbPool().query<{
     id: string;
-    kind: 'self' | 'client' | 'sender' | 'unresolved';
+    kind: 'self' | 'other' | 'unresolved';
     name: string;
   }>(
-    `SELECT e.id,e.kind,e.name FROM memory_entities e LEFT JOIN client_profiles c ON c.id=e.client_id WHERE e.owner_user_id=$1 AND e.deleted_at IS NULL AND (e.client_id IS NULL OR c.deleted_at IS NULL)
-     UNION ALL SELECT 'client:'||c.id,'client',c.name FROM client_profiles c WHERE c.user_id=$1 AND c.deleted_at IS NULL
-       AND NOT EXISTS(SELECT 1 FROM memory_entities e WHERE e.id='client:'||c.id) ORDER BY kind,name`,
+    `SELECT id,kind,name FROM subjects WHERE owner_user_id=$1 AND deleted_at IS NULL ORDER BY kind,name`,
     [ownerUserId],
   );
   const selected = rows.slice(0, limit);
@@ -231,18 +208,16 @@ async function addManualSource(
 ) {
   const id = randomUUID();
   const { rows } = await db.query<import('./domain.js').MemorySourceRow>(
-    `INSERT INTO memory_sources(id,owner_user_id,scope_id,subject_id,source_kind,source_role,source_ref,manual_content,
-      content_hash,observed_at,epoch,learning_enabled,memory_space_id,identity_snapshot)
-     VALUES($1,$2,$3,$4,'manual','manual',$1,$5,$6,clock_timestamp(),$7,false,$8,$9) RETURNING *`,
+    `INSERT INTO memory_sources(id,owner_user_id,subject_id,source_kind,source_role,source_ref,manual_content,
+      content_hash,observed_at,epoch,learning_enabled,identity_snapshot)
+     VALUES($1,$2,$3,'manual','manual',$1,$4,$5,clock_timestamp(),$6,false,$7) RETURNING *`,
     [
       id,
       scope.ownerUserId,
-      scope.scopeId,
       scope.subjectId,
       content,
       memoryHash(content),
       scope.epoch,
-      memorySpaceId(scope),
       JSON.stringify(scope),
     ],
   );
@@ -256,7 +231,7 @@ export async function createManualMemory(
   const content = validateMemoryContent(input.content);
   return withMemoryTransaction(async (db) => {
     const scope = await ownerMemorySnapshot(ownerUserId, input.subject_id, db);
-    await lockMemoryRoot(scope.scopeId, db);
+    await lockMemoryRoot(scope.ownerUserId, db);
     const source = await addManualSource(db, scope, content);
     const item = await insertMemoryItem(db, {
       scope,
@@ -270,15 +245,6 @@ export async function createManualMemory(
   });
 }
 
-async function editableMemorySpaces(
-  scope: MemoryRequestScope,
-  db: DbQueryable,
-): Promise<string[]> {
-  return hasOwnerMemoryAudience(scope)
-    ? readableMemorySpaces(scope, db)
-    : [memorySpaceId(scope)];
-}
-
 export async function editMemoryItem(
   db: pg.PoolClient,
   scope: MemoryRequestScope,
@@ -287,7 +253,7 @@ export async function editMemoryItem(
   content: string,
   origin: 'manual' | 'explicit',
 ): Promise<MemoryItemRow> {
-  const root = await lockMemoryRoot(scope.scopeId, db);
+  const root = await lockMemoryRoot(scope.ownerUserId, db);
   if (root.epoch !== scope.epoch)
     throw new MemoryError('记忆已变化，请刷新后重试', 409, 'MEMORY.CONFLICT');
   const { rows } = await db.query<MemoryItemRow>(
@@ -301,18 +267,8 @@ export async function editMemoryItem(
       409,
       'MEMORY.CONFLICT',
     );
-  if (
-    origin === 'explicit' &&
-    !(await editableMemorySpaces(scope, db)).includes(previous.scope_id)
-  )
-    throw new MemoryError(
-      '此说话人只能修改自己的记忆',
-      403,
-      'MEMORY.SPACE_DENIED',
-    );
   const actualScope = {
     ...scope,
-    memorySpaceId: previous.scope_id,
     subjectId: previous.subject_id,
   };
   if (origin === 'explicit')
@@ -338,7 +294,7 @@ export async function updateManualMemory(
   const content = validateMemoryContent(input.content);
   return withMemoryTransaction(async (db) => {
     const scope = await ownerMemorySnapshot(ownerUserId, undefined, db);
-    await lockMemoryRoot(scope.scopeId, db);
+    await lockMemoryRoot(scope.ownerUserId, db);
     return memoryItemDto(
       await editMemoryItem(db, scope, id, input.revision, content, 'manual'),
       db,
@@ -353,7 +309,7 @@ export async function forgetMemoryItem(
   revision?: number,
 ): Promise<void> {
   const root = await ensureOwnerMemoryScope(ownerUserId, db);
-  await lockMemoryRoot(root.id, db);
+  await lockMemoryRoot(root.owner_user_id, db);
   const { rows } = await db.query<MemoryItemRow>(
     'SELECT * FROM memory_items WHERE id=$1 AND owner_user_id=$2 FOR UPDATE',
     [id, ownerUserId],
@@ -371,12 +327,12 @@ export async function forgetMemoryItem(
     `WITH RECURSIVE families(family_id) AS (
        SELECT $1::text UNION
        SELECT CASE WHEN original.family_id=f.family_id THEN target.family_id ELSE original.family_id END
-       FROM families f JOIN memory_items original ON original.owner_user_id=$2 AND original.scope_id=$3 AND original.subject_id=$4
+       FROM families f JOIN memory_items original ON original.owner_user_id=$2 AND original.subject_id=$3
        JOIN memory_items target ON target.id=original.merged_into_id AND target.owner_user_id=$2
-         AND target.scope_id=$3 AND target.subject_id=$4
+         AND target.subject_id=$3
        WHERE original.family_id=f.family_id OR target.family_id=f.family_id
      ) SELECT family_id FROM families`,
-    [item.family_id, ownerUserId, item.scope_id, item.subject_id],
+    [item.family_id, ownerUserId, item.subject_id],
   );
   const familyIds = linked.rows.map((row) => row.family_id);
   const evidence = await db.query<{
@@ -396,8 +352,8 @@ export async function forgetMemoryItem(
     [ownerUserId],
   );
   await db.query(
-    `INSERT INTO memory_exclusions(owner_user_id,scope_id,subject_id,family_id,fact_key,content_hash,cutoff_sequence)
-     SELECT DISTINCT owner_user_id,scope_id,subject_id,family_id,fact_key,content_hash,$3::bigint
+    `INSERT INTO memory_exclusions(owner_user_id,subject_id,family_id,fact_key,content_hash,cutoff_sequence)
+     SELECT DISTINCT owner_user_id,subject_id,family_id,fact_key,content_hash,$3::bigint
      FROM memory_items WHERE owner_user_id=$1 AND family_id=ANY($2::text[])`,
     [ownerUserId, familyIds, sequence.rows[0].cutoff],
   );
@@ -420,11 +376,10 @@ export async function forgetMemoryItem(
       ranges.push({ start: proof.quote_start, end: proof.quote_end });
     for (const range of ranges)
       await db.query(
-        `INSERT INTO memory_exclusions(owner_user_id,scope_id,subject_id,source_id,source_ref,source_hash,family_id,content_hash,quote_start,quote_end,cutoff_sequence,reason)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'forgotten_fact')`,
+        `INSERT INTO memory_exclusions(owner_user_id,subject_id,source_id,source_ref,source_hash,family_id,content_hash,quote_start,quote_end,cutoff_sequence,reason)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'forgotten_fact')`,
         [
           ownerUserId,
-          item.scope_id,
           item.subject_id,
           proof.source_id,
           proof.source_ref,
@@ -475,7 +430,6 @@ export async function forgetMemoryItem(
     if (source)
       await indexMemoryText(db, {
         ownerUserId,
-        scopeId: source.memory_space_id ?? source.scope_id,
         subjectId: source.subject_id,
         kind: 'source',
         id: source.id,
@@ -513,17 +467,14 @@ export async function getMemoryEvidence(
     quote: string;
     session_id: string | null;
     message_id: string | null;
-    scope_id: string;
-    scope_name: string;
     source_role: MemoryEvidenceDto['source_role'];
     observed_at: Date | string;
     excluded_at: Date | string | null;
   }>(
-    `SELECT e.id,e.source_id,e.source_revision,e.source_hash,e.quote,s.session_id,s.message_id,s.source_role,s.observed_at,s.excluded_at,s.scope_id,
-       COALESCE(sc.display_name,CASE WHEN sc.parent_scope_id IS NULL THEN '网页对话' ELSE '微信联系人' END) AS scope_name
-     FROM memory_evidence e JOIN memory_sources s ON s.id=e.source_id JOIN memory_scopes sc ON sc.id=s.scope_id
-     WHERE e.item_id=$1 AND e.revoked_at IS NULL ORDER BY s.observed_at DESC`,
-    [itemId],
+    `SELECT e.id,e.source_id,e.source_revision,e.source_hash,e.quote,s.session_id,s.message_id,s.source_role,s.observed_at,s.excluded_at
+     FROM memory_evidence e JOIN memory_sources s ON s.id=e.source_id
+     WHERE e.item_id=$1 AND s.owner_user_id=$2 AND e.revoked_at IS NULL ORDER BY s.observed_at DESC`,
+    [itemId, ownerUserId],
   );
   const evidence: MemoryEvidenceDto[] = [];
   for (const row of rows) {
@@ -544,8 +495,6 @@ export async function getMemoryEvidence(
       quote: available ? row.quote : '[来源已变化或撤销]',
       observed_at: isoDate(row.observed_at),
       source_available: available,
-      scope_id: row.scope_id,
-      scope_name: row.scope_name,
     });
   }
   return { evidence };
@@ -557,24 +506,22 @@ export async function excludeMemorySource(
 ): Promise<void> {
   await withMemoryTransaction(async (db) => {
     const root = await ensureOwnerMemoryScope(ownerUserId, db);
-    await lockMemoryRoot(root.id, db);
+    await lockMemoryRoot(root.owner_user_id, db);
     const { rows } = await db.query<{
-      scope_id: string;
       subject_id: string;
       source_sequence: string;
       source_ref: string;
       content_hash: string;
     }>(
-      'SELECT scope_id,subject_id,source_sequence,source_ref,content_hash FROM memory_sources WHERE id=$1 AND owner_user_id=$2',
+      'SELECT subject_id,source_sequence,source_ref,content_hash FROM memory_sources WHERE id=$1 AND owner_user_id=$2',
       [sourceId, ownerUserId],
     );
     if (!rows[0])
       throw new MemoryError('记忆来源不存在', 404, 'MEMORY.SOURCE_MISSING');
     await db.query(
-      "INSERT INTO memory_exclusions(owner_user_id,scope_id,subject_id,source_id,source_ref,source_hash,cutoff_sequence,reason) VALUES($1,$2,$3,$4,$5,NULL,$6,'source_excluded')",
+      "INSERT INTO memory_exclusions(owner_user_id,subject_id,source_id,source_ref,source_hash,cutoff_sequence,reason) VALUES($1,$2,$3,$4,NULL,$5,'source_excluded')",
       [
         ownerUserId,
-        rows[0].scope_id,
         rows[0].subject_id,
         sourceId,
         rows[0].source_ref,
@@ -589,70 +536,76 @@ export async function clearMemory(
   ownerUserId: string,
   resetContext = false,
 ): Promise<MemorySettingsDto> {
-  return withMemoryTransaction(async (db) => {
-    const root = await ensureOwnerMemoryScope(ownerUserId, db);
-    await lockMemoryRoot(root.id, db);
-    const { rows } = await db.query<import('./domain.js').MemoryScopeRow>(
-      `UPDATE memory_scopes SET epoch=epoch+1,revision=revision+1,cleared_at=clock_timestamp(),updated_at=clock_timestamp()
-       WHERE id=$1 RETURNING *`,
-      [root.id],
-    );
+  return withMemoryTransaction((db) =>
+    clearMemoryInTransaction(db, ownerUserId, resetContext),
+  );
+}
+export async function clearMemoryInTransaction(
+  db: pg.PoolClient,
+  ownerUserId: string,
+  resetContext: boolean,
+) {
+  const root = await ensureOwnerMemoryScope(ownerUserId, db);
+  await lockMemoryRoot(root.owner_user_id, db);
+  const { rows } = await db.query<import('./domain.js').MemoryScopeRow>(
+    `UPDATE memory_settings SET epoch=epoch+1,revision=revision+1,cleared_at=clock_timestamp(),updated_at=clock_timestamp()
+       WHERE owner_user_id=$1 RETURNING *`,
+    [root.owner_user_id],
+  );
+  await db.query(
+    "UPDATE memory_jobs SET state='cancelled',lease_token=NULL,lease_until=NULL,error_code='MEMORY_CLEARED' WHERE owner_user_id=$1 AND state IN ('pending','running','paused','failed')",
+    [ownerUserId],
+  );
+  await db.query(
+    "UPDATE memory_items SET status='forgotten',content='[已遗忘]' WHERE owner_user_id=$1",
+    [ownerUserId],
+  );
+  await db.query(
+    "UPDATE memory_evidence SET revoked_at=clock_timestamp(),quote='' WHERE item_id IN(SELECT id FROM memory_items WHERE owner_user_id=$1)",
+    [ownerUserId],
+  );
+  await beginBulkMemoryRemoval(db);
+  await db.query(
+    'UPDATE memory_sources SET excluded_at=clock_timestamp(),manual_content=NULL WHERE owner_user_id=$1',
+    [ownerUserId],
+  );
+  await db.query('DELETE FROM memory_index_entries WHERE owner_user_id=$1', [
+    ownerUserId,
+  ]);
+  if (resetContext) {
     await db.query(
-      "UPDATE memory_jobs SET state='cancelled',lease_token=NULL,lease_until=NULL,error_code='MEMORY_CLEARED' WHERE owner_user_id=$1 AND state IN ('pending','running','paused','failed')",
+      'UPDATE chat_sessions SET memory_context_generation=memory_context_generation+1 WHERE user_id=$1',
       [ownerUserId],
     );
     await db.query(
-      "UPDATE memory_items SET status='forgotten',content='[已遗忘]' WHERE owner_user_id=$1",
+      "UPDATE turns SET cancel_requested_at=COALESCE(cancel_requested_at,clock_timestamp()) WHERE owner_user_id=$1 AND state IN ('queued','running')",
       [ownerUserId],
     );
-    await db.query(
-      "UPDATE memory_evidence SET revoked_at=clock_timestamp(),quote='' WHERE item_id IN(SELECT id FROM memory_items WHERE owner_user_id=$1)",
-      [ownerUserId],
-    );
-    await beginBulkMemoryRemoval(db);
-    await db.query(
-      'UPDATE memory_sources SET excluded_at=clock_timestamp(),manual_content=NULL WHERE owner_user_id=$1',
-      [ownerUserId],
-    );
-    await db.query('DELETE FROM memory_index_entries WHERE owner_user_id=$1', [
-      ownerUserId,
-    ]);
-    if (resetContext) {
-      await db.query(
-        'UPDATE chat_sessions SET memory_context_generation=memory_context_generation+1 WHERE user_id=$1',
-        [ownerUserId],
-      );
-      await db.query(
-        "UPDATE agent_requests SET cancel_requested_at=COALESCE(cancel_requested_at,clock_timestamp()) WHERE owner_user_id=$1 AND state IN ('queued','dispatched','running')",
-        [ownerUserId],
-      );
-    }
-    return memorySettingsDto(rows[0]);
-  });
+  }
+  return memorySettingsDto(rows[0]);
 }
 
 async function activeRequest(
-  accountId: string,
-  request: MemoryIpcRequest,
+  request: MemoryCommand,
   db: DbQueryable = getDbPool(),
   lock = false,
 ) {
   const { rows } = await db.query<{
-    shared: boolean;
     memory_action?: string;
     memory_scope: MemoryRequestScope | null;
     session_id: string;
     user_message_id: string | null;
   }>(
-    `SELECT r.engine='shared' AS shared,r.input->>'memoryAction' AS memory_action,r.memory_scope,r.session_id,r.user_message_id FROM agent_requests r JOIN chat_sessions s ON s.id=r.session_id
-     WHERE r.request_id=$1 AND r.account_id=$2 AND r.execution_id=$3 AND r.state='running'
-       AND (r.engine='legacy' OR r.lease_until>clock_timestamp()) AND r.cancel_requested_at IS NULL AND r.deadline_at>clock_timestamp() AND s.deleted_at IS NULL
-       AND r.owner_user_id=s.user_id AND r.account_id=s.account_id AND s.id NOT LIKE 'session-temp-%'
-       AND EXISTS(SELECT 1 FROM pi_session_contexts c WHERE c.session_id=s.id
-         AND c.context_audience=COALESCE(r.memory_scope->>'contextAudience','')
-         AND c.context_generation=COALESCE((r.memory_scope->>'contextGeneration')::int,0)
-         AND c.reset_revision=s.memory_context_generation) ${lock ? 'FOR UPDATE OF r' : ''}`,
-    [request.requestId, accountId, request.executionId],
+    `SELECT r.input->>'memoryAction' AS memory_action,r.memory_scope,r.session_id,r.user_message_id
+     FROM turns r JOIN chat_sessions s ON s.id=r.session_id AND s.user_id=r.owner_user_id
+     JOIN memory_settings p ON p.owner_user_id=r.owner_user_id
+     JOIN memory_control c ON c.id='default' AND c.enabled AND c.revision=(r.memory_scope->>'controlRevision')::int
+     WHERE r.request_id=$1 AND r.execution_id=$2 AND r.execution_epoch=$3 AND r.state='running'
+       AND r.lease_until>clock_timestamp() AND r.cancel_requested_at IS NULL AND r.deadline_at>clock_timestamp()
+       AND s.deleted_at IS NULL AND NOT s.temporary AND (r.input->>'skipMemory') IS DISTINCT FROM 'true'
+       AND r.owner_user_id=r.memory_scope->>'ownerUserId' AND p.revision=(r.memory_scope->>'settingsRevision')::int
+       AND s.memory_context_generation=(r.memory_scope->>'contextGeneration')::int ${lock ? 'FOR UPDATE OF r' : ''}`,
+    [request.requestId, request.executionId, request.epoch],
   );
   if (!rows[0]?.memory_scope)
     throw new MemoryError(
@@ -660,17 +613,15 @@ async function activeRequest(
       403,
       'MEMORY.REQUEST_INACTIVE',
     );
-  await assertMemoryBindingCurrent(rows[0].memory_scope, db);
   return { ...rows[0], scope: rows[0].memory_scope };
 }
 
 class MemoryDeadlineError extends Error {}
 
 async function readWithinDeadline(
-  accountId: string,
-  request: MemoryIpcRequest & {
+  request: MemoryCommand & {
     operation: Extract<
-      MemoryIpcRequest['operation'],
+      MemoryCommand['operation'],
       { mode: 'prepare' | 'read' | 'search' }
     >;
   },
@@ -682,7 +633,7 @@ async function readWithinDeadline(
   let scope: MemoryRequestScope | undefined;
   const run = withMemoryReadTransaction(
     async (db) => {
-      const admitted = await activeRequest(accountId, request, db);
+      const admitted = await activeRequest(request, db);
       scope = admitted.scope;
       const context = await authorizeMemoryRecall(
         db,
@@ -756,8 +707,7 @@ async function readWithinDeadline(
 }
 
 export async function executeMemoryOperation(
-  accountId: string,
-  request: MemoryIpcRequest,
+  request: MemoryCommand,
 ): Promise<MemoryResult> {
   const operation = request.operation;
   if (
@@ -765,14 +715,14 @@ export async function executeMemoryOperation(
     operation.mode === 'read' ||
     operation.mode === 'search'
   )
-    return readWithinDeadline(accountId, { ...request, operation });
+    return readWithinDeadline({ ...request, operation });
   return withMemoryTransaction<MemoryResult>(async (db) => {
-    const admitted = await activeRequest(accountId, request, db);
+    const admitted = await activeRequest(request, db);
     const scope = admitted.scope;
-    const root = await lockMemoryRoot(scope.scopeId, db);
-    await activeRequest(accountId, request, db, true);
+    const root = await lockMemoryRoot(scope.ownerUserId, db);
+    await activeRequest(request, db, true);
     assertMemoryScopeCurrent(scope, root, 'edit');
-    if (admitted.shared && admitted.memory_action !== operation.mode)
+    if (admitted.memory_action !== operation.mode)
       throw new MemoryError(
         '请先在工具中允许本轮的记忆操作。',
         403,
@@ -796,7 +746,6 @@ export async function executeMemoryOperation(
       return prior.rows[0].result;
     }
     if (
-      admitted.shared &&
       (
         await db.query(
           'SELECT 1 FROM memory_tool_results WHERE request_id=$1 LIMIT 1',
@@ -808,7 +757,6 @@ export async function executeMemoryOperation(
     let result: MemoryResult;
     if (operation.mode === 'remember') {
       if (
-        admitted.shared &&
         operation.sourceMessageId &&
         operation.sourceMessageId !== admitted.user_message_id
       )
@@ -821,18 +769,15 @@ export async function executeMemoryOperation(
       const subjectId = operation.subjectId ?? scope.subjectId;
       await assertMemorySubject(scope, subjectId, db);
       const found = await db.query<{ id: string }>(
-        `SELECT id FROM memory_sources WHERE scope_id=$1 AND owner_user_id=$2 AND session_id=$3
-           AND message_id=$4 AND source_kind='message' AND source_role='user' AND excluded_at IS NULL
-           AND COALESCE(identity_snapshot->>'contextAudience','')=$5
-           AND COALESCE(identity_snapshot->>'bindingRevision','1')=$6
+        `SELECT id FROM memory_sources WHERE owner_user_id=$1 AND session_id=$2
+           AND message_id=$3 AND source_kind='message' AND source_role='user' AND excluded_at IS NULL
+           AND identity_snapshot->>'contextGeneration'=$4
          ORDER BY revision DESC LIMIT 1`,
         [
-          scope.scopeId,
           scope.ownerUserId,
           admitted.session_id,
           operation.sourceMessageId ?? admitted.user_message_id,
-          scope.contextAudience ?? '',
-          String(scope.bindingRevision ?? 1),
+          String(scope.contextGeneration),
         ],
       );
       const source = found.rows[0]
@@ -873,14 +818,11 @@ export async function executeMemoryOperation(
         reference: { kind: 'item', id: item.id, revision: item.revision },
       };
     } else {
-      const item = await db.query<{ scope_id: string; subject_id: string }>(
-        'SELECT scope_id,subject_id FROM memory_items WHERE id=$1 AND owner_user_id=$2',
+      const item = await db.query<{ subject_id: string }>(
+        'SELECT subject_id FROM memory_items WHERE id=$1 AND owner_user_id=$2',
         [operation.id, scope.ownerUserId],
       );
-      if (
-        !item.rows[0] ||
-        !(await editableMemorySpaces(scope, db)).includes(item.rows[0].scope_id)
-      )
+      if (!item.rows[0])
         throw new MemoryError(
           '记忆不存在或未授权',
           403,
@@ -896,10 +838,9 @@ export async function executeMemoryOperation(
       result = { ok: true, mode: 'forget', forgottenId: operation.id };
     }
     await db.query(
-      'INSERT INTO memory_tool_results(owner_user_id,scope_id,request_id,tool_call_id,operation_hash,result) VALUES($1,$2,$3,$4,$5,$6)',
+      'INSERT INTO memory_tool_results(owner_user_id,request_id,tool_call_id,operation_hash,result) VALUES($1,$2,$3,$4,$5)',
       [
         scope.ownerUserId,
-        scope.scopeId,
         request.requestId,
         operation.toolCallId,
         hash,

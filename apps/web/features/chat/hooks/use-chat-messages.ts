@@ -23,7 +23,10 @@ import { openChatStream } from '../utils/chat-stream';
 import { useChatRun } from './use-chat-run';
 import { useChatStreamMessages } from './use-chat-stream-messages';
 import { useChatViewport } from './use-chat-viewport';
-import { areMessagesEqual, isNearBottom } from '../utils/display';
+import {
+  areMessagesEqual,
+  isNearBottom,
+} from '@fateclaw/chat-ui/features/chat/utils/display';
 import { useChatNotices } from './use-chat-notices';
 import { useChatRecovery } from './use-chat-recovery';
 import { useOlderMessages } from './use-older-messages';
@@ -50,7 +53,7 @@ import {
   reconcileMessagePage,
 } from '../utils/message-history';
 import { getChatTurnOutcome } from '../utils/run-state';
-import { sanitizeToolPath } from '../utils/tool-path';
+import { sanitizeToolPath } from '@fateclaw/chat-ui/features/chat/utils/tool-path';
 
 const DEFAULT_AI_CHAT_SESSION_TITLE = '未设置标题';
 const MESSAGE_PAGE_SIZE = CHAT_MESSAGE_PAGE_SIZE;
@@ -72,38 +75,6 @@ type LoadMessagesResult =
   | {
       ok: false;
     };
-
-interface LoadedSessionMetaState {
-  loadedSessionId: string;
-  continuationBlocked: boolean;
-  continuationBlockMessage: string;
-}
-
-type LoadedSessionMetaAction =
-  | { type: 'loaded'; sessionId: string; blocked: boolean; message: string }
-  | { type: 'reset' };
-
-const INITIAL_LOADED_SESSION_META: LoadedSessionMetaState = {
-  loadedSessionId: '',
-  continuationBlocked: false,
-  continuationBlockMessage: '',
-};
-
-function loadedSessionMetaReducer(
-  _state: LoadedSessionMetaState,
-  action: LoadedSessionMetaAction,
-): LoadedSessionMetaState {
-  switch (action.type) {
-    case 'loaded':
-      return {
-        loadedSessionId: action.sessionId,
-        continuationBlocked: action.blocked,
-        continuationBlockMessage: action.message,
-      };
-    case 'reset':
-      return INITIAL_LOADED_SESSION_META;
-  }
-}
 
 interface RequestStatusState {
   loading: boolean;
@@ -176,10 +147,7 @@ export function useChatMessages({
     useReducer(requestStatusReducer, { loading: false, sending: false });
   const [processing, setProcessing] = useState(false);
   const [awaitingRefresh, setAwaitingRefresh] = useState(false);
-  const [
-    { loadedSessionId, continuationBlocked, continuationBlockMessage },
-    dispatchLoadedSessionMeta,
-  ] = useReducer(loadedSessionMetaReducer, INITIAL_LOADED_SESSION_META);
+  const [loadedSessionId, setLoadedSessionId] = useState('');
   const [streamReconnectNonce, setStreamReconnectNonce] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -204,12 +172,6 @@ export function useChatMessages({
   const lastStreamEventAtRef = useRef<number | null>(null);
   const isPending = sending || processing || awaitingRefresh || stopping;
 
-  const activeContinuationBlocked = Boolean(
-    selectedSession &&
-    loadedSessionId === selectedSession &&
-    continuationBlocked,
-  );
-
   const isStreamInterrupted = useCallback(
     (sessionId: string) => interruptedStreamSessionRef.current === sessionId,
     [],
@@ -233,7 +195,7 @@ export function useChatMessages({
     upsertToolTraceMessage,
     projectToolCall,
     finalizeRunningToolTraceMessages,
-  } = useChatStreamMessages(setMessages, sessionsRef);
+  } = useChatStreamMessages(setMessages);
 
   const updateAwaitingRefresh = useCallback((next: boolean) => {
     awaitingRefreshRef.current = next;
@@ -340,12 +302,7 @@ export function useChatMessages({
         }
 
         setHistoryError(null);
-        dispatchLoadedSessionMeta({
-          type: 'loaded',
-          sessionId,
-          blocked: Boolean(data.continuation_blocked),
-          message: data.continuation_block_message || '',
-        });
+        setLoadedSessionId(sessionId);
         const stillProcessing =
           data.processing && !isStreamInterrupted(sessionId);
         databaseProcessingRef.current = stillProcessing;
@@ -378,7 +335,8 @@ export function useChatMessages({
           ) &&
           !nextMessages.some(
             (message) =>
-              !message.is_bot_message && !boundary.knownIds.has(message.id),
+              message.role !== 'assistant' &&
+              !boundary.knownIds.has(message.id),
           ),
         );
         const activeStreamingMessageIds = getActiveStreamingMessageIds();
@@ -532,7 +490,7 @@ export function useChatMessages({
       updateProcessing(false);
       updateAwaitingRefresh(false);
       databaseProcessingRef.current = false;
-      dispatchLoadedSessionMeta({ type: 'reset' });
+      setLoadedSessionId('');
       void loadMessages(selectedSession, {
         background:
           sendingRef.current &&
@@ -546,7 +504,7 @@ export function useChatMessages({
     updateProcessing(false);
     updateAwaitingRefresh(false);
     databaseProcessingRef.current = false;
-    dispatchLoadedSessionMeta({ type: 'reset' });
+    setLoadedSessionId('');
   }, [
     loadMessages,
     selectedSession,
@@ -574,7 +532,7 @@ export function useChatMessages({
     loadMessages,
   });
   const { appendAssistantErrorMessage, appendReconnectNoticeMessage } =
-    useChatNotices(activeSessionRef, sessionsRef, setMessages);
+    useChatNotices(activeSessionRef, setMessages);
   const applyStreamEvent = useCallback(
     (
       sessionId: string,
@@ -989,7 +947,6 @@ export function useChatMessages({
       const content = text.trim();
       if (!content) return false;
       if (isPending || sendingRef.current || stoppingRef.current) return false;
-      if (activeContinuationBlocked) return false;
       if (!selectedSession && !chatAvailable) return false;
 
       const previousInterruptedSession = interruptedStreamSessionRef.current;
@@ -1067,25 +1024,19 @@ export function useChatMessages({
 
         const optimisticUser: Message = {
           id: `opt-user-${Date.now()}`,
-          account_id:
-            sessionsRef.current.find((session) => session.id === sessionId)
-              ?.account_id ?? 'web',
-          sender: '',
-          sender_name: '',
           content,
           timestamp: new Date().toISOString(),
-          is_from_me: false,
-          is_bot_message: false,
+          role: 'user',
           ...(sendOptions?.inputKind === 'user_pasted_board'
             ? {
                 metadata: { kind: 'user_pasted_board' },
-                tool_context: JSON.stringify([
+                artifacts: [
                   {
                     skill:
                       'user-pasted-board::' + sendOptions.pastedBoard.category,
                     output: sendOptions.pastedBoard.content,
                   },
-                ]),
+                ],
               }
             : {}),
         };
@@ -1245,7 +1196,6 @@ export function useChatMessages({
       }
     },
     [
-      activeContinuationBlocked,
       setReplySlow,
       appendAssistantErrorMessage,
       appendReconnectNoticeMessage,
@@ -1296,10 +1246,6 @@ export function useChatMessages({
     scrollToLatest,
     sending: isPending,
     loadedSessionId,
-    continuationBlocked: activeContinuationBlocked,
-    continuationBlockMessage: activeContinuationBlocked
-      ? continuationBlockMessage
-      : '',
     hasMoreOlder,
     loadingOlder,
     loadOlderMessages,

@@ -25,14 +25,16 @@ import type {
   MemoryStatusDto,
 } from '@fateclaw/contracts/memory';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@fateclaw/chat-ui/components/ui/button';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { memoryApi, type MemoryFilters } from '@/features/memory/api';
 import { ApiError } from '@/lib/http/client';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { useConfirm } from '@/lib/use-confirm';
-import { useToast } from '@/lib/use-toast';
+import { useToast } from '@fateclaw/chat-ui/lib/use-toast';
 import { MemoryEditor, type MemoryEditorDraft } from './memory-editor';
+import { MemorySessionLearningPanel } from './memory-session-learning-panel';
+import { MemoryJobList } from './memory-job-list';
 import { MemoryEvidencePanel } from './memory-evidence-panel';
 
 export function MemoryWorkspace() {
@@ -50,6 +52,9 @@ function MemoryContent() {
   const [list, setList] = useState<MemoryListDto | null>(null);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState('');
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [statusError, setStatusError] = useState('');
+  const [showJobs, setShowJobs] = useState(false);
   const [status, setStatus] = useState<MemoryStatusDto | null>(null);
 
   const [filters, setFilters] = useState<MemoryFilters>({
@@ -148,13 +153,24 @@ function MemoryContent() {
 
   const loadStatus = useCallback(async () => {
     const signal = request('status');
+    setStatusLoading(true);
+    setStatusError('');
 
     try {
       const result = await memoryApi.status(signal);
       if (signal.aborted) return;
       setStatus(result);
-    } catch {}
-  }, [request]);
+    } catch (error) {
+      if (!signal.aborted)
+        setStatusError(
+          error instanceof Error
+            ? error.message
+            : t('memory.statusUnavailable'),
+        );
+    } finally {
+      if (!signal.aborted) setStatusLoading(false);
+    }
+  }, [request, t]);
 
   useEffect(() => {
     void loadSettings();
@@ -226,14 +242,14 @@ function MemoryContent() {
     }
   };
 
-  const toggleSetting = () => {
-    const key = 'learning_enabled';
+  const toggleSetting = (
+    key: 'learning_enabled' | 'recall_enabled' | 'chat_editing_enabled',
+  ) => {
     if (!settings) return;
     void perform(`settings:${key}`, async (signal) => {
       const result = await memoryApi.updateSettings(
         {
           [key]: !settings[key],
-          chat_editing_enabled: !settings[key],
           revision: settings.revision,
         },
         signal,
@@ -476,12 +492,53 @@ function MemoryContent() {
             enabled ? 'letfate.memoryOn' : 'letfate.memoryOff',
           )}
           disabled={settingsLoading || !settings || !!pending}
-          onClick={toggleSetting}
+          onClick={() => toggleSetting('learning_enabled')}
           className="ui-switch"
         >
           <span />
         </button>
       </section>
+      {enabled && settings && (
+        <section className="ui-surface divide-y divide-hairline">
+          {(['recall_enabled', 'chat_editing_enabled'] as const).map((key) => (
+            <div
+              key={key}
+              className="flex items-center justify-between gap-4 p-4"
+            >
+              <div>
+                <h3 className="text-base font-medium">
+                  {t('memory.settings.' + key)}
+                </h3>
+                <p
+                  className="mt-1 text-sm leading-relaxed text-muted"
+                  id={'hint-' + key}
+                >
+                  {t('memory.settingsHints.' + key)}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-label={t('memory.settings.' + key)}
+                aria-describedby={'hint-' + key}
+                className="ui-switch shrink-0"
+                aria-busy={pending === 'settings:' + key}
+                aria-checked={settings[key]}
+                disabled={settingsLoading || !!pending}
+                onClick={() => toggleSetting(key)}
+              >
+                <span />
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+      {settings && enabled && (
+        <MemorySessionLearningPanel
+          disabled={!!pending || settingsLoading}
+          refreshKey={settings.epoch}
+        />
+      )}
       {settingsError && (
         <div role="alert" className="text-sm text-error">
           {settingsError}
@@ -546,6 +603,44 @@ function MemoryContent() {
           <p>{t('letfate.emptyMemory')}</p>
         </div>
       )}
+      {!filters.q &&
+        (!!statusError || !!status?.recent_jobs.length || hasPendingJobs) && (
+          <details
+            className="ui-surface lf-memory-jobs"
+            open={showJobs}
+            onToggle={(event) => setShowJobs(event.currentTarget.open)}
+          >
+            <summary className="cursor-pointer p-4 text-sm font-medium">
+              {t('memory.jobsTitle')}
+              <span className="ml-2 text-muted">
+                {statusError
+                  ? t('memory.statusUnavailable')
+                  : status?.failed_jobs
+                    ? t('memory.failedCount', { count: status.failed_jobs })
+                    : t('memory.pendingCount', {
+                        count: status?.pending_jobs ?? 0,
+                      })}
+              </span>
+            </summary>
+            {showJobs && (
+              <MemoryJobList
+                status={status}
+                loading={statusLoading}
+                error={statusError}
+                pending={pending}
+                onRefresh={() => void loadStatus()}
+                onJobAction={(job, action) =>
+                  void perform('job:' + job.id, async (signal) => {
+                    if (action === 'pause')
+                      await memoryApi.pauseJob(job.id, signal);
+                    else await memoryApi.resumeJob(job.id, signal);
+                    if (!signal.aborted) await loadStatus();
+                  })
+                }
+              />
+            )}
+          </details>
+        )}
       {!filters.q &&
         (!!list?.items.length || hasPendingJobs || !!status?.active_items) && (
           <Button

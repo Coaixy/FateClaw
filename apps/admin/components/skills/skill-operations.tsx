@@ -9,7 +9,7 @@ import {
   ArrowRight,
   LoaderCircle,
 } from 'lucide-react';
-import { admin, adminRequest, type AdminCustomSkill } from '@/lib/admin-api';
+import { admin, adminRequest, type AdminSiteSkill } from '@/lib/admin-api';
 import { useToast } from '@/lib/use-toast';
 import { useConfirm } from '@/lib/use-confirm';
 import { SidePanel } from '@/components/ui/workspace';
@@ -61,9 +61,9 @@ export function SkillOperations({
   dirty,
   onChanged,
 }: {
-  skill: AdminCustomSkill;
+  skill: AdminSiteSkill;
   dirty: boolean;
-  onChanged: (skill: AdminCustomSkill) => void;
+  onChanged: (skill: AdminSiteSkill) => void;
 }) {
   const [panel, setPanel] = useState<'routing' | 'preview' | 'activity'>();
   const [data, setData] = useState<Activity>();
@@ -77,8 +77,8 @@ export function SkillOperations({
   const [result, setResult] = useState<Preview>();
   const { toast } = useToast();
   const { confirm } = useConfirm();
-  const base = '/api/admin/skills/custom/' + encodeURIComponent(skill.id);
-  const current = skill.storage.current_revision_id;
+  const base = '/api/admin/skills/site/' + encodeURIComponent(skill.id);
+  const current = skill.current_revision_id;
   useEffect(() => {
     let live = true;
     adminRequest<Activity>(base + '/activity')
@@ -131,7 +131,7 @@ export function SkillOperations({
           expected: skill.released_revision_id,
         }),
       });
-      onChanged(await admin.customSkill(skill.id));
+      onChanged(await admin.siteSkill(skill.id));
       setPanel(undefined);
       toast('success', '已切换解读版本');
     });
@@ -155,16 +155,14 @@ export function SkillOperations({
             <FileClock size={15} />
             调用与版本
           </button>
-          {!skill.user_id && (
-            <button
-              className="desk-button"
-              disabled={dirty || !current}
-              onClick={() => setPanel('preview')}
-            >
-              <BookOpenCheck size={15} />
-              试读草稿
-            </button>
-          )}
+          <button
+            className="desk-button"
+            disabled={dirty || !current}
+            onClick={() => setPanel('preview')}
+          >
+            <BookOpenCheck size={15} />
+            试读草稿
+          </button>
         </div>
       </section>
       {error && !panel && <AdminAlert tone="error">{error}</AdminAlert>}
@@ -446,7 +444,7 @@ export function SkillOperations({
               </>
             ) : (
               <>
-                <b>发布与回退 · {skill.storage.revision_count} 版</b>
+                <b>发布与回退 · {skill.revision_count} 版</b>
                 <div className="lf-route-stats">
                   <span>
                     已索引文件<b>{data.files}</b>

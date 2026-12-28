@@ -19,26 +19,13 @@ export type SendSMSCaptchaResponse = SendSMSCaptchaResponseDto;
 
 const meRequestCache = createAuthScopedInFlightCache<User>();
 
-type SendSMSCaptchaArgs =
-  | [type: 0, phoneNumber: string, captchaToken: string, captchaAnswer: string]
-  | [
-      type: 1,
-      phoneNumber: string,
-      captchaToken: string,
-      captchaAnswer: string,
-      inviteCode?: string,
-    ];
-
 export const authApi = {
   captcha: () => requestJson<CaptchaChallenge>('/api/auth/captcha'),
   sendSMSCaptcha: (
-    ...[
-      type,
-      phoneNumber,
-      captchaToken,
-      captchaAnswer,
-      inviteCode,
-    ]: SendSMSCaptchaArgs
+    type: 0 | 1,
+    phoneNumber: string,
+    captchaToken: string,
+    captchaAnswer: string,
   ) =>
     requestJson<SendSMSCaptchaResponse>('/api/auth/send-sms-captcha', {
       method: 'POST',
@@ -47,22 +34,15 @@ export const authApi = {
         phoneNumber,
         captcha_token: captchaToken,
         captcha_answer: captchaAnswer,
-        ...(type === 1 ? { inviteCode: inviteCode?.trim() || undefined } : {}),
       }),
     }),
-  register: (
-    phone: string,
-    password: string,
-    smsCaptchaCode: string,
-    inviteCode?: string,
-  ) =>
+  register: (phone: string, password: string, smsCaptchaCode: string) =>
     requestJson<AuthResponse>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify({
         phoneNumber: phone,
         password,
         smsCaptchaCode,
-        inviteCode: inviteCode?.trim() || undefined,
       } satisfies RegisterRequestDto),
     }),
   login: (

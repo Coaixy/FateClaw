@@ -1,3 +1,8 @@
+export type {
+  ModelPoolClaim,
+  RoutingSample,
+  ModelPoolHealthStore,
+} from './health.js';
 export { measureContext, contextBudget } from './context-size.js';
 export { modelPoolCooldown, type ModelPoolCooldown } from './cooldown.js';
 export { isOpenCodeGoBaseUrl, openCodeGoHeaders } from './opencode-go.js';
@@ -8,30 +13,6 @@ export {
   type ModelFailure,
   type ModelFailureKind,
 } from './failure.js';
-
-export type ModelPoolKey = 'official' | 'benefit';
-export type BenefitSupplyState =
-  'available' | 'busy' | 'exhausted' | 'disabled' | 'unknown';
-
-export interface BenefitPolicyDto {
-  daily_turns: number;
-  concurrency_limit: number;
-}
-
-export const DEFAULT_BENEFIT_POLICY: BenefitPolicyDto = {
-  daily_turns: 3,
-  concurrency_limit: 2,
-};
-
-export interface BenefitModelOverviewDto {
-  model: OfficialModelDto | null;
-  enabled: boolean;
-  eligible: boolean;
-  supply: BenefitSupplyState;
-  daily_turns: number;
-  remaining_turns: number | null;
-  resets_at: string;
-}
 
 export type ModelPiApiDto =
   | 'openai-completions'
@@ -79,17 +60,14 @@ export interface AdminModelPoolNodeDto {
 
 export interface ModelSettingsOverviewDto {
   model: OfficialModelDto | null;
-  benefit?: BenefitModelOverviewDto;
-  preferred_pool?: ModelPoolKey;
 }
 
 export interface AdminModelSettingsOverviewDto {
   model: OfficialModelDto;
   thinking_level: ModelThinkingLevelDto;
   nodes: AdminModelPoolNodeDto[];
-  revision?: number;
-  enabled?: boolean;
-  benefit_policy?: BenefitPolicyDto;
+  revision: number;
+  enabled: boolean;
 }
 
 export interface AdminModelPoolNodeUpdateDto {
@@ -112,9 +90,8 @@ export interface AdminModelSettingsUpdateDto {
   input_token_price_per_million_coins: number;
   output_token_price_per_million_coins: number;
   nodes: AdminModelPoolNodeUpdateDto[];
-  revision?: number;
-  enabled?: boolean;
-  benefit_policy?: BenefitPolicyDto;
+  revision: number;
+  enabled: boolean;
 }
 
 export interface RuntimeModelPoolNode {
@@ -129,7 +106,6 @@ export interface RuntimeModelPoolNode {
   authMode: ModelAuthModeDto;
   apiKey: string;
   baseUrl?: string;
-  poolKey?: ModelPoolKey;
 }
 
 export interface ModelCheckNode {
@@ -157,11 +133,9 @@ export type DeepSeekEstimateRow = {
   covered: number;
   known: number;
   approximated: number;
-  historical: number;
   input_only: number;
   cache_missing: number;
   indirect: number;
-  inferred: number;
   inputs: number | null;
   hits: number | null;
   outputs: number | null;
@@ -184,8 +158,6 @@ export interface DeepSeekCostEstimate {
   inputOnly: number;
   indirect: number;
   cacheMissing: number;
-  inferred: number;
-  historical: number;
   total: number | null;
   recorded: number | null;
   fallback: number | null;

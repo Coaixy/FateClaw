@@ -5,8 +5,8 @@ import { ChevronDown } from 'lucide-react';
 import { validTurnLimit } from '@fateclaw/contracts/chat';
 import { Input, Button } from '@fateclaw/chat-ui/ui';
 import { useTurnLimit } from '@/features/chat/hooks/use-turn-draft';
-import { useI18n } from '@/lib/i18n';
-import { formatCoins } from '@/lib/soft-currency';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import { formatCoins } from '@fateclaw/chat-ui/lib/soft-currency';
 import type { OfficialModelPricingInput } from './model-pricing';
 import { OfficialModelPriceTags } from './official-model-price-tags';
 

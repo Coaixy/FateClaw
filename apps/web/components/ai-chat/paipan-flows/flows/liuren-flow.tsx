@@ -4,7 +4,7 @@ import { OptionPicker, Button } from '@fateclaw/chat-ui/ui';
 import { Shuffle } from 'lucide-react';
 import { PaipanForm } from '../shared/paipan-form';
 import type { PaipanFlowProps } from '../types';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 type TranslateFn = ReturnType<typeof useI18n>['t'];
 

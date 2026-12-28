@@ -20,18 +20,18 @@ SELECT a.request_id, a.state, a.outcome, a.execution_epoch,
        (a.metrics->>'durationMs')::bigint AS duration_ms,
        (a.metrics->>'attempts')::int AS attempts,
        (a.metrics->>'unknown')::int AS unknown_usage,
-       d.delivered, d.final_message_id, m.session_sequence,
+       a.delivered_at, a.final_message_id, m.session_sequence,
        m.metadata->>'billing_status' AS message_billing,
-       b.charge_state, c.held
-FROM agent_requests a
-LEFT JOIN agent_result_deliveries d
-  ON d.request_id = a.request_id AND d.account_id = a.account_id
-LEFT JOIN messages m
-  ON m.account_id = d.account_id AND m.id = d.final_message_id
- AND m.session_id = a.session_id AND m.metadata->>'request_id' = a.request_id
-LEFT JOIN billing_request_reservations b ON b.request_id = a.request_id
-LEFT JOIN turn_commitments c ON c.request_id = a.request_id
-WHERE a.engine = 'shared' AND a.request_id = :'request_id';
+       b.charge_state, b.held
+FROM turns a
+LEFT JOIN messages m ON m.id=a.final_message_id AND m.user_id=a.owner_user_id AND m.session_id=a.session_id
+LEFT JOIN turn_charges b USING(request_id)
+WHERE a.request_id=:'request_id';
+
+SELECT x.position, x.origin, v.chart_id, x.version_id, v.generation, c.skill
+FROM turn_charts x JOIN chart_versions v ON v.id=x.version_id AND v.user_id=x.user_id
+JOIN charts c ON c.id=v.chart_id
+WHERE x.request_id=:'request_id' ORDER BY x.position;
 
 -- One row per upstream attempt. Unknown usage is not zero usage.
 SELECT execution_epoch, id AS attempt_id, model_id, model_revision,
@@ -39,7 +39,7 @@ SELECT execution_epoch, id AS attempt_id, model_id, model_revision,
        CASE WHEN usage_known THEN input_tokens END AS input_tokens,
        CASE WHEN usage_known THEN output_tokens END AS output_tokens,
        estimated_input, max_cost, created_at, first_content_ms, finished_at
-FROM provider_usage
+FROM model_calls
 WHERE request_id = :'request_id' AND purpose = 'chat'
 ORDER BY execution_epoch, created_at, id;
 
@@ -50,24 +50,21 @@ WITH debit AS (
   WHERE request_id = :'request_id' AND kind = 'overage_charge'
   GROUP BY request_id
 )
-SELECT b.charge_state, b.metadata->'usageReceipt' AS usage_receipt,
-       b.metadata->>'inputTokenPricePerMillionCoins' AS input_rate,
-       b.metadata->>'outputTokenPricePerMillionCoins' AS output_rate,
-       b.metadata->>'maxChargeCoins' AS user_limit,
-       b.total_overage_cost_coins AS raw_cost, b.actual_charge_coins AS charged,
+SELECT b.charge_state,b.waived,b.received_at,b.charged_at,b.input_tokens,b.output_tokens,
+       b.input_rate,b.output_rate,b.max_charge_coins AS user_limit,b.held,
+       b.raw_charge_coins AS raw_cost,b.actual_charge_coins AS charged,
        coalesce(w.entries, 0) AS debit_count,
        coalesce(w.balance_delta, 0) AS balance_delta,
        CASE
          WHEN b.charge_state <> 'charged' THEN 'pending'
-         WHEN c.request_id IS NOT NULL THEN 'commitment_present'
+         WHEN b.held<>0 THEN 'hold_present'
          WHEN b.actual_charge_coins = 0 AND w.entries IS NULL THEN 'zero'
          WHEN b.actual_charge_coins > 0 AND w.entries = 1
           AND w.balance_delta = -b.actual_charge_coins THEN 'matched'
          ELSE 'check_ledger'
        END AS ledger_check
-FROM billing_request_reservations b
+FROM turn_charges b
 LEFT JOIN debit w ON w.request_id = b.request_id
-LEFT JOIN turn_commitments c ON c.request_id = b.request_id
 WHERE b.request_id = :'request_id';
 
 COMMIT;

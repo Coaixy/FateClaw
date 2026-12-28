@@ -6,7 +6,7 @@ import {
 import { once } from 'node:events';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createPiProviderRuntime } from '#agent/pi-runtime/provider';
+import { createTurnProvider } from '#agent/pi-runtime/connection';
 import type { LlmRuntimeSnapshot } from '#agent/types';
 
 const servers: ReturnType<typeof createServer>[] = [];
@@ -35,8 +35,6 @@ async function serve(
 
 function runtime(baseUrl: string, apiKey: string): LlmRuntimeSnapshot {
   return {
-    source: 'official',
-    billingMode: 'none',
     modelConfigId: 'synthetic',
     piApi: 'openai-completions',
     model: 'synthetic-model',
@@ -84,20 +82,22 @@ describe('Pi provider transport', () => {
     });
     const replies = await Promise.all(
       ['synthetic-a', 'synthetic-b'].map(async (key) => {
-        const provider = await createPiProviderRuntime(runtime(baseUrl, key));
-        return provider.modelRuntime.completeSimple(provider.model, {
-          systemPrompt: 'Synthetic system instruction',
-          messages: [
-            { role: 'user', content: 'Synthetic question', timestamp: 1 },
-          ],
-          tools: [
-            {
-              name: 'synthetic_tool',
-              description: 'Synthetic tool',
-              parameters: { type: 'object', properties: {} },
-            },
-          ],
-        });
+        const provider = await createTurnProvider(runtime(baseUrl, key));
+        return provider.modelRuntime
+          .streamSimple(provider.model, {
+            systemPrompt: 'Synthetic system instruction',
+            messages: [
+              { role: 'user', content: 'Synthetic question', timestamp: 1 },
+            ],
+            tools: [
+              {
+                name: 'synthetic_tool',
+                description: 'Synthetic tool',
+                parameters: { type: 'object', properties: {} },
+              },
+            ],
+          })
+          .result();
       }),
     );
     expect(requests).toHaveLength(2);
@@ -150,17 +150,22 @@ describe('Pi provider transport', () => {
       ['https://opencode.ai/zen/go/v1', 'conversation-a'],
       ['https://opencode.ai/inference/go/openai/v1', 'conversation-a'],
       ['https://opencode.ai/inference/go/openai/v1', 'conversation-b'],
-      ['https://opencode.ai.example.com/inference/go/openai/v1', 'conversation-a'],
+      [
+        'https://opencode.ai.example.com/inference/go/openai/v1',
+        'conversation-a',
+      ],
     ]) {
-      const provider = await createPiProviderRuntime(
-        { ...runtime(baseUrl, 'synthetic-key'), source: 'custom' },
+      const provider = await createTurnProvider(
+        runtime(baseUrl, 'synthetic-key'),
         sessionId,
       );
-      await provider.modelRuntime.completeSimple(
-        provider.model,
-        { messages: [{ role: 'user', content: 'Hello', timestamp: 1 }] },
-        { fetch },
-      );
+      await provider.modelRuntime
+        .streamSimple(
+          provider.model,
+          { messages: [{ role: 'user', content: 'Hello', timestamp: 1 }] },
+          { fetch },
+        )
+        .result();
     }
 
     expect(requests).toHaveLength(4);
@@ -185,18 +190,24 @@ describe('Pi provider transport', () => {
       response.flushHeaders();
       controller.abort();
     });
-    const provider = await createPiProviderRuntime(
+    const provider = await createTurnProvider(
       runtime(baseUrl, 'synthetic-cancel'),
     );
-    const result = await provider.modelRuntime.completeSimple(
-      provider.model,
-      {
-        messages: [
-          { role: 'user', content: 'Synthetic pending request', timestamp: 1 },
-        ],
-      },
-      { signal: controller.signal },
-    );
+    const result = await provider.modelRuntime
+      .streamSimple(
+        provider.model,
+        {
+          messages: [
+            {
+              role: 'user',
+              content: 'Synthetic pending request',
+              timestamp: 1,
+            },
+          ],
+        },
+        { signal: controller.signal },
+      )
+      .result();
     expect(result.stopReason).toBe('aborted');
   });
 });

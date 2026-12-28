@@ -24,7 +24,7 @@ export function getChatTurnOutcome(
 ): 'completed' | 'failed' | null {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
-    if (!message.is_bot_message) return null;
+    if (message.role !== 'assistant') return null;
     if (knownBeforeSubmission?.has(message.id)) continue;
     if (requestId && message.metadata?.request_id !== requestId) continue;
     if (message.metadata?.kind === 'error') return 'failed';

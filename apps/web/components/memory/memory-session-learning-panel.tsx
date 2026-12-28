@@ -5,18 +5,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, MessageCircle, RefreshCw } from 'lucide-react';
 import type { MemorySessionSettingsDto } from '@fateclaw/contracts/memory';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@fateclaw/chat-ui/components/ui/button';
 import { memoryApi } from '@/features/memory/api';
 import { ApiError } from '@/lib/http/client';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export function MemorySessionLearningPanel({
   disabled,
-  globalLearningEnabled,
   refreshKey,
 }: {
   disabled: boolean;
-  globalLearningEnabled: boolean | undefined;
   refreshKey: number;
 }) {
   const { t, formatNumber } = useI18n();
@@ -119,11 +117,11 @@ export function MemorySessionLearningPanel({
   };
 
   return (
-    <details className="rounded-2xl border border-hairline bg-surface-card/50">
-      <summary className="cursor-pointer px-4 py-4 text-[13px] font-medium sm:px-5">
+    <details className="ui-surface lf-memory-jobs">
+      <summary className="cursor-pointer px-4 py-4 text-sm font-medium sm:px-5">
         <MessageCircle size={14} className="mr-2 inline text-primary" />
         {t('memory.sessions.title')}
-        <span className="ml-2 text-[11px] font-normal text-muted">
+        <span className="ml-2 text-[13px] font-normal text-muted">
           {loading && !sessions.length
             ? t('memory.loading')
             : formatNumber(sessions.length)}
@@ -131,7 +129,7 @@ export function MemorySessionLearningPanel({
       </summary>
       <div className="space-y-3 border-t border-hairline/60 px-4 pb-4 pt-3 sm:px-5">
         <div className="flex items-start justify-between gap-3">
-          <p className="min-w-0 flex-1 text-[11px] leading-5 text-muted">
+          <p className="min-w-0 flex-1 text-[13px] leading-5 text-muted">
             {t('memory.sessions.description')}
           </p>
           <Button
@@ -147,18 +145,13 @@ export function MemorySessionLearningPanel({
             {t('memory.refresh')}
           </Button>
         </div>
-        {globalLearningEnabled === false && (
-          <p className="text-[11px] leading-5 text-muted">
-            {t('memory.sessions.globalDisabled')}
-          </p>
-        )}
         {(error || actionError) && (
-          <p role="alert" className="text-[12px] text-error">
+          <p role="alert" className="text-sm text-error">
             {actionError || error}
           </p>
         )}
         {!loading && !error && sessions.length === 0 && (
-          <p className="py-3 text-[12px] text-muted">
+          <p className="py-3 text-sm text-muted">
             {t('memory.noConversations')}
           </p>
         )}
@@ -170,7 +163,7 @@ export function MemorySessionLearningPanel({
             >
               <Link
                 href={`/ai-chat?sid=${encodeURIComponent(session.id)}`}
-                className="min-w-0 truncate text-[12px] text-ink"
+                className="min-w-0 truncate text-sm text-ink underline-offset-4 hover:underline focus-visible:underline active:opacity-80"
                 title={session.title}
               >
                 {session.title}
@@ -184,22 +177,14 @@ export function MemorySessionLearningPanel({
                 aria-checked={session.learning_enabled}
                 disabled={disabled || Boolean(pending) || loading}
                 onClick={() => void toggle(session)}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/35 disabled:opacity-40"
+                className="ui-switch shrink-0"
+                aria-busy={pending === session.id}
               >
-                <span
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors ${session.learning_enabled ? 'border-primary bg-primary' : 'border-hairline bg-muted/20'}`}
-                >
-                  {pending === session.id ? (
-                    <Loader2
-                      size={13}
-                      className={`mx-auto animate-spin ${session.learning_enabled ? 'text-on-primary' : 'text-primary'}`}
-                    />
-                  ) : (
-                    <span
-                      className={`size-4 rounded-full bg-canvas shadow-sm transition-transform ${session.learning_enabled ? 'translate-x-5' : 'translate-x-1'}`}
-                    />
-                  )}
-                </span>
+                {pending === session.id ? (
+                  <Loader2 size={16} className="mx-auto animate-spin" />
+                ) : (
+                  <span />
+                )}
               </button>
             </li>
           ))}

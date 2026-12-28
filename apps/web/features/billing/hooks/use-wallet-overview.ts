@@ -24,10 +24,11 @@ function useWalletPart<T>(
   fetchPart: () => Promise<T>,
 ) {
   const [state, setState] = useState<Part<T>>();
-  const seq = useRef(0);
+  const latest = useRef<symbol | null>(null);
   const refresh = useCallback(async () => {
     if (!owner || !isAuthTokenSnapshotCurrent(token)) return;
-    const id = ++seq.current;
+    const id = Symbol();
+    latest.current = id;
     setState((old) => ({
       owner,
       token,
@@ -36,23 +37,23 @@ function useWalletPart<T>(
       refreshing: true,
       failed: false,
     }));
-    let value: T | undefined;
-    try {
-      value = await fetchPart();
-    } catch {}
-    if (seq.current !== id || !isAuthTokenSnapshotCurrent(token)) return;
+    const result = await fetchPart().then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const }),
+    );
+    if (latest.current !== id || !isAuthTokenSnapshotCurrent(token)) return;
     setState((old) => ({
       owner,
       token,
-      value: value ?? old?.value,
+      value: result.ok ? result.value : old?.value,
       refreshing: false,
-      failed: value === undefined,
+      failed: !result.ok,
     }));
   }, [owner, token, fetchPart]);
   useEffect(() => {
     void refresh();
     return () => {
-      seq.current++;
+      latest.current = null;
     };
   }, [refresh]);
   const own =

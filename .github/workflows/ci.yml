@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, letfate-v2]
 
 jobs:
   ci:
@@ -48,11 +48,6 @@ jobs:
       - name: Check Markdown links
         run: node scripts/check-markdown-links.mjs
 
-      - name: Protect published migrations
-        env:
-          BASE_REVISION: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/check-published-migrations.mjs "$BASE_REVISION"
-
       - name: Format check
         continue-on-error: true
         run: pnpm run format:check
@@ -63,38 +58,10 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
-      - name: Tests
-        run: pnpm test
-
-      - name: PostgreSQL and Redis integration
+      - name: Tests with disposable PostgreSQL and Redis
         env:
-          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
-          POSTGRES_PORT: ${{ job.services.postgres.ports[5432] }}
-          REDIS_PORT: ${{ job.services.redis.ports[6379] }}
-        run: |
-          for database in durable frames paipan migration soul memory_test issues; do
-            docker exec "$POSTGRES_CONTAINER" createdb -U fateclaw_test "$database"
-          done
-          postgres_url="postgres://fateclaw_test:fateclaw_test@127.0.0.1:$POSTGRES_PORT"
-          redis_url="redis://127.0.0.1:$REDIS_PORT"
-          export FATECLAW_TEST_DURABLE_DATABASE_URL="$postgres_url/durable"
-          export FATECLAW_TEST_FRAMES_DATABASE_URL="$postgres_url/frames"
-          export FATECLAW_TEST_SECURITY_DATABASE_URL="$postgres_url/migration"
-          export FATECLAW_TEST_ISSUES_DATABASE_URL="$postgres_url/issues"
-          export FATECLAW_TEST_ISSUES_REDIS_URL="$redis_url/5"
-          export FATECLAW_TEST_MIGRATIONS_DATABASE_URL="$postgres_url/migration"
-          export FATECLAW_TEST_DATABASE_URL="$postgres_url/soul"
-          export FATECLAW_TEST_BENEFIT_DATABASE_URL="$postgres_url/migration"
-          export FATECLAW_TEST_INVITES_DATABASE_URL="$postgres_url/migration"
-          export FATECLAW_TEST_MODEL_POOL_DATABASE_URL="$postgres_url/migration"
-          export FATECLAW_TEST_RUNTIME_CONFIG_DATABASE_URL="$postgres_url/migration"
-          export FATECLAW_TEST_SERVICE_STATUS_DATABASE_URL="$postgres_url/migration"
-          export FATECLAW_TEST_PAIPAN_DATABASE_URL="$postgres_url/paipan"
-          export FATECLAW_TEST_TEXT_MEMORY_DATABASE_URL="$postgres_url/memory_test"
-          export FATECLAW_TEST_MEMORY_SCOPES_DATABASE_URL="$postgres_url/memory_test"
-          export FATECLAW_TEST_SESSION_CONTEXT_DATABASE_URL="$postgres_url/memory_test"
-          export FATECLAW_TEST_WECHAT_ACCESS_DATABASE_URL="$postgres_url/memory_test"
-          export FATECLAW_TEST_VISUALIZATION_DATABASE_URL="$postgres_url/migration"
-          export FATECLAW_TEST_REDIS_URL="$redis_url/2"
-          export FATECLAW_TEST_PAIPAN_REDIS_URL="$redis_url/4"
-          pnpm exec vitest run --maxWorkers=1 .integration.test.ts
+          FATECLAW_TEST_DATABASE_URL: postgres://fateclaw_test:fateclaw_test@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
+          FATECLAW_TEST_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/2
+          NODE_ENV: test
+          TZ: UTC
+        run: pnpm exec vitest run --maxWorkers=1

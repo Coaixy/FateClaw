@@ -1,23 +1,6 @@
+import { isolatedDatabase } from '../../isolated-db.js';
 import { randomUUID } from 'node:crypto';
-import pg from 'pg';
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
-
-const database = vi.hoisted(() => ({ pool: undefined as pg.Pool | undefined }));
-vi.mock('#infrastructure/db-pool', () => ({
-  getDbPool: () => database.pool!,
-}));
-
-import { popupAnnouncementsMigration } from '#infrastructure/migrations/versions/0091-popup-announcements';
-import { announcementPollsMigration } from '#infrastructure/migrations/versions/0100-announcement-polls';
-import { announcementMultipleChoiceMigration } from '#infrastructure/migrations/versions/0101-announcement-multiple-choice';
+import { it, expect, beforeEach } from 'vitest';
 import { AnnouncementError } from '#modules/announcements/announcement-error';
 import {
   getAdminAnnouncements,
@@ -26,44 +9,11 @@ import {
   castAnnouncementVote,
 } from '#modules/announcements/announcement-service';
 
-const connectionString = process.env.FATECLAW_TEST_MIGRATIONS_DATABASE_URL;
-
-describe.skipIf(!connectionString)('popup announcements on PostgreSQL', () => {
-  let admin: pg.Pool;
-  const name = `fateclaw_announcements_test_${randomUUID().replaceAll('-', '')}`;
-
-  beforeAll(async () => {
-    admin = new pg.Pool({ connectionString, connectionTimeoutMillis: 5000 });
-    await admin.query(`CREATE DATABASE "${name}"`);
-    const url = new URL(connectionString!);
-    url.pathname = `/${name}`;
-    database.pool = new pg.Pool({
-      connectionString: url.toString(),
-      connectionTimeoutMillis: 5000,
-    });
-    const client = await database.pool.connect();
-    try {
-      await client.query('CREATE TABLE users (id text PRIMARY KEY)');
-      await popupAnnouncementsMigration.up(client);
-      await announcementPollsMigration.up(client);
-      await announcementMultipleChoiceMigration.up(client);
-    } finally {
-      client.release();
-    }
-  });
-
-  afterAll(async () => {
-    await database.pool?.end();
-    if (admin) {
-      await admin.query(`DROP DATABASE IF EXISTS "${name}"`);
-      await admin.end();
-    }
-  });
-
+isolatedDatabase('popup announcements on PostgreSQL', (db) => {
   beforeEach(async () => {
-    await database.pool!.query('TRUNCATE popup_announcements, users CASCADE');
-    await database.pool!.query(
-      "INSERT INTO users VALUES ('voter-a'), ('voter-b')",
+    await db().query('TRUNCATE popup_announcements, users CASCADE');
+    await db().query(
+      "INSERT INTO users(id,created_at) VALUES ('voter-a',now()), ('voter-b',now())",
     );
   });
 
@@ -159,7 +109,7 @@ describe.skipIf(!connectionString)('popup announcements on PostgreSQL', () => {
   });
 
   it('returns the latest 20 published notices and paginates the administrative history', async () => {
-    await database.pool!.query(`
+    await db().query(`
       INSERT INTO popup_announcements(id, title, body_markdown, status, published_at)
       SELECT md5(i::text)::uuid, 'Notice ' || i, 'Body', 'published',
         '2026-10-01'::timestamptz + i * interval '1 hour'
@@ -483,7 +433,7 @@ describe.skipIf(!connectionString)('popup announcements on PostgreSQL', () => {
     ).toBe(2);
     expect(
       (
-        await database.pool!.query(
+        await db().query(
           'SELECT count(*)::integer AS total FROM announcement_poll_votes WHERE announcement_id = $1',
           [id],
         )

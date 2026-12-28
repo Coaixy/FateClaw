@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { useI18n } from '@/lib/i18n';
+import type { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export const SESSION_DATE_FILTERS = [
   { value: 'all', labelKey: 'sidebar.filters.all' },

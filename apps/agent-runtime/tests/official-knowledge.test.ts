@@ -1,27 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRequestScope } from '#agent/request-scope';
 import { officialKnowledgeTools } from '#agent/pi-runtime/tools/official-knowledge';
 import { createSkillSearch } from '#agent/pi-runtime/tools/skill-search';
 const query = vi.hoisted(() => vi.fn());
-vi.mock('#agent/agent-db', () => ({ getAgentDbPool: () => ({ query }) }));
 function setup() {
-  const tools = officialKnowledgeTools(
-    { requestScope: createRequestScope(), recordExecution: vi.fn() },
-    {
-      requestId: 'turn',
-      executionId: 'run',
-      accountId: 'account',
-      skills: ['a', 'b'].map((id) => ({
-        id,
-        name: id,
-        revision: 'pinned',
-        generation: 'generation',
-        scope: '',
-        priority: 10,
-        checksum: 'digest',
-      })),
-    },
-  );
+  const tools = officialKnowledgeTools({
+    readReference: async (...args) => (await query(...args)).rows,
+    skills: ['a', 'b'].map((id) => ({
+      id,
+      name: id,
+      revision: 'pinned',
+      generation: 'generation',
+      scope: '',
+      priority: 10,
+      checksum: 'digest',
+    })),
+  });
   return async (
     name: string,
     path: string,
@@ -46,8 +39,6 @@ beforeEach(() =>
 );
 describe('official skill tools', () => {
   it('finds everyday topics across books, paginates all matches and only opens the exact hits', async () => {
-    const requestScope = createRequestScope();
-    requestScope.shared = true;
     const skills = ['甲', '乙'].map((name) => ({
       id: name,
       name,
@@ -90,17 +81,11 @@ describe('official skill tools', () => {
     const readReference = vi.fn(async () => [
       { path: 'money.md', body: '原文' },
     ]);
-    const [read, grep] = officialKnowledgeTools(
-      { requestScope, recordExecution: vi.fn() },
-      {
-        accountId: 'a',
-        requestId: 'r',
-        executionId: 'e',
-        skills,
-        search,
-        readReference,
-      },
-    );
+    const [read, grep] = officialKnowledgeTools({
+      skills,
+      search,
+      readReference,
+    });
     const invoke = async (tool: typeof read, args: object) =>
       (
         await tool.execute(
@@ -189,17 +174,15 @@ describe('official skill tools', () => {
       (await run('grep', 'K1/SKILL.md', { query: ' a+b ' })).output,
     ).toContain('K1/docs/中文.md');
     expect(query).toHaveBeenCalledTimes(2);
-    expect(query.mock.calls[1][1]).toEqual([
-      'turn',
-      'run',
-      'account',
-      'a',
-      'generation',
-      'pinned',
-      'digest',
+    expect(query.mock.calls[1]).toEqual([
+      expect.objectContaining({
+        id: 'a',
+        generation: 'generation',
+        revision: 'pinned',
+        checksum: 'digest',
+      }),
       'SKILL.md',
       'a+b',
-      'a',
     ]);
   });
   it('isolates a failed read and leaves the other entry usable', async () => {

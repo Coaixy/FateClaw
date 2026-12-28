@@ -105,19 +105,13 @@ function parseHydration(value: unknown): MemoryHydration | undefined {
     !Number.isSafeInteger(hydration.contextGeneration) ||
     !Number.isSafeInteger(hydration.tokenBudget) ||
     Number(hydration.tokenBudget) < 0 ||
-    !Array.isArray(hydration.excerpts) ||
-    (hydration.contextAudience !== undefined &&
-      (typeof hydration.contextAudience !== 'string' ||
-        hydration.contextAudience.length > 256))
+    !Array.isArray(hydration.excerpts)
   )
     return undefined;
   return {
     status: hydration.status as MemoryHydration['status'],
     epoch: Number(hydration.epoch),
     contextGeneration: Number(hydration.contextGeneration),
-    ...(typeof hydration.contextAudience === 'string'
-      ? { contextAudience: hydration.contextAudience }
-      : {}),
     tokenBudget: Number(hydration.tokenBudget),
     excerpts: hydration.excerpts.flatMap(parseExcerpt),
   };
@@ -156,7 +150,6 @@ export function hydrationMatchesScope(
 ): boolean {
   return (
     hydration.epoch === scope.epoch &&
-    hydration.contextGeneration === scope.contextGeneration &&
-    (hydration.contextAudience ?? '') === (scope.contextAudience ?? '')
+    hydration.contextGeneration === scope.contextGeneration
   );
 }

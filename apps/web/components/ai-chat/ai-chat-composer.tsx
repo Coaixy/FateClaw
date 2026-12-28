@@ -17,7 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { Button, IconButton } from '@fateclaw/chat-ui/ui';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 const MAX_TEXTAREA_HEIGHT = 128;
 

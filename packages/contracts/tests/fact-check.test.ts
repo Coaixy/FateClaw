@@ -1,10 +1,10 @@
 import { it, expect } from 'vitest';
 import { checkChartClaims } from '../src/chat/fact-check.js';
 function check(skill: string, data: unknown, text: string) {
-  return checkChartClaims(text, { format: 'ink-v1', boardMessageId: 'here' }, [
+  return checkChartClaims(text, { chartVersionIds: ['here'] }, [
     {
       source: 'official_paipan',
-      sourceMessageId: 'here',
+      versionId: 'here',
       skill,
       artifactData: data,
       promptText: 'known',

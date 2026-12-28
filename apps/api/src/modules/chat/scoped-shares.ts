@@ -1,3 +1,4 @@
+import { messageProjection } from '#infrastructure/repositories/chat-repository';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type {
@@ -10,7 +11,7 @@ import type {
 } from '@fateclaw/contracts/chat';
 import {
   toChatSessionDto,
-  toSharedChatSessionDto,
+  toMessageDto,
 } from '#contracts-adapter/chat-contract';
 import { getDbPool } from '#infrastructure/db-pool';
 import { transaction } from '#infrastructure/transaction';
@@ -73,17 +74,9 @@ function redact(text: string, policy: Policy) {
   return value;
 }
 
-function project(
-  session: ChatSession,
-  rows: NewMessage[],
-  policy: Policy,
-  start = 0,
-): MessageDto[] {
-  const publicRows = toSharedChatSessionDto({
-    session,
-    messages: rows,
-  }).messages;
-  return publicRows
+function project(rows: NewMessage[], policy: Policy, start = 0): MessageDto[] {
+  return rows
+    .map(toMessageDto)
     .filter((m) => {
       const kind = m.metadata?.kind;
       if (
@@ -96,14 +89,36 @@ function project(
         ].includes(kind ?? '')
       )
         return false;
-      return policy.include_questions || m.is_bot_message;
+      return policy.include_questions || m.role === 'assistant';
     })
     .map((m, i) => ({
-      ...m,
       id: 'part-' + (start + i + 1),
-      sender_name: m.is_bot_message ? '守义' : '提问者',
+      role: m.role,
+      timestamp: m.timestamp,
+      metadata: {
+        kind: m.metadata?.kind,
+        turn_complete: m.metadata?.turn_complete,
+      },
       content: redact(m.content, policy),
-      tool_context: policy.include_charts ? m.tool_context : null,
+      ...(policy.include_charts && m.artifacts?.length
+        ? {
+            artifacts: m.artifacts.map(
+              ({
+                skill,
+                output,
+                artifactTitle,
+                artifactType,
+                artifactData,
+              }) => ({
+                skill,
+                output,
+                artifactTitle,
+                artifactType,
+                artifactData,
+              }),
+            ),
+          }
+        : {}),
     }));
 }
 
@@ -117,14 +132,14 @@ async function build(
     rows: [session],
   } = await db.query<ChatSession & { boundary: string }>(
     `SELECT s.*,
- COALESCE((SELECT max(session_sequence) FROM messages WHERE session_id=s.id AND account_id=s.account_id),0) AS boundary
- FROM chat_sessions s WHERE s.id=$1 AND s.user_id=$2 AND s.account_id='web:'||$2 AND s.deleted_at IS NULL FOR SHARE`,
+ COALESCE((SELECT max(session_sequence) FROM messages WHERE session_id=s.id),0) AS boundary
+ FROM chat_sessions s WHERE s.id=$1 AND s.user_id=$2 AND NOT s.temporary AND s.deleted_at IS NULL FOR SHARE`,
     [sid, user],
   );
   if (!session) return;
   const { rows } = await db.query<NewMessage>(
-    `SELECT * FROM messages WHERE session_id=$1 AND account_id=$2 AND id=ANY($3::text[]) AND deleted_at IS NULL AND (user_id=$4 OR user_id IS NULL) AND session_sequence<=$5 ORDER BY session_sequence FOR SHARE`,
-    [sid, session.account_id, scope.message_ids, user, session.boundary],
+    `${messageProjection} WHERE m.session_id=$1 AND m.user_id=$2 AND m.id=ANY($3::text[]) AND m.deleted_at IS NULL AND m.session_sequence<=$4 ORDER BY m.session_sequence FOR SHARE OF m`,
+    [sid, user, scope.message_ids, session.boundary],
   );
   if (rows.length !== scope.message_ids.length) return;
   const {
@@ -143,7 +158,7 @@ async function build(
     days,
     follow,
   };
-  const messages = project(session, rows, policy);
+  const messages = project(rows, policy);
   if (!messages.length) return;
   const view: SharedChatSessionDto = {
     id: 'shared',
@@ -244,10 +259,10 @@ export async function readScopedShare(
     const { snapshot, policy } = row;
     if (policy.follow) {
       const { rows } = await db.query<NewMessage>(
-        `SELECT * FROM messages WHERE session_id=$1 AND account_id=$2 AND session_sequence>$3 AND deleted_at IS NULL AND (user_id=$4 OR user_id IS NULL) ORDER BY session_sequence`,
-        [row.id, row.account_id, row.through_sequence, row.user_id],
+        `${messageProjection} WHERE m.session_id=$1 AND m.user_id=$2 AND m.session_sequence>$3 AND m.deleted_at IS NULL ORDER BY m.session_sequence`,
+        [row.id, row.user_id, row.through_sequence],
       );
-      const appended = project(row, rows, policy, snapshot.messages.length);
+      const appended = project(rows, policy, snapshot.messages.length);
       snapshot.messages.push(...appended);
       snapshot.updated_at = snapshot.messages.at(-1)!.timestamp;
     }
@@ -262,11 +277,10 @@ export async function listShareLinks(
   const { rows } = await getDbPool().query<ShareLinkDto>(
     `SELECT l.id,l.created_at,l.expires_at,jsonb_array_length(l.snapshot->'messages') AS count,
  (l.policy->>'follow')::boolean AS follow,(l.policy->>'include_questions')::boolean AS include_questions,
- (l.policy->>'include_charts')::boolean AS include_charts,false AS legacy
+ (l.policy->>'include_charts')::boolean AS include_charts
  FROM chat_shares l JOIN chat_sessions c ON c.id=l.session_id AND c.user_id=l.owner_id
  WHERE l.session_id=$1 AND l.owner_id=$2 AND c.deleted_at IS NULL AND l.expires_at>now()
- UNION ALL SELECT 'legacy',coalesce(share_created_at,created_at),NULL,0,false,true,true,true FROM chat_sessions
- WHERE id=$1 AND user_id=$2 AND share_token IS NOT NULL AND deleted_at IS NULL ORDER BY created_at DESC`,
+ ORDER BY created_at DESC`,
     [sid, user],
   );
   return rows;
@@ -274,15 +288,9 @@ export async function listShareLinks(
 
 export async function revokeShare(user: string, sid: string, id: string) {
   const pool = getDbPool();
-  const result =
-    id === 'legacy'
-      ? await pool.query(
-          'UPDATE chat_sessions SET share_token=NULL,share_created_at=NULL,share_through_sequence=NULL WHERE id=$1 AND user_id=$2 AND share_token IS NOT NULL',
-          [sid, user],
-        )
-      : await pool.query(
-          'DELETE FROM chat_shares WHERE id=$1 AND session_id=$2 AND owner_id=$3',
-          [id, sid, user],
-        );
+  const result = await pool.query(
+    'DELETE FROM chat_shares WHERE id=$1 AND session_id=$2 AND owner_id=$3',
+    [id, sid, user],
+  );
   return Boolean(result.rowCount);
 }

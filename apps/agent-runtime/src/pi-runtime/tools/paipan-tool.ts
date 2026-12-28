@@ -11,10 +11,7 @@ import type {
 
 import type { SessionBoardContext } from '#agent/types';
 import { getJingzhanPrompt } from '#agent/pi-runtime/prompts/jingzhan';
-import {
-  makeToolResponder,
-  type PiToolRuntimeOptions,
-} from './tool-execution.js';
+import { toolResponse } from './tool-execution.js';
 import { buildSessionBoardDetail } from './session-board-tool.js';
 import { toJsonOutput } from './param-utils.js';
 
@@ -131,13 +128,11 @@ function parameters(charts?: string[]) {
   );
 }
 
-export function createPiPaipanTool(
-  options: PiToolRuntimeOptions & {
-    paipan: PaipanCaller;
-    charts?: string[];
-    sessionBoards: SessionBoardContext[];
-  },
-): ToolDefinition {
+export function createPiPaipanTool(options: {
+  paipan: PaipanCaller;
+  charts?: string[];
+  sessionBoards: SessionBoardContext[];
+}): ToolDefinition {
   return defineTool({
     name: 'create_paipan',
     label: 'create_paipan',
@@ -154,16 +149,8 @@ export function createPiPaipanTool(
     parameters: parameters(options.charts),
     executionMode: 'sequential',
     async execute(toolCallId, params, signal) {
-      const respond = makeToolResponder({
-        options,
-        toolCallId,
-        toolName: 'create_paipan',
-        params,
-        traceType: 'pi_paipan_completed',
-        startedAt: Date.now(),
-      });
       const finish = (fields: Record<string, unknown> & { isError: boolean }) =>
-        respond({ ...fields, output: toJsonOutput(fields) });
+        toolResponse({ ...fields, output: toJsonOutput(fields) });
       let operation: PaipanOperation;
       const skill = params.skill?.trim();
       const input =
@@ -228,7 +215,7 @@ export function createPiPaipanTool(
 
       for (const board of options.sessionBoards) board.isCurrent = false;
       const index = options.sessionBoards.findIndex(
-        (board) => board.sourceMessageId === result.board.sourceMessageId,
+        (board) => board.versionId === result.board.versionId,
       );
       const current = { ...result.board, isCurrent: true };
       if (index >= 0) options.sessionBoards[index] = current;

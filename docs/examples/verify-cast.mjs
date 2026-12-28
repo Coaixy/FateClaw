@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 const endpoint = new URL(
   '/api/paipan/preview',
-  process.argv[2] ?? 'http://localhost:3000',
+  process.argv[2] ?? 'http://127.0.0.1:3630',
 );
 const skill = 'iching-paipan';
 const datetime = '2026-12-23 10:30';

@@ -17,8 +17,8 @@ export async function opsMetrics(days: number) {
     coalesce(a.decision->>'answered'='true',false) AS form,
     a.decision->>'boardOrigin' IN ('selected','continued') AS reused,
     CASE WHEN jsonb_typeof(a.metrics->'firstAnswerMs')='number' THEN (a.metrics->>'firstAnswerMs')::float8 END AS first_ms
-   FROM agent_requests a WHERE a.engine='shared' AND a.created_at<=now()
- ), turns AS (
+   FROM turns a WHERE a.created_at<=now()
+ ), period_turns AS (
    SELECT * FROM ranked WHERE day>=(now() AT TIME ZONE 'Asia/Shanghai')::date-($1::int-1)
  ), first_success AS (
    SELECT owner_user_id,min(day) AS cohort
@@ -34,7 +34,7 @@ export async function opsMetrics(days: number) {
  ), costs AS (
    SELECT request_id,sum(estimate_cny) AS cost,bool_and(estimate_cny IS NOT NULL) AS covered,
      bool_or(NOT usage_known) AS inferred
-   FROM provider_public_estimates WHERE purpose='chat' AND request_id IN (SELECT request_id FROM turns)
+   FROM provider_public_estimates WHERE purpose='chat' AND request_id IN (SELECT request_id FROM period_turns)
    GROUP BY request_id
  ), totals AS (
  SELECT count(*)::int turns,
@@ -52,7 +52,7 @@ export async function opsMetrics(days: number) {
    avg(cost) FILTER(WHERE covered)::float8 avg_turn_cny,
    count(*) FILTER(WHERE covered)::int cost_turns,
    count(*) FILTER(WHERE covered AND inferred)::int estimated_turns
-  FROM turns LEFT JOIN costs USING(request_id)
+  FROM period_turns LEFT JOIN costs USING(request_id)
  ) SELECT * FROM totals CROSS JOIN retention`,
     [days],
   );

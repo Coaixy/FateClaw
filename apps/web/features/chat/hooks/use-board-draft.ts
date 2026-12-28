@@ -10,11 +10,11 @@ export function parseBoardChoice(raw: string): DraftBoard | null | undefined {
   if (!raw) return undefined;
   try {
     const value = JSON.parse(raw);
-    if (typeof value?.title !== 'string') return null;
-    if (value.newPair !== undefined)
-      return value.id === undefined && value.compareId === undefined
-        ? undefined
-        : null;
+    if (
+      typeof value?.title !== 'string' ||
+      Object.keys(value).some((k) => !['id', 'compareId', 'title'].includes(k))
+    )
+      return null;
     if (
       value.compareId !== undefined &&
       (typeof value.compareId !== 'string' ||

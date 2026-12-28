@@ -128,7 +128,7 @@ describe('chat session routes', () => {
   it('uses the authenticated user and returns the board list', async () => {
     const boards = [
       {
-        source_message_id: 'board-1',
+        version_id: 'board-1',
         skill: 'bazi-paipan',
         title: 'Synthetic chart',
       },
@@ -151,6 +151,7 @@ describe('chat session routes', () => {
     expect(mockListOwnedChatSessionBoards).toHaveBeenCalledWith(
       'user-1',
       'session-1',
+      undefined,
     );
   });
 

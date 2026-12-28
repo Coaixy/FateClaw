@@ -9,7 +9,7 @@ import {
 } from '@fateclaw/contracts/chat';
 import { ActionRow, Button, Input, SearchField } from '@fateclaw/chat-ui/ui';
 import { chatSessionsApi } from '@/features/chat/api';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export function BoardSearch() {
   const { t, formatDate } = useI18n();
@@ -142,13 +142,15 @@ export function BoardSearch() {
       )}
       {page?.items.map((item) => (
         <ActionRow
-          key={item.source_message_id}
+          key={item.version_id}
           onClick={() =>
             router.push(
-              '/ai-chat?sid=' +
-                encodeURIComponent(item.session_id) +
+              '/ai-chat' +
+                (item.session_id
+                  ? '?sid=' + encodeURIComponent(item.session_id)
+                  : '') +
                 '#board=' +
-                encodeURIComponent(item.source_message_id),
+                encodeURIComponent(item.version_id),
             )
           }
         >
@@ -163,7 +165,7 @@ export function BoardSearch() {
             )}
           </span>
           <small className="block truncate text-left text-muted">
-            {item.session_title} ·{' '}
+            {item.session_id ? item.session_title : t('letfate.library')} ·{' '}
             {item.created_at &&
               formatDate(item.created_at, {
                 year: 'numeric',

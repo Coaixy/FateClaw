@@ -3,8 +3,8 @@
 import type { MemoryJobDto, MemoryStatusDto } from '@fateclaw/contracts/memory';
 import { Loader2, Pause, Play, RefreshCw } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import { useI18n } from '@/lib/i18n';
+import { Button } from '@fateclaw/chat-ui/components/ui/button';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export function MemoryJobList({
   status,
@@ -25,7 +25,7 @@ export function MemoryJobList({
 
   return (
     <section
-      className="rounded-2xl border border-hairline bg-surface-card/60 p-4 sm:p-5"
+      className="border-t border-hairline p-4 sm:p-5"
       aria-label={t('memory.jobsTitle')}
     >
       <div className="flex items-center justify-between gap-3">
@@ -42,18 +42,18 @@ export function MemoryJobList({
         </Button>
       </div>
       {error && (
-        <p role="alert" className="mt-2 text-[12px] text-error">
+        <p role="alert" className="mt-2 text-sm text-error">
           {error}
         </p>
       )}
       {!status && !loading && !error && (
-        <p className="mt-3 text-[12px] text-muted">
+        <p className="mt-3 text-sm text-muted">
           {t('memory.statusUnavailable')}
         </p>
       )}
       {status && (
         <>
-          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-[12px] text-muted">
+          <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
             <span>
               {t('memory.activeCount', {
                 count: formatNumber(status.active_items),
@@ -70,7 +70,7 @@ export function MemoryJobList({
               })}
             </span>
           </div>
-          <p className="mt-2 text-[11px] leading-5 text-muted">
+          <p className="mt-2 text-[13px] leading-5 text-muted">
             {t('memory.pendingExplanation')}
           </p>
           {status.recent_jobs.length > 0 ? (
@@ -78,7 +78,7 @@ export function MemoryJobList({
               {status.recent_jobs.map((job) => (
                 <li
                   key={job.id}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 text-[12px]"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 text-sm"
                 >
                   <div className="min-w-0 flex-1 basis-40">
                     <div className="flex flex-wrap items-center gap-2">
@@ -97,7 +97,7 @@ export function MemoryJobList({
                         {t(`memory.jobStates.${job.state}`)}
                       </span>
                     </div>
-                    <p className="mt-1 text-[11px] text-muted">
+                    <p className="mt-1 text-[13px] text-muted">
                       {formatNumber(job.processed_count)}
                       {job.total_count === null
                         ? ''
@@ -150,7 +150,7 @@ export function MemoryJobList({
               ))}
             </ul>
           ) : (
-            <p className="mt-3 text-[12px] text-muted">{t('memory.noJobs')}</p>
+            <p className="mt-3 text-sm text-muted">{t('memory.noJobs')}</p>
           )}
         </>
       )}

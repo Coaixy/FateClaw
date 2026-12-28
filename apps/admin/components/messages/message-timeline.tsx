@@ -28,7 +28,9 @@ export function MessageTimeline({
   emptyText: string;
 }) {
   const visibleMessages = useMemo(() => {
-    const details = new Map(fullMessages?.map((message) => [message.id, message]));
+    const details = new Map(
+      fullMessages?.map((message) => [message.id, message]),
+    );
     const query = searchText.toLowerCase();
     const enriched = messages.map((message) => {
       const detail = details.get(message.id);
@@ -39,7 +41,7 @@ export function MessageTimeline({
         (message) =>
           !query ||
           message.content.toLowerCase().includes(query) ||
-          message.sender_name?.toLowerCase().includes(query) ||
+          (message.role === 'assistant' ? '守义' : '用户').includes(query) ||
           message.session_title?.toLowerCase().includes(query),
       )
       .sort(
@@ -58,7 +60,9 @@ export function MessageTimeline({
       return (
         <div className="mb-1 flex items-center gap-2 text-[10px] text-muted">
           <time dateTime={message.timestamp}>
-            {new Date(message.timestamp).toLocaleString('zh-CN', { hour12: false })}
+            {new Date(message.timestamp).toLocaleString('zh-CN', {
+              hour12: false,
+            })}
           </time>
           {deleted ? <DeletedBadge /> : null}
         </div>

@@ -68,11 +68,7 @@ function LogCard({ summary: log }: { summary: ConversationLogSummary }) {
       undelivered: CircleAlert,
       unknown: CircleHelp,
     }[log.outcome] ?? CircleHelp;
-  const actor = log.phone_suffix
-    ? '尾号 ' + log.phone_suffix
-    : log.account_id.startsWith('web:')
-      ? '站内用户'
-      : '其他账号';
+  const actor = log.phone_suffix ? '尾号 ' + log.phone_suffix : '站内用户';
   const amount = chargeLabel(log);
   const duration = durationLabel(log.duration_ms);
   const title = CHART_TITLES[log.chart as keyof typeof CHART_TITLES];
@@ -211,7 +207,7 @@ function LogCard({ summary: log }: { summary: ConversationLogSummary }) {
           )}
           <div className="log-foot">
             <div className="desk-log-ids">
-              <AdminCopyButton label="复制账号 ID" text={log.account_id} />
+              <AdminCopyButton label="复制用户 ID" text={log.user_id} />
               <AdminCopyButton label="复制请求 ID" text={log.request_id} />
             </div>
             {log.session_id && (
@@ -242,7 +238,6 @@ export default function AdminLogsPage() {
     () =>
       readInitialLogsQuery('q') ||
       readInitialLogsQuery('request_id') ||
-      readInitialLogsQuery('account_id') ||
       readInitialLogsQuery('user_id'),
   );
   const [source, setSource] = useState(() =>

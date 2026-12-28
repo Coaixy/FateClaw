@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { Trash2, UploadCloud } from 'lucide-react';
 import {
   admin,
-  type AdminCustomSkill,
-  type AdminCustomSkillSummary,
+  type AdminSiteSkill,
+  type AdminSiteSkillSummary,
 } from '@/lib/admin-api';
 import { useToast } from '@/lib/use-toast';
 import { useConfirm } from '@/lib/use-confirm';
@@ -18,8 +18,8 @@ export function SkillReleaseControl({
   dirty,
   disabled,
 }: {
-  skill: AdminCustomSkillSummary;
-  onChanged: (skill: AdminCustomSkill) => void;
+  skill: AdminSiteSkillSummary;
+  onChanged: (skill: AdminSiteSkill) => void;
   onDeleted: () => void;
   dirty?: boolean;
   disabled?: boolean;
@@ -29,11 +29,7 @@ export function SkillReleaseControl({
   const { confirm } = useConfirm();
   const { toast } = useToast();
   const published = skill.released_revision_id;
-  const current = skill.storage.current_revision_id;
-  const ready =
-    !!current &&
-    skill.storage.state === 'stored' &&
-    skill.install_status === 'installed';
+  const current = skill.current_revision_id;
   async function remove() {
     if (busy || deleting || disabled) return;
     const accepted = await confirm({
@@ -63,16 +59,6 @@ export function SkillReleaseControl({
     if (busy || disabled) return;
     setBusy(true);
     try {
-      if (
-        revision &&
-        skill.user_id &&
-        !(await confirm({
-          title: '启用历史技能',
-          message: '「' + skill.skill_name + '」将用于全站对话。',
-          confirmLabel: '启用',
-        }))
-      )
-        return;
       onChanged(await admin.setSkillRelease(skill.id, revision));
       toast(
         'success',
@@ -100,7 +86,7 @@ export function SkillReleaseControl({
         <Trash2 size={15} />
         删除
       </button>
-      {ready && published && published !== current && (
+      {published && published !== current && (
         <button
           className="desk-button"
           disabled={disabled || busy || deleting}
@@ -115,7 +101,7 @@ export function SkillReleaseControl({
         label={skill.skill_name}
         busy={busy}
         checked={!!published}
-        disabled={disabled || deleting || (!ready && !published)}
+        disabled={disabled || deleting}
         onChange={(enabled) => void change(enabled ? current : null)}
       />
     </div>

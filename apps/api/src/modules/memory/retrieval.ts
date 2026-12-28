@@ -20,15 +20,10 @@ import {
 import { MEMORY_PINNED_FACT_KEYS } from './extraction.js';
 import { expandMemoryQueryTerms } from './search-terms.js';
 import {
-  actorSubjectId,
-  assertMemoryBindingCurrent,
   assertMemorySubject,
   getCurrentMemorySource,
-  hasOwnerMemoryAudience,
-  memorySpaceId,
   memoryRecallSourceContent,
   readMemoryRoot,
-  readableMemorySpaces,
 } from './repository.js';
 
 interface SearchEntry {
@@ -44,7 +39,6 @@ interface RecallContext {
   db: pg.PoolClient;
   scope: MemoryRequestScope;
   policy: MemoryRuntimePolicy;
-  spaces: string[];
   signal?: AbortSignal;
 }
 
@@ -58,7 +52,6 @@ export function memoryHydration(
     status,
     epoch: scope.epoch,
     contextGeneration: scope.contextGeneration,
-    contextAudience: scope.contextAudience ?? '',
     tokenBudget: policy.recall_token_budget,
     excerpts,
   };
@@ -71,22 +64,17 @@ export async function authorizeMemoryRecall(
   signal?: AbortSignal,
 ): Promise<RecallContext | null> {
   if (!policy.enabled || !scope.recallEnabled) return null;
-  const root = await readMemoryRoot(scope.scopeId, db);
+  const root = await readMemoryRoot(scope.ownerUserId, db);
   if (!root.recall_enabled) return null;
   assertMemoryScopeCurrent(scope, root, 'read');
-  await assertMemoryBindingCurrent(scope, db);
   await assertMemorySubject(scope, scope.subjectId, db);
   return {
     db,
     scope,
     policy,
-    spaces: await readableMemorySpaces(scope, db),
     signal,
   };
 }
-
-const subjectClientId = (subjectId: string) =>
-  subjectId.startsWith('client:') ? subjectId.slice('client:'.length) : null;
 
 async function keywordRecall(
   context: RecallContext,
@@ -112,40 +100,23 @@ async function keywordRecall(
     args.limit ?? policy.recall_max_results,
     policy.recall_max_results,
   );
-  const owner = hasOwnerMemoryAudience(scope);
   const { rows } = await db.query<SearchEntry>(
     `SELECT x.object_kind,x.object_id,x.object_revision,x.search_text,x.chunk_start,x.chunk_end
      FROM memory_index_entries x
-     WHERE x.owner_user_id=$2 AND x.scope_id=ANY($1::text[])
-       AND (x.subject_id=$3 OR x.object_kind='source' AND $5::boolean AND EXISTS(
-         SELECT 1 FROM memory_entities unknown_subject WHERE unknown_subject.id=x.subject_id AND unknown_subject.kind='unresolved')
-         AND EXISTS(SELECT 1 FROM memory_sources unknown_source JOIN chat_sessions unknown_session ON unknown_session.id=unknown_source.session_id
-           WHERE unknown_source.id=x.object_id AND unknown_session.client_id IS NOT DISTINCT FROM $10::text))
-       AND (x.object_kind<>'source' OR $5::boolean OR EXISTS(
-         SELECT 1 FROM memory_sources source JOIN memory_scopes actor ON actor.id=source.scope_id
-         WHERE source.id=x.object_id AND source.scope_id=$4
-           AND source.identity_snapshot->>'actorKey'=actor.actor_key AND source.identity_snapshot->>'audienceKey'=actor.audience_key
-           AND source.identity_snapshot->>'contextAudience'=actor.audience_key
-           AND COALESCE(source.identity_snapshot->>'bindingRevision','1')=actor.binding_revision::text))
-       AND EXISTS(SELECT 1 FROM memory_entities e LEFT JOIN client_profiles c ON c.id=e.client_id
-         WHERE e.id=x.subject_id AND e.deleted_at IS NULL AND (e.client_id IS NULL OR c.deleted_at IS NULL))
-       AND x.observed_at>=COALESCE($6::timestamptz,'-infinity') AND x.observed_at<=COALESCE($7::timestamptz,'infinity')
-       AND x.search_text ILIKE ANY($8::text[])
-       AND (x.object_kind<>'source' OR $9::text IS NULL OR NOT EXISTS(
-         SELECT 1 FROM memory_sources current WHERE current.id=x.object_id AND current.session_id=$9))
-     ORDER BY (SELECT count(*) FROM unnest($8::text[]) pattern WHERE x.search_text ILIKE pattern) DESC,
-       x.updated_at DESC LIMIT 120`,
+     WHERE x.owner_user_id=$1 AND x.subject_id=$2
+       AND EXISTS(SELECT 1 FROM subjects e WHERE e.id=x.subject_id AND e.owner_user_id=$1 AND e.deleted_at IS NULL)
+       AND x.observed_at>=COALESCE($3::timestamptz,'-infinity') AND x.observed_at<=COALESCE($4::timestamptz,'infinity')
+       AND x.search_text ILIKE ANY($5::text[])
+       AND (x.object_kind<>'source' OR $6::text IS NULL OR NOT EXISTS(
+         SELECT 1 FROM memory_sources current WHERE current.id=x.object_id AND current.session_id=$6))
+     ORDER BY (SELECT count(*) FROM unnest($5::text[]) pattern WHERE x.search_text ILIKE pattern) DESC,x.updated_at DESC LIMIT 120`,
     [
-      context.spaces,
       scope.ownerUserId,
       subjectId,
-      scope.scopeId,
-      owner,
       args.after ?? null,
       args.before ?? null,
-      terms.map((term) => `%${escapeMemoryLike(term)}%`),
+      terms.map((term) => '%' + escapeMemoryLike(term) + '%'),
       args.excludeSessionId ?? null,
-      subjectClientId(subjectId),
     ],
   );
   const best = new Map<string, { reference: MemoryReference; score: number }>();
@@ -195,20 +166,18 @@ async function hydrateItem(
   const { rows } = await db.query<
     MemoryItemRow & { subject_name: string; subject_kind: string }
   >(
-    `SELECT i.*,e.name AS subject_name,e.kind AS subject_kind FROM memory_items i JOIN memory_entities e ON e.id=i.subject_id
-     LEFT JOIN client_profiles c ON c.id=e.client_id
-     WHERE i.id=$1 AND i.revision=$2 AND i.owner_user_id=$3 AND i.scope_id=ANY($4::text[])
-       AND i.subject_id=ANY($5::text[]) AND i.status='active' AND i.assertion_type<>'inferred' AND i.epoch=$6
-       AND e.deleted_at IS NULL AND (e.client_id IS NULL OR c.deleted_at IS NULL)
-       AND NOT EXISTS(SELECT 1 FROM memory_exclusions x WHERE x.scope_id=i.scope_id
+    `SELECT i.*,e.name AS subject_name,e.kind AS subject_kind FROM memory_items i JOIN subjects e ON e.id=i.subject_id
+     WHERE i.id=$1 AND i.revision=$2 AND i.owner_user_id=$3
+       AND i.subject_id=$4 AND i.status='active' AND i.assertion_type<>'inferred' AND i.epoch=$5
+       AND e.deleted_at IS NULL
+       AND NOT EXISTS(SELECT 1 FROM memory_exclusions x WHERE x.owner_user_id=i.owner_user_id
          AND (x.family_id=i.family_id OR x.content_hash=i.content_hash OR x.fact_key=i.fact_key AND x.subject_id=i.subject_id)
          AND (x.persistent OR i.observed_at<=x.cutoff_at))`,
     [
       reference.id,
       reference.revision,
       scope.ownerUserId,
-      context.spaces,
-      [scope.subjectId, actorSubjectId(scope)],
+      scope.subjectId,
       scope.epoch,
     ],
   );
@@ -280,83 +249,20 @@ async function hydrateSource(
     source.source_role === 'assistant'
   )
     return null;
-  const space =
-    source.memory_space_id ??
-    source.identity_snapshot?.memorySpaceId ??
-    source.scope_id;
-  if (!context.spaces.includes(space)) return null;
-  const owner = hasOwnerMemoryAudience(scope);
-  const frozen = source.identity_snapshot;
-  const ownOriginal =
-    space === memorySpaceId(scope) &&
-    source.scope_id === scope.scopeId &&
-    frozen?.actorKey === scope.actorKey &&
-    frozen.audienceKey === scope.audienceKey &&
-    (frozen.contextAudience ?? '') === (scope.contextAudience ?? '') &&
-    (frozen.bindingRevision ?? 1) === (scope.bindingRevision ?? 1);
-  const restrictedProof = !owner && !ownOriginal;
+  if (
+    source.owner_user_id !== scope.ownerUserId ||
+    source.subject_id !== scope.subjectId
+  )
+    return null;
   let visibleContent = await memoryRecallSourceContent(source, db);
   if (source.source_role === 'user')
     visibleContent = memoryStatementText(visibleContent);
-  if (restrictedProof) {
-    const authorized = await db.query<{
-      quote: string;
-      quote_start: number | null;
-      quote_end: number | null;
-    }>(
-      `SELECT e.quote,e.quote_start,e.quote_end FROM memory_evidence e JOIN memory_items i ON i.id=e.item_id
-       WHERE e.source_id=$1 AND e.source_revision=$2 AND e.source_hash=$3 AND e.revoked_at IS NULL
-         AND i.owner_user_id=$4 AND i.subject_id=$5 AND i.status='active' AND i.assertion_type<>'inferred'
-         AND i.scope_id=ANY($6::text[])`,
-      [
-        source.id,
-        source.revision,
-        source.content_hash,
-        scope.ownerUserId,
-        scope.subjectId,
-        context.spaces,
-      ],
-    );
-    const visible = Array.from({ length: source.content.length }, () => ' ');
-    let supported = false;
-    for (const proof of authorized.rows) {
-      const start = proof.quote_start;
-      const end = proof.quote_end;
-      if (
-        start === null ||
-        end === null ||
-        start < 0 ||
-        end <= start ||
-        visibleContent.slice(start, end) !== proof.quote
-      )
-        continue;
-      supported = true;
-      for (let i = start; i < end; i++) visible[i] = visibleContent[i];
-    }
-    if (!supported) return null;
-    visibleContent = visible.join('');
-  } else if (source.subject_id !== scope.subjectId) {
-    if (source.subject_kind !== 'unresolved' || !owner) return null;
-    const { rows } = await db.query<{ client_id: string | null }>(
-      'SELECT client_id FROM chat_sessions WHERE id=$1',
-      [source.session_id],
-    );
-    if (!rows[0] || rows[0].client_id !== subjectClientId(scope.subjectId))
-      return null;
-  }
   const window = page(reference, source.content.length);
   if (!window) return null;
   const { offset, limit } = window;
   const text = visibleContent.slice(offset, offset + limit);
   if (!text.trim()) return null;
-  const speakerId = frozen?.speakerSubjectId;
-  const speaker = speakerId
-    ? await db.query<{ name: string }>(
-        'SELECT name FROM memory_entities WHERE id=$1 AND owner_user_id=$2',
-        [speakerId, scope.ownerUserId],
-      )
-    : null;
-  const speakerName = speaker?.rows[0]?.name ?? '档案身份未确认的说话人';
+  const speakerName = '用户本人';
   return {
     reference,
     text,
@@ -365,12 +271,8 @@ async function hydrateSource(
       ? { nextReference: { ...reference, offset: offset + limit, limit } }
       : {}),
     observedAt: isoDate(source.observed_at),
-    ...(!restrictedProof
-      ? {
-          sourceMessageId: source.message_id ?? undefined,
-          sourceSessionId: source.session_id ?? undefined,
-        }
-      : {}),
+    sourceMessageId: source.message_id ?? undefined,
+    sourceSessionId: source.session_id ?? undefined,
   };
 }
 
@@ -423,14 +325,13 @@ async function coreReferences(
   context: RecallContext,
 ): Promise<MemoryReference[]> {
   const { rows } = await context.db.query<{ id: string; revision: number }>(
-    `SELECT id,revision FROM memory_items WHERE owner_user_id=$1 AND scope_id=ANY($2::text[]) AND subject_id=$3
-       AND status='active' AND assertion_type<>'inferred' AND epoch=$4
-     ORDER BY fact_key=ANY($6::text[]) IS NOT TRUE,
+    `SELECT id,revision FROM memory_items WHERE owner_user_id=$1 AND subject_id=$2
+       AND status='active' AND assertion_type<>'inferred' AND epoch=$3
+     ORDER BY fact_key=ANY($5::text[]) IS NOT TRUE,
        array_position(ARRAY['fact','preference','decision','plan','event'],kind),observed_at DESC,id
-     LIMIT $5`,
+     LIMIT $4`,
     [
       context.scope.ownerUserId,
-      context.spaces,
       context.scope.subjectId,
       context.scope.epoch,
       context.policy.recall_max_results * 4,
@@ -449,12 +350,12 @@ async function recentSourceReferences(
   sessionId: string,
 ): Promise<MemoryReference[]> {
   const { rows } = await context.db.query<{ id: string; revision: number }>(
-    `SELECT s.id,s.revision FROM memory_sources s WHERE s.scope_id=$1 AND s.subject_id=$2
+    `SELECT s.id,s.revision FROM memory_sources s WHERE s.owner_user_id=$1 AND s.subject_id=$2
        AND s.epoch=$3 AND s.learning_enabled AND s.excluded_at IS NULL AND s.source_role='user'
        AND s.extracted_revision<s.revision AND s.session_id IS DISTINCT FROM $5
      ORDER BY s.source_sequence DESC LIMIT $4`,
     [
-      context.scope.scopeId,
+      context.scope.ownerUserId,
       context.scope.subjectId,
       context.scope.epoch,
       context.policy.recent_source_limit,

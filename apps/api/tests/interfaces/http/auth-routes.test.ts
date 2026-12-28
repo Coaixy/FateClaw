@@ -78,13 +78,9 @@ describe('authentication HTTP routes', () => {
     expect(response.json()).not.toHaveProperty('token');
   });
 
-  it.each(
-    ['register', 'send-sms-captcha'].flatMap((path) =>
-      [undefined, '', '   '].map((inviteCode) => ({ path, inviteCode })),
-    ),
-  )(
-    'allows $path without an invitation ($inviteCode)',
-    async ({ path, inviteCode }) => {
+  it.each(['register', 'send-sms-captcha'])(
+    'accepts phone %s requests',
+    async (path) => {
       services.registerUser.mockResolvedValue({
         id: 'synthetic-new-user',
         phone: '13800138000',
@@ -99,15 +95,19 @@ describe('authentication HTTP routes', () => {
       const response = await app.inject({
         method: 'POST',
         url: `/api/auth/${path}`,
-        payload: {
-          type: 1,
-          phoneNumber: '13800138000',
-          password: 'password123',
-          smsCaptchaCode: '123456',
-          captcha_token: 'synthetic',
-          captcha_answer: 'abcde',
-          inviteCode,
-        },
+        payload:
+          path === 'register'
+            ? {
+                phoneNumber: '13800138000',
+                password: 'password123',
+                smsCaptchaCode: '123456',
+              }
+            : {
+                type: 1,
+                phoneNumber: '13800138000',
+                captcha_token: 'synthetic',
+                captcha_answer: 'abcde',
+              },
       });
       expect(response.statusCode).toBe(path === 'register' ? 201 : 200);
       if (path === 'register') {
@@ -122,13 +122,12 @@ describe('authentication HTTP routes', () => {
           type: 1,
           phoneNumber: '13800138000',
           clientIp: '127.0.0.1',
-          inviteCode: undefined,
         });
       }
     },
   );
 
-  it('ignores legacy membership invites on SMS validation', async () => {
+  it('rejects removed fields before issuing an SMS challenge', async () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/auth/send-sms-captcha',
@@ -141,15 +140,11 @@ describe('authentication HTTP routes', () => {
       },
     });
 
-    expect(response.statusCode).toBe(200);
-    expect(sendSMSCaptcha).toHaveBeenCalledWith({
-      type: 1,
-      phoneNumber: '13800138000',
-      clientIp: '127.0.0.1',
-    });
+    expect(response.statusCode).toBe(400);
+    expect(sendSMSCaptcha).not.toHaveBeenCalled();
   });
 
-  it('keeps SMS password recovery available without an invitation', async () => {
+  it('keeps SMS password recovery available', async () => {
     const user = {
       id: 'existing-phone-user',
       phone: '13800138000',
@@ -188,7 +183,6 @@ describe('authentication HTTP routes', () => {
       type: 0,
       phoneNumber: user.phone,
       clientIp: '127.0.0.1',
-      inviteCode: undefined,
     });
     expect(services.resetPasswordBySMS).toHaveBeenCalledWith({
       phone: user.phone,
@@ -210,7 +204,6 @@ describe('authentication HTTP routes', () => {
         phoneNumber: '+86 13800138000',
         password: 'test-password',
         smsCaptchaCode: '123456',
-        inviteCode: '0123456789ABCDEF01234567',
       },
     },
     {

@@ -9,7 +9,6 @@ import {
   type ModelCheckNode,
   type ModelPreflight,
 } from '@fateclaw/contracts/model-settings';
-import { createRequestScope } from './request-scope.js';
 import { sharedBoardMaterials } from '#agent/pi-runtime/context-layer';
 import { createQuestionTool } from '#agent/pi-runtime/question-tool';
 import { turnInstructions } from '#agent/pi-runtime/turn-prompt';
@@ -27,8 +26,6 @@ export function checkModelWindows(
   nodes: ModelCheckNode[],
 ): ModelPreflight {
   const base = {
-    source: 'official',
-    billingMode: 'metered',
     modelConfigId: 'fixture',
     authMode: 'openai_api_key',
     model: 'fixture',
@@ -57,7 +54,7 @@ export function checkModelWindows(
         chartMode: 'read',
         sessionBoardContexts: [
           {
-            sourceMessageId: 'board',
+            versionId: 'board',
             source: 'official_paipan',
             skill: 'qimen-paipan',
             isCurrent: true,
@@ -103,7 +100,6 @@ export function checkModelWindows(
   ];
   const checks = cases.map(([label, fixture]) => {
     const turn: TurnRequest = {
-      accountId: 'web:fixture',
       ownerUserId: 'fixture',
       requestId: 'fixture',
       userMessageId: 'fixture',
@@ -115,30 +111,22 @@ export function checkModelWindows(
       llmRuntime: runtime,
       capabilities,
       memoryScope: {
-        scopeId: 'fixture',
         ownerUserId: 'fixture',
-        actorKey: 'fixture',
-        audienceKey: 'fixture',
         subjectId: 'fixture',
         epoch: 0,
         contextGeneration: 0,
         learningEnabled: false,
         recallEnabled: true,
         chatEditingEnabled: false,
-        ownerAudience: true,
+        profileEnabled: true,
       },
       ...fixture,
     };
-    const scope = createRequestScope();
-    scope.shared = true;
     const tools = createPiCustomTools({
-      requestScope: scope,
-      accountId: turn.accountId,
       sessionBoards: turn.sessionBoardContexts,
       charts: capabilities.charts,
       knowledge: {
-        requestId: 'fixture',
-        executionId: 'fixture',
+        readReference: forbidden,
         skills: capabilities.skills,
         opened: new Set(),
       },
@@ -148,7 +136,6 @@ export function checkModelWindows(
       memoryScope: turn.memoryScope,
       soulEditEnabled: false,
       soulStore: { read: forbidden, canEdit: forbidden, update: forbidden },
-      recordExecution: forbidden,
     }).filter((t) => allowTurnTool(turn, t));
     const ask = createQuestionTool(forbidden);
     const activeTools = allowTurnTool(turn, ask) ? [...tools, ask] : tools;

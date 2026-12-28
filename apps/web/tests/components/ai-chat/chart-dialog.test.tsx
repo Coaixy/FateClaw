@@ -7,7 +7,7 @@ import {
   IconButton,
   OptionPicker,
 } from '@fateclaw/chat-ui/ui';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 import { ChartCatalog } from '@/components/ai-chat/chart-catalog';
 import {
   INITIAL_PAIPAN_SHEET_STATE as empty,
@@ -41,7 +41,7 @@ describe('chart dialog', () => {
     );
     expect(html.indexOf('六爻')).toBeLessThan(html.indexOf('奇门遁甲'));
     expect(html).toContain('粘贴盘面');
-    expect(html).toContain('选择盘面');
+    expect(html).toContain('我的盘库');
     expect(html).not.toMatch(
       /<input|<textarea|<select|<details|八字|付费模型|记忆/,
     );

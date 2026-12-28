@@ -150,7 +150,7 @@ export function boardData(
   }
   const cast = readHexagram({
     source: 'official_paipan',
-    sourceMessageId: '',
+    versionId: '',
     promptText: '',
     skill: entry.skill,
     artifactData: data,

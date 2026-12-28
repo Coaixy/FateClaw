@@ -11,10 +11,7 @@ import {
 } from 'tyme4ts';
 import { Type, type Static } from 'typebox';
 
-import {
-  makeToolResponder,
-  type PiToolRuntimeOptions,
-} from './tool-execution.js';
+import { toolResponse } from './tool-execution.js';
 import {
   clampLimit,
   readInteger,
@@ -87,8 +84,6 @@ interface PiGanzhiReverseDetails {
   error?: string;
 }
 
-export interface CreatePiGanzhiReverseToolOptions extends PiToolRuntimeOptions {}
-
 function normalizeParams(args: unknown): GanzhiReverseParams {
   if (!args || typeof args !== 'object' || Array.isArray(args)) {
     return {
@@ -160,9 +155,7 @@ function validateInput(input: ReverseInput): string | undefined {
   return undefined;
 }
 
-export function createPiGanzhiReverseTool(
-  options: CreatePiGanzhiReverseToolOptions,
-): PiToolDefinition {
+export function createPiGanzhiReverseTool(): PiToolDefinition {
   return defineTool({
     name: 'reverse_ganzhi',
     label: 'reverse_ganzhi',
@@ -181,15 +174,6 @@ export function createPiGanzhiReverseTool(
       toolCallId,
       params,
     ): Promise<AgentToolResult<PiGanzhiReverseDetails>> {
-      const startedAt = Date.now();
-      const respond = makeToolResponder({
-        options,
-        toolCallId,
-        toolName: 'reverse_ganzhi',
-        params: params as Record<string, unknown>,
-        traceType: 'pi_ganzhi_reverse_completed',
-        startedAt,
-      });
       const input = buildInput(params);
       const mode = input.hour ? 'eight_char' : 'three_pillars';
       const validationError = validateInput(input);
@@ -206,7 +190,7 @@ export function createPiGanzhiReverseTool(
           error: validationError,
         };
         details.output = toJsonOutput(details);
-        return respond(details, { mode });
+        return toolResponse(details);
       }
 
       try {
@@ -231,11 +215,7 @@ export function createPiGanzhiReverseTool(
         };
         details.output = toJsonOutput(details);
 
-        return respond(details, {
-          mode,
-          total: candidates.length,
-          truncated: details.truncated,
-        });
+        return toolResponse(details);
       } catch (err) {
         const details: PiGanzhiReverseDetails = {
           output: '',
@@ -249,7 +229,7 @@ export function createPiGanzhiReverseTool(
         };
         details.output = toJsonOutput(details);
 
-        return respond(details, { mode });
+        return toolResponse(details);
       }
     },
   });

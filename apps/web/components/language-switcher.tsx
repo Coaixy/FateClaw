@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown, Languages } from 'lucide-react';
 import { ActionRow, Popover, PreferenceRow } from '@fateclaw/chat-ui/ui';
-import { LOCALE_OPTIONS, useI18n } from '@/lib/i18n';
+import { LOCALE_OPTIONS, useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export function LanguageSwitcher({
   row = false,

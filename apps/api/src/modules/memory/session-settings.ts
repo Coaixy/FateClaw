@@ -63,7 +63,7 @@ export async function listMemorySessions(
   const cursor = readCursor(args.cursor);
   const { rows } = await getDbPool().query<SessionRow>(
     `SELECT id,title,memory_learning_enabled,memory_learning_revision,updated_at::text AS sort_at
-     FROM chat_sessions WHERE user_id=$1 AND deleted_at IS NULL AND id NOT LIKE 'openapi:%' AND id NOT LIKE 'session-temp-%'
+     FROM chat_sessions WHERE user_id=$1 AND deleted_at IS NULL AND NOT temporary
        AND ($2::timestamptz IS NULL OR (updated_at,id)<($2::timestamptz,$3::text))
      ORDER BY updated_at DESC,id DESC LIMIT $4`,
     [ownerUserId, cursor?.at ?? null, cursor?.id ?? null, limit + 1],
@@ -89,10 +89,10 @@ export async function updateMemorySessionSettings(
   const settings = memorySessionSettingsSchema.parse(input);
   return withMemoryTransaction(async (db) => {
     const root = await ensureOwnerMemoryScope(ownerUserId, db);
-    await lockMemoryRoot(root.id, db);
+    await lockMemoryRoot(root.owner_user_id, db);
     const { rows } = await db.query<SessionRow>(
       `SELECT id,title,memory_learning_enabled,memory_learning_revision FROM chat_sessions
-       WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND id NOT LIKE 'openapi:%' AND id NOT LIKE 'session-temp-%' FOR UPDATE`,
+       WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL AND NOT temporary FOR UPDATE`,
       [sessionId, ownerUserId],
     );
     const current = rows[0];
@@ -128,7 +128,7 @@ export async function updateMemorySessionSettings(
        WHERE j.owner_user_id=$1 AND j.kind='extract' AND j.state IN ('pending','running','paused')
          AND j.event_type<>'explicit_backfill_grant' AND NOT(j.payload ? 'backfillJobId')
          AND (EXISTS(SELECT 1 FROM memory_sources s WHERE s.id=j.source_id AND s.owner_user_id=$1 AND s.session_id=$2)
-           OR EXISTS(SELECT 1 FROM agent_requests r WHERE r.request_id=j.request_id AND r.owner_user_id=$1 AND r.session_id=$2))`,
+           OR EXISTS(SELECT 1 FROM turns r WHERE r.request_id=j.request_id AND r.owner_user_id=$1 AND r.session_id=$2))`,
         [ownerUserId, sessionId],
       );
     return dto(changed.rows[0]);

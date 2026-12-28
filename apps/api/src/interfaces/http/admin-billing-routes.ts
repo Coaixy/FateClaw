@@ -1,13 +1,10 @@
+import { listTurnCharges } from '#infrastructure/repositories/model-billing-repository';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { BILLING_RESERVATION_STALE_MS } from '#infrastructure/config';
 import {
   getAdminRechargePaymentConfig,
-  listBillingRequestReservations,
-  listBillingRequestReservationsPageForAdmin,
   listRechargeOrdersForAdmin,
   listWalletTransactionsForAdmin,
-  reconcileStaleBillingReservations,
   updateAdminRechargePaymentConfig,
 } from '#modules/admin/admin-service';
 import { roundCoinsToCents } from '#shared/balance-coins';
@@ -28,13 +25,11 @@ const AdminWalletTransactionsQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).optional(),
 });
 
-const AdminBillingReservationsQuerySchema = z.object({
+const ChargesQuery = z.strictObject({
   user_id: z.string().trim().min(1).max(120).optional(),
-  hold_state: z.enum(['none', 'held', 'released']).optional(),
   charge_state: z.enum(['pending', 'charged']).optional(),
   limit: z.coerce.number().int().min(1).max(200).optional(),
   offset: z.coerce.number().int().min(0).optional(),
-  include_total: z.enum(['true', 'false']).optional(),
 });
 
 const RechargeMoneySchema = z
@@ -131,33 +126,9 @@ export async function adminBillingRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
-  app.get('/billing/reservations', async (request, reply) => {
-    const parsed = AdminBillingReservationsQuerySchema.safeParse(request.query);
-    if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: parsed.error.issues[0]?.message || '参数错误' });
-    }
-    const opts = {
-      userId: parsed.data.user_id,
-      holdState: parsed.data.hold_state,
-      chargeState: parsed.data.charge_state,
-      limit: parsed.data.limit,
-      offset: parsed.data.offset,
-    };
-    if (parsed.data.include_total === 'true') {
-      return listBillingRequestReservationsPageForAdmin(opts);
-    }
-    return listBillingRequestReservations(opts);
-  });
-
-  app.post('/billing/reconcile', async (request) => {
-    const body = (request.body as { stale_ms?: number; limit?: number }) || {};
-    const staleMs = Math.max(
-      60_000,
-      body.stale_ms ?? BILLING_RESERVATION_STALE_MS,
-    );
-    const staleBeforeIso = new Date(Date.now() - staleMs).toISOString();
-    return reconcileStaleBillingReservations(staleBeforeIso, body.limit ?? 100);
+  app.get('/billing/charges', async (request, reply) => {
+    const parsed = ChargesQuery.safeParse(request.query);
+    if (!parsed.success) return reply.code(400).send({ error: '参数错误' });
+    return listTurnCharges(parsed.data);
   });
 }

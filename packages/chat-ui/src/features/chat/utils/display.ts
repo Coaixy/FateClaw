@@ -1,8 +1,4 @@
-import {
-  legacyBranchAnswer,
-  nativeChatQuestions,
-  type MessageDto as Message,
-} from '@fateclaw/contracts/chat';
+import { type MessageDto as Message } from '@fateclaw/contracts/chat';
 import { formatCoins } from '../../../lib/soft-currency';
 import type { Locale } from '../../../lib/i18n';
 
@@ -124,26 +120,29 @@ function getMessageKind(message: Message) {
 
 export function isStreamingAssistantMessage(message: Message) {
   return (
-    Boolean(message.is_bot_message) && getMessageKind(message) === 'streaming'
+    Boolean(message.role === 'assistant') &&
+    getMessageKind(message) === 'streaming'
   );
 }
 
 export function isThinkingMessage(message: Message) {
   return (
-    Boolean(message.is_bot_message) && getMessageKind(message) === 'thinking'
+    Boolean(message.role === 'assistant') &&
+    getMessageKind(message) === 'thinking'
   );
 }
 
 export function isFinalAssistantMessage(message: Message) {
   const kind = getMessageKind(message);
   return (
-    Boolean(message.is_bot_message) && (kind === 'final' || kind === 'error')
+    Boolean(message.role === 'assistant') &&
+    (kind === 'final' || kind === 'error')
   );
 }
 
 export function hasFinalAssistantAfterLatestUser(messages: Message[]) {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (!messages[index].is_bot_message) {
+    if (messages[index].role !== 'assistant') {
       return messages.slice(index + 1).some(isFinalAssistantMessage);
     }
   }
@@ -205,7 +204,7 @@ export function isToolTraceMessage(message: Message): boolean {
 
 export function isTrajectoryBlockMessage(message: Message): boolean {
   return (
-    Boolean(message.is_bot_message) &&
+    Boolean(message.role === 'assistant') &&
     (isThinkingMessage(message) ||
       isToolTraceMessage(message) ||
       isKnowledgeTrajectoryMessage(message))
@@ -219,7 +218,7 @@ function isHiddenDisplayMessage(message: Message): boolean {
   }
 
   return (
-    !message.is_bot_message &&
+    message.role !== 'assistant' &&
     metadata.kind === 'board_request' &&
     metadata.workflow === 'direct_paipan'
   );
@@ -227,7 +226,7 @@ function isHiddenDisplayMessage(message: Message): boolean {
 
 export function canHostToolTraceFooter(message: Message): boolean {
   return (
-    Boolean(message.is_bot_message) &&
+    Boolean(message.role === 'assistant') &&
     !isProgressMessage(message) &&
     !isThinkingMessage(message) &&
     message.metadata?.kind !== 'visualization_result' &&
@@ -251,7 +250,7 @@ export function getLatestProgressLabel(
 ) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
-    if (!message.is_bot_message || isFinalAssistantMessage(message)) break;
+    if (message.role !== 'assistant' || isFinalAssistantMessage(message)) break;
     if (isProgressMessage(message)) {
       return getProgressStageLabel(message.metadata.stage, t);
     }
@@ -284,38 +283,28 @@ export function areMessageValuesEqual(previous: Message, next: Message) {
     (previous.id === next.id &&
       previous.content === next.content &&
       previous.timestamp === next.timestamp &&
-      previous.tool_context === next.tool_context &&
-      previous.account_id === next.account_id &&
-      previous.sender === next.sender &&
-      previous.sender_name === next.sender_name &&
-      previous.is_from_me === next.is_from_me &&
-      previous.is_bot_message === next.is_bot_message &&
+      previous.role === next.role &&
+      previous.chart_version_id === next.chart_version_id &&
+      JSON.stringify(previous.artifacts) === JSON.stringify(next.artifacts) &&
       JSON.stringify(previous.metadata) === JSON.stringify(next.metadata))
   );
 }
 
-export type QuestionDisplayMessage = Message & { answerSummary?: string };
+export type QuestionDisplayMessage = Message;
 export function visibleQuestionHistory(
   messages: Message[],
 ): QuestionDisplayMessage[] {
   const answered = new Map<string, Message>();
   for (const m of messages)
-    if (!m.is_bot_message && m.metadata?.answer_to)
+    if (m.role !== 'assistant' && m.metadata?.answer_to)
       answered.set(m.metadata.answer_to, m);
   if (!answered.size) return messages;
   const changes = new Map<Message, QuestionDisplayMessage>();
   for (const m of messages) {
     const meta = m.metadata;
     const user = meta?.question_id && answered.get(meta.question_id);
-    if (!m.is_bot_message || !user || !meta?.questions) continue;
-    const legacy =
-      user.metadata?.question_path === undefined
-        ? legacyBranchAnswer(
-            nativeChatQuestions(meta.questions) ?? [],
-            user.content,
-          )
-        : undefined;
-    const path = user.metadata?.question_path ?? legacy?.path;
+    if (m.role !== 'assistant' || !user || !meta?.questions) continue;
+    const path = user.metadata?.question_path;
     if (
       !Array.isArray(path) ||
       !path.length ||
@@ -325,8 +314,6 @@ export function visibleQuestionHistory(
     const visible = path.map((i) => meta.questions![i]).filter(Boolean);
     if (visible.length !== path.length) continue;
     changes.set(m, { ...m, content: visible.map((q) => q.title).join('\n') });
-    if (legacy && user.content.includes('\n'))
-      changes.set(user, { ...user, answerSummary: legacy.content });
   }
   if (!changes.size) return messages;
   return messages.map((m) => changes.get(m) ?? m);

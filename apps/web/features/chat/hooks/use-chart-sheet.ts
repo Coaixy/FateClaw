@@ -3,8 +3,8 @@ import { useEffect, useReducer, useState } from 'react';
 import { paipanApi, type PaipanCatalogItem } from '@/features/paipan/api';
 import type { GuestPreview } from '../login-handoff';
 import type { OriginalBoardDto } from '@fateclaw/contracts/chat';
-import { useToast } from '@/lib/use-toast';
-import { useI18n } from '@/lib/i18n';
+import { useToast } from '@fateclaw/chat-ui/lib/use-toast';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 type PaipanSheetMode = 'pre-chat' | 'current-session';
 function scheduleIdleTask(task: () => void) {
   if (typeof window === 'undefined') {
@@ -70,7 +70,12 @@ type PaipanSheetConfigState = {
 };
 
 type PaipanSheetConfigAction =
-  | { type: 'openPreChat'; skill?: string; recovered?: GuestPreview }
+  | {
+      type: 'openPreChat';
+      skill?: string;
+      recovered?: GuestPreview;
+      revision?: OriginalBoardDto;
+    }
   | { type: 'openCurrentSession'; skill?: string; revision?: OriginalBoardDto }
   | { type: 'close' };
 
@@ -89,6 +94,7 @@ export function paipanSheetConfigReducer(
       return {
         mode: 'pre-chat',
         recovered: action.recovered,
+        revision: action.revision,
         skill: action.skill ?? null,
         lockSkill: Boolean(action.skill),
       };

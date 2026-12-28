@@ -1,7 +1,7 @@
 import { act, type PropsWithChildren } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 import { WalletWorkspace } from '@/components/settings/wallet/wallet-workspace';
 import { billingApi } from '@/features/billing/api';
 import { useTurnDraft } from '@/features/chat/hooks/use-turn-draft';
@@ -9,16 +9,6 @@ import { useTurnDraft } from '@/features/chat/hooks/use-turn-draft';
 const { confirm, info } = vi.hoisted(() => ({
   confirm: vi.fn(),
   info: {
-    membership: { active: false, current_period_end: null as string | null },
-    membership_plans: [
-      {
-        name: '测试会员',
-        plan_key: 'membership',
-        enabled: true,
-        monthly_price_coins: 66,
-        display_price_coins: 88,
-      },
-    ],
     available_coins: 115.55,
     purchased_coins: 100.55,
     bonus_coins: 15,
@@ -29,14 +19,7 @@ vi.mock('@/components/app-shell', () => ({
   AppShell: ({ children }: PropsWithChildren) => children,
 }));
 vi.mock('@/features/billing/api', () => ({
-  billingApi: { subscribeMembership: vi.fn(), createRechargeOrder: vi.fn() },
-}));
-vi.mock('@/features/billing/hooks/use-membership-overview', () => ({
-  useMembershipOverview: () => ({
-    billingInfo: info,
-    usage: { monthly_messages: 4 },
-    refresh: vi.fn(),
-  }),
+  billingApi: { createRechargeOrder: vi.fn() },
 }));
 vi.mock('@/features/billing/hooks/use-wallet-overview', () => ({
   useWalletOverview: () => ({
@@ -62,15 +45,15 @@ vi.mock('@/features/billing/hooks/use-wallet-overview', () => ({
     refresh: vi.fn(),
   }),
 }));
-vi.mock('@/lib/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@fateclaw/chat-ui/lib/use-toast', () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
 vi.mock('@/lib/use-confirm', () => ({ useConfirm: () => ({ confirm }) }));
 let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.resetAllMocks();
-  info.membership.active = false;
-  info.membership.current_period_end = null;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -131,18 +114,14 @@ describe('personal account', () => {
     expect(overview.textContent).toContain('115.55');
     expect(billingApi.createRechargeOrder).not.toHaveBeenCalled();
   });
-  it.each([false, true])(
-    'shows only the wallet even if a legacy account has a plan, active=%s',
-    async (activePlan) => {
-      info.membership.active = activePlan;
-      await show('#subscription');
-      expect(tabs().map((tab) => tab.textContent)).toEqual(['充值', '明细']);
-      expect(host.textContent).not.toMatch(/会员|续费|到期时间|免费模型/);
-      expect(host.textContent).not.toMatch(
-        /按实际用量扣积分|输入用量包含|手动排盘免费/,
-      );
-    },
-  );
+  it('shows the recharge and transaction tabs', async () => {
+    await show();
+    expect(tabs().map((tab) => tab.textContent)).toEqual(['充值', '明细']);
+    expect(host.textContent).not.toMatch(/会员|续费|到期时间|免费模型/);
+    expect(host.textContent).not.toMatch(
+      /按实际用量扣积分|输入用量包含|手动排盘免费/,
+    );
+  });
   it('keeps rates folded and applies a saved or cleared limit to the same account in chat', async () => {
     function ChatLimit({ owner }: { owner: string }) {
       const { maxChargeCoins } = useTurnDraft(owner, 'session');

@@ -7,9 +7,9 @@ import type {
 } from '@fateclaw/contracts/memory';
 import { ExternalLink, Loader2 } from 'lucide-react';
 
-import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/button';
-import { useI18n } from '@/lib/i18n';
+import { BottomSheet } from '@fateclaw/chat-ui/ui';
+import { Button } from '@fateclaw/chat-ui/components/ui/button';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export function MemoryEvidencePanel({
   item,
@@ -108,9 +108,6 @@ export function MemoryEvidenceList({
         >
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
             <span>
-              {source.scope_name && (
-                <span className="mr-2">{source.scope_name}</span>
-              )}
               {t(`memory.sourceRoles.${source.source_role}`)} ·{' '}
               {formatDate(source.observed_at, {
                 dateStyle: 'medium',

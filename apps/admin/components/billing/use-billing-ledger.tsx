@@ -5,8 +5,7 @@ import {
   admin,
   formatAdminErrorMessage,
   type AdminBillingChargeState,
-  type AdminBillingHoldState,
-  type AdminBillingRequestReservation,
+  type AdminTurnCharge,
   type AdminRechargeOrder,
   type AdminRechargeOrderStatus,
   type AdminRechargePayType,
@@ -14,7 +13,6 @@ import {
   type GlobalStats,
 } from '@/lib/admin-api';
 import { toAdminDocumentHref } from '@/lib/admin-navigation';
-import { useConfirm } from '@/lib/use-confirm';
 import { useToast } from '@/lib/use-toast';
 import { useDebouncedValue } from '@/lib/use-debounced-value';
 import { type AdminFilterChipData } from '@/components/ui/admin-filter-chips';
@@ -22,7 +20,6 @@ import { Banknote, Clock3, CreditCard, WalletCards } from 'lucide-react';
 import {
   rechargeStatusLabel,
   payTypeLabel,
-  holdStateLabel,
   chargeStateLabel,
   walletKindLabel,
   PAGE_SIZE,
@@ -54,11 +51,10 @@ function replaceBillingQuery(input: {
   orderStatus: 'all' | AdminRechargeOrderStatus;
   payType: 'all' | AdminRechargePayType;
   walletKind: string;
-  holdState: 'all' | AdminBillingHoldState;
   chargeState: 'all' | AdminBillingChargeState;
   orderPage: number;
   transactionPage: number;
-  reservationPage: number;
+  chargePage: number;
 }) {
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams();
@@ -68,7 +64,6 @@ function replaceBillingQuery(input: {
     params.set('order_status', input.orderStatus);
   if (input.payType !== 'all') params.set('pay_type', input.payType);
   if (input.walletKind !== 'all') params.set('wallet_kind', input.walletKind);
-  if (input.holdState !== 'all') params.set('hold_state', input.holdState);
   if (input.chargeState !== 'all') {
     params.set('charge_state', input.chargeState);
   }
@@ -77,8 +72,8 @@ function replaceBillingQuery(input: {
   if (input.transactionPage > 0) {
     params.set('wallet_page', String(input.transactionPage + 1));
   }
-  if (input.reservationPage > 0) {
-    params.set('reservation_page', String(input.reservationPage + 1));
+  if (input.chargePage > 0) {
+    params.set('charge_page', String(input.chargePage + 1));
   }
   const query = params.toString();
   window.history.replaceState(
@@ -89,21 +84,17 @@ function replaceBillingQuery(input: {
 }
 
 export function useBillingLedger() {
-  const { confirm } = useConfirm();
-  const [showReconcile, setShowReconcile] = useState(false);
-  const [tab, setTab] = useState<'transactions' | 'orders' | 'reservations'>(
-    () =>
-      readInitialOption(
-        'tab',
-        ['transactions', 'orders', 'reservations'],
-        readInitialBillingQuery('order_status') ||
-          readInitialBillingQuery('pay_type')
-          ? 'orders'
-          : readInitialBillingQuery('hold_state') ||
-              readInitialBillingQuery('charge_state')
-            ? 'reservations'
-            : 'transactions',
-      ),
+  const [tab, setTab] = useState<'transactions' | 'orders' | 'charges'>(() =>
+    readInitialOption(
+      'tab',
+      ['transactions', 'orders', 'charges'],
+      readInitialBillingQuery('order_status') ||
+        readInitialBillingQuery('pay_type')
+        ? 'orders'
+        : readInitialBillingQuery('charge_state')
+          ? 'charges'
+          : 'transactions',
+    ),
   );
   const { toast } = useToast();
   const [stats, setStats] = useState<GlobalStats | null>(null);
@@ -113,10 +104,8 @@ export function useBillingLedger() {
     [],
   );
   const [transactionTotal, setTransactionTotal] = useState(0);
-  const [reservations, setReservations] = useState<
-    AdminBillingRequestReservation[]
-  >([]);
-  const [reservationTotal, setReservationTotal] = useState(0);
+  const [charges, setCharges] = useState<AdminTurnCharge[]>([]);
+  const [chargeTotal, setChargeTotal] = useState(0);
   const [userId, setUserId] = useState(() =>
     readInitialBillingQuery('user_id'),
   );
@@ -138,14 +127,6 @@ export function useBillingLedger() {
       ? value
       : 'all';
   });
-  const [holdState, setHoldState] = useState<'all' | AdminBillingHoldState>(
-    () =>
-      readInitialOption(
-        'hold_state',
-        ['all', 'none', 'held', 'released'],
-        'all',
-      ),
-  );
   const [chargeState, setChargeState] = useState<
     'all' | AdminBillingChargeState
   >(() =>
@@ -160,14 +141,9 @@ export function useBillingLedger() {
   const [transactionPage, setTransactionPage] = useState(() =>
     readInitialBillingPage('wallet_page'),
   );
-  const [reservationPage, setReservationPage] = useState(() =>
-    readInitialBillingPage('reservation_page'),
+  const [chargePage, setChargePage] = useState(() =>
+    readInitialBillingPage('charge_page'),
   );
-  const [reconcileStaleMinutes, setReconcileStaleMinutes] = useState('');
-  const [reconcileLimit, setReconcileLimit] = useState('');
-  const [reconciling, setReconciling] = useState(false);
-  const [reconcileMessage, setReconcileMessage] = useState('');
-  const [reconcileRequestIds, setReconcileRequestIds] = useState<string[]>([]);
 
   const debouncedUserId = useDebouncedValue(userId, 400);
   const appliedUserId = debouncedUserId.trim() || undefined;
@@ -175,7 +151,7 @@ export function useBillingLedger() {
   const resetPages = useCallback(() => {
     setOrderPage(0);
     setTransactionPage(0);
-    setReservationPage(0);
+    setChargePage(0);
   }, []);
 
   const activeFilterChips: AdminFilterChipData[] = useMemo(() => {
@@ -220,17 +196,7 @@ export function useBillingLedger() {
         },
       });
     }
-    if (tab === 'reservations' && holdState !== 'all') {
-      chips.push({
-        key: 'hold_state',
-        label: `预留：${holdStateLabel(holdState)}`,
-        onClear: () => {
-          setHoldState('all');
-          resetPages();
-        },
-      });
-    }
-    if (tab === 'reservations' && chargeState !== 'all') {
+    if (tab === 'charges' && chargeState !== 'all') {
       chips.push({
         key: 'charge_state',
         label: `结算：${chargeStateLabel(chargeState)}`,
@@ -241,16 +207,7 @@ export function useBillingLedger() {
       });
     }
     return chips;
-  }, [
-    tab,
-    chargeState,
-    holdState,
-    orderStatus,
-    payType,
-    resetPages,
-    userId,
-    walletKind,
-  ]);
+  }, [tab, chargeState, orderStatus, payType, resetPages, userId, walletKind]);
 
   const clearAllFilters = useCallback(() => {
     setUserId('');
@@ -259,8 +216,7 @@ export function useBillingLedger() {
       setPayType('all');
     }
     if (tab === 'transactions') setWalletKind('all');
-    if (tab === 'reservations') {
-      setHoldState('all');
+    if (tab === 'charges') {
       setChargeState('all');
     }
     resetPages();
@@ -272,7 +228,7 @@ export function useBillingLedger() {
     setRefreshing(true);
     setError('');
     try {
-      const [nextStats, nextOrders, nextTransactions, nextReservations] =
+      const [nextStats, nextOrders, nextTransactions, nextCharges] =
         await Promise.all([
           admin.stats({ rechargeRange: '30d' }),
           admin.rechargeOrders({
@@ -288,12 +244,11 @@ export function useBillingLedger() {
             limit: PAGE_SIZE,
             offset: transactionPage * PAGE_SIZE,
           }),
-          admin.billingReservations({
+          admin.billingCharges({
             user_id: appliedUserId,
-            hold_state: holdState === 'all' ? undefined : holdState,
             charge_state: chargeState === 'all' ? undefined : chargeState,
             limit: PAGE_SIZE,
-            offset: reservationPage * PAGE_SIZE,
+            offset: chargePage * PAGE_SIZE,
           }),
         ]);
 
@@ -303,8 +258,8 @@ export function useBillingLedger() {
       setOrderTotal(nextOrders.total);
       setTransactions(nextTransactions.transactions);
       setTransactionTotal(nextTransactions.total);
-      setReservations(nextReservations.reservations);
-      setReservationTotal(nextReservations.total);
+      setCharges(nextCharges.charges);
+      setChargeTotal(nextCharges.total);
     } catch (err) {
       if (latest.current !== requestId) return;
       const message = formatAdminErrorMessage(err, '加载失败');
@@ -319,11 +274,10 @@ export function useBillingLedger() {
   }, [
     appliedUserId,
     chargeState,
-    holdState,
     orderPage,
     orderStatus,
     payType,
-    reservationPage,
+    chargePage,
     transactionPage,
     walletKind,
     toast,
@@ -340,20 +294,18 @@ export function useBillingLedger() {
       orderStatus,
       payType,
       walletKind,
-      holdState,
       chargeState,
       orderPage,
       transactionPage,
-      reservationPage,
+      chargePage,
     });
   }, [
     tab,
     chargeState,
-    holdState,
     orderPage,
     orderStatus,
     payType,
-    reservationPage,
+    chargePage,
     transactionPage,
     userId,
     walletKind,
@@ -381,8 +333,8 @@ export function useBillingLedger() {
       {
         icon: Clock3,
         label: '待结算请求',
-        value: stats.pending_billing_reservations.toLocaleString('zh-CN'),
-        sub: `冻结中 ${stats.held_billing_reservations.toLocaleString('zh-CN')} 条`,
+        value: stats.pending_charges.toLocaleString('zh-CN'),
+        sub: `费用占用中 ${stats.active_holds.toLocaleString('zh-CN')} 条`,
       },
       {
         icon: WalletCards,
@@ -397,96 +349,31 @@ export function useBillingLedger() {
     ];
   }, [stats]);
 
-  const handleReconcile = useCallback(async () => {
-    const minutesText = reconcileStaleMinutes.trim();
-    const limitText = reconcileLimit.trim();
-    const minutes = minutesText ? Number(minutesText) : undefined;
-    const limit = limitText ? Number(limitText) : undefined;
-    if (minutes !== undefined && (!Number.isFinite(minutes) || minutes < 1)) {
-      setReconcileMessage('冻结时长必须大于等于 1');
-      toast('error', '冻结时长必须大于等于 1');
-      return;
-    }
-    if (
-      limit !== undefined &&
-      (!Number.isInteger(limit) || limit < 1 || limit > 1000)
-    ) {
-      setReconcileMessage('处理上限必须是 1 到 1000 的整数');
-      toast('error', '处理上限必须是 1 到 1000 的整数');
-      return;
-    }
-
-    const ok = await confirm({
-      title: '释放超时预留',
-      message:
-        '确认释放超过指定时长的冻结积分吗？此操作将改变对应用户的可用余额。',
-      confirmLabel: '开始修复',
-      variant: 'danger',
-    });
-    if (!ok) return;
-
-    setReconciling(true);
-    setReconcileMessage('');
-    setReconcileRequestIds([]);
-    try {
-      const result = await admin.reconcileBillingReservations({
-        stale_ms: minutes === undefined ? undefined : minutes * 60_000,
-        limit,
-      });
-      const summaryText =
-        result.released > 0
-          ? `已释放 ${result.released.toLocaleString('zh-CN')} 条超时预留`
-          : '没有需要修复的超时预留';
-      setReconcileMessage(summaryText);
-      setReconcileRequestIds(result.requestIds);
-      toast('success', summaryText);
-      await load();
-    } catch (err) {
-      const message = formatAdminErrorMessage(err, '修复超时预留失败');
-      setReconcileMessage(message);
-      toast('error', message);
-    } finally {
-      setReconciling(false);
-    }
-  }, [confirm, load, reconcileLimit, reconcileStaleMinutes, toast]);
-
   return {
     activeFilterChips,
     chargeState,
     clearAllFilters,
     error,
-    handleReconcile,
-    holdState,
     load,
     orderPage,
     orderStatus,
     orderTotal,
     orders,
     payType,
-    reconcileLimit,
-    reconcileMessage,
-    reconcileRequestIds,
-    reconcileStaleMinutes,
-    reconciling,
     refreshing,
-    reservationPage,
-    reservationTotal,
-    reservations,
+    chargePage,
+    chargeTotal,
+    charges,
     resetPages,
     setChargeState,
-    setHoldState,
     setOrderPage,
     setOrderStatus,
     setPayType,
-    setReconcileLimit,
-    setReconcileStaleMinutes,
-    setReservationPage,
-    setShowReconcile,
+    setChargePage,
     setTab,
     setTransactionPage,
     setUserId,
     setWalletKind,
-    showReconcile,
     summary,
     tab,
     transactionPage,

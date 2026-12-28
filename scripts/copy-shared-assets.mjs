@@ -49,11 +49,11 @@ for (const [name, targetDir] of targets) {
 if (targets.some(([name]) => name === 'api')) {
   const sourceDir = path.resolve(
     ROOT_DIR,
-    'apps/api/src/infrastructure/migrations/baselines',
+    'apps/api/src/infrastructure/schema/0001',
   );
   const targetDir = path.resolve(
     ROOT_DIR,
-    'apps/api/dist/infrastructure/migrations/baselines',
+    'apps/api/dist/infrastructure/schema/0001',
   );
   fs.mkdirSync(targetDir, { recursive: true });
   for (const file of fs.readdirSync(sourceDir)) {

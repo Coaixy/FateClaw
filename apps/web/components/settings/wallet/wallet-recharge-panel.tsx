@@ -16,8 +16,8 @@ import {
   type RechargePayType,
   type RechargeStats,
 } from '@/features/billing/api';
-import { useI18n } from '@/lib/i18n';
-import { formatCoins } from '@/lib/soft-currency';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import { formatCoins } from '@fateclaw/chat-ui/lib/soft-currency';
 
 const AMOUNT_PRESETS = ['10', '30', '50'];
 const PENDING_ORDER_VISIBLE_MS = 30 * 60 * 1000;

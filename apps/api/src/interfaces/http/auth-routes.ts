@@ -46,43 +46,43 @@ const PhoneSchema = z
   .transform((value) => normalizePhoneNumber(value))
   .refine(isValidMainlandChinaPhone, '手机号格式不正确');
 
-const RegisterSchema = z.object({
+const RegisterSchema = z.strictObject({
   phoneNumber: PhoneSchema,
   password: z.string().min(8, '密码至少 8 位'),
   smsCaptchaCode: z.string().trim().min(1, '短信验证码不能为空'),
 });
 
-const LoginSchema = z.object({
+const LoginSchema = z.strictObject({
   phone: PhoneSchema,
   password: z.string(),
   captcha_token: z.string().min(1),
   captcha_answer: z.string().min(1),
 });
 
-const SendSMSCaptchaSchema = z.object({
+const SendSMSCaptchaSchema = z.strictObject({
   type: z.union([z.literal(0), z.literal(1)]),
   phoneNumber: PhoneSchema,
   captcha_token: z.string().min(1),
   captcha_answer: z.string().min(1),
 });
 
-const ChangePasswordSchema = z.object({
+const ChangePasswordSchema = z.strictObject({
   current_password: z.string().min(1, '当前密码不能为空'),
   new_password: z.string().min(8, '新密码至少 8 位'),
 });
 
-const ResetPasswordSchema = z.object({
+const ResetPasswordSchema = z.strictObject({
   phoneNumber: PhoneSchema,
   newPassword: z.string().min(8, '新密码至少 8 位'),
   smsCaptchaCode: z.string().trim().min(1, '短信验证码不能为空'),
 });
 
-const SendCurrentUserSMSCaptchaSchema = z.object({
+const SendCurrentUserSMSCaptchaSchema = z.strictObject({
   captcha_token: z.string().min(1),
   captcha_answer: z.string().min(1),
 });
 
-const ResetCurrentUserPasswordSchema = z.object({
+const ResetCurrentUserPasswordSchema = z.strictObject({
   newPassword: z.string().min(8, '新密码至少 8 位'),
   smsCaptchaCode: z.string().trim().min(1, '短信验证码不能为空'),
 });

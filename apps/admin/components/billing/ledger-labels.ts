@@ -2,7 +2,6 @@
 
 import {
   type AdminBillingChargeState,
-  type AdminBillingHoldState,
   type AdminRechargeOrderStatus,
   type AdminRechargePayType,
 } from '@/lib/admin-api';
@@ -15,11 +14,8 @@ export const WALLET_KIND_OPTIONS = [
   { value: 'manual_topup', label: '人工充值' },
   { value: 'manual_adjustment', label: '人工调整' },
   { value: 'bonus_grant', label: '赠送发放' },
-  { value: 'gift_redeem', label: '礼品兑换' },
   { value: 'bonus_expire', label: '赠送过期' },
-  { value: 'membership_subscription', label: '会员月费' },
   { value: 'overage_charge', label: '模型扣费' },
-  { value: 'membership_allowance_use', label: '会员额度' },
 ] as const;
 
 export function formatDateTime(iso: string | null) {
@@ -57,14 +53,8 @@ export function payTypeLabel(payType: AdminRechargePayType) {
   return payType === 'wechat' ? '微信' : '支付宝';
 }
 
-export function holdStateLabel(state: AdminBillingHoldState) {
-  if (state === 'held') return '冻结中';
-  if (state === 'released') return '已释放';
-  return '未冻结';
-}
-
 export function chargeStateLabel(state: AdminBillingChargeState) {
-  return state === 'charged' ? '已扣费' : '待结算';
+  return state === 'charged' ? '已结算' : '待结算';
 }
 
 export function walletKindLabel(kind: string) {

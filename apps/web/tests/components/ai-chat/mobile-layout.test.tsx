@@ -2,7 +2,7 @@ import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { MobileLayout } from '@/components/ui/mobile-layout';
-import { BottomSheet } from '@/components/ui/bottom-sheet';
+import { BottomSheet } from '@fateclaw/chat-ui/ui';
 import { shouldDismiss } from '../../../../../packages/chat-ui/src/components/ui/panel-motion';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/' }));

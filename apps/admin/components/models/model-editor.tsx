@@ -158,6 +158,17 @@ export function ModelEditor({
         <fieldset className="model-form" disabled={busy}>
           {index === 'pool' ? (
             <>
+              <div className="agent-toolbar">
+                <strong>开放对话服务</strong>
+                <SettingSwitch
+                  label="开放对话服务"
+                  checked={draft.enabled}
+                  onChange={(enabled) => setDraft({ ...draft, enabled })}
+                />
+              </div>
+              <p className="desk-muted">
+                关闭后停止接收新问题，排队或需要再次调用模型的解读也会中止。
+              </p>
               <label className="agent-field">
                 服务名称
                 <input
@@ -188,42 +199,21 @@ export function ModelEditor({
                   ))}
                 </select>
               </label>
-              <div className="agent-pair">
-                {(
-                  [
-                    'input_token_price_per_million_coins',
-                    'output_token_price_per_million_coins',
-                  ] as const
-                ).map((key, i) => (
-                  <label key={key} className="agent-field">
-                    {i ? '输出单价' : '输入单价'}
-                    <input
-                      type="number"
-                      required
-                      min={0}
-                      max={1000000}
-                      value={Number.isNaN(draft[key]) ? '' : draft[key]}
-                      onChange={(e) =>
-                        setDraft({ ...draft, [key]: e.target.valueAsNumber })
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
-              <p className="desk-muted">
-                按每百万 Token 的积分数填写，保存后用于新请求。
-              </p>
             </>
           ) : (
             <>
               <div className="agent-toolbar">
                 <div className="desk-actions">
-                  <strong>启用模型</strong>
-                  <SettingSwitch
-                    label="启用模型"
-                    checked={node.enabled}
-                    onChange={(enabled) => patch({ enabled })}
-                  />
+                  <strong>
+                    {original?.is_primary ? '已启用' : '启用模型'}
+                  </strong>
+                  {!original?.is_primary && (
+                    <SettingSwitch
+                      label="启用模型"
+                      checked={node.enabled}
+                      onChange={(enabled) => patch({ enabled })}
+                    />
+                  )}
                 </div>
                 {original?.is_primary ? (
                   <span className="agent-tag">主节点</span>
@@ -413,6 +403,40 @@ export function ModelEditor({
                     : ''}
                 </p>
               )}
+            </>
+          )}
+          {(index === 'pool' || !settings.nodes.length) && (
+            <>
+              <div className="agent-pair">
+                {(
+                  [
+                    'input_token_price_per_million_coins',
+                    'output_token_price_per_million_coins',
+                  ] as const
+                ).map((key, i) => (
+                  <label key={key} className="agent-field">
+                    {i ? '输出单价' : '输入单价'}
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      max={1000000}
+                      value={
+                        Number.isNaN(draft[key]) || draft[key] === 0
+                          ? ''
+                          : draft[key]
+                      }
+                      onChange={(e) =>
+                        setDraft({ ...draft, [key]: e.target.valueAsNumber })
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              <p className="desk-muted">
+                按每百万 Token 的积分数填写，范围为 1 至
+                1000000。新价格仅用于后续请求。
+              </p>
             </>
           )}
         </fieldset>

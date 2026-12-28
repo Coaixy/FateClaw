@@ -5,8 +5,11 @@ import { EmptyState } from '@fateclaw/chat-ui/ui';
 import { useState } from 'react';
 
 import { billingApi, type WalletTransaction } from '@/features/billing/api';
-import { useI18n } from '@/lib/i18n';
-import { formatSignedCoins, formatCoins } from '@/lib/soft-currency';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import {
+  formatSignedCoins,
+  formatCoins,
+} from '@fateclaw/chat-ui/lib/soft-currency';
 
 import {
   isWalletTransactionVisible,
@@ -70,24 +73,7 @@ export function WalletTransactionsPanel({
               const badgeLabel = walletTransactionBadgeLabel(transaction, t);
               const reading = transaction.kind === 'overage_charge';
               const amountCoins = transaction.amount_coins;
-              const amountText =
-                amountCoins !== 0
-                  ? formatSignedCoins(amountCoins, locale)
-                  : transaction.reserved_delta_coins > 0
-                    ? t('pages.wallet.reserved', {
-                        coins: formatCoins(
-                          transaction.reserved_delta_coins,
-                          locale,
-                        ),
-                      })
-                    : transaction.reserved_delta_coins < 0
-                      ? t('pages.wallet.released', {
-                          coins: formatCoins(
-                            Math.abs(transaction.reserved_delta_coins),
-                            locale,
-                          ),
-                        })
-                      : '';
+              const amountText = formatSignedCoins(amountCoins, locale);
 
               return (
                 <div key={transaction.id} className="lf-transaction">
@@ -101,7 +87,7 @@ export function WalletTransactionsPanel({
                   <div className="min-w-0 flex-1">
                     <div className="lf-transaction-title">
                       <span className="font-medium">
-                        {reading && transaction.note === '模型 Token 扣费'
+                        {reading
                           ? t('letfate.priceTitle')
                           : transaction.note ||
                             (transaction.kind === 'recharge_topup'

@@ -11,11 +11,9 @@ const USER_SELECT_COLUMNS = `
   u.password_hash,
   u.auth_token_version,
   u.role,
-  u.purchased_coins::float8 AS purchased_coins,
-  u.bonus_coins::float8 AS bonus_coins,
-  u.reserved_coins::float8 AS reserved_coins,
-  u.soul_content,
-  u.soul_edit_enabled,
+  w.purchased_coins::float8 AS purchased_coins,
+  w.bonus_coins::float8 AS bonus_coins,
+  w.reserved_coins::float8 AS reserved_coins,
   u.created_at
 `;
 
@@ -24,12 +22,22 @@ export async function getUserByIdUsing(
   id: string,
   opts?: { forUpdate?: boolean },
 ): Promise<User | undefined> {
-  const forUpdateClause = opts?.forUpdate ? ' FOR UPDATE OF u' : '';
+  if (opts?.forUpdate) {
+    // Read the balance in a fresh statement after any competing debit has committed.
+    await queryable.query(
+      'SELECT u.id FROM users u WHERE u.id=$1 FOR UPDATE OF u',
+      [id],
+    );
+    await queryable.query(
+      'SELECT id FROM wallets WHERE user_id=$1 FOR UPDATE',
+      [id],
+    );
+  }
   return queryOne<User>(
     queryable,
     `SELECT ${USER_SELECT_COLUMNS}
-     FROM users u
-     WHERE u.id = $1${forUpdateClause}`,
+     FROM users u JOIN wallet_balances w ON w.user_id=u.id
+     WHERE u.id = $1`,
     [id],
   );
 }
@@ -41,7 +49,7 @@ export async function getUserByPhoneUsing(
   return queryOne<User>(
     queryable,
     `SELECT ${USER_SELECT_COLUMNS}
-     FROM users u
+     FROM users u JOIN wallet_balances w ON w.user_id=u.id
      WHERE u.phone = $1`,
     [phone],
   );
@@ -57,19 +65,14 @@ export async function createUserUsing(
 ): Promise<void> {
   await queryable.query(
     `INSERT INTO users
-       (id, phone, phone_verified, password_hash, role,
-        purchased_coins, bonus_coins, reserved_coins,
-        created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+       (id,phone,phone_verified,password_hash,role,created_at)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
     [
       user.id,
       user.phone,
       user.phone_verified,
       user.password_hash,
       user.role,
-      user.purchased_coins,
-      user.bonus_coins,
-      user.reserved_coins,
       user.created_at,
     ],
   );
@@ -100,7 +103,7 @@ export async function listUsersPageForAdmin(opts: {
   const { rows } = await getDbPool().query(
     `SELECT ${USER_SELECT_COLUMNS},
             COUNT(*) OVER()::int AS __total
-     FROM users u
+     FROM users u JOIN wallet_balances w ON w.user_id=u.id
      ${whereClause}
      ORDER BY u.created_at DESC
      LIMIT $${index} OFFSET $${index + 1}`,
@@ -111,7 +114,7 @@ export async function listUsersPageForAdmin(opts: {
   if (rows.length === 0 && opts.offset > 0) {
     const count = await getDbPool().query(
       `SELECT COUNT(*)::int AS total
-       FROM users u
+       FROM users u JOIN wallet_balances w ON w.user_id=u.id
        ${whereClause}`,
       countValues,
     );
@@ -151,54 +154,36 @@ export async function updateUserPasswordHash(
   return user;
 }
 
-export async function getUserSoulContent(userId: string): Promise<string> {
-  const row = await queryOne<{ soul_content: string | null }>(
+export function userTurnPermissions(userId: string) {
+  return queryOne<import('@fateclaw/contracts/profile').TurnPermissionsDto>(
     getDbPool(),
-    'SELECT soul_content FROM users WHERE id = $1',
+    `SELECT u.soul_edit_enabled AS soul,
+      c.enabled AND m.chat_editing_enabled IS TRUE AS memory
+    FROM users u CROSS JOIN memory_control c
+    LEFT JOIN memory_settings m ON m.owner_user_id=u.id
+    WHERE u.id=$1 AND c.id='default'`,
     [userId],
   );
-  return row?.soul_content ?? '';
 }
 
-export async function getUserSoulEditEnabled(userId: string): Promise<boolean> {
-  const row = await queryOne<{ soul_edit_enabled: boolean | null }>(
+export function userProfile(userId: string) {
+  return queryOne<{ soul_content: string; soul_edit_enabled: boolean }>(
     getDbPool(),
-    'SELECT soul_edit_enabled FROM users WHERE id = $1',
+    'SELECT soul_content,soul_edit_enabled FROM users WHERE id=$1',
     [userId],
   );
-  return row?.soul_edit_enabled ?? true;
 }
 
 export async function updateUserSoulContent(
   userId: string,
   content: string,
-  options: { editEnabled?: boolean; baseHash?: string } = {},
-): Promise<string | null> {
-  const client = await getDbPool().connect();
-  try {
-    await client.query('BEGIN');
-    const current = await client.query<{ soul_content: string }>(
-      'SELECT soul_content FROM users WHERE id = $1 FOR UPDATE',
-      [userId],
-    );
-    const stale =
-      !current.rows[0] ||
-      (options.baseHash !== undefined &&
-        soulHash(current.rows[0].soul_content) !==
-          options.baseHash.toLowerCase());
-    if (!stale)
-      await client.query(
-        'UPDATE users SET soul_content = $2, soul_edit_enabled = COALESCE($3::boolean, soul_edit_enabled) WHERE id = $1',
-        [userId, content, options.editEnabled ?? null],
-      );
-    await client.query('COMMIT');
-    return stale ? null : soulHash(content);
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
+  baseHash: string,
+) {
+  const result = await getDbPool().query(
+    `UPDATE users SET soul_content=$2 WHERE id=$1 AND encode(sha256(convert_to(soul_content,'UTF8')),'hex')=$3`,
+    [userId, content, baseHash],
+  );
+  return result.rowCount ? soulHash(content) : null;
 }
 
 export function soulHash(content: string): string {
@@ -208,22 +193,11 @@ export function soulHash(content: string): string {
 export async function updateUserSoulEditEnabled(
   userId: string,
   enabled: boolean,
-): Promise<void> {
-  await getDbPool().query(
-    'UPDATE users SET soul_edit_enabled = $1 WHERE id = $2',
-    [enabled, userId],
-  );
-}
-
-export async function getUserByAccountId(
-  accountId: string,
-): Promise<User | undefined> {
-  return queryOne<User>(
-    getDbPool(),
-    `SELECT ${USER_SELECT_COLUMNS}
-     FROM users u
-     JOIN accounts a ON a.owner_id = u.id
-     WHERE a.id = $1`,
-    [accountId],
-  );
+) {
+  return !!(
+    await getDbPool().query(
+      'UPDATE users SET soul_edit_enabled=$2 WHERE id=$1',
+      [userId, enabled],
+    )
+  ).rowCount;
 }

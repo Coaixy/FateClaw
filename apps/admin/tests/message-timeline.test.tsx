@@ -14,17 +14,14 @@ function message(
 ): AdminMessage & MessageDto {
   return {
     id,
-    account_id: 'account-1',
+    user_id: 'user-1',
     session_id: 'session-1',
     session_title: '测试会话',
     deleted_at: null,
     session_deleted_at: null,
-    sender: 'assistant',
-    sender_name: 'AI',
     content,
     timestamp: '2026-10-25T10:00:00.000Z',
-    is_from_me: false,
-    is_bot_message: true,
+    role: 'assistant' as const,
     metadata,
     ...overrides,
   };
@@ -57,10 +54,12 @@ describe('admin conversation rendering', () => {
         '1-board-request',
         '不应展示的排盘操作记录',
         { kind: 'board_request', workflow: 'direct_paipan' },
-        { is_bot_message: false, sender: 'user' },
+        { role: 'user' as const },
       ),
     ];
-    const summaries = fullMessages.map(({ metadata: _metadata, ...summary }) => summary);
+    const summaries = fullMessages.map(
+      ({ metadata: _metadata, ...summary }) => summary,
+    );
     const html = renderTimeline(summaries, '', fullMessages);
 
     expect(html).toContain('思考与执行过程');
@@ -72,27 +71,42 @@ describe('admin conversation rendering', () => {
   });
 
   it('keeps deleted audit rows outside the detail response and preserves chronological search', () => {
-    const newer = message('newer', '较新的消息', { kind: 'final' }, {
-      timestamp: '2026-10-25T11:00:00.000Z',
-    });
-    const deleted = message('older', '较早的已删除消息', { kind: 'final' }, {
-      deleted_at: '2026-10-25T12:00:00.000Z',
-    });
+    const newer = message(
+      'newer',
+      '较新的消息',
+      { kind: 'final' },
+      {
+        timestamp: '2026-10-25T11:00:00.000Z',
+      },
+    );
+    const deleted = message(
+      'older',
+      '较早的已删除消息',
+      { kind: 'final' },
+      {
+        deleted_at: '2026-10-25T12:00:00.000Z',
+      },
+    );
     const summaries = [newer, deleted];
     const html = renderTimeline(summaries, '', [newer]);
     const filtered = renderTimeline(summaries, '较新的', [newer]);
 
-    expect(html.indexOf('较早的已删除消息')).toBeLessThan(html.indexOf('较新的消息'));
+    expect(html.indexOf('较早的已删除消息')).toBeLessThan(
+      html.indexOf('较新的消息'),
+    );
     expect(html).toContain('已删除');
     expect(filtered).toContain('较新的消息');
     expect(filtered).not.toContain('较早的已删除消息');
   });
 
   it('keeps a matching process message visible when search excludes its final reply', () => {
-    const html = renderTimeline([
-      message('thinking', '待搜索的思考内容', { kind: 'thinking' }),
-      message('final', '最终回复', { kind: 'final' }),
-    ], '待搜索');
+    const html = renderTimeline(
+      [
+        message('thinking', '待搜索的思考内容', { kind: 'thinking' }),
+        message('final', '最终回复', { kind: 'final' }),
+      ],
+      '待搜索',
+    );
 
     expect(html).toContain('思考与执行过程');
     expect(html).toContain('aria-expanded="false"');

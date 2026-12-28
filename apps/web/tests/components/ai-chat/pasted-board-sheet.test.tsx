@@ -2,9 +2,10 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PastedBoardSheet } from '@/components/ai-chat/pasted-board-sheet';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 
-vi.mock('@/components/ui/bottom-sheet', () => ({
+vi.mock('@fateclaw/chat-ui/ui', async (original) => ({
+  ...(await original<typeof import('@fateclaw/chat-ui/ui')>()),
   BottomSheet: ({
     children,
     footer,
@@ -18,7 +19,9 @@ vi.mock('@/components/ui/bottom-sheet', () => ({
     </>
   ),
 }));
-vi.mock('@/lib/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@fateclaw/chat-ui/lib/use-toast', () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
 
 const cast = {
   category: '八字排盘',

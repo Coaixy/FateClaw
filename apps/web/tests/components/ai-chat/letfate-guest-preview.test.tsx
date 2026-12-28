@@ -9,10 +9,12 @@ import {
   readPreferences,
 } from '@/features/paipan/preferences';
 import { ApiError } from '@/lib/http/client';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 
-vi.mock('@/lib/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
-vi.mock('@/components/chat/artifact-renderer', () => ({
+vi.mock('@fateclaw/chat-ui/lib/use-toast', () => ({
+  useToast: () => ({ toast: vi.fn() }),
+}));
+vi.mock('@fateclaw/chat-ui/components/chat/artifact-renderer', () => ({
   ArtifactRenderer: () => (
     <details data-yao="1">
       <summary>白虎</summary>初六

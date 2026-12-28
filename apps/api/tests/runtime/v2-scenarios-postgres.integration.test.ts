@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { afterAll, beforeAll, it, expect, describe, vi } from 'vitest';
-import { type ResponseIpcPayload } from '@fateclaw/contracts/agent';
+import { type TurnResult } from '@fateclaw/contracts/agent';
 import {
   readHexagram,
   type ChatQuestion,
@@ -22,7 +22,7 @@ import {
   formatChatQuestions,
 } from '@fateclaw/contracts/chat';
 import { closeDbPool, initDbPool } from '#infrastructure/db-pool';
-import { runDatabaseMigrations } from '#infrastructure/migrations/runner';
+import { initializeSchema } from '#infrastructure/schema/bootstrap';
 import { createChatSession } from '#infrastructure/repositories/chat-repository';
 import { listPaipanRegistry } from '#modules/chat/paipan-registry';
 import { sendOwnedChatSessionMessage } from '#modules/chat/chat-session-turn';
@@ -64,11 +64,8 @@ vi.mock('#infrastructure/logger', () => ({
 }));
 vi.mock('#modules/system/system-config', async (original) => ({
   ...(await original<typeof import('#modules/system/system-config')>()),
-  getUserModelSettingsOverview: async () => ({ mode: 'metered' }),
-  resolveUserLlmRuntime: async () => ({
-    source: 'official',
-    poolKey: 'official',
-    billingMode: 'metered',
+  getPublicModelSettings: async () => ({ mode: 'metered' }),
+  requireModelRuntime: async () => ({
     modelConfigId: 'published',
     poolRevision: 1,
     providerKey: 'offline',
@@ -104,9 +101,9 @@ const spec = JSON.parse(
   clock: string;
   cases: { id: string; area: string; steps: string[] }[];
 };
-const root = process.env.FATECLAW_TEST_MIGRATIONS_DATABASE_URL;
+const root = process.env.FATECLAW_TEST_DATABASE_URL;
 const name = 'test_scenarios_' + randomUUID().replaceAll('-', '');
-const answer = (text = '本轮已完成'): ResponseIpcPayload => ({
+const answer = (text = '本轮已完成'): TurnResult => ({
   status: 'success',
   type: 'response',
   text,
@@ -126,14 +123,13 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     db = initDbPool(url.href);
     const client = await db.connect();
     try {
-      await runDatabaseMigrations(client);
+      await initializeSchema(client);
     } finally {
       client.release();
     }
-    await db.query(`INSERT INTO official_model_configs(id,model_key,pi_api,display_name,model_name,enabled)
-     VALUES('scenario','scenario','openai-completions','test','transport',true);
-     INSERT INTO official_model_pool_nodes(model_config_id,pool_id) VALUES('scenario','default');
-     UPDATE official_model_pool_settings SET enabled=true WHERE id='default';
+    await db.query(`INSERT INTO model_nodes(id,model_key,pi_api,auth_mode,display_name,model_name,enabled)
+     VALUES('scenario','scenario','openai-completions','openai_api_key','test','transport',true);
+     UPDATE model_service SET enabled=true WHERE id='default';
      UPDATE memory_control SET enabled=true WHERE id='default'`);
     await db.query(
       `INSERT INTO skill_global_config(skill_name,globally_enabled)
@@ -149,12 +145,19 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     }
   });
   let user: string, session: string;
+  async function fundedUser(id: string, coins = 15) {
+    await db.query('INSERT INTO users(id,created_at) VALUES($1,now())', [id]);
+    await db.query('UPDATE wallets SET purchased_coins=$2 WHERE user_id=$1', [
+      id,
+      coins,
+    ]);
+  }
   async function open(suffix: string, temporary = false) {
     session = (temporary ? 'session-temp-' : 'session-') + suffix;
     await createChatSession({
       id: session,
       userId: user,
-      accountId: 'web:' + user,
+      temporary,
       title: 'test',
     });
   }
@@ -170,11 +173,11 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     if (!result.ok) throw new Error(result.error);
     const row = (await claimTurn())!;
     expect(row.request_id).toBe(result.data.request_id);
-    return row;
+    return { ...row, input: { ...row.input, ...(await loadTurnHistory(row)) } };
   }
   async function finish(
     row: SharedTurn,
-    reply: ResponseIpcPayload | undefined = answer(),
+    reply: TurnResult | undefined = answer(),
     failed = false,
   ) {
     if (failed) await commitResult(row, undefined, 'invalid_chart');
@@ -198,7 +201,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     >[1]['questions'] = methodCard,
   ) {
     const run = vi.fn(async () => {
-      let data: ResponseIpcPayload | undefined;
+      let data: TurnResult | undefined;
       const tool = createQuestionTool((text, items: ChatQuestion[]) => {
         data = {
           ...answer(text),
@@ -219,7 +222,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(stored.rowCount).toBe(1);
     expect(
       (
-        await db.query('SELECT * FROM provider_usage WHERE request_id=$1', [
+        await db.query('SELECT * FROM model_calls WHERE request_id=$1', [
           row.request_id,
         ])
       ).rowCount,
@@ -247,7 +250,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(
       (
         await db.query(
-          'SELECT * FROM conversation_actions WHERE request_id=$1 AND kind=$2',
+          'SELECT * FROM turn_actions WHERE request_id=$1 AND kind=$2',
           [row.request_id, 'chart'],
         )
       ).rowCount,
@@ -278,7 +281,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
   async function wallet() {
     return (
       await db.query(
-        `SELECT amount_coins::float8 amount FROM wallet_transactions WHERE user_id=$1 AND kind='overage_charge'`,
+        `SELECT amount_coins::float8 amount FROM wallet_transactions WHERE wallet_id=(SELECT id FROM wallets WHERE user_id=$1) AND kind='overage_charge'`,
         [user],
       )
     ).rows.map((x) => x.amount);
@@ -302,24 +305,21 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       id + ' ' + item.area,
       async () => {
         user = 'test-' + id;
-        await db.query(
-          'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-          [user],
-        );
+        await fundedUser(user, 15);
         await open(id, id === 'M03');
         try {
           await run(item.steps);
           expect(
             (
               await db.query(
-                'SELECT * FROM turn_commitments WHERE user_id=$1',
+                "SELECT * FROM turn_charges WHERE wallet_id=(SELECT id FROM wallets WHERE user_id=$1) AND (held<>0 OR charge_state='pending')",
                 [user],
               )
             ).rowCount,
           ).toBe(0);
         } finally {
           await db.query(
-            "UPDATE agent_requests SET state='completed' WHERE owner_user_id=$1 AND state<>'completed'",
+            "DELETE FROM turns WHERE owner_user_id=$1 AND state<>'completed'",
             [user],
           );
           vi.unstubAllGlobals();
@@ -398,23 +398,23 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     const board = await cast(previous);
     await finish(previous);
     const question = await receive(follow);
-    expect(question.input.sessionBoardContexts?.[0].sourceMessageId).toBe(
-      board.sourceMessageId,
+    expect(question.input.sessionBoardContexts?.[0].versionId).toBe(
+      board.versionId,
     );
     expect(question.input.userMessage).toBe(follow);
     await finish(question);
     const fresh = await receive(redraw);
-    expect((await cast(fresh, { method: 'dayan' })).sourceMessageId).not.toBe(
-      board.sourceMessageId,
+    expect((await cast(fresh, { method: 'dayan' })).versionId).not.toBe(
+      board.versionId,
     );
     await finish(fresh);
   });
   example('Q01', async ([text]) => {
     const row = await receive(text);
-    await db.query(
-      'UPDATE agent_requests SET created_at=$2 WHERE request_id=$1',
-      [row.request_id, new Date(spec.clock)],
-    );
+    await db.query('UPDATE turns SET created_at=$2 WHERE request_id=$1', [
+      row.request_id,
+      new Date(spec.clock),
+    ]);
     const result = await cast(row, {}, 'qimen-paipan');
     expect(result.artifactData).toMatchObject({
       排局: '阳七局中',
@@ -454,11 +454,11 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     await finish(b);
     expect(text).toBeTruthy();
     const row = await receive(which, {
-      selectedBoardMessageId: first.sourceMessageId,
+      selectedVersionId: first.versionId,
     });
-    expect(row.input.sessionBoardContexts).toHaveLength(2);
+    expect(row.input.sessionBoardContexts).toHaveLength(1);
     expect(row.input.sessionBoardContexts?.[0]).toMatchObject({
-      sourceMessageId: first.sourceMessageId,
+      versionId: first.versionId,
       isCurrent: true,
       selectedByUser: true,
     });
@@ -493,10 +493,10 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     await cast(other, { method: 'three', numbers: [11, 12, 13] });
     await finish(other);
     const follow = await receive(self, {
-      selectedBoardMessageId: original.sourceMessageId,
+      selectedVersionId: original.versionId,
     });
-    expect(follow.input.sessionBoardContexts?.[0].sourceMessageId).toBe(
-      original.sourceMessageId,
+    expect(follow.input.sessionBoardContexts?.[0].versionId).toBe(
+      original.versionId,
     );
     await finish(follow);
   });
@@ -505,15 +505,12 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     const board = await cast(row);
     await finish(row);
     user = 'other-owner';
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open('different');
     const wrong = await sendOwnedChatSessionMessage(user, session, {
       inputKind: 'normal',
       content: text,
-      selectedBoardMessageId: board.sourceMessageId,
+      selectedVersionId: board.versionId,
     });
     expect(wrong).toMatchObject({ ok: false, statusCode: 404 });
     expect(await readTurn(user, row.session_id, row.request_id)).toBeNull();
@@ -547,7 +544,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     );
     await finish(a);
     const b = await receive(ambiguous, {
-      selectedBoardMessageId: first.sourceMessageId,
+      selectedVersionId: first.versionId,
     });
     expect(b.input.sessionBoardContexts?.[0].selectedByUser).toBe(true);
     expect(
@@ -566,7 +563,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       'qimen-paipan',
     );
     await finish(c);
-    expect(changed.sourceMessageId).not.toBe(first.sourceMessageId);
+    expect(changed.versionId).not.toBe(first.versionId);
     expect(
       (
         await db.query(
@@ -596,12 +593,12 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     const row = (await claimTurn())!;
     const board = await cast(row);
     await db.query(
-      "UPDATE agent_requests SET lease_until=now()-interval '1 second' WHERE request_id=$1",
+      "UPDATE turns SET lease_until=now()-interval '1 second' WHERE request_id=$1",
       [row.request_id],
     );
     const resume = (await claimTurn())!;
     expect(resume.execution_epoch).toBe(2);
-    expect((await cast(resume)).sourceMessageId).toBe(board.sourceMessageId);
+    expect((await cast(resume)).versionId).toBe(board.versionId);
     await charge(resume);
     await finish(resume);
     const repeated = await submitTurnOnce(identity, accept);
@@ -614,10 +611,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
   });
   it('binds a chart form to the stored question and uses its inputs even if the model proposes other values', async () => {
     user = 'form-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     const prompt = await receive('填写盘面参数');
     const card = await ask(prompt, [
@@ -650,29 +644,26 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
   });
   it('waives conflicting marked assertions without delivering them and retains the exact original for a retry', async () => {
     user = 'fact-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     const castTurn = await receive('六爻');
     const board = await cast(castTurn);
     await finish(castTurn);
     const row = await receive('解读', {
-      selectedBoardMessageId: board.sourceMessageId,
+      selectedVersionId: board.versionId,
     });
     await charge(row);
     const result = await finish(row, {
       ...answer('本卦为**风雷益**。'),
       metadata: {
-        reading: { format: 'ink-v1', boardMessageId: board.sourceMessageId },
+        reading: { chartVersionIds: [board.versionId] },
       },
     });
     expect(result.outcome).toBe('fact_conflict');
     expect(result.result?.metadata).toMatchObject({
       billing_status: 'waived',
       fact_field: '本卦',
-      retry_board_message_id: board.sourceMessageId,
+      retry_version_id: board.versionId,
     });
     expect(
       (await readTurn(user, session, row.request_id))?.message?.content,
@@ -705,14 +696,14 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       (await readTurn(user, session, row.request_id))?.message?.metadata,
     ).toMatchObject({
       billing_status: 'waived',
-      retry_board_message_id: board.sourceMessageId,
+      retry_version_id: board.versionId,
     });
     expect(await wallet()).toEqual([]);
     const retry = await receive(text, {
-      selectedBoardMessageId: board.sourceMessageId,
+      selectedVersionId: board.versionId,
     });
-    expect(retry.input.sessionBoardContexts?.[0].sourceMessageId).toBe(
-      board.sourceMessageId,
+    expect(retry.input.sessionBoardContexts?.[0].versionId).toBe(
+      board.versionId,
     );
     expect(retry.request_id).not.toBe(row.request_id);
     expect(retry.decision.boardOrigin).toBe('selected');
@@ -757,10 +748,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
   });
   it('rehydrates only the original active memory versions and honors one-turn opt-out', async () => {
     user = 'mem-receipt-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     await enable();
     const item = await createManualMemory(user, { content: '我在苏州做设计' });
@@ -779,7 +767,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       learningEnabled: false,
       recallEnabled: false,
       chatEditingEnabled: false,
-      ownerAudience: false,
+      profileEnabled: false,
     });
     expect(
       (
@@ -795,10 +783,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
   });
   it('pins an original answer and appends private outcomes without rewriting or sharing the transcript', async () => {
     user = 'journal-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     const row = await receive('复试进展');
     await finish(row, answer('先准备作品'));
@@ -838,10 +823,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
   });
   it('enforces explicit chart and single-use memory actions inside the locked host', async () => {
     user = 'action-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     await enable();
     const text = '我住在宁波，喜欢游泳。';
@@ -926,7 +908,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       recallEnabled: false,
       learningEnabled: false,
       chatEditingEnabled: false,
-      ownerAudience: false,
+      profileEnabled: false,
     });
     expect((await loadTurnHistory(row)).summary).toBeUndefined();
     await finish(row);
@@ -1023,54 +1005,20 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(
       (
         await db.query(
-          "SELECT * FROM agent_requests WHERE owner_user_id=$1 AND state='queued'",
+          "SELECT * FROM turns WHERE owner_user_id=$1 AND state='queued'",
           [user],
         )
       ).rowCount,
     ).toBe(0);
   });
   example('B01', async ([text]) => {
-    const old = session;
-    await open('old-extra');
-    await db.query(
-      "UPDATE chat_sessions SET model_pool_key='benefit' WHERE user_id=$1",
-      [user],
-    );
-    expect(
-      await sendOwnedChatSessionMessage(user, session, {
-        content: text,
-        inputKind: 'normal',
-      }),
-    ).toMatchObject({ ok: false, statusCode: 409 });
     const app = Fastify();
-    app.decorateRequest('requireAuth', async function () {
-      this.user = { userId: user } as typeof this.user;
-    });
     await app.register(modelSettingsRoutes);
-    try {
-      const response = await app.inject({
-        method: 'PUT',
-        url: '/confirm-metered',
-        payload: { session_id: session },
-      });
-      expect(response.statusCode).toBe(200);
-    } finally {
-      await app.close();
-    }
-    expect(
-      (
-        await db.query('SELECT model_pool_key FROM chat_sessions WHERE id=$1', [
-          old,
-        ])
-      ).rows[0].model_pool_key,
-    ).toBe('benefit');
-    expect(
-      (
-        await db.query('SELECT * FROM agent_requests WHERE owner_user_id=$1', [
-          user,
-        ])
-      ).rowCount,
-    ).toBe(0);
+    await app.ready();
+    expect(app.hasRoute({ method: 'PUT', url: '/confirm-metered' })).toBe(
+      false,
+    );
+    await app.close();
     expect(await wallet()).toEqual([]);
     const row = await receive(text);
     await charge(row);
@@ -1085,19 +1033,14 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     await charge(b);
     await finish(b);
     const c = await receive(follow);
-    expect(c.input.sessionBoardContexts?.[0].sourceMessageId).toBe(
-      board.sourceMessageId,
-    );
+    expect(c.input.sessionBoardContexts?.[0].versionId).toBe(board.versionId);
     await charge(c);
     await finish(c);
     expect(await wallet()).toEqual([-0.03, -0.03]);
   });
   it('limits each dispatch, aggregate attempts, and recovery settlement to the user-selected cents', async () => {
     user = 'budget-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     const row = await receive('本轮最多两分', { maxChargeCoins: 0.02 });
     expect(row.input.maxChargeCoins).toBe(0.02);
@@ -1163,17 +1106,14 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       { reply_session_id: null, reply_message_id: null, reply_archived: true },
     );
     const result = await db.query(
-      'SELECT actual_charge_coins::float8 paid,total_overage_cost_coins::float8 raw FROM billing_request_reservations WHERE request_id=$1',
+      'SELECT actual_charge_coins::float8 paid,raw_charge_coins::float8 raw FROM turn_charges WHERE request_id=$1',
       [row.request_id],
     );
     expect(result.rows[0]).toEqual({ paid: 0.02, raw: 0.09 });
   });
   it('distinguishes upstream quota from user credits and clears a failed provider on successful fallback', async () => {
     user = 'billing-error-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     const row = await receive('失败原因');
     const hooks = createHost(row, new AbortController());
@@ -1210,10 +1150,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
   it('prioritizes ordinary turns, promotes old complex work, and reserves two live slots across owners', async () => {
     const send = async (complex: boolean) => {
       user = 'queue-' + randomUUID();
-      await db.query(
-        'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-        [user],
-      );
+      await fundedUser(user, 15);
       await open(user);
       const result = await sendOwnedChatSessionMessage(user, session, {
         inputKind: 'normal',
@@ -1231,7 +1168,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     await finish(first);
     const short = await send(false);
     await db.query(
-      "UPDATE agent_requests SET created_at=now()-interval '16 seconds' WHERE request_id=$1",
+      "UPDATE turns SET created_at=now()-interval '16 seconds' WHERE request_id=$1",
       [complex[0]],
     );
     const promoted = (await claimTurn())!;
@@ -1285,7 +1222,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     ).rejects.toMatchObject({ reason: 'context_limit' });
     expect(
       (
-        await db.query('SELECT * FROM provider_usage WHERE request_id=$1', [
+        await db.query('SELECT * FROM model_calls WHERE request_id=$1', [
           limited.request_id,
         ])
       ).rowCount,
@@ -1296,10 +1233,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
   });
   it('expires a gift exactly once before settlement and protects concurrent budget from adjustments', async () => {
     user = 'grant-expiry';
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),0)',
-      [user],
-    );
+    await fundedUser(user, 0);
     await open('expiry');
     const { grantId } = await grantBonusBalance({
       userId: user,
@@ -1321,7 +1255,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     const {
       rows: [balance],
     } = await db.query(
-      'SELECT bonus_coins::float8 bonus,purchased_coins::float8 purchased FROM users WHERE id=$1',
+      'SELECT bonus_coins::float8 bonus,purchased_coins::float8 purchased FROM wallet_balances WHERE user_id=$1',
       [user],
     );
     expect(balance).toEqual({
@@ -1331,7 +1265,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(
       (
         await db.query(
-          "SELECT * FROM wallet_transactions WHERE user_id=$1 AND kind='bonus_expire'",
+          "SELECT * FROM wallet_transactions WHERE wallet_id=(SELECT id FROM wallets WHERE user_id=$1) AND kind='bonus_expire'",
           [user],
         )
       ).rowCount,
@@ -1345,10 +1279,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     'ties an answer to the authorized chart command without reviving a cancelled request %s',
     async (response) => {
       user = 'test-' + randomUUID();
-      await db.query(
-        'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-        [user],
-      );
+      await fundedUser(user, 15);
       await open(user);
       const row = await receive('帮我排一下八字');
       const questions = nativeChatQuestions([
@@ -1414,10 +1345,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     '%s saves one action across tool ids, refuses changed inputs and keeps selected boards read-only',
     async (skill, text, input) => {
       user = 'test-' + skill;
-      await db.query(
-        'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-        [user],
-      );
+      await fundedUser(user, 15);
       await open(skill);
       const row = await receive(text);
       const op = {
@@ -1446,7 +1374,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       });
       await finish(row);
       const follow = await receive('沿用原盘', {
-        selectedBoardMessageId: one.board.sourceMessageId,
+        selectedVersionId: one.board.versionId,
       });
       const later = createHost(follow, new AbortController());
       expect(await later.host.paipan(op)).toMatchObject({
@@ -1466,10 +1394,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
   const fields = (n: number) => [{ question: 1, options: [n], text: '' }];
   async function conversation() {
     user = 'branch-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     const start = await receive('问财运');
     const first = await ask(start, [
@@ -1614,12 +1539,9 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     ).toBe(0);
     expect(await wallet()).toEqual([]);
   });
-  it('uses the stored first choice of a legacy linear card and discards birth fields', async () => {
-    user = 'legacy-branch';
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+  it('rejects flat answers to conditional questions without consuming the card', async () => {
+    user = 'branch-integrity';
+    await fundedUser(user, 15);
     await open(user);
     const row = await receive('想看看财运');
     const title = '你已有排好的盘面，还是需要我按生辰起盘？';
@@ -1653,7 +1575,17 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       ' 无\n' +
       form[2].title +
       ' 男';
-    const changed = await receive(flat, respond(row.request_id));
+    expect(
+      await sendOwnedChatSessionMessage(user, session, {
+        content: flat,
+        inputKind: 'normal',
+        ...respond(row.request_id),
+      }),
+    ).toMatchObject({ ok: false, statusCode: 409 });
+    const changed = await receive(options[2], {
+      ...respond(row.request_id),
+      questionAnswers: fields(3),
+    });
     expect(changed.input.userMessage).toBe(options[2]);
     expect(changed.input.questionReply).toEqual([
       { title, answer: options[2] },
@@ -1697,10 +1629,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
 
   it('grants exactly two independent creations and compares the selected immutable sources only', async () => {
     user = 'paired-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     const pair = await receive('起两张六爻', {
       newChartPair: ['iching-paipan', 'iching-paipan'],
@@ -1717,7 +1646,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     const [a, b] = await Promise.all([invoke('688878'), invoke('786877')]);
     if (!a.ok || a.mode !== 'create' || !b.ok || b.mode !== 'create')
       throw Error('pair not saved');
-    expect(a.board.sourceMessageId).not.toBe(b.board.sourceMessageId);
+    expect(a.board.versionId).not.toBe(b.board.versionId);
     expect(await invoke('688878')).toEqual(a);
     expect(await invoke('888888')).toMatchObject({ ok: false });
     expect((await finish(pair)).decision.boards).toHaveLength(2);
@@ -1726,8 +1655,8 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       skill: 'iching-paipan',
     });
     if (!result.ok) throw Error(result.error);
-    expect(result.data.items.map((r) => r.source_message_id)).toEqual([
-      a.board.sourceMessageId,
+    expect(result.data.items.map((r) => r.version_id)).toEqual([
+      a.board.versionId,
     ]);
     expect(await searchOwnedBoards(user, { to: '2000-01-01' })).toMatchObject({
       ok: true,
@@ -1740,20 +1669,20 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       ok: true,
       data: { items: [] },
     });
-    const original = a.board.sourceMessageId,
-      other = b.board.sourceMessageId;
+    const original = a.board.versionId,
+      other = b.board.versionId;
     expect(
       await sendOwnedChatSessionMessage(user, session, {
         inputKind: 'normal',
         content: '对照',
-        selectedBoardMessageId: original,
-        comparisonBoardMessageId: 'missing',
+        selectedVersionId: original,
+        comparisonVersionId: 'missing',
       }),
     ).toMatchObject({ ok: false });
     const note = { tags: ['求职', '复试'], note: '第二次笔试', revision: 0 };
-    expect(await changeBookmark('other', session, original, note)).toBe(false);
-    expect(await changeBookmark(user, session, original, note)).toBe(true);
-    expect(await changeBookmark(user, session, original, note)).toBe(false);
+    expect(await changeBookmark('other', original, note)).toBe(false);
+    expect(await changeBookmark(user, original, note)).toBe(true);
+    expect(await changeBookmark(user, original, note)).toBe(false);
     const marked = await searchOwnedBoards(user, {
       tag: '复试',
       query: '笔试',
@@ -1764,14 +1693,14 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       data: {
         items: [
           {
-            source_message_id: original,
+            version_id: original,
             bookmark: { revision: 1, note: note.note },
           },
         ],
       },
     });
     expect(
-      await changeBookmark(user, session, original, {
+      await changeBookmark(user, original, {
         remove: true,
         revision: 1,
       }),
@@ -1781,13 +1710,13 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       data: { items: [] },
     });
     const cmp = await receive('对照', {
-      selectedBoardMessageId: other,
-      comparisonBoardMessageId: original,
+      selectedVersionId: other,
+      comparisonVersionId: original,
     });
     expect(cmp.decision.boards).toEqual([other, original]);
     expect(
       cmp.input.sessionBoardContexts?.map((b) => [
-        b.sourceMessageId,
+        b.versionId,
         b.selectedByUser,
       ]),
     ).toEqual([
@@ -1807,21 +1736,18 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
 
   it('binds the new board to the requesting turn and keeps a chosen older cast for subsequent reads', async () => {
     user = 'cast-continuation-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     async function draw(command: string, input: Record<string, unknown>) {
       const turn = await receive(command);
       const board = await cast(turn, input);
       const complete = await finish(turn);
       expect(complete.decision).toMatchObject({
-        board: board.sourceMessageId,
+        board: board.versionId,
         boardOrigin: 'created',
         chart: 'iching-paipan',
       });
-      return board.sourceMessageId;
+      return board.versionId;
     }
     async function lookup(
       text: string,
@@ -1831,7 +1757,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     ) {
       const turn = await receive(
         text,
-        selected ? { selectedBoardMessageId: id } : {},
+        selected ? { selectedVersionId: id } : {},
       );
       expect(turn.decision).toMatchObject({
         board: id,
@@ -1840,7 +1766,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       expect(
         turn.input.sessionBoardContexts
           ?.filter((b) => b.isCurrent)
-          .map((b) => b.sourceMessageId),
+          .map((b) => b.versionId),
       ).toEqual([id]);
       if (!selected)
         expect(
@@ -1890,10 +1816,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
   });
   it('leaves a completed chart read-only when a form heading suggests a different action', async () => {
     user = 'cast-heading-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     const turn = await receive('用略筮法起一卦，问财');
     const board = await cast(turn);
@@ -1926,17 +1849,14 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       '解读已有这卦',
       '整体财运走向',
     ]);
-    expect(read.decision.board).toBe(board.sourceMessageId);
+    expect(read.decision.board).toBe(board.versionId);
     expect(read.decision).not.toHaveProperty('clarification');
     await finish(read);
   });
 
   it('delivers one chart from a structured random draw and retains it on follow-up', async () => {
     user = 'requested-draw-' + randomUUID();
-    await db.query(
-      'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-      [user],
-    );
+    await fundedUser(user, 15);
     await open(user);
     const turn = await receive('随机给我一个六爻卦');
     const drawn = await cast(turn, { method: 'dayan' });
@@ -1947,11 +1867,11 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     expect(complete.outcome).toBe('success');
     expect(complete.decision.boardOrigin).toBe('created');
     const result = await db.query(
-      "SELECT tool_context FROM messages WHERE session_id=$1 AND metadata->>'kind'='board_result'",
+      "SELECT v.result FROM messages m JOIN chart_versions v ON v.id=m.chart_version_id WHERE session_id=$1 AND metadata->>'kind'='board_result'",
       [session],
     );
     expect(result.rowCount).toBe(1);
-    const artifact = JSON.parse(result.rows[0].tool_context)[0].artifactData;
+    const artifact = result.rows[0].result;
     expect(artifact.method).toBe('dayan');
     expect(complete.result?.text).toContain(artifact.yaoString);
     expect(complete.result?.text).toContain(artifact.benGua.guaName);
@@ -1967,10 +1887,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
     'waives raw tool syntax, preserves any existing chart and omits bad history, board=%s',
     async (created) => {
       user = 'bad-output-' + randomUUID();
-      await db.query(
-        'INSERT INTO users(id,created_at,purchased_coins) VALUES($1,now(),15)',
-        [user],
-      );
+      await fundedUser(user, 15);
       await open(user);
       const prompt = created ? '用略筮法起一卦，问财' : '介绍一下六爻';
       const turn = await receive(prompt);
@@ -1994,7 +1911,7 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
       expect(snapshot?.message?.content).not.toContain('DSML');
       expect(await wallet()).toEqual([]);
       const row = await db.query(
-        'SELECT actual_charge_coins::float8 AS debited FROM billing_request_reservations WHERE request_id=$1',
+        'SELECT actual_charge_coins::float8 AS debited FROM turn_charges WHERE request_id=$1',
         [turn.request_id],
       );
       expect(row.rows[0].debited).toBe(0);
@@ -2007,20 +1924,20 @@ describe.skipIf(!root)('LetFate V2 executable scenarios', () => {
         ).rowCount,
       ).toBe(0);
       const follow = await receive('继续');
-      if (created) expect(follow.decision.board).toBe(saved?.sourceMessageId);
+      if (created) expect(follow.decision.board).toBe(saved?.versionId);
       const context = await loadTurnHistory(follow);
       expect(JSON.stringify(context)).not.toMatch(/DSML|不扣积分|取回原问题/);
       expect(context.history.map((m) => m.content)).toEqual(
         created ? [prompt, expect.stringContaining('已生成')] : [],
       );
-      if (created) {
-        const fresh = {
-          ...follow,
-          input: { ...follow.input, sessionBoardContexts: [] },
-        };
-        expect((await loadTurnHistory(fresh)).history).toEqual([]);
-      }
       await finish(follow);
+      if (created) {
+        const fresh = await receive('重新起盘', { chartMode: 'new' });
+        const history = await loadTurnHistory(fresh);
+        expect(history.sessionBoardContexts).toEqual([]);
+        expect(history.history.map((m) => m.content)).not.toContain(prompt);
+        await finish(fresh);
+      }
       const stamp = new Date();
       expect(
         projectHistory([

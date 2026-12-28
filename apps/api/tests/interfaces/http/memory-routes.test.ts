@@ -187,7 +187,6 @@ describe('memory HTTP routes', () => {
     jobs.changeMemoryJobState.mockResolvedValue({ ...job, state: 'paused' });
     const backfill = {
       session_ids: ['synthetic-session'],
-      client_id: 'synthetic-client',
       from,
       to,
     };

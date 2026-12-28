@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { SharedChatSessionView } from '@/components/ai-chat/shared-chat-session-view';
 import { chatSessionsApi, type SharedChatSession } from '@/features/chat/api';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 
 const query = new URLSearchParams();
 vi.mock('next/navigation', () => ({ useSearchParams: () => query }));

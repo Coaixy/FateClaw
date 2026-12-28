@@ -1,471 +1,244 @@
-import { ChatSession, NewMessage } from '#shared/types';
+import type { ChatSession, NewMessage } from '#shared/types';
 import { getDbPool, type DbQueryable } from '#infrastructure/db-pool';
-import { logger } from '#infrastructure/logger';
-import { getRedis } from '#infrastructure/redis';
-import { getAccountsByUserId } from './accounts-repository.js';
-import { InvalidAiChatPayloadError } from '#shared/ipc-errors';
-import {
-  buildChatSessionTitleFromQuestion,
-  DEFAULT_OWNED_CHAT_SESSION_TITLE,
-} from '#shared/chat-session-title-policy';
+import { transaction } from '#infrastructure/transaction';
 import {
   beginBulkMemoryRemoval,
   ensureOwnerMemoryScope,
   lockMemoryRoot,
   reconcileRemovedMemorySources,
 } from '#modules/memory/repository';
+import {
+  DEFAULT_OWNED_CHAT_SESSION_TITLE,
+  buildChatSessionTitleFromQuestion,
+} from '#shared/chat-session-title-policy';
+import { messageVersionJoin } from './chart-repository.js';
 
-const HISTORY_REDIS_MAX = 500;
-
+export const messageProjection = `SELECT m.id,m.session_id,m.session_sequence,m.user_id,m.role,m.content,m.timestamp,m.metadata,m.chart_version_id,
+  CASE WHEN chart.entry IS NULL THEN m.artifacts ELSE m.artifacts || jsonb_build_array(chart.entry) END AS artifacts
+  FROM messages m ${messageVersionJoin}`;
 export async function storeMessage(
   msg: NewMessage,
   db: DbQueryable = getDbPool(),
-): Promise<void> {
-  const result = await db.query(
-    `INSERT INTO messages (id, account_id, user_id, sender, sender_name, content, timestamp, is_from_me, is_bot_message, tool_context, session_id, metadata)
-     SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
-     WHERE $11::text IS NULL OR EXISTS (
-       SELECT 1 FROM chat_sessions WHERE id=$11 AND account_id=$2
-         AND ($3::text IS NULL OR user_id=$3))
-     ON CONFLICT (id, account_id) DO UPDATE SET
-       user_id = EXCLUDED.user_id,
-       sender = EXCLUDED.sender,
-       sender_name = EXCLUDED.sender_name,
-       content = EXCLUDED.content,
-       timestamp = EXCLUDED.timestamp,
-       is_from_me = EXCLUDED.is_from_me,
-       is_bot_message = EXCLUDED.is_bot_message,
-       tool_context = EXCLUDED.tool_context,
-       session_id = EXCLUDED.session_id,
-       metadata = EXCLUDED.metadata`,
+) {
+  const {
+    rows: [row],
+  } = await db.query(
+    `INSERT INTO messages(id,user_id,session_id,role,content,timestamp,metadata,chart_version_id,artifacts)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING session_sequence`,
     [
       msg.id,
-      msg.account_id,
-      msg.user_id ?? null,
-      msg.sender,
-      msg.sender_name,
+      msg.user_id,
+      msg.session_id,
+      msg.role,
       msg.content,
       msg.timestamp,
-      msg.is_from_me ?? false,
-      msg.is_bot_message ?? false,
-      msg.tool_context ?? null,
-      msg.session_id ?? null,
-      msg.metadata ? JSON.stringify(msg.metadata) : null,
+      msg.metadata ?? null,
+      msg.chart_version_id ?? null,
+      JSON.stringify(msg.artifacts ?? []),
     ],
   );
-  if (result.rowCount === 0)
-    throw new InvalidAiChatPayloadError('Message session ownership mismatch');
-
-  if (msg.session_id) return;
-
-  try {
-    const redis = getRedis();
-    const key = `history:${msg.account_id}`;
-    const entry = JSON.stringify({
-      sender: msg.sender,
-      sender_name: msg.sender_name,
-      content: msg.content,
-      timestamp: msg.timestamp,
-      is_from_me: msg.is_from_me ?? false,
-    });
-    await redis.lpush(key, entry);
-    await redis.ltrim(key, 0, HISTORY_REDIS_MAX - 1);
-  } catch (err) {
-    logger.warn({ err, accountId: msg.account_id }, '消息同步到 Redis 失败');
-  }
-}
-
-export async function mergeMessageMetadata(
-  id: string,
-  accountId: string,
-  patch: Record<string, unknown>,
-): Promise<void> {
-  await getDbPool().query(
-    `UPDATE messages
-        SET metadata = COALESCE(metadata, '{}'::jsonb) || $3::jsonb
-      WHERE id = $1 AND account_id = $2`,
-    [id, accountId, JSON.stringify(patch)],
-  );
+  msg.session_sequence = row.session_sequence;
 }
 
 export async function getRecentMessages(
-  accountId: string,
-  limit: number = 50,
+  userId: string,
+  sessionId: string,
+  limit: number,
   before?: string,
-  after?: string,
-  sessionId?: string,
   beforeId?: string,
-): Promise<NewMessage[]> {
-  const conditions = ['account_id = $1', 'deleted_at IS NULL'];
-  const params: unknown[] = [accountId, limit];
-
-  if (sessionId) {
-    params.push(sessionId);
-    conditions.push(`session_id = $${params.length}`);
-  } else {
-    conditions.push('session_id IS NULL');
-  }
-
-  if (before) {
-    if (beforeId && sessionId) {
-      params.push(beforeId);
-      conditions.push(`(session_sequence < (SELECT anchor.session_sequence FROM messages anchor
-        WHERE anchor.account_id=$1 AND anchor.session_id=$3 AND anchor.id=$${params.length}))`);
-    } else if (beforeId) {
-      params.push(before);
-      params.push(beforeId);
-      conditions.push(
-        `(timestamp, id) < ($${params.length - 1}, $${params.length})`,
-      );
-    } else {
-      params.push(before);
-      conditions.push(`timestamp < $${params.length}`);
-    }
-  }
-  if (after) {
-    params.push(after);
-    conditions.push(`timestamp > $${params.length}`);
-  }
-
-  const { rows } = await getDbPool().query(
-    `SELECT * FROM messages
-     WHERE ${conditions.join(' AND ')}
-     ORDER BY ${sessionId ? 'session_sequence DESC' : 'timestamp DESC, id DESC'} LIMIT $2`,
-    params,
+) {
+  const { rows } = await getDbPool().query<NewMessage>(
+    `${messageProjection}
+   WHERE m.user_id=$1 AND m.session_id=$2 AND m.deleted_at IS NULL
+   AND CASE WHEN $3::text IS NOT NULL THEN m.session_sequence < (
+     SELECT anchor.session_sequence FROM messages anchor WHERE anchor.id=$3 AND anchor.user_id=$1 AND anchor.session_id=$2)
+     ELSE $4::timestamptz IS NULL OR m.timestamp<$4 END
+   ORDER BY m.session_sequence DESC LIMIT $5`,
+    [userId, sessionId, beforeId ?? null, before ?? null, limit],
   );
-  return rows as NewMessage[];
+  return rows;
 }
-
-export async function getSessionMessages(
-  accountId: string,
-  sessionId: string,
-  through?: string,
-): Promise<NewMessage[]> {
-  const { rows } = await getDbPool().query(
-    `SELECT * FROM messages
-     WHERE account_id = $1
-       AND session_id = $2
-       AND deleted_at IS NULL AND ($3::bigint IS NULL OR session_sequence<=$3)
-     ORDER BY session_sequence ASC`,
-    [accountId, sessionId, through ?? null],
-  );
-  return rows as NewMessage[];
+export async function getSessionMessagesForAdmin(sessionId: string) {
+  return (
+    await getDbPool().query<NewMessage>(
+      `${messageProjection}
+   WHERE m.session_id=$1 AND m.deleted_at IS NULL ORDER BY m.session_sequence`,
+      [sessionId],
+    )
+  ).rows;
 }
-
-export async function getSessionMessagesForAdmin(
-  sessionId: string,
-): Promise<NewMessage[]> {
-  const { rows } = await getDbPool().query(
-    `SELECT * FROM messages
-     WHERE session_id = $1
-       AND deleted_at IS NULL
-     ORDER BY session_sequence ASC`,
-    [sessionId],
-  );
-  return rows as NewMessage[];
-}
-
 export async function getSessionMessageById(
-  accountId: string,
+  userId: string,
   sessionId: string,
-  messageId: string,
-): Promise<NewMessage | undefined> {
-  const { rows } = await getDbPool().query(
-    `SELECT * FROM messages
-     WHERE account_id = $1
-       AND session_id = $2
-       AND id = $3
-       AND deleted_at IS NULL
-     LIMIT 1`,
-    [accountId, sessionId, messageId],
-  );
-  return rows[0] as NewMessage | undefined;
-}
-
-export async function getSessionMessagesWithToolContext(
-  accountId: string,
-  sessionId: string,
-): Promise<Array<Pick<NewMessage, 'id' | 'timestamp' | 'tool_context'>>> {
-  const { rows } = await getDbPool().query(
-    `SELECT id, timestamp, tool_context FROM messages
-     WHERE account_id = $1
-       AND session_id = $2
-       AND tool_context IS NOT NULL
-       AND deleted_at IS NULL
-     ORDER BY timestamp DESC`,
-    [accountId, sessionId],
-  );
-  return rows as Array<Pick<NewMessage, 'id' | 'timestamp' | 'tool_context'>>;
+  id: string,
+  db: DbQueryable = getDbPool(),
+) {
+  return (
+    await db.query<NewMessage>(
+      `${messageProjection}
+   WHERE m.user_id=$1 AND m.session_id=$2 AND m.id=$3 AND m.deleted_at IS NULL`,
+      [userId, sessionId, id],
+    )
+  ).rows[0];
 }
 
 export async function createChatSession(
   session: {
-    creatorActorKey?: string;
-    reuse?: boolean;
-    modelPoolKey?: 'official' | 'benefit';
     id: string;
-    accountId: string;
     userId: string;
     title: string;
-    clientId?: string;
+    temporary?: boolean;
+    reuse?: boolean;
   },
   db: DbQueryable = getDbPool(),
-): Promise<ChatSession> {
-  const { rows } = await db.query(
-    `INSERT INTO chat_sessions (id, account_id, user_id, title, client_id,model_pool_key,created_actor_key,created_actor_title)
-     VALUES ($1, $2, $3, $4, $5,$6,$7,$4)
-     ${session.reuse ? 'ON CONFLICT (id) DO UPDATE SET id=EXCLUDED.id WHERE chat_sessions.user_id=EXCLUDED.user_id AND chat_sessions.deleted_at IS NULL' : ''}
-     RETURNING *`,
-    [
-      session.id,
-      session.accountId,
-      session.userId,
-      session.title,
-      session.clientId ?? null,
-      session.modelPoolKey ?? 'official',
-      session.creatorActorKey ?? `user:${session.userId}`,
-    ],
+) {
+  const { rows } = await db.query<ChatSession>(
+    `INSERT INTO chat_sessions(id,user_id,title,temporary) VALUES($1,$2,$3,$4)
+    ${session.reuse ? 'ON CONFLICT (id) DO UPDATE SET id=EXCLUDED.id WHERE chat_sessions.user_id=EXCLUDED.user_id AND chat_sessions.deleted_at IS NULL AND chat_sessions.temporary=EXCLUDED.temporary' : ''} RETURNING *`,
+    [session.id, session.userId, session.title, session.temporary ?? false],
   );
-  return rows[0] as ChatSession;
+  return rows[0];
 }
 
-export async function getChatSessionsByUserId(
-  userId: string,
-  limit = 500,
-  clientId?: string,
-): Promise<ChatSession[]> {
-  const conditions = [
-    'user_id = $1',
-    'deleted_at IS NULL',
-    "id NOT LIKE 'openapi:%'",
-  ];
-  const params: unknown[] = [userId, Math.min(Math.max(limit, 1), 500)];
-
-  if (clientId) {
-    params.push(clientId);
-    conditions.push(`client_id = $${params.length}`);
-  }
-
-  const { rows } = await getDbPool().query(
-    `SELECT s.*, EXISTS (SELECT 1 FROM chat_shares l WHERE l.session_id=s.id AND l.owner_id=s.user_id AND l.expires_at>now()) AS share_active FROM chat_sessions s
-     WHERE ${conditions.join(' AND ')}
-     ORDER BY updated_at DESC
-     LIMIT $2`,
-    params,
-  );
-  return rows as ChatSession[];
+const sessions = `SELECT s.*,EXISTS (SELECT 1 FROM chat_shares l WHERE l.session_id=s.id AND l.expires_at>now()) AS share_active FROM chat_sessions s`;
+export async function getChatSessionsByUserId(userId: string, limit = 500) {
+  return (
+    await getDbPool().query<ChatSession>(
+      `${sessions} WHERE s.user_id=$1 AND s.deleted_at IS NULL ORDER BY s.updated_at DESC,s.id DESC LIMIT $2`,
+      [userId, limit],
+    )
+  ).rows;
 }
-
 export async function getArchivedChatSessionsByUserId(
   userId: string,
   limit = 500,
-): Promise<ChatSession[]> {
-  const { rows } = await getDbPool().query(
-    `SELECT * FROM chat_sessions
-     WHERE user_id = $1
-       AND deleted_at IS NOT NULL
-       AND id NOT LIKE 'openapi:%'
-     ORDER BY deleted_at DESC, id DESC
-     LIMIT $2`,
-    [userId, Math.min(Math.max(limit, 1), 500)],
-  );
-  return rows as ChatSession[];
+) {
+  return (
+    await getDbPool().query<ChatSession>(
+      `${sessions} WHERE s.user_id=$1 AND s.deleted_at IS NOT NULL ORDER BY s.deleted_at DESC,s.id DESC LIMIT $2`,
+      [userId, limit],
+    )
+  ).rows;
 }
-
-export async function getChatSessionsByClientId(
-  userId: string,
-  clientId: string,
-  limit = 200,
-): Promise<ChatSession[]> {
-  const { rows } = await getDbPool().query(
-    `SELECT * FROM chat_sessions
-     WHERE user_id = $1 AND client_id = $2
-     ORDER BY updated_at DESC
-     LIMIT $3`,
-    [userId, clientId, Math.min(Math.max(limit, 1), 500)],
-  );
-  return rows as ChatSession[];
-}
-
 export async function getChatSession(
   id: string,
+  db: DbQueryable = getDbPool(),
 ): Promise<ChatSession | undefined> {
-  const { rows } = await getDbPool().query(
-    'SELECT * FROM chat_sessions WHERE id = $1 AND deleted_at IS NULL',
-    [id],
-  );
-  return rows[0] as ChatSession | undefined;
+  return (
+    await db.query<ChatSession>(
+      `${sessions} WHERE s.id=$1 AND s.deleted_at IS NULL`,
+      [id],
+    )
+  ).rows[0];
 }
-
 export async function getChatSessionByIdForAdmin(
   id: string,
 ): Promise<ChatSession | undefined> {
-  const { rows } = await getDbPool().query(
-    'SELECT * FROM chat_sessions WHERE id = $1',
-    [id],
-  );
-  return rows[0] as ChatSession | undefined;
+  return (
+    await getDbPool().query<ChatSession>(`${sessions} WHERE s.id=$1`, [id])
+  ).rows[0];
 }
-
 export async function updateChatSessionTitle(
+  userId: string,
   id: string,
   title: string,
-): Promise<void> {
+) {
   await getDbPool().query(
-    `UPDATE chat_sessions SET title = $2, updated_at = NOW() WHERE id = $1`,
-    [id, title],
+    'UPDATE chat_sessions SET title=$3,updated_at=now() WHERE id=$2 AND user_id=$1 AND deleted_at IS NULL',
+    [userId, id, title],
   );
 }
-
 export async function initializeChatSessionTitleFromQuestion(
   message: NewMessage,
   db: DbQueryable,
-): Promise<void> {
-  const metadata = message.metadata as { kind?: unknown } | null | undefined;
+) {
+  const title = buildChatSessionTitleFromQuestion(message.content);
   if (
-    !message.session_id ||
-    message.session_id.startsWith('openapi:') ||
-    !message.user_id ||
-    message.account_id !== `web:${message.user_id}` ||
-    message.is_from_me ||
-    message.is_bot_message ||
-    metadata?.kind === 'board_request' ||
-    !message.content
+    !title ||
+    message.role !== 'user' ||
+    (message.metadata as { kind?: string })?.kind === 'board_request'
   )
     return;
-  const title = buildChatSessionTitleFromQuestion(message.content);
-  if (!title) return;
-
   await db.query(
-    `UPDATE chat_sessions AS session SET title=$4, updated_at=NOW()
-     WHERE session.id=$1 AND session.account_id=$2 AND session.user_id=$3
-       AND session.deleted_at IS NULL
-       AND (
-         COALESCE(BTRIM(session.title), '') IN ('', '新对话', $5, '微信对话')
-         OR EXISTS (
-           SELECT 1 FROM messages AS board
-           WHERE board.account_id=session.account_id AND board.session_id=session.id
-             AND board.metadata->>'kind'='board_request'
-             AND board.metadata->>'workflow'='direct_paipan'
-             AND board.content=session.title
-         )
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM messages AS question
-         WHERE question.account_id=session.account_id AND question.session_id=session.id
-           AND COALESCE(question.is_from_me, false)=false
-           AND COALESCE(question.is_bot_message, false)=false
-           AND COALESCE(question.metadata->>'kind', '')<>'board_request'
-       )`,
+    `UPDATE chat_sessions s SET title=$3,updated_at=now() WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL
+   AND (btrim(title) IN ('','新对话',$4) OR EXISTS(
+     SELECT 1 FROM messages b WHERE b.session_id=s.id AND b.metadata->>'kind'='board_request' AND b.content=s.title))
+   AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.session_id=s.id AND m.role='user'
+     AND m.deleted_at IS NULL AND m.metadata->>'kind' IS DISTINCT FROM 'board_request')`,
     [
       message.session_id,
-      message.account_id,
       message.user_id,
       title,
       DEFAULT_OWNED_CHAT_SESSION_TITLE,
     ],
   );
 }
-
 export async function touchChatSession(
   id: string,
   db: DbQueryable = getDbPool(),
-): Promise<void> {
-  await db.query(`UPDATE chat_sessions SET updated_at = NOW() WHERE id = $1`, [
-    id,
-  ]);
+) {
+  await db.query(
+    'UPDATE chat_sessions SET updated_at=clock_timestamp() WHERE id=$1',
+    [id],
+  );
 }
-
-export async function archiveChatSession(id: string): Promise<boolean> {
-  const client = await getDbPool().connect();
-  try {
-    await client.query('BEGIN');
-    await client.query('SELECT id FROM chat_sessions WHERE id=$1 FOR UPDATE', [
-      id,
-    ]);
-    const result = await client.query(
-      `UPDATE chat_sessions SET deleted_at=NOW(),share_token=NULL
-   WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM agent_requests WHERE session_id=$1 AND engine='shared' AND state IN ('queued','running','dispatched','result_ready'))`,
-      [id],
+export async function archiveChatSession(userId: string, id: string) {
+  return transaction(async (db) => {
+    await db.query(
+      'SELECT id FROM chat_sessions WHERE id=$1 AND user_id=$2 FOR UPDATE',
+      [id, userId],
     );
-    await client.query('COMMIT');
-    return Boolean(result.rowCount);
-  } catch (error) {
-    await client.query('ROLLBACK');
-    throw error;
-  } finally {
-    client.release();
-  }
+    const result = await db.query(
+      `UPDATE chat_sessions SET deleted_at=now() WHERE id=$1 AND user_id=$2 AND deleted_at IS NULL
+   AND NOT EXISTS(SELECT 1 FROM turns WHERE session_id=$1 AND state<>'completed')`,
+      [id, userId],
+    );
+    if (result.rowCount)
+      await db.query(
+        'DELETE FROM chat_shares WHERE session_id=$1 AND owner_id=$2',
+        [id, userId],
+      );
+    return !!result.rowCount;
+  });
 }
-
-export async function restoreArchivedChatSession(input: {
+export async function restoreArchivedChatSession({
+  userId,
+  sessionId,
+}: {
   userId: string;
   sessionId: string;
-}): Promise<ChatSession | undefined> {
-  const { rows } = await getDbPool().query(
-    `UPDATE chat_sessions
-     SET deleted_at = NULL,
-         updated_at = CASE WHEN deleted_at IS NOT NULL THEN NOW() ELSE updated_at END
-     WHERE id = $1
-       AND user_id = $2
-     RETURNING *`,
-    [input.sessionId, input.userId],
-  );
-  return rows[0] as ChatSession | undefined;
+}) {
+  return (
+    await getDbPool().query<ChatSession>(
+      `UPDATE chat_sessions SET deleted_at=NULL,updated_at=now() WHERE id=$1 AND user_id=$2 AND deleted_at IS NOT NULL RETURNING *`,
+      [sessionId, userId],
+    )
+  ).rows[0];
 }
-
-export async function getSharedChatSessionByToken(
-  token: string,
-): Promise<ChatSession | undefined> {
-  const { rows } = await getDbPool().query(
-    `SELECT * FROM chat_sessions
-     WHERE share_token = $1
-       AND deleted_at IS NULL
-     LIMIT 1`,
-    [token],
-  );
-  return rows[0] as ChatSession | undefined;
+export async function resetUserMessages(userId: string) {
+  return transaction((db) => resetMessagesInTransaction(db, userId));
 }
-
-export async function resetUserMessages(userId: string): Promise<string[]> {
-  const now = new Date().toISOString();
-  const userAccounts = await getAccountsByUserId(userId);
-  const accountIds = Array.from(
-    new Set([...userAccounts.map((a) => a.id), `web:${userId}`]),
+export async function resetMessagesInTransaction(
+  db: import('pg').PoolClient,
+  userId: string,
+) {
+  await db.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [userId]);
+  const root = await ensureOwnerMemoryScope(userId, db);
+  await lockMemoryRoot(root.owner_user_id, db);
+  await beginBulkMemoryRemoval(db);
+  await db.query(
+    'UPDATE chat_sessions SET memory_context_generation=memory_context_generation+1 WHERE user_id=$1',
+    [userId],
   );
-
-  const client = await getDbPool().connect();
-  try {
-    await client.query('BEGIN');
-    const root = await ensureOwnerMemoryScope(userId, client);
-    await lockMemoryRoot(root.id, client);
-    await beginBulkMemoryRemoval(client);
-    await client.query(
-      `UPDATE messages
-       SET deleted_at = $1
-       WHERE deleted_at IS NULL
-         AND (
-           user_id = $2
-           OR account_id = ANY($3::text[])
-         )`,
-      [now, userId, accountIds],
-    );
-    await reconcileRemovedMemorySources(client, [userId]);
-    await client.query(
-      'UPDATE chat_sessions SET memory_context_generation=memory_context_generation+1, share_token=NULL WHERE user_id=$1',
-      [userId],
-    );
-    await client.query(
-      "UPDATE agent_requests SET cancel_requested_at=COALESCE(cancel_requested_at,clock_timestamp()) WHERE owner_user_id=$1 AND state IN ('queued','dispatched','running')",
-      [userId],
-    );
-    await client.query('COMMIT');
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-
-  return accountIds;
+  await db.query(
+    "UPDATE turns SET cancel_requested_at=coalesce(cancel_requested_at,clock_timestamp()) WHERE owner_user_id=$1 AND state IN ('running','queued')",
+    [userId],
+  );
+  await db.query(
+    'UPDATE messages SET deleted_at=clock_timestamp() WHERE user_id=$1 AND deleted_at IS NULL',
+    [userId],
+  );
+  await db.query('DELETE FROM chat_shares WHERE owner_id=$1', [userId]);
+  await db.query('DELETE FROM reading_matters WHERE owner_id=$1', [userId]);
+  await reconcileRemovedMemorySources(db, [userId]);
 }

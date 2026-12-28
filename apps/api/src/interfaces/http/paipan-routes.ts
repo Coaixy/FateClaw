@@ -1,8 +1,8 @@
+import { listDirectPaipanCatalog } from '#modules/chat/paipan-runtime';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import {
   commitDirectPaipanForOwnedUser,
-  listDirectPaipanCatalogForOwnedUser,
   previewDirectPaipanForOwnedUser,
 } from '#modules/chat/paipan-service';
 import { reverseGanzhiForPaipan } from '#modules/chat/ganzhi-reverse-service';
@@ -70,28 +70,32 @@ async function resolveOptionalUserId(
 }
 
 export async function paipanRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/catalog', async (_request, reply) => {
-    const result = await listDirectPaipanCatalogForOwnedUser();
-    if (!result.ok) {
-      return reply.code(result.statusCode).send({ error: result.error });
-    }
-    return result.data;
-  });
+  app.get('/catalog', async () => listDirectPaipanCatalog());
 
   app.post<{
     Body: {
-      revisionOf?: { sessionId: string; messageId: string };
+      revisionOf?: { versionId: string; sessionId?: string };
       skill?: string;
       input?: Record<string, unknown>;
-      client_id?: string;
     };
   }>(
     '/preview',
     { preHandler: paipanPublicRateLimit },
     async (request, reply) => {
-      const skill = request.body?.skill?.trim();
+      if (
+        !request.body ||
+        typeof request.body !== 'object' ||
+        Array.isArray(request.body) ||
+        Object.keys(request.body).some(
+          (key) => !['skill', 'input', 'revisionOf'].includes(key),
+        )
+      )
+        return reply.code(400).send({ error: '请检查排盘请求字段。' });
+      const skill =
+        typeof request.body.skill === 'string'
+          ? request.body.skill.trim()
+          : undefined;
       const input = request.body?.input;
-      const clientId = request.body?.client_id?.trim() || undefined;
 
       if (!skill) {
         return reply.code(400).send({ error: '缺少 skill' });
@@ -106,7 +110,6 @@ export async function paipanRoutes(app: FastifyInstance): Promise<void> {
         userId,
         skill,
         input,
-        clientId,
       });
       if (!result.ok) {
         return reply.code(result.statusCode).send({ error: result.error });
@@ -129,37 +132,18 @@ export async function paipanRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.post<{
-    Body: {
-      target?: 'new_session_from_preview' | 'current_session';
-      previewId?: string;
-      sessionId?: string;
-      skill?: string;
-      input?: Record<string, unknown>;
-      client_id?: string;
-    };
-  }>('/commit', async (request, reply) => {
-    await request.requireAuth();
-
-    const target = request.body?.target;
-    if (target !== 'new_session_from_preview' && target !== 'current_session') {
-      return reply.code(400).send({ error: '非法 target' });
-    }
-
-    const result = await commitDirectPaipanForOwnedUser(
-      request.user.userId,
-      {
-        target,
-        previewId: request.body?.previewId,
-        sessionId: request.body?.sessionId,
-        skill: request.body?.skill,
-        input: request.body?.input,
-      },
-      request.body?.client_id?.trim() || undefined,
-    );
-    if (!result.ok) {
-      return reply.code(result.statusCode).send({ error: result.error });
-    }
-    return result.data;
-  });
+  app.post<{ Body: import('@fateclaw/contracts/chat').PaipanCommitRequestDto }>(
+    '/commit',
+    async (request, reply) => {
+      await request.requireAuth();
+      const result = await commitDirectPaipanForOwnedUser(
+        request.user.userId,
+        request.body,
+      );
+      if (!result.ok) {
+        return reply.code(result.statusCode).send({ error: result.error });
+      }
+      return result.data;
+    },
+  );
 }

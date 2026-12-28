@@ -36,11 +36,11 @@ export function turnReads() {
     if (name === 'get_session_board')
       return JSON.stringify([
         'board',
-        drawn.map((b) => b.sourceMessageId),
+        drawn.map((b) => b.versionId),
         args.mode ?? '',
         args.page ?? 1,
         args.index,
-        args.sourceMessageId,
+        args.versionId,
         args.skill,
       ]);
   }

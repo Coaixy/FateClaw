@@ -15,16 +15,8 @@ export interface ServiceStatusDetailsDto {
   history: ServiceStatusSampleDto[];
 }
 
-export interface ServiceStatusServiceDto extends ServiceStatusDetailsDto {
-  pool_key: 'official' | 'benefit';
-  display_name: string;
-  supply?: import('../model-settings/index.js').BenefitSupplyState;
-  supply_checked_at?: string;
-}
-
 export interface ServiceStatusOverviewDto extends ServiceStatusDetailsDto {
   probe_kind?: 'http_head';
-  services?: ServiceStatusServiceDto[];
   token_usage?: ServiceTokenUsageDto;
 }
 

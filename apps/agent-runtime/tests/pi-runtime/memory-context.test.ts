@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type {
-  AgentSession,
-  Extension,
-  SessionBeforeCompactEvent,
-} from '@earendil-works/pi-coding-agent';
+import type { AgentSession } from '@earendil-works/pi-coding-agent';
 import type {
   MemoryCaller,
   MemoryResult,
@@ -16,12 +12,10 @@ import {
   type MemoryRequestScope,
 } from '@fateclaw/contracts/memory';
 
-import { createRequestScope } from '#agent/request-scope';
 import {
   memoryReferenceKey,
   type RequestMemoryExcerpts,
 } from '#agent/memory-client';
-import { createManagedMemoryCompactionExtension } from '#agent/pi-runtime/memory-compaction';
 import { installManagedMemoryProjection } from '#agent/pi-runtime/memory-context';
 import {
   createPiManagedMemoryTools,
@@ -33,17 +27,14 @@ type Messages = Parameters<
 >[0];
 
 const scope: MemoryRequestScope = {
-  scopeId: 'synthetic-scope',
+  profileEnabled: true,
   ownerUserId: 'synthetic-owner',
-  actorKey: 'synthetic-actor',
-  audienceKey: 'private',
   subjectId: 'synthetic-subject',
   epoch: 4,
   learningEnabled: true,
   recallEnabled: true,
   chatEditingEnabled: true,
   contextGeneration: 3,
-  contextAudience: 'sender-a',
 };
 const earlier = { kind: 'item' as const, id: 'earlier-item', revision: 2 };
 const automatic = { kind: 'item' as const, id: 'core-item', revision: 1 };
@@ -87,7 +78,6 @@ function prepared(
       status: 'ready',
       epoch: 4,
       contextGeneration: 3,
-      contextAudience: 'sender-a',
       tokenBudget: 2000,
       excerpts,
       ...overrides,
@@ -97,8 +87,6 @@ function prepared(
 
 function toolRunner(memory: MemoryCaller, excerpts: RequestMemoryExcerpts) {
   const tools = createPiManagedMemoryTools({
-    requestScope: createRequestScope(),
-    recordExecution() {},
     memory,
     memoryScope: scope,
     excerpts,
@@ -136,7 +124,6 @@ function install(
     memory,
     scope: options.currentScope ?? scope,
     query: options.query ?? 'Current question',
-    requestScope: createRequestScope(),
     excerpts,
   });
   return {
@@ -216,7 +203,7 @@ describe('managed memory provider projection', () => {
       vi.fn<MemoryCaller>(async () =>
         prepared(
           [{ reference: automatic, text: 'WRONG_AUDIENCE', label: 'Core' }],
-          { contextAudience: 'sender-b' },
+          { contextGeneration: 101 },
         ),
       ),
       vi.fn<MemoryCaller>(async () =>
@@ -472,7 +459,7 @@ describe('managed memory provider projection', () => {
     expect(operation.references[0].id).toBe('item-5');
   });
 
-  it('never trusts legacy payloads in tool results and strips them before compaction', async () => {
+  it('drops untrusted tool results before model projection', async () => {
     const legacy = {
       ...readResult([]),
       content: [{ type: 'text', text: 'LEGACY_READ_BODY' }],
@@ -486,28 +473,5 @@ describe('managed memory provider projection', () => {
     expect(JSON.stringify(output)).not.toContain('LEGACY_READ_BODY');
     const operation = memory.mock.calls[0][0];
     expect(operation).toMatchObject({ references: [earlier] });
-
-    const extension: Extension = createManagedMemoryCompactionExtension();
-    const handler = extension.handlers.get('session_before_compact')![0];
-    const canonical = [legacy] as Messages;
-    const original = JSON.stringify(canonical);
-    const preparation = {
-      messagesToSummarize: canonical,
-      turnPrefixMessages: canonical,
-    } as SessionBeforeCompactEvent['preparation'];
-    expect(
-      await handler({ preparation } as never, {} as never),
-    ).toBeUndefined();
-    expect(JSON.stringify(preparation)).not.toContain('LEGACY_READ_BODY');
-    expect(JSON.stringify(canonical)).toBe(original);
-    const broken = {
-      preparation: {
-        messagesToSummarize: null,
-        turnPrefixMessages: [],
-      },
-    };
-    expect(await handler(broken as never, {} as never)).toEqual({
-      cancel: true,
-    });
   });
 });

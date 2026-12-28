@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TabSecurity } from '@/components/settings/tab-security';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 
 const {
   changePassword,
@@ -46,7 +46,9 @@ vi.mock('@/features/auth/hooks/use-auth', () => ({
 }));
 vi.mock('@/lib/auth-scoped-cache', () => ({ setAuthToken }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }) }));
-vi.mock('@/lib/use-toast', () => ({ useToast: () => ({ toast }) }));
+vi.mock('@fateclaw/chat-ui/lib/use-toast', () => ({
+  useToast: () => ({ toast }),
+}));
 
 let root: Root;
 let host: HTMLDivElement;

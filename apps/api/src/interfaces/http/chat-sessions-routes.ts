@@ -23,7 +23,6 @@ import {
   getOwnedChatSessionQueryProcessSource,
   getSharedChatSessionByShareToken,
   listArchivedChatSessionsForOwnedUser,
-  listChatSessionsByClientForOwnedUser,
   listChatSessionsForOwnedUser,
   getOwnedOriginalBoard,
   listOwnedChatSessionBoards,
@@ -42,15 +41,9 @@ import { normalizeChatSessionMessageBody } from '#modules/chat/pasted-board-inpu
 export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
   await journalRoutes(app);
   await bookmarkRoutes(app);
-  app.get<{
-    Querystring: { client_id?: string };
-  }>('/', async (request, reply) => {
+  app.get('/', async (request, reply) => {
     await request.requireAuth();
-    const clientId = request.query.client_id?.trim() || undefined;
-    const result = await listChatSessionsForOwnedUser(
-      request.user.userId,
-      clientId,
-    );
+    const result = await listChatSessionsForOwnedUser(request.user.userId);
     if (!result.ok) {
       return reply.code(result.statusCode).send({ error: result.error });
     }
@@ -72,20 +65,6 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     await request.requireAuth();
     const result = await listArchivedChatSessionsForOwnedUser(
       request.user.userId,
-    );
-    if (!result.ok) {
-      return reply.code(result.statusCode).send({ error: result.error });
-    }
-    return result.data;
-  });
-
-  app.get<{
-    Params: { clientId: string };
-  }>('/by-client/:clientId', async (request, reply) => {
-    await request.requireAuth();
-    const result = await listChatSessionsByClientForOwnedUser(
-      request.user.userId,
-      request.params.clientId,
     );
     if (!result.ok) {
       return reply.code(result.statusCode).send({ error: result.error });
@@ -135,11 +114,23 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
       typeof request.body.temporary !== 'boolean'
     )
       return reply.code(400).send({ error: '无效的会话设置' });
-    const title = (request.body?.title || '').trim();
+    if (
+      request.body !== undefined &&
+      (!request.body ||
+        typeof request.body !== 'object' ||
+        Array.isArray(request.body) ||
+        Object.keys(request.body).some(
+          (k) => !['title', 'temporary', 'submission_id'].includes(k),
+        ) ||
+        (request.body.title !== undefined &&
+          (typeof request.body.title !== 'string' ||
+            request.body.title.length > 120)))
+    )
+      return reply.code(400).send({ error: '请检查会话标题和选项' });
+    const title = (request.body?.title ?? '').trim();
     const result = await createChatSessionForOwnedUser(
       request.user.userId,
       title,
-      undefined,
       {
         temporary: request.body?.temporary,
         submissionId: request.body?.submission_id,
@@ -285,28 +276,37 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
     return result.data;
   });
 
-  app.get<{ Params: { sessionId: string; messageId: string } }>(
-    '/s/:sessionId/boards/:messageId',
-    async (request, reply) => {
-      await request.requireAuth();
-      const result = await getOwnedOriginalBoard(
-        request.user.userId,
-        request.params.sessionId,
-        request.params.messageId,
-      );
-      if (!result.ok)
-        return reply.code(result.statusCode).send({ error: result.error });
-      return result.data;
-    },
-  );
+  app.get<{
+    Params: { versionId: string };
+    Querystring: { session_id?: string };
+  }>('/boards/:versionId', async (request, reply) => {
+    await request.requireAuth();
+    const result = await getOwnedOriginalBoard(
+      request.user.userId,
+      request.params.versionId,
+      request.query.session_id,
+    );
+    if (!result.ok)
+      return reply.code(result.statusCode).send({ error: result.error });
+    return result.data;
+  });
 
   app.get<{
     Params: { sessionId: string };
+    Querystring: { version?: string | string[] };
   }>('/s/:sessionId/boards', async (request, reply) => {
     await request.requireAuth();
+    const filter = request.query.version;
+    const ids = typeof filter === 'string' ? [filter] : filter;
+    if (
+      ids &&
+      (ids.length > 50 || ids.some((id) => !id.trim() || id.length > 128))
+    )
+      return reply.code(400).send({ error: '盘面版本列表无效。' });
     const result = await listOwnedChatSessionBoards(
       request.user.userId,
       request.params.sessionId,
+      ids,
     );
     if (!result.ok) {
       return reply.code(result.statusCode).send({ error: result.error });
@@ -412,10 +412,9 @@ export async function chatSessionsRoutes(app: FastifyInstance): Promise<void> {
       const {
         rows: [receipt],
       } = await getDbPool().query(
-        `SELECT r.request_id FROM chat_submissions c JOIN agent_requests r
-       ON r.request_id=c.request_id AND r.session_id=c.session_id AND r.owner_user_id=c.user_id
+        `SELECT r.request_id FROM turns r
        JOIN chat_sessions s ON s.id=r.session_id AND s.user_id=r.owner_user_id AND s.deleted_at IS NULL
-       WHERE c.user_id=$1 AND c.session_id=$2 AND c.submission_id=$3`,
+       WHERE r.owner_user_id=$1 AND r.session_id=$2 AND r.submission_id=$3`,
         [request.user.userId, request.params.sessionId, request.params.id],
       );
       return receipt

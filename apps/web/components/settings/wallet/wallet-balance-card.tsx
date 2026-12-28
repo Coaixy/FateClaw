@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { IconButton } from '@fateclaw/chat-ui/ui';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import type { BillingStatus } from '@/features/billing/api';
 
 export function WalletBalanceCard({ billing }: { billing: BillingStatus }) {

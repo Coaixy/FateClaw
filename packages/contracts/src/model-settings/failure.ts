@@ -1,5 +1,4 @@
 import type { PublicReasonCode } from '../common/reason-codes.js';
-import type { ModelPoolKey } from './index.js';
 
 const FAILURE_INFO = {
   authentication: [
@@ -319,21 +318,15 @@ export function classifyModelFailure(
   return undefined;
 }
 
-export function formatModelFailure(
-  failure: ModelFailure,
-  poolKey: ModelPoolKey = 'official',
-): {
+export function formatModelFailure(failure: ModelFailure): {
   publicErrorText: string;
   publicReasonCode: PublicReasonCode;
 } {
   const kinds = Object.keys(FAILURE_INFO).filter((kind) =>
     failure.kinds.includes(kind as ModelFailureKind),
   ) as ModelFailureKind[];
-  const label = poolKey === 'benefit' ? '免费模型' : '官方模型';
-  const retry =
-    poolKey === 'benefit'
-      ? '请稍后重试，或切换到官方模型继续。'
-      : '请稍后重试；如持续出现，请反馈给管理员。';
+  const label = '官方模型';
+  const retry = '请稍后重试，如持续出现请反馈给管理员。';
   if (kinds.length > 1)
     return {
       publicErrorText: `${label}的服务通道均未能完成请求，原因包括：${kinds.map((kind) => FAILURE_INFO[kind][1]).join('、')}。${retry}`,
@@ -346,7 +339,7 @@ export function formatModelFailure(
       : action === 'rephrase'
         ? '请调整提问内容后重试。'
         : action === 'admin'
-          ? `请反馈给管理员排查。${poolKey === 'benefit' ? '也可以切换到官方模型继续。' : ''}`
+          ? '请反馈给管理员排查。'
           : retry;
   return {
     publicErrorText: `${label}：${description}${advice}`,

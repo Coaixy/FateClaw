@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { isMemoryIpcRequest } from '../src/agent/memory.js';
+import { isMemoryCommand } from '../src/agent/memory.js';
 
 const request = (operation: unknown) => ({
-  rpcId: '11111111-1111-4111-8111-111111111111',
+  epoch: 1,
   requestId: 'request',
   executionId: 'execution',
   operation,
 });
 
-describe('memory RPC boundary', () => {
+describe('memory operation authorization', () => {
   it('accepts bounded reads and source pagination but rejects invented identity and malformed references', () => {
     const read = {
       mode: 'read',
@@ -16,9 +16,9 @@ describe('memory RPC boundary', () => {
         { kind: 'source', id: 'source', revision: 1, offset: 400, limit: 400 },
       ],
     };
-    expect(isMemoryIpcRequest(request(read))).toBe(true);
+    expect(isMemoryCommand(request(read))).toBe(true);
     expect(
-      isMemoryIpcRequest(request({ ...read, ownerUserId: 'another-user' })),
+      isMemoryCommand(request({ ...read, ownerUserId: 'another-user' })),
     ).toBe(false);
     for (const reference of [
       { kind: 'source', id: 'source', revision: 0 },
@@ -27,10 +27,10 @@ describe('memory RPC boundary', () => {
       { kind: 'projection', id: 'core', revision: 1 },
     ])
       expect(
-        isMemoryIpcRequest(request({ ...read, references: [reference] })),
+        isMemoryCommand(request({ ...read, references: [reference] })),
       ).toBe(false);
     expect(
-      isMemoryIpcRequest(
+      isMemoryCommand(
         request({
           mode: 'prepare',
           query: '',
@@ -39,7 +39,7 @@ describe('memory RPC boundary', () => {
       ),
     ).toBe(false);
     expect(
-      isMemoryIpcRequest({
+      isMemoryCommand({
         ...request({ mode: 'prepare', references: [] }),
         rpcId: '------------------------------------',
       }),
@@ -48,7 +48,7 @@ describe('memory RPC boundary', () => {
 
   it('rejects calendar dates that Date.parse rolls over', () => {
     const search = (after: string) =>
-      isMemoryIpcRequest(request({ mode: 'search', query: '考研', after }));
+      isMemoryCommand(request({ mode: 'search', query: '考研', after }));
     expect(search('2024-02-29T00:00:00Z')).toBe(true);
     expect(search('2026-01-01T08:30:00+08:00')).toBe(true);
     expect(search('2024-02-30T00:00:00Z')).toBe(false);
@@ -58,7 +58,7 @@ describe('memory RPC boundary', () => {
 
   it('validates mutation intent fields without permitting stale identity fields', () => {
     expect(
-      isMemoryIpcRequest(
+      isMemoryCommand(
         request({
           mode: 'remember',
           content: '我准备考研。',
@@ -68,22 +68,22 @@ describe('memory RPC boundary', () => {
       ),
     ).toBe(true);
     expect(
-      isMemoryIpcRequest(
+      isMemoryCommand(
         request({ mode: 'remember', content: '', toolCallId: 'call' }),
       ),
     ).toBe(false);
     expect(
-      isMemoryIpcRequest(
+      isMemoryCommand(
         request({
           mode: 'remember',
           content: '我准备考研。',
-          toolCallId: 'call',
           scopeId: 'other-scope',
+          toolCallId: 'call',
         }),
       ),
     ).toBe(false);
     expect(
-      isMemoryIpcRequest(
+      isMemoryCommand(
         request({
           mode: 'forget',
           id: 'item',
@@ -93,6 +93,6 @@ describe('memory RPC boundary', () => {
       ),
     ).toBe(false);
     for (const mode of ['check', 'recall', 'hydrate', 'read_soul', 'edit_soul'])
-      expect(isMemoryIpcRequest(request({ mode }))).toBe(false);
+      expect(isMemoryCommand(request({ mode }))).toBe(false);
   });
 });

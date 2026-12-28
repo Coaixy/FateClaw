@@ -1,10 +1,6 @@
-import { getDefaultAgentRuntimeDeps } from '#agent/deps';
 import type { TurnHost, TurnRequest } from '@fateclaw/contracts/agent';
 import { runSharedTurn } from '#agent/shared-turn';
-import {
-  databaseModelPoolHealth,
-  routingFactor,
-} from '#agent/model-pool-health';
+import { routingFactor } from '#agent/model-pool-health';
 import {
   createServer,
   type IncomingMessage,
@@ -15,14 +11,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Context } from '@earendil-works/pi-ai';
 import type { RuntimeModelPoolNode } from '@fateclaw/contracts/model-settings';
 import type { LlmRuntimeSnapshot } from '#agent/types';
-import { createPiProviderRuntime } from '#agent/pi-runtime/provider';
+import { createTurnProvider } from '#agent/pi-runtime/connection';
 import {
   installModelPool,
   weightedNodeOrder,
 } from '#agent/pi-runtime/model-pool';
-import type { ModelPoolHealthStore } from '#agent/model-pool-health';
-import { createRequestScope } from '#agent/request-scope';
-import { traceEvent } from '#agent/trace';
+import type { ModelPoolHealthStore } from '@fateclaw/contracts/model-settings';
 
 const servers: ReturnType<typeof createServer>[] = [];
 afterEach(async () => {
@@ -196,37 +190,43 @@ function health(
 async function pool(
   nodes: RuntimeModelPoolNode[],
   store = health(),
-  options: Parameters<typeof installModelPool>[2] = {},
+  options: Partial<Parameters<typeof installModelPool>[2]> = {},
   runtimeOverrides: Partial<LlmRuntimeSnapshot> = {},
 ) {
   const runtime: LlmRuntimeSnapshot = {
-    source: 'official',
-    billingMode: 'metered',
     ...nodes[0],
     contextWindowTokens: 32_000,
     maxOutputTokens: 1000,
     poolNodes: nodes,
     ...runtimeOverrides,
   };
-  const provider = await createPiProviderRuntime(runtime);
+  const provider = await createTurnProvider(runtime);
   installModelPool(provider, runtime, {
-    health: store,
     random: () => 0,
     ...options,
+    host: {
+      signal: new AbortController().signal,
+      beforeModel: vi.fn(),
+      afterModel: vi.fn(),
+      ...options.host,
+      health: store,
+    } as TurnHost,
   });
   return {
     provider,
     store,
     complete: (signal?: AbortSignal) =>
-      provider.modelRuntime.completeSimple(
-        provider.model,
-        {
-          messages: [
-            { role: 'user', content: 'Synthetic question', timestamp: 1 },
-          ],
-        },
-        { signal, apiKey: 'synthetic-representative-key' },
-      ),
+      provider.modelRuntime
+        .streamSimple(
+          provider.model,
+          {
+            messages: [
+              { role: 'user', content: 'Synthetic question', timestamp: 1 },
+            ],
+          },
+          { signal, apiKey: 'synthetic-representative-key' },
+        )
+        .result(),
   };
 }
 
@@ -247,15 +247,17 @@ describe('model pool transport', () => {
     const { provider } = await pool([small], health(), {
       host: host as unknown as TurnHost,
     });
-    const result = await provider.modelRuntime.completeSimple(
-      provider.model,
-      {
-        messages: [
-          { role: 'user', content: '甲乙'.repeat(1350), timestamp: 1 },
-        ],
-      },
-      {},
-    );
+    const result = await provider.modelRuntime
+      .streamSimple(
+        provider.model,
+        {
+          messages: [
+            { role: 'user', content: '甲乙'.repeat(1350), timestamp: 1 },
+          ],
+        },
+        {},
+      )
+      .result();
     expect(result.stopReason).toBe('stop');
     const budget = host.beforeModel.mock.calls[0][0];
     expect(budget.estimatedInput + budget.maxOutput).toBeLessThan(8192);
@@ -278,15 +280,17 @@ describe('model pool transport', () => {
           onContextOverflow: overflow,
         } as unknown as TurnHost,
       });
-      await provider.modelRuntime.completeSimple(
-        provider.model,
-        {
-          messages: [
-            { role: 'user', content: 'a'.repeat(40000), timestamp: 1 },
-          ],
-        },
-        {},
-      );
+      await provider.modelRuntime
+        .streamSimple(
+          provider.model,
+          {
+            messages: [
+              { role: 'user', content: 'a'.repeat(40000), timestamp: 1 },
+            ],
+          },
+          {},
+        )
+        .result();
       expect(store.claim).toHaveBeenCalledTimes(nodes.length - 1);
       if (nodes.length === 2)
         expect(store.claim).toHaveBeenCalledWith(large, expect.any(String));
@@ -357,27 +361,30 @@ describe('model pool transport', () => {
       { routingSessionId: 'conversation-a' },
     );
     const requests: Request[] = [];
-    await provider.modelRuntime.completeSimple(
-      provider.model,
-      { messages: [{ role: 'user', content: 'Hello', timestamp: 1 }] },
-      {
-        sessionId: 'pi-session',
-        transformHeaders: (headers) => ({
-          'x-opencode-session': 'pi-session',
-          'x-opencode-client': 'pi',
-          ...headers,
-          'x-synthetic-header': 'keep',
-        }),
-        fetch: async (input, init) => {
-          const request = new Request(input, init);
-          requests.push(request);
-          return new Response('{}', {
-            status: new URL(request.url).hostname === 'opencode.ai' ? 503 : 400,
-            headers: { 'content-type': 'application/json' },
-          });
+    await provider.modelRuntime
+      .streamSimple(
+        provider.model,
+        { messages: [{ role: 'user', content: 'Hello', timestamp: 1 }] },
+        {
+          sessionId: 'pi-session',
+          transformHeaders: (headers) => ({
+            'x-opencode-session': 'pi-session',
+            'x-opencode-client': 'pi',
+            ...headers,
+            'x-synthetic-header': 'keep',
+          }),
+          fetch: async (input, init) => {
+            const request = new Request(input, init);
+            requests.push(request);
+            return new Response('{}', {
+              status:
+                new URL(request.url).hostname === 'opencode.ai' ? 503 : 400,
+              headers: { 'content-type': 'application/json' },
+            });
+          },
         },
-      },
-    );
+      )
+      .result();
 
     expect(requests.map((request) => request.url)).toEqual([
       'https://opencode.ai/zen/go/v1/chat/completions',
@@ -449,11 +456,9 @@ describe('model pool transport', () => {
       ],
     };
     for (; round <= 4; round++) {
-      const result = await provider.modelRuntime.completeSimple(
-        provider.model,
-        context,
-        { sessionId: 'answer' },
-      );
+      const result = await provider.modelRuntime
+        .streamSimple(provider.model, context, { sessionId: 'answer' })
+        .result();
       if (round === 4) {
         expect(result.content).toEqual([{ type: 'text', text: 'Done' }]);
         break;
@@ -497,68 +502,70 @@ describe('model pool transport', () => {
       };
       const first = node('completions', completionsUrl);
       const { provider } = await pool([backup, first]);
-      const result = await provider.modelRuntime.completeSimple(
-        provider.model,
-        {
-          tools: [
-            {
-              name: 'lookup',
-              description: 'Lookup',
-              parameters: { type: 'object', properties: {} },
-            },
-          ],
-          messages: [
-            { role: 'user', content: 'Test question', timestamp: 1 },
-            {
-              role: 'assistant',
-              api: origin === 'same' ? backup.piApi : first.piApi,
-              provider:
-                origin === 'same'
-                  ? provider.model.provider
-                  : 'fateclaw-openai-completions-provider-completions',
-              model: origin === 'same' ? backup.model : first.model,
-              content: [
-                {
-                  type: 'thinking',
-                  thinking: 'Synthetic reasoning',
-                  thinkingSignature: '',
-                },
-                {
-                  type: 'toolCall',
-                  id: 'call_1',
-                  name: 'lookup',
-                  arguments: {},
-                },
-              ],
-              stopReason: 'toolUse',
-              timestamp: 2,
-              usage: {
-                input: 1,
-                output: 1,
-                cacheRead: 0,
-                cacheWrite: 0,
-                totalTokens: 2,
-                cost: {
-                  input: 0,
-                  output: 0,
+      const result = await provider.modelRuntime
+        .streamSimple(
+          provider.model,
+          {
+            tools: [
+              {
+                name: 'lookup',
+                description: 'Lookup',
+                parameters: { type: 'object', properties: {} },
+              },
+            ],
+            messages: [
+              { role: 'user', content: 'Test question', timestamp: 1 },
+              {
+                role: 'assistant',
+                api: origin === 'same' ? backup.piApi : first.piApi,
+                provider:
+                  origin === 'same'
+                    ? provider.model.provider
+                    : 'fateclaw-openai-completions-provider-completions',
+                model: origin === 'same' ? backup.model : first.model,
+                content: [
+                  {
+                    type: 'thinking',
+                    thinking: 'Synthetic reasoning',
+                    thinkingSignature: '',
+                  },
+                  {
+                    type: 'toolCall',
+                    id: 'call_1',
+                    name: 'lookup',
+                    arguments: {},
+                  },
+                ],
+                stopReason: 'toolUse',
+                timestamp: 2,
+                usage: {
+                  input: 1,
+                  output: 1,
                   cacheRead: 0,
                   cacheWrite: 0,
-                  total: 0,
+                  totalTokens: 2,
+                  cost: {
+                    input: 0,
+                    output: 0,
+                    cacheRead: 0,
+                    cacheWrite: 0,
+                    total: 0,
+                  },
                 },
               },
-            },
-            {
-              role: 'toolResult',
-              toolCallId: 'call_1',
-              toolName: 'lookup',
-              content: [{ type: 'text', text: 'Found' }],
-              isError: false,
-              timestamp: 3,
-            },
-          ],
-        },
-        { reasoning: 'medium' },
-      );
+              {
+                role: 'toolResult',
+                toolCallId: 'call_1',
+                toolName: 'lookup',
+                content: [{ type: 'text', text: 'Found' }],
+                isError: false,
+                timestamp: 3,
+              },
+            ],
+          },
+          { reasoning: 'medium' },
+        )
+        .result();
       expect(calls).toEqual(
         origin === 'same' ? ['messages'] : ['completions', 'messages'],
       );
@@ -710,86 +717,72 @@ describe('model pool transport', () => {
     });
   });
 
-  it.each(['official'] as const)(
-    'logs a %s pool authentication failure with request context and redacted provider details',
-    async (poolKey) => {
-      const failed = await serve((_request, response) => {
-        response.writeHead(401, { 'content-type': 'application/json' });
-        response.end(
-          JSON.stringify({
-            error: {
-              message:
-                'invalid api key synthetic-key-a at https://synthetic.example/v1; secondary synthetic-key-b',
-            },
-          }),
-        );
+  it('logs a pool authentication failure with request context and redacted provider details', async () => {
+    const failed = await serve((_request, response) => {
+      response.writeHead(401, { 'content-type': 'application/json' });
+      response.end(
+        JSON.stringify({
+          error: {
+            message:
+              'invalid api key synthetic-key-a at https://synthetic.example/v1; secondary synthetic-key-b',
+          },
+        }),
+      );
+    });
+    const nodes = [node('a', failed), node('b', failed)].map((entry) => ({
+      ...entry,
+    }));
+    const events: Record<string, unknown>[] = [];
+    const stderr = vi
+      .spyOn(process.stderr, 'write')
+      .mockImplementation(() => true);
+    try {
+      const { complete } = await pool(
+        nodes,
+        health(),
+        {
+          trace: (event) => events.push(event),
+        },
+        {},
+      );
+      const result = await complete();
+      expect(result.stopReason).toBe('error');
+      expect(result.errorMessage).toContain('上游服务认证失败');
+      expect(result).toMatchObject({
+        modelFailure: { kinds: ['authentication'] },
       });
-      const nodes = [node('a', failed), node('b', failed)].map((entry) => ({
-        ...entry,
-        poolKey,
-      }));
-      const scope = createRequestScope();
-      scope.requestId = 'synthetic-request';
-      const stderr = vi
-        .spyOn(process.stderr, 'write')
-        .mockImplementation(() => true);
-      try {
-        const { complete } = await pool(
-          nodes,
-          health(),
-          {
-            trace: (event) => traceEvent(event, scope),
-          },
-          {
-            poolKey,
-          },
-        );
-        const result = await complete();
-        expect(result.stopReason).toBe('error');
-        expect(result.errorMessage).toContain('上游服务认证失败');
-        expect(result).toMatchObject({
-          modelFailure: { kinds: ['authentication'] },
-        });
-        expect(result.errorMessage).not.toContain('invalid api key');
-        expect(scope.traceEvents).toContainEqual(
-          expect.objectContaining({
-            type: 'model_pool_attempt_completed',
-            level: 'warn',
-            requestId: 'synthetic-request',
-            poolKey,
-            nodeId: 'a',
-            statusCode: 401,
-            error: expect.objectContaining({
-              message: expect.stringContaining('invalid api key [已脱敏]'),
-            }),
+      expect(result.errorMessage).not.toContain('invalid api key');
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: 'model_pool_attempt_completed',
+          level: 'warn',
+          nodeId: 'a',
+          statusCode: 401,
+          error: expect.objectContaining({
+            message: expect.stringContaining('invalid api key [已脱敏]'),
           }),
-        );
-        expect(scope.traceEvents).toContainEqual(
-          expect.objectContaining({
-            type: 'model_pool_exhausted',
-            level: 'error',
-            reason: 'all_attempts_failed',
-            attemptedNodeIds: ['a', 'b'],
-            skippedNodeIds: [],
-          }),
-        );
-        const written = stderr.mock.calls
-          .map(([chunk]) => String(chunk))
-          .join('');
-        expect(written).toContain('[trace:warn] ');
-        expect(written).toContain('[trace:error] ');
-        expect(written).toContain('invalid api key');
-        expect(written).not.toContain('synthetic-key-a');
-        expect(written).not.toContain('synthetic-key-b');
-        expect(written).not.toContain('synthetic.example');
-        expect(JSON.stringify(scope.traceEvents)).not.toContain(
-          'synthetic-key-',
-        );
-      } finally {
-        stderr.mockRestore();
-      }
-    },
-  );
+        }),
+      );
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: 'model_pool_exhausted',
+          level: 'error',
+          reason: 'all_attempts_failed',
+          attemptedNodeIds: ['a', 'b'],
+          skippedNodeIds: [],
+        }),
+      );
+      const written = stderr.mock.calls
+        .map(([chunk]) => String(chunk))
+        .join('');
+      expect(written).not.toContain('synthetic-key-a');
+      expect(written).not.toContain('synthetic-key-b');
+      expect(written).not.toContain('synthetic.example');
+      expect(JSON.stringify(events)).not.toContain('synthetic-key-');
+    } finally {
+      stderr.mockRestore();
+    }
+  });
 
   it('preserves a transport failure cause and fails over before SDK normalization hides it', async () => {
     const trace = vi.fn();
@@ -799,23 +792,25 @@ describe('model pool transport', () => {
       health(),
       { trace },
     );
-    const result = await provider.modelRuntime.completeSimple(
-      provider.model,
-      { messages: [] },
-      {
-        apiKey: 'synthetic-representative-key',
-        fetch: async (input, init) => {
-          if (String(input).startsWith('https://synthetic.example/')) {
-            throw new TypeError('fetch failed', {
-              cause: Object.assign(new Error('connect ECONNREFUSED'), {
-                code: 'ECONNREFUSED',
-              }),
-            });
-          }
-          return globalThis.fetch(input, init);
+    const result = await provider.modelRuntime
+      .streamSimple(
+        provider.model,
+        { messages: [] },
+        {
+          apiKey: 'synthetic-representative-key',
+          fetch: async (input, init) => {
+            if (String(input).startsWith('https://synthetic.example/')) {
+              throw new TypeError('fetch failed', {
+                cause: Object.assign(new Error('connect ECONNREFUSED'), {
+                  code: 'ECONNREFUSED',
+                }),
+              });
+            }
+            return globalThis.fetch(input, init);
+          },
         },
-      },
-    );
+      )
+      .result();
     expect(result.stopReason).toBe('stop');
     expect(result.model).toBe('model-b');
     expect(trace).toHaveBeenCalledWith(
@@ -835,44 +830,33 @@ describe('model pool transport', () => {
     );
   });
 
-  it.each(['official'] as const)(
-    'preserves a shared-provider rate limit after exhausting the %s pool',
-    async (poolKey) => {
-      const failed = await serve((_request, response) => {
-        response.writeHead(429, { 'content-type': 'application/json' });
-        response.end(
-          JSON.stringify({
-            error: {
-              code: 429,
-              message: 'Provider returned error',
-              metadata: {
-                limit_source: 'upstream_provider_shared_pool',
-                raw: 'Synthetic model is temporarily rate-limited upstream',
-              },
+  it('preserves a shared-provider rate limit after exhausting the pool', async () => {
+    const failed = await serve((_request, response) => {
+      response.writeHead(429, { 'content-type': 'application/json' });
+      response.end(
+        JSON.stringify({
+          error: {
+            code: 429,
+            message: 'Provider returned error',
+            metadata: {
+              limit_source: 'upstream_provider_shared_pool',
+              raw: 'Synthetic model is temporarily rate-limited upstream',
             },
-          }),
-        );
-      });
-      const nodes = [node('a', failed), node('b', failed)].map((entry) => ({
-        ...entry,
-        poolKey,
-      }));
-      const { complete } = await pool(
-        nodes,
-        health(),
-        {},
-        {
-          poolKey,
-        },
+          },
+        }),
       );
-      const result = await complete();
-      expect(result.errorMessage).toContain('共享');
-      expect(result.errorMessage).toContain('限流');
-      expect(result).toMatchObject({
-        modelFailure: { kinds: ['shared_pool_rate_limit'] },
-      });
-    },
-  );
+    });
+    const nodes = [node('a', failed), node('b', failed)].map((entry) => ({
+      ...entry,
+    }));
+    const { complete } = await pool(nodes, health(), {}, {});
+    const result = await complete();
+    expect(result.errorMessage).toContain('共享');
+    expect(result.errorMessage).toContain('限流');
+    expect(result).toMatchObject({
+      modelFailure: { kinds: ['shared_pool_rate_limit'] },
+    });
+  });
 
   it('summarizes different failed channels instead of reporting only the last error', async () => {
     const failed = await serve((request, response) => {
@@ -1209,15 +1193,9 @@ describe('V2 provider tools and board receipts', () => {
     return request.tools?.map((tool) => tool.name ?? tool.function?.name) ?? [];
   }
   function setup(n: RuntimeModelPoolNode, userMessage: string) {
-    vi.spyOn(databaseModelPoolHealth, 'claim').mockResolvedValue({
-      generation: 0,
-      token: null,
-    });
-    vi.spyOn(databaseModelPoolHealth, 'finish').mockResolvedValue(undefined);
     const turn: TurnRequest = {
       requestId: 'turn',
       executionId: 'run',
-      accountId: 'web:a',
       ownerUserId: 'a',
       sessionId: 'local',
       userMessageId: 'question',
@@ -1233,11 +1211,8 @@ describe('V2 provider tools and board receipts', () => {
       },
       memoryScope: {
         ownerUserId: 'a',
-        actorKey: 'user:a',
+        profileEnabled: false,
         subjectId: 'self:a',
-        contextAudience: '',
-        audienceKey: 'user:a',
-        scopeId: 'a',
         epoch: 1,
         contextGeneration: 0,
         learningEnabled: false,
@@ -1245,8 +1220,6 @@ describe('V2 provider tools and board receipts', () => {
         chatEditingEnabled: false,
       },
       llmRuntime: {
-        source: 'official',
-        billingMode: 'metered',
         ...n,
         contextWindowTokens: 32000,
         maxOutputTokens: 1000,
@@ -1254,6 +1227,9 @@ describe('V2 provider tools and board receipts', () => {
       },
     };
     const host = {
+      health: health(),
+      soul: { read: vi.fn(), canEdit: vi.fn(), update: vi.fn() },
+      readReference: vi.fn(),
       signal: new AbortController().signal,
       publish: vi.fn(),
       progress: vi.fn(),
@@ -1301,7 +1277,7 @@ describe('V2 provider tools and board receipts', () => {
           shiYing: i === 2 ? '世' : i === 5 ? '应' : '',
         }));
       const board = {
-        sourceMessageId: 'this-draw',
+        versionId: 'this-draw',
         source: 'official_paipan' as const,
         skill: 'iching-paipan',
         isCurrent: true,
@@ -1314,9 +1290,7 @@ describe('V2 provider tools and board receipts', () => {
           zhiGua: { guaName: '家人', yaoList: lines('787877') },
         },
       };
-      turn.sessionBoardContexts = [
-        { ...board, sourceMessageId: 'earlier-draw' },
-      ];
+      turn.sessionBoardContexts = [{ ...board, versionId: 'earlier-draw' }];
       host.paipan.mockResolvedValue({
         ok: true,
         mode: 'create',
@@ -1373,7 +1347,7 @@ describe('V2 provider tools and board receipts', () => {
       expect(
         turn.sessionBoardContexts
           ?.filter((board) => board.isCurrent)
-          .map((b) => b.sourceMessageId),
+          .map((b) => b.versionId),
       ).toEqual(['earlier-draw']);
     },
   );
@@ -1426,7 +1400,7 @@ describe('V2 provider tools and board receipts', () => {
         board: {
           source: 'official_paipan',
           skill: 'qimen-paipan',
-          sourceMessageId: 'qm-board',
+          versionId: 'qm-board',
           promptText: '奇门转盘',
           artifactData: { 盘式: '转盘', 排局: '阳一局上' },
         },
@@ -1548,7 +1522,7 @@ describe('V2 provider tools and board receipts', () => {
         mode: 'create',
         sessionId: turn.sessionId,
         board: {
-          sourceMessageId: 'this-cast',
+          versionId: 'this-cast',
           source: 'official_paipan',
           skill,
           promptText: '师之坤',
@@ -1647,7 +1621,7 @@ describe('V2 provider tools and board receipts', () => {
       mode: 'create',
       sessionId: turn.sessionId,
       board: {
-        sourceMessageId: 'provider-draw',
+        versionId: 'provider-draw',
         source: 'official_paipan',
         skill: 'bazi-paipan',
         isCurrent: true,
@@ -1712,7 +1686,6 @@ describe('V2 provider tools and board receipts', () => {
     ).toHaveLength(1);
   });
   it('keeps reading new chapters across a protocol switch and closes only after a repeated loop', async () => {
-    vi.spyOn(databaseModelPoolHealth, 'recent').mockResolvedValue(new Map());
     const bodies: RequestBody[] = [];
     let primaryCalls = 0;
     const primary = await serve((req, res) => {
@@ -1768,7 +1741,7 @@ describe('V2 provider tools and board receipts', () => {
       board: {
         source: 'official_paipan',
         skill: 'qimen-paipan',
-        sourceMessageId: 'original',
+        versionId: 'original',
         promptText: '阳遁四局，开门在离九宫',
         artifactData: { 盘式: '转盘' },
       },
@@ -1799,7 +1772,7 @@ describe('V2 provider tools and board receipts', () => {
       steps: 18,
       operations: 17,
       duplicate_reads: 2,
-      reading: { boardMessageId: 'original' },
+      reading: { chartVersionIds: ['original'] },
     });
     expect(host.paipan).toHaveBeenCalledOnce();
     expect(host.afterModel).toHaveBeenCalledTimes(19);
@@ -1813,7 +1786,7 @@ describe('V2 provider tools and board receipts', () => {
       reply(res, 'ok');
     });
     const { turn, host } = setup(node('fixed', url), '你好');
-    const soul = getDefaultAgentRuntimeDeps().soulStore;
+    const soul = host.soul;
     vi.spyOn(soul, 'canEdit').mockResolvedValue(true);
     vi.spyOn(soul, 'read').mockResolvedValue('');
     host.memory.mockResolvedValue({
@@ -1866,7 +1839,7 @@ describe('V2 provider tools and board receipts', () => {
     ].sort();
     const owner = {
       ...turn.memoryScope!,
-      ownerAudience: true,
+      profileEnabled: true,
       recallEnabled: true,
       chatEditingEnabled: true,
     };
@@ -1962,7 +1935,7 @@ describe('V2 provider tools and board receipts', () => {
       sessionId: turn.sessionId,
       board: {
         source: 'official_paipan',
-        sourceMessageId: 'one-only',
+        versionId: 'one-only',
         skill: 'bazi-paipan',
         isCurrent: true,
         promptText: '四柱盘面',

@@ -7,7 +7,7 @@ import { useAuth } from '@/features/auth/hooks/use-auth';
 import { announcementsApi } from '@/features/announcements/api';
 import { buildLoginHref } from '@/lib/auth-redirect';
 import { ApiError } from '@/lib/http/client';
-import { Button } from '@/components/ui/button';
+import { Button } from '@fateclaw/chat-ui/components/ui/button';
 
 function hasSameSelection(left: string[], right: string[]): boolean {
   return left.length === right.length && left.every((id) => right.includes(id));
@@ -55,7 +55,8 @@ export function AnnouncementPoll({
   }, [closesAt, now]);
 
   async function submit() {
-    if (!user || !selected.length || unchanged || ended || request.current) return;
+    if (!user || !selected.length || unchanged || ended || request.current)
+      return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);

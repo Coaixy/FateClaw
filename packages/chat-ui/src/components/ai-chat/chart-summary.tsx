@@ -136,7 +136,7 @@ export function BoardReference({
                   : position + 1}
             </span>
           )}
-          {source?.title || t('letfate.original')}
+          {source?.title || t('reading.original')}
         </strong>
         {(source?.detail || source?.chart_time) && (
           <span className="lf-basis-detail">

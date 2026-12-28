@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { boardLabel, type OriginalBoardDto } from '@fateclaw/contracts/chat';
 import { BottomSheet, Button, SheetActions } from '@fateclaw/chat-ui/ui';
 import { chatSessionsApi } from '@/features/chat/api';
-import { ArtifactRenderer } from '@/components/chat/artifact-renderer';
-import { useI18n } from '@/lib/i18n';
+import { ArtifactRenderer } from '@fateclaw/chat-ui/components/chat/artifact-renderer';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export function BoardComparison({
   sessionId,
@@ -28,7 +28,9 @@ export function BoardComparison({
     setFailed(false);
     setItems(undefined);
     void Promise.all(
-      [first, second].map((id) => chatSessionsApi.board(sessionId, id)),
+      [first, second].map((id) =>
+        chatSessionsApi.board(id, sessionId || undefined),
+      ),
     )
       .then((result) => {
         if (live) setItems(result);
@@ -46,13 +48,13 @@ export function BoardComparison({
       variant="fullscreen-sheet"
       fillHeight
       size="lg"
-      title="原盘对照"
+      title={t('letfate.compareTitle')}
       onClose={close}
       closeLabel={t('letfate.close')}
       footer={
         <SheetActions>
           <Button variant="secondary" onClick={close}>
-            重选
+            {t('letfate.reselect')}
           </Button>
           <Button
             disabled={!items}
@@ -65,27 +67,32 @@ export function BoardComparison({
                 );
             }}
           >
-            用两张盘提问
+            {t('letfate.compareAsk')}
           </Button>
         </SheetActions>
       }
     >
       {failed ? (
-        <div role="alert">
-          未能读取两张原盘。
+        <div role="alert" className="px-5 pb-5">
+          {t('letfate.comparisonFailed')}
           <Button variant="ghost" onClick={() => setRetry((x) => x + 1)}>
             {t('history.retry')}
           </Button>
         </div>
       ) : !items ? (
-        <p role="status">{t('common.loading')}</p>
+        <p role="status" className="px-5 pb-5">
+          {t('common.loading')}
+        </p>
       ) : (
-        <div className="grid items-start gap-5 md:grid-cols-2">
+        <div className="grid items-start gap-5 px-4 pb-5 md:grid-cols-2">
           {items.map(({ entry, summary }, index) => (
-            <section key={summary.source_message_id} className="min-w-0">
+            <section key={summary.version_id} className="min-w-0">
               <h3 className="mb-3 text-sm leading-relaxed">
                 <strong>
-                  {index === 0 ? '甲盘' : '乙盘'} · {summary.title}
+                  {t(
+                    index === 0 ? 'letfate.firstBoard' : 'letfate.secondBoard',
+                  )}{' '}
+                  · {summary.title}
                 </strong>
                 <br />
                 {[summary.detail, summary.chart_time]

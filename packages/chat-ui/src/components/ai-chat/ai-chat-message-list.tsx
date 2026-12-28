@@ -82,8 +82,6 @@ import {
   composeReplies,
   type ComposedReply,
 } from '../../features/chat/utils/compose-replies';
-import { parseToolContext } from '../../features/chat/utils/tool-context';
-import { splitFinalTurnMarker } from '../../features/chat/utils/markers';
 import {
   parseVisualizationArtifact,
   replaceVisualizationReferences,
@@ -99,6 +97,7 @@ const MESSAGE_BODY_TEXT =
 
 export const AiChatMessageList = memo(function AiChatMessageList({
   messages,
+  referenceBoards,
   linkedReplyId,
   onLinkedReplyShown,
   liveRequestId,
@@ -129,6 +128,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
   renderMessageContext,
 }: {
   messages: Message[];
+  referenceBoards?: import('@fateclaw/contracts/chat').SessionBoardSummaryDto[];
   linkedReplyId?: string;
   onLinkedReplyShown?: () => void;
   liveRequestId?: string;
@@ -166,29 +166,20 @@ export const AiChatMessageList = memo(function AiChatMessageList({
     () => new Map(messages.map((m) => [m.id, m])),
     [messages],
   );
-  const visualizationContexts = JSON.stringify(
-    messages
-      .filter((message) => message.is_bot_message && message.tool_context)
-      .map((message) => [
-        message.id,
-        message.metadata?.kind,
-        message.tool_context,
-      ]),
-  );
   const { visualizationEntries, boards, sources } = useMemo(() => {
     const sources = new Map<string, ChartSource>();
+    for (const ref of referenceBoards ?? [])
+      sources.set(ref.version_id, { ...ref, yao: '' });
     const boards = new Map<string, BoardBinding>();
     const entries = new Map<
       string,
-      ReturnType<typeof parseToolContext>[number]
+      import('@fateclaw/contracts/chat').SkillContextEntryDto
     >();
-    for (const [id, kind, raw] of JSON.parse(visualizationContexts) as [
-      string,
-      string | null,
-      string,
-    ][]) {
-      for (const entry of parseToolContext(raw)) {
-        if (modern && kind === 'board_result' && !boards.has(id)) {
+    for (const message of messages) {
+      const id = message.chart_version_id;
+      const kind = message.metadata?.kind;
+      for (const entry of message.artifacts ?? []) {
+        if (modern && id && kind === 'board_result' && !boards.has(id)) {
           if (PAIPAN_SKILLS.has(entry.skill))
             sources.set(
               id,
@@ -203,7 +194,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
       }
     }
     return { visualizationEntries: entries, boards, sources };
-  }, [visualizationContexts, modern]);
+  }, [messages, modern, referenceBoards]);
   const visualizationContext = useMemo(
     () => ({ entries: visualizationEntries, pending: sending }),
     [visualizationEntries, sending],
@@ -325,20 +316,12 @@ export const AiChatMessageList = memo(function AiChatMessageList({
     retryMessage?.metadata?.kind === 'error'
       ? retryMessage.metadata.request_id
       : undefined;
-  const savedId =
-    failedRequest &&
-    (retryMessage?.metadata?.retry_board_message_id ??
-      messages.find(
-        (m) =>
-          m.metadata?.request_id === failedRequest &&
-          m.metadata.kind === 'board_result' &&
-          m.is_bot_message,
-      )?.id);
+  const savedId = failedRequest && retryMessage?.metadata?.retry_version_id;
   const originalQuestion =
     failedRequest &&
     messages.find(
       (m) =>
-        !m.is_bot_message &&
+        m.role !== 'assistant' &&
         m.metadata?.request_id === failedRequest &&
         !m.metadata.kind &&
         !m.metadata.answer_to,
@@ -354,7 +337,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
           const source = sources.get(savedId);
           onSelectBoard(
             savedId,
-            source ? boardLabel(source) : t('letfate.original'),
+            source ? boardLabel(source) : t('reading.original'),
           );
           onRestoreQuestion(
             [t('letfate.retryPrompt'), originalQuestion]
@@ -372,7 +355,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
     onRestoreQuestion &&
     rows.at(-1)?.message.metadata?.kind === 'error' &&
     question &&
-    !question.is_bot_message &&
+    question.role !== 'assistant' &&
     !question.metadata?.kind &&
     question.content.trim()
       ? () => onRestoreQuestion(question.content)
@@ -438,9 +421,15 @@ export const AiChatMessageList = memo(function AiChatMessageList({
                 sources={sources}
                 onOpenMemory={onOpenMemory}
                 onOpenBoard={onOpenBoard}
-                board={boards.get(row.message.id)}
+                board={
+                  row.message.chart_version_id
+                    ? boards.get(row.message.chart_version_id)
+                    : undefined
+                }
                 reference={boards.get(
-                  row.message.metadata?.reading?.boardMessageId ?? '',
+                  row.message.metadata?.reading?.chartVersionIds.length === 1
+                    ? row.message.metadata.reading.chartVersionIds[0]
+                    : '',
                 )}
                 sourceUser={byId.get(
                   row.message.metadata?.reading?.userMessageId ?? '',
@@ -456,7 +445,7 @@ export const AiChatMessageList = memo(function AiChatMessageList({
                   !readOnly &&
                   !sending &&
                   row === lastRow &&
-                  row.message.is_bot_message &&
+                  row.message.role === 'assistant' &&
                   row.message.metadata?.kind === 'final' ? (
                     questionCard && row.message.beforeCard ? (
                       <>
@@ -561,7 +550,7 @@ function buildDisplayRows(
   const rows: DisplayRow[] = [];
   const referenced = new Set(
     messages
-      .filter((message) => message.is_bot_message)
+      .filter((message) => message.role === 'assistant')
       .flatMap((message) => visualizationReferences(message.content)),
   );
   let pending: Message[] = [];
@@ -582,12 +571,12 @@ function buildDisplayRows(
       referenced.has(message.id)
     )
       continue;
-    if (message.is_bot_message && isTrajectoryBlockMessage(message)) {
+    if (message.role === 'assistant' && isTrajectoryBlockMessage(message)) {
       pending.push(message);
       continue;
     }
 
-    if (!message.is_bot_message) {
+    if (message.role !== 'assistant') {
       flushPendingAsRow();
       rows.push({ message, trajectory: [] });
       continue;
@@ -731,7 +720,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
   renderMessageContext,
 }: AiChatMessageRowProps) {
   const { locale, t } = useI18n();
-  const isBot = !!message.is_bot_message;
+  const isBot = message.role === 'assistant';
   const isStreaming = isStreamingAssistantMessage(message);
   const messageMetadata =
     !!message.metadata &&
@@ -742,14 +731,8 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
   const isErrorMessage = isBot && messageMetadata?.kind === 'error';
   const isFinalMessage = messageMetadata?.kind === 'final' || isErrorMessage;
   const reading = messageMetadata?.reading;
-  const sourceIds = reading?.boardMessageIds?.length
-    ? reading.boardMessageIds
-    : reading?.boardMessageId
-      ? [reading.boardMessageId]
-      : [];
-  const { body: displayContent } = isBot
-    ? splitFinalTurnMarker(message.content)
-    : { body: message.content };
+  const sourceIds = reading?.chartVersionIds ?? [];
+  const displayContent = message.content;
   const inlineStep =
     modern &&
     isBot &&
@@ -762,17 +745,9 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
     ? formatChatDuration(messageMetadata?.duration_ms, t)
     : null;
   const costLabels = isBot
-    ? messageMetadata?.pool_key === 'benefit'
-      ? [
-          t(
-            messageMetadata.benefit_status === 'released'
-              ? 'modelChoice.refunded'
-              : 'modelChoice.freeReply',
-          ),
-        ]
-      : formatChatCostLabels(messageMetadata, locale, t)
+    ? formatChatCostLabels(messageMetadata, locale, t)
     : [];
-  const toolContext = isBot ? parseToolContext(message.tool_context) : [];
+  const toolContext = isBot ? (message.artifacts ?? []) : [];
   const chart = toolContext.find((entry) => PAIPAN_SKILLS.has(entry.skill));
   const [openChart, setOpenChart] = useState(false);
   const info =
@@ -824,11 +799,11 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
                 onOpen={() => setOpenChart(true)}
               />
             )}
-            {onOpenBoard && !readOnly && (
+            {onOpenBoard && message.chart_version_id && !readOnly && (
               <button
                 className="mt-1 px-1 py-2 text-xs text-muted hover:text-ink"
                 type="button"
-                onClick={() => onOpenBoard(message.id)}
+                onClick={() => onOpenBoard(message.chart_version_id!)}
               >
                 {chart.revision
                   ? '第 ' + chart.revision.generation + ' 版 · 查看变化与修改'
@@ -846,13 +821,16 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
                 onClose={() => setOpenChart(false)}
                 closeLabel={t('letfate.close')}
                 footer={
-                  !readOnly && onSelectBoard ? (
+                  !readOnly && onSelectBoard && message.chart_version_id ? (
                     <SheetActions>
                       <Button
                         type="button"
                         onClick={() => {
                           flushSync(() => setOpenChart(false));
-                          onSelectBoard(message.id, boardLabel(info));
+                          onSelectBoard(
+                            message.chart_version_id!,
+                            boardLabel(info),
+                          );
                         }}
                       >
                         {t('letfate.useBoard')}
@@ -896,7 +874,6 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
         <ReplyFailure
           content={displayContent}
           costLabels={
-            messageMetadata.pool_key !== 'benefit' &&
             messageMetadata.actual_charge_coins === 0
               ? [t('letfate.notCharged')]
               : costLabels
@@ -941,21 +918,7 @@ const AiChatMessageRow = memo(function AiChatMessageRow({
                   : `rounded-2xl bg-surface-soft px-4 py-2.5 ${MESSAGE_BODY_TEXT} text-ink`
               }`}
             >
-              {!isBot && message.answerSummary ? (
-                <>
-                  <p>{message.answerSummary}</p>
-                  <details className="lf-original-answer">
-                    <summary>
-                      <ChevronRight size={14} aria-hidden="true" />
-                      {t('questions.originalAnswer')}
-                    </summary>
-                    <CollapsibleMessage
-                      content={displayContent}
-                      isBot={false}
-                    />
-                  </details>
-                </>
-              ) : modern && !isBot && !messageMetadata?.kind ? (
+              {modern && !isBot && !messageMetadata?.kind ? (
                 <OriginalText message={message} />
               ) : (
                 <ReadingContext

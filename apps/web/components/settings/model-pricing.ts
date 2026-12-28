@@ -1,5 +1,5 @@
-import { formatCoins } from '../../lib/soft-currency';
-import type { Locale } from '@/lib/i18n';
+import { formatCoins } from '@fateclaw/chat-ui/lib/soft-currency';
+import type { Locale } from '@fateclaw/chat-ui/lib/i18n';
 
 export type OfficialModelPricingInput = {
   input_token_price_per_million_coins: number;

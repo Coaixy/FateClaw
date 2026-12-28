@@ -17,7 +17,7 @@ async function withLockedSkill<T>(
   try {
     await db.query('BEGIN');
     const { rows } = await db.query<{ current_revision_id: string | null }>(
-      'SELECT current_revision_id FROM user_custom_skills WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',
+      'SELECT current_revision_id FROM site_skills WHERE id=$1 FOR UPDATE',
       [id],
     );
     if (!rows[0]) {
@@ -39,19 +39,23 @@ async function withdrawRelease(db: import('pg').PoolClient, id: string) {
   const {
     rows: [release],
   } = await db.query(
-    'DELETE FROM platform_skill_releases WHERE skill_id=$1 RETURNING generation',
+    'SELECT generation FROM site_skills WHERE id=$1 AND generation IS NOT NULL',
     [id],
   );
   if (!release) return;
   await db.query(
+    'UPDATE site_skills SET released_revision_id=NULL,generation=NULL WHERE id=$1',
+    [id],
+  );
+  await db.query(
     `WITH withdrawn AS (
-     UPDATE agent_requests a SET cancel_requested_at=clock_timestamp()
-      WHERE a.engine='shared' AND a.state IN ('queued','running') AND a.cancel_requested_at IS NULL
+     UPDATE turns a SET cancel_requested_at=clock_timestamp()
+      WHERE a.state IN ('queued','running') AND a.cancel_requested_at IS NULL
        AND a.input->'capabilities'->'skills' @> jsonb_build_array(jsonb_build_object('id',$1::text,'generation',$2::uuid))
        AND (((a.decision->'matched') ? $1::text
              AND (a.decision->>'reason' IN ('named','default','continued')
                OR jsonb_array_length(a.decision->'matched')=1))
-         OR EXISTS(SELECT 1 FROM agent_skill_reads r WHERE r.request_id=a.request_id AND r.skill_id=$1))
+         OR EXISTS(SELECT 1 FROM skill_reads r WHERE r.request_id=a.request_id AND r.skill_id=$1))
       RETURNING request_id)
     SELECT pg_notify('letfate_turns','stop:'||request_id) FROM withdrawn`,
     [id, release.generation],
@@ -64,12 +68,12 @@ export async function trashPlatformSkill(
 ) {
   return withLockedSkill(skillId, async (db, current) => {
     if (current !== expectedRevision) return 'stale';
+    await withdrawRelease(db, skillId);
     const { rowCount } = await db.query(
-      'INSERT INTO platform_skill_trash(skill_id) VALUES($1) ON CONFLICT DO NOTHING',
+      'UPDATE site_skills SET trashed_at=now() WHERE id=$1 AND trashed_at IS NULL',
       [skillId],
     );
     if (!rowCount) return 'missing';
-    await withdrawRelease(db, skillId);
     return 'trashed';
   });
 }
@@ -77,7 +81,7 @@ export async function trashPlatformSkill(
 export async function restorePlatformSkill(skillId: string) {
   return withLockedSkill(skillId, async (db) => {
     const { rowCount } = await db.query(
-      'DELETE FROM platform_skill_trash WHERE skill_id=$1',
+      'UPDATE site_skills SET trashed_at=NULL WHERE id=$1 AND trashed_at IS NOT NULL',
       [skillId],
     );
     return rowCount ? 'restored' : 'missing';
@@ -88,32 +92,21 @@ export async function setPlatformSkillRelease(
   skillId: string,
   revisionId: string | null,
 ) {
-  try {
-    return await withLockedSkill(skillId, async (db, current) => {
-      if (revisionId === null) {
-        await withdrawRelease(db, skillId);
-        return 'removed';
-      }
-      if (current !== revisionId) return 'stale';
-      const result = await db.query(
-        `INSERT INTO platform_skill_releases (skill_id,revision_id,dir_name,skill_name,description)
-       SELECT s.id,r.id,s.dir_name,s.skill_name,COALESCE(s.description,'')
-       FROM user_custom_skills s
-       JOIN skill_content_revisions r ON r.skill_id=s.id AND r.id=s.current_revision_id
-       WHERE s.id=$1 AND s.deleted_at IS NULL AND s.install_status='installed'
-         AND NOT EXISTS(SELECT 1 FROM platform_skill_trash WHERE skill_id=s.id)
-       ON CONFLICT (skill_id) DO UPDATE SET revision_id=EXCLUDED.revision_id,
-         dir_name=EXCLUDED.dir_name,skill_name=EXCLUDED.skill_name,description=EXCLUDED.description,released_at=NOW()`,
-        [skillId],
-      );
-      if (result.rowCount)
-        await db.query('SELECT index_skill_revision($1)', [revisionId]);
-      return result.rowCount ? 'released' : 'stale';
-    });
-  } catch (error) {
-    if ((error as { code?: string })?.code === '23505') return 'duplicate';
-    throw error;
-  }
+  return withLockedSkill(skillId, async (db, current) => {
+    if (revisionId === null) {
+      await withdrawRelease(db, skillId);
+      return 'removed';
+    }
+    if (current !== revisionId) return 'stale';
+    const result = await db.query(
+      `UPDATE site_skills SET released_revision_id=$2,
+       generation=coalesce(generation,gen_random_uuid()) WHERE id=$1 AND trashed_at IS NULL`,
+      [skillId, revisionId],
+    );
+    if (!result.rowCount) return 'stale';
+    await db.query('SELECT index_skill_revision($1)', [revisionId]);
+    return 'released';
+  });
 }
 
 export async function saveSiteSkillDraft(args: {
@@ -129,42 +122,36 @@ export async function saveSiteSkillDraft(args: {
     throw new SkillContentValidationError('请填写 SKILL.md 正文。');
   const { description } = readSkillMarkdownMetadata(source, args.name);
   const id = args.existing?.id ?? randomUUID();
+  const revisionId = randomUUID();
   const db = await getDbPool().connect();
   try {
     await db.query('BEGIN');
     if (args.existing) {
       const current = await db.query(
-        `SELECT id FROM user_custom_skills
-        WHERE id=$1 AND user_id IS NULL AND deleted_at IS NULL AND current_revision_id=$2 FOR UPDATE`,
+        `SELECT id FROM site_skills
+        WHERE id=$1 AND trashed_at IS NULL AND current_revision_id=$2 FOR UPDATE`,
         [id, args.existing.baseRevision],
       );
-      if (
-        !current.rowCount ||
-        (
-          await db.query(
-            'SELECT 1 FROM platform_skill_trash WHERE skill_id=$1',
-            [id],
-          )
-        ).rowCount
-      )
-        throw new SkillRevisionConflictError();
+      if (!current.rowCount) throw new SkillRevisionConflictError();
     } else {
-      const slug = args.name
-        .toLowerCase()
-        .replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-')
-        .slice(0, 40);
-      const dir = 'site-' + slug + '-' + id.slice(0, 8);
       await db.query(
-        `INSERT INTO user_custom_skills(id,user_id,skill_name,dir_name,description,install_status,enabled,visibility)
-        VALUES($1,NULL,$2,$3,$4,'installed',false,'private')`,
-        [id, args.name, dir, description],
+        'INSERT INTO site_skills(id,current_revision_id) VALUES($1,$2)',
+        [id, revisionId],
       );
     }
-    const revision = await insertSkillContentRevision(db, id, content);
-    await db.query(
-      `UPDATE user_custom_skills SET skill_name=$2,description=$3,current_revision_id=$4,updated_at=now() WHERE id=$1 AND user_id IS NULL`,
-      [id, args.name, description, revision.revisionId],
+    await insertSkillContentRevision(
+      db,
+      id,
+      revisionId,
+      args.name,
+      description,
+      content,
     );
+    if (args.existing)
+      await db.query(
+        'UPDATE site_skills SET current_revision_id=$2,updated_at=now() WHERE id=$1',
+        [id, revisionId],
+      );
     await db.query('COMMIT');
     return id;
   } catch (error) {
@@ -182,28 +169,13 @@ export async function rollBackRelease(
 ) {
   return withLockedSkill(id, async (db) => {
     const result = await db.query(
-      `UPDATE platform_skill_releases p SET revision_id=r.id,
- description=$4,released_at=clock_timestamp()
- FROM skill_content_revisions r WHERE p.skill_id=$1 AND r.skill_id=p.skill_id AND r.id=$2
- AND p.revision_id=$3 AND NOT EXISTS(SELECT 1 FROM platform_skill_trash t WHERE t.skill_id=p.skill_id)`,
-      [id, revision, expected, await revisionDescription(db, id, revision)],
+      `UPDATE site_skills s SET released_revision_id=r.id
+       FROM skill_revisions r WHERE s.id=$1 AND r.skill_id=s.id AND r.id=$2
+        AND s.released_revision_id=$3 AND s.trashed_at IS NULL`,
+      [id, revision, expected],
     );
     if (result.rowCount)
       await db.query('SELECT index_skill_revision($1)', [revision]);
     return result.rowCount ? 'released' : 'stale';
   });
-}
-async function revisionDescription(
-  db: import('pg').PoolClient,
-  id: string,
-  revision: string,
-) {
-  const { rows } = await db.query(
-    `SELECT file->>'content' body FROM skill_content_revisions r CROSS JOIN LATERAL jsonb_array_elements(r.files) file
- WHERE r.skill_id=$1 AND r.id=$2 AND file->>'path'='SKILL.md'`,
-    [id, revision],
-  );
-  return rows[0]
-    ? (readSkillMarkdownMetadata(rows[0].body, '').description ?? '')
-    : '';
 }

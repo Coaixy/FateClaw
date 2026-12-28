@@ -1,33 +1,24 @@
 'use client';
-
-import Link from 'next/link';
 import { AppShell } from '@/components/app-shell';
+import { PageHeader } from '@/components/ui/mobile-layout';
 import { UserSoulCard } from '@/components/workspace/user-soul-card';
-import { useI18n } from '@/lib/i18n';
+import { useAuth } from '@/features/auth/hooks/use-auth';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export default function PersonaPage() {
   const { t } = useI18n();
-
+  const { user } = useAuth();
   return (
     <AppShell>
-      <div className="min-h-[70vh] space-y-5">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight">
-            {t('pages.persona.title')}
-          </h2>
-          <p className="mt-1 text-[12px] text-muted">
-            {t('pages.persona.description')}
-          </p>
-          <Link
-            href="/memory"
-            className="mt-2 inline-flex min-h-9 items-center text-[12px] text-primary"
-          >
-            {t('memory.title')}
-          </Link>
-        </div>
-
-        <section className="rounded-2xl border border-hairline bg-surface-raised p-4 lg:p-5">
-          <UserSoulCard />
+      <div className="ui-page ui-settings-page">
+        <PageHeader>
+          <h1>{t('pages.persona.title')}</h1>
+        </PageHeader>
+        <p className="text-sm leading-relaxed text-muted">
+          {t('pages.persona.description')}
+        </p>
+        <section className="ui-surface p-4 sm:p-6">
+          {user && <UserSoulCard key={user.id} />}
         </section>
       </div>
     </AppShell>

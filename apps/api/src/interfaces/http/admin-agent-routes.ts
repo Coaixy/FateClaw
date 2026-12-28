@@ -27,12 +27,12 @@ export async function adminAgentRoutes(app: FastifyInstance) {
     reply.header('Cache-Control', 'private, no-store');
   });
   app.get<ById>(
-    '/skills/custom/:id/activity',
+    '/skills/site/:id/activity',
     async (req, reply) =>
       (await skillActivity(req.params.id)) ??
       reply.code(404).send({ error: '找不到技能' }),
   );
-  app.put<ById>('/skills/custom/:id/routing', async (req, reply) => {
+  app.put<ById>('/skills/site/:id/routing', async (req, reply) => {
     const { scope, priority, revision, chart, aliases, isDefault } = z
       .strictObject({
         scope: z.string().trim().max(350),
@@ -64,7 +64,7 @@ export async function adminAgentRoutes(app: FastifyInstance) {
       )) ?? reply.code(409).send({ error: '技能配置已更新，请刷新后重试' })
     );
   });
-  app.post<ById>('/skills/custom/:id/rollback', async (req, reply) => {
+  app.post<ById>('/skills/site/:id/rollback', async (req, reply) => {
     const { revision, expected } = z
       .strictObject({ revision: text, expected: text })
       .parse(req.body);
@@ -73,7 +73,7 @@ export async function adminAgentRoutes(app: FastifyInstance) {
       ? { success: true }
       : reply.code(409).send({ error: '使用中的版本已变化，请刷新后重试' });
   });
-  app.post<ById>('/skills/custom/:id/preview', async (req, reply) => {
+  app.post<ById>('/skills/site/:id/preview', async (req, reply) => {
     const { revision, question, reference, mode } = z
       .strictObject({
         revision: text,

@@ -43,6 +43,5 @@ export async function getPublicServiceStatus(): Promise<ServiceStatusOverviewDto
     ...official,
     probe_kind: 'http_head',
     token_usage: tokenUsage,
-    services: [{ ...official, pool_key: 'official', display_name: '对话服务' }],
   };
 }

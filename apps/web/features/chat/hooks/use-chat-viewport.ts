@@ -10,7 +10,7 @@ import {
 } from 'react';
 
 import type { Message } from '../api';
-import { isNearBottom } from '../utils/display';
+import { isNearBottom } from '@fateclaw/chat-ui/features/chat/utils/display';
 
 const OLDER_LOAD_THRESHOLD_PX = 120;
 const SCROLL_IDLE_DELAY_MS = 1500;

@@ -55,8 +55,8 @@ vi.mock('#runtime/ai-chat-stream', () => ({
   registerAiChatStreamWebSocket: vi.fn(),
 }));
 
-vi.mock('#interfaces/http/account-routes', () => ({
-  accountRoutes: vi.fn(async () => {}),
+vi.mock('#interfaces/http/profile-routes', () => ({
+  profileRoutes: vi.fn(async () => {}),
 }));
 vi.mock('#interfaces/http/admin-routes', () => ({
   adminRoutes: vi.fn(async () => {}),

@@ -68,7 +68,8 @@ export function getAiChatSendErrorMessage(error: unknown): string {
 
 function isReconnectNoticeMessage(message: Message) {
   return (
-    Boolean(message.is_bot_message) && message.metadata?.kind === 'reconnecting'
+    Boolean(message.role === 'assistant') &&
+    message.metadata?.kind === 'reconnecting'
   );
 }
 

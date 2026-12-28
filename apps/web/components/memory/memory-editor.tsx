@@ -3,9 +3,9 @@
 import type { MemoryItemDto, MemoryKind } from '@fateclaw/contracts/memory';
 import { SheetActions, TextArea } from '@fateclaw/chat-ui/ui';
 
-import { BottomSheet } from '@/components/ui/bottom-sheet';
-import { Button } from '@/components/ui/button';
-import { useI18n } from '@/lib/i18n';
+import { BottomSheet } from '@fateclaw/chat-ui/ui';
+import { Button } from '@fateclaw/chat-ui/components/ui/button';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export const MEMORY_CONTROL =
   'min-h-10 w-full rounded-lg border border-hairline bg-canvas px-3 text-[13px] text-ink outline-none focus:border-primary/50 disabled:opacity-50';

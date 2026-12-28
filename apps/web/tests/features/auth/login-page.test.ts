@@ -15,8 +15,8 @@ vi.mock('@/features/auth/hooks/use-auth', () => ({
     register: vi.fn(),
   }),
 }));
-vi.mock('@/lib/i18n', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/i18n')>()),
+vi.mock('@fateclaw/chat-ui/lib/i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@fateclaw/chat-ui/lib/i18n')>()),
   useI18n: () => ({
     locale: state.locale,
     setLocale: vi.fn(),

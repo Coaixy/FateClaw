@@ -18,12 +18,6 @@ export const PUBLIC_REASON_CODES = [
   'missing_input',
   'protocol_error',
   'router_error',
-  'custom_model_error',
-  'daemon_fatal_error',
-  'daemon_error',
-  'submit_error',
-  'inbox_stall_timeout',
-  'agent_process_exited',
   'user_stop',
   'internal_error',
 ] as const;

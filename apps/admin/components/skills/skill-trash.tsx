@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
-import { admin, type AdminCustomSkillSummary } from '@/lib/admin-api';
+import { admin, type AdminSiteSkillSummary } from '@/lib/admin-api';
 import { formatSkillDate } from '@/lib/skill-storage';
 import { useToast } from '@/lib/use-toast';
 import { SidePanel } from '@/components/ui/workspace';
@@ -15,7 +15,7 @@ export function SkillTrash({
   onClose: () => void;
   onRestored: () => void;
 }) {
-  const [items, setItems] = useState<AdminCustomSkillSummary[]>();
+  const [items, setItems] = useState<AdminSiteSkillSummary[]>();
   const [busy, setBusy] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
@@ -76,14 +76,7 @@ export function SkillTrash({
               <article className="agent-row" key={skill.id}>
                 <div className="agent-copy">
                   <h3>{skill.skill_name}</h3>
-                  <small>
-                    {skill.user_id
-                      ? '原件 ' + skill.id.slice(0, 8)
-                      : skill.import_scope
-                        ? '线上公开'
-                        : '站点技能'}{' '}
-                    · {skill.storage.revision_count} 个版本
-                  </small>
+                  <small>{skill.revision_count} 个版本</small>
                   <small>
                     删除于 {formatSkillDate(skill.trashed_at ?? null)}
                   </small>

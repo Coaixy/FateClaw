@@ -153,26 +153,3 @@ export function resolveQuestionAnswers(
   }
   return { path, content: parts.join('\n'), values };
 }
-
-export function legacyBranchAnswer(questions: ChatQuestion[], text: string) {
-  if (!questions.some((q) => q.when)) return;
-  const first = questions[0];
-  const [line, ...tail] = text.replaceAll('\r\n', '\n').split('\n');
-  const choice = first.options.findIndex(
-    (o) =>
-      line === first.title + ' ' + o.label ||
-      (!tail.length && line === o.label),
-  );
-  if (
-    choice < 0 ||
-    (tail.length &&
-      (tail.length !== questions.length - 1 ||
-        !tail.every((value, i) =>
-          value.startsWith(questions[i + 1].title + ' '),
-        )))
-  )
-    return;
-  return resolveQuestionAnswers(questions, [
-    { question: 1, options: [choice + 1], text: '' },
-  ]);
-}

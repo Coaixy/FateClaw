@@ -11,11 +11,7 @@ function message(index: number): Message {
     id: `message-${String(index).padStart(4, '0')}`,
     content: `Message ${index}`,
     timestamp: new Date(Date.UTC(2026, 9, 17, 0, 0, index)).toISOString(),
-    account_id: 'web:user-1',
-    sender: 'assistant',
-    sender_name: 'AI',
-    is_from_me: true,
-    is_bot_message: true,
+    role: 'assistant' as const,
     metadata: { kind: 'final' },
   };
 }
@@ -24,7 +20,7 @@ describe('chat history reconciliation', () => {
   it('inserts a committed board at its own action before a growing reply, once', () => {
     const user = {
       ...message(1),
-      is_bot_message: false,
+      role: 'user' as const,
       metadata: { request_id: 'r' },
     };
     const tool = {

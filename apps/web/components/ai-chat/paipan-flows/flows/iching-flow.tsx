@@ -18,7 +18,7 @@ import type {
   PaipanFlowChange,
   PaipanFlowProps,
 } from '../types';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 type TranslateFn = ReturnType<typeof useI18n>['t'];
 

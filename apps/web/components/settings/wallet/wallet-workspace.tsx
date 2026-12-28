@@ -6,7 +6,7 @@ import { AppShell } from '@/components/app-shell';
 import { PageHeader } from '@/components/ui/mobile-layout';
 import { WorkspaceTabs } from '@/components/ui/workspace-tabs';
 import { useWalletOverview } from '@/features/billing/hooks/use-wallet-overview';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { MeteredPricing } from '../metered-pricing';
 import { WalletBalanceCard } from './wallet-balance-card';
 import { WalletRechargePanel } from './wallet-recharge-panel';

@@ -9,7 +9,7 @@ import {
   calendarDay,
   matchSessionDateFilter,
 } from '@/features/chat/hooks/use-session-day';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 
 const { toast, push } = vi.hoisted(() => ({ toast: vi.fn(), push: vi.fn() }));
 
@@ -39,7 +39,7 @@ vi.mock('@/features/auth/hooks/use-auth', () => {
   return { useAuth: () => ({ user, loading: false }) };
 });
 
-vi.mock('@/lib/use-toast', () => ({
+vi.mock('@fateclaw/chat-ui/lib/use-toast', () => ({
   useToast: () => ({ toast }),
 }));
 
@@ -50,11 +50,9 @@ vi.mock('next/navigation', () => {
 
 const unlinked: ChatSession = {
   id: 'unlinked',
-  account_id: 'web:synthetic-user',
   title: '没有关联客户的对话',
   created_at: '2026-10-28T00:00:00Z',
   updated_at: '2026-10-28T00:00:00Z',
-  client_id: null,
   deleted_at: null,
 };
 const archived: ChatSession = {
@@ -361,14 +359,15 @@ it('opens the precise original even when the session is outside the current hist
         skill: 'iching-paipan',
         session_id: 'past',
         session_title: '面试',
-        source_message_id: 'original',
+        chart_id: 'chart-original',
+        version_id: 'original',
         detail: '初爻动',
       },
     ],
   });
   await mount();
   expect(container.textContent).not.toContain('事项');
-  await click('盘面');
+  await click('我的盘库');
   expect(container.textContent).toContain('水地比 · 初爻动');
   await act(async () =>
     Array.from(container.querySelectorAll('button'))

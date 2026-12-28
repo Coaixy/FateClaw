@@ -49,9 +49,6 @@ vi.mock('#modules/memory/budget', () => ({
   reserveMemoryBudget: mocks.reserve,
   settleMemoryBudget: mocks.settle,
 }));
-vi.mock('#modules/memory/pi-contexts', () => ({
-  isMemoryPiContextCurrent: async () => true,
-}));
 vi.mock('#modules/memory/repository', () => ({
   withMemoryTransaction: async (run: (db: unknown) => Promise<unknown>) =>
     run({ query: mocks.query }),
@@ -59,14 +56,6 @@ vi.mock('#modules/memory/repository', () => ({
   readMemoryRoot: async () => mocks.root,
   ensureOwnerMemoryScope: async () => mocks.root,
   assertMemorySubject: async () => undefined,
-  actorSubjectId: (scope: { ownerUserId: string }) =>
-    `self:${scope.ownerUserId}`,
-  memorySpaceId: (scope: MemoryRequestScope) =>
-    scope.memorySpaceId ?? scope.scopeId,
-  hasOwnerMemoryAudience: (scope: MemoryRequestScope) =>
-    scope.actorKey === `user:${scope.ownerUserId}` ||
-    (scope.ownerMemoryAccess === true &&
-      scope.speakerSubjectId === `self:${scope.ownerUserId}`),
   getCurrentMemorySource: async (id: string) => mocks.sources.get(id) ?? null,
   insertMemoryItem: mocks.insertItem,
   indexMemoryText: mocks.indexText,
@@ -80,7 +69,6 @@ function job(overrides: Partial<MemoryJobRow> = {}): MemoryJobRow {
   return {
     id: 'job-1',
     owner_user_id: 'owner',
-    scope_id: 'scope',
     subject_id: 'self:owner',
     source_id: 'source',
     source_revision: 1,
@@ -106,12 +94,10 @@ function source(id = 'source', content = '我喜欢喝咖啡。') {
   return {
     id,
     owner_user_id: 'owner',
-    scope_id: 'scope',
     subject_id: 'self:owner',
     source_kind: 'message',
     source_role: 'user',
-    source_ref: `web:owner:${id}`,
-    account_id: 'web:owner',
+    source_ref: id,
     message_id: id,
     session_id: 'session',
     revision: 1,
@@ -125,22 +111,14 @@ function source(id = 'source', content = '我喜欢喝咖啡。') {
     content,
     subject_name: '用户本人',
     subject_kind: 'self',
-    actor_key: 'user:owner',
     identity_snapshot: {
-      scopeId: 'scope',
       ownerUserId: 'owner',
-      actorKey: 'user:owner',
-      audienceKey: 'owner:owner',
       subjectId: 'self:owner',
       epoch: 1,
       learningEnabled: true,
       recallEnabled: true,
       chatEditingEnabled: true,
       contextGeneration: 0,
-      memorySpaceId: 'scope',
-      speakerSubjectId: 'self:owner',
-      bindingRevision: 1,
-      ownerMemoryAccess: true,
     },
   };
 }
@@ -165,14 +143,12 @@ const extraction = () => ({
   ],
 });
 
+let contextGeneration = 0;
 beforeEach(() => {
+  contextGeneration = 0;
   vi.clearAllMocks();
   mocks.root = {
-    id: 'scope',
     owner_user_id: 'owner',
-    parent_scope_id: null,
-    actor_key: 'user:owner',
-    audience_key: 'owner:owner',
     epoch: 1,
     revision: 1,
     learning_enabled: true,
@@ -189,7 +165,7 @@ beforeEach(() => {
   mocks.reserve.mockResolvedValue({
     id: 'reservation',
     day: '2026-11-01',
-    purpose: 'language',
+    purpose: 'memory.extract',
     ownerUserId: 'owner',
     tokens: 100,
     jobId: 'job-1',
@@ -200,10 +176,17 @@ beforeEach(() => {
   mocks.queue.mockResolvedValue('job-1');
   mocks.query.mockImplementation(
     async (sql: string, values: unknown[] = []) => {
-      if (sql.startsWith('SELECT memory_learning_enabled FROM chat_sessions'))
-        return { rows: [{ memory_learning_enabled: true }], rowCount: 1 };
-      if (sql.includes('memory_budget_reservations'))
-        return { rows: [], rowCount: 0 };
+      if (sql.includes('FROM chat_sessions s JOIN messages m'))
+        return {
+          rows: [
+            {
+              memory_learning_enabled: true,
+              memory_context_generation: contextGeneration,
+            },
+          ],
+          rowCount: 1,
+        };
+      if (sql.includes('memory_calls')) return { rows: [], rowCount: 0 };
       if (sql.startsWith('SELECT * FROM memory_jobs')) {
         if (
           sql.includes("state='running'") &&
@@ -213,7 +196,7 @@ beforeEach(() => {
         return { rows: [{ ...mocks.job }], rowCount: 1 };
       }
       if (
-        sql.includes('FROM memory_jobs WHERE scope_id=') &&
+        sql.includes('FROM memory_jobs WHERE owner_user_id=') &&
         sql.includes("kind='backfill'")
       )
         return {
@@ -223,7 +206,7 @@ beforeEach(() => {
               ? [{ ...mocks.job }]
               : [],
         };
-      if (sql.startsWith('SELECT * FROM memory_scopes'))
+      if (sql.startsWith('SELECT * FROM memory_settings'))
         return { rows: [mocks.root], rowCount: 1 };
       if (sql.includes('FROM memory_exclusions'))
         return {
@@ -312,7 +295,6 @@ describe('durable memory job boundaries', () => {
       expect.objectContaining({ quote: '我喜欢喝咖啡。', origin: 'automatic' }),
     );
     expect(extract.mock.calls[0][0].sources[0]).toMatchObject({
-      speakerSubjectId: 'self:owner',
       subjectKind: 'self',
     });
     expect(mocks.reserve).toHaveBeenCalledWith(
@@ -362,26 +344,21 @@ describe('durable memory job boundaries', () => {
   });
 
   it.each(['before', 'during'])(
-    'does not reclassify historical identity when a binding changes %s extraction',
+    'does not reclassify historical identity when the conversation resets %s extraction',
     async (when) => {
       const identity: MemoryRequestScope = {
-        scopeId: 'scope',
         ownerUserId: 'owner',
-        actorKey: 'user:owner',
-        audienceKey: 'owner:owner',
         subjectId: 'self:owner',
         epoch: 1,
         learningEnabled: true,
         recallEnabled: true,
         chatEditingEnabled: true,
         contextGeneration: 0,
-        speakerSubjectId: 'self:owner',
-        bindingRevision: 1,
       };
       mocks.sources.set('source', { ...source(), identity_snapshot: identity });
-      mocks.root.binding_revision = when === 'before' ? 2 : 1;
+      contextGeneration = when === 'before' ? 1 : 0;
       const extract = vi.fn(async () => {
-        mocks.root.binding_revision = 2;
+        contextGeneration = 1;
         return extraction();
       });
       await processMemoryJob(mocks.job, mocks.policy, {
@@ -389,7 +366,7 @@ describe('durable memory job boundaries', () => {
       });
       expect(mocks.job).toMatchObject({
         state: 'skipped',
-        error_code: 'MEMORY.BINDING_CHANGED',
+        error_code: 'MEMORY.CONTEXT_CHANGED',
       });
       expect(extract).toHaveBeenCalledTimes(when === 'before' ? 0 : 1);
       expect(mocks.insertItem).not.toHaveBeenCalled();
@@ -574,7 +551,7 @@ describe('safe extraction batching and durable backfill', () => {
     expect(mocks.queue).not.toHaveBeenCalled();
   });
 
-  it('indexes uncertain historical identity without extracting owner facts and resumes from a durable cursor', async () => {
+  it('ignores messages without an admitted owner and resumes from a durable cursor', async () => {
     mocks.job = job({
       kind: 'backfill',
       source_id: null,
@@ -584,19 +561,10 @@ describe('safe extraction batching and durable backfill', () => {
     mocks.messages = [
       {
         id: 'old-message',
-        account_id: 'web:owner',
         user_id: 'owner',
         session_id: 'session',
-        sender: 'legacy-unknown',
         content: '我曾经住在上海。',
         cursor_at: '2026-10-01 00:00:00.000705+00',
-        is_from_me: false,
-        is_bot_message: false,
-        metadata: {
-          source_channel: 'wechat',
-          wechat_account_id: 'synthetic-wechat',
-          sender_hash: 'synthetic-sender',
-        },
         admitted_scope: null,
       },
     ];
@@ -604,18 +572,11 @@ describe('safe extraction batching and durable backfill', () => {
     expect(mocks.job.state).toBe('succeeded');
     expect(mocks.job.payload.cursor).toEqual({
       at: '2026-10-01 00:00:00.000705+00',
-      accountId: 'web:owner',
       id: 'old-message',
     });
     expect(mocks.capture).not.toHaveBeenCalled();
     expect(mocks.insertItem).not.toHaveBeenCalled();
-    expect(mocks.indexText).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        kind: 'source',
-        subjectId: expect.stringMatching(/^unresolved:/),
-      }),
-    );
+    expect(mocks.indexText).not.toHaveBeenCalled();
   });
 
   it('never re-creates a captured/excluded historical source or a message from before clear', async () => {
@@ -628,14 +589,11 @@ describe('safe extraction batching and durable backfill', () => {
     mocks.messages = [
       {
         id: 'old-message',
-        account_id: 'web:owner',
         user_id: 'owner',
         session_id: 'session',
         sender: 'legacy',
         content: '我曾经住在上海。',
         cursor_at: '2026-10-01 00:00:00.000705+00',
-        is_from_me: false,
-        is_bot_message: false,
         metadata: null,
         admitted_scope: null,
       },

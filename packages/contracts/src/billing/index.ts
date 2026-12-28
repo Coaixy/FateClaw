@@ -1,5 +1,3 @@
-import type { MembershipPlanKey } from '../membership/index.js';
-
 export interface UsageStatsDto {
   total_messages: number;
   total_input_tokens: number;
@@ -44,7 +42,6 @@ export interface WalletTransactionDto {
   user_id: string;
   kind: string;
   amount_coins: number;
-  reserved_delta_coins: number;
   balance_source: 'purchased' | 'bonus' | 'mixed' | null;
   balance_grant_id: string | null;
   request_id: string | null;
@@ -56,41 +53,6 @@ export interface WalletTransactionDto {
 export interface BillingStatusDto {
   monthly_tokens_used: number;
   monthly_charged_coins: number;
-  purchased_coins: number;
-  bonus_coins: number;
-  reserved_coins: number;
-  available_coins: number;
-}
-
-export interface MembershipEntitlementDto {
-  plan_key: MembershipPlanKey;
-  name: string;
-  effective_start: string;
-  effective_end: string;
-  is_current: boolean;
-}
-
-export interface MembershipStatusDto {
-  enabled: boolean;
-  active: boolean;
-  plan_key: MembershipPlanKey | null;
-  monthly_price_coins: number;
-  display_price_coins: number;
-  current_period_start: string | null;
-  current_period_end: string | null;
-}
-
-export interface MembershipPlanDto {
-  plan_key: MembershipPlanKey;
-  name: string;
-  enabled: boolean;
-  monthly_price_coins: number;
-  display_price_coins: number;
-  updated_at: string;
-}
-
-export interface MembershipSubscribeResultDto {
-  membership: MembershipStatusDto;
   purchased_coins: number;
   bonus_coins: number;
   reserved_coins: number;

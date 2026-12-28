@@ -8,8 +8,6 @@ import type {
   MemoryListDto,
   MemorySettingsDto,
   MemoryStatusDto,
-  MemoryScopeDto,
-  MemorySubjectDto,
   MemorySessionSettingsDto,
 } from '@fateclaw/contracts/memory';
 
@@ -18,23 +16,10 @@ import { requestJson } from '@/lib/http/client';
 export interface MemoryFilters {
   q?: string;
   subject_id?: string;
-  scope_id?: string;
   status?: MemoryItemStatus | 'all';
   kind?: MemoryKind | '';
   cursor?: string;
   limit?: number;
-}
-
-export interface MemoryScopesData {
-  scopes: MemoryScopeDto[];
-  subjects: MemorySubjectDto[];
-}
-
-export interface MemoryScopeBindingUpdate {
-  speaker_subject_id: string | null;
-  share_subject_memory: boolean;
-  display_name?: string;
-  revision: number;
 }
 
 export interface MemorySessionList {
@@ -71,17 +56,6 @@ export const memoryApi = {
   ) =>
     requestJson<MemorySessionSettingsDto>(
       `/api/memory/sessions/${encodeURIComponent(id)}`,
-      { ...options(signal), method: 'PATCH', body: JSON.stringify(data) },
-    ),
-  scopes: (signal?: AbortSignal) =>
-    requestJson<MemoryScopesData>('/api/memory/scopes', options(signal)),
-  updateScopeBinding: (
-    id: string,
-    data: MemoryScopeBindingUpdate,
-    signal?: AbortSignal,
-  ) =>
-    requestJson<MemoryScopeDto>(
-      `/api/memory/scopes/${encodeURIComponent(id)}/binding`,
       { ...options(signal), method: 'PATCH', body: JSON.stringify(data) },
     ),
   list: (filters: MemoryFilters = {}, signal?: AbortSignal) => {
@@ -160,8 +134,6 @@ export const memoryApi = {
   backfill: (
     data: {
       session_ids?: string[];
-      scope_ids?: string[];
-      client_id?: string;
       from?: string;
       to?: string;
     },

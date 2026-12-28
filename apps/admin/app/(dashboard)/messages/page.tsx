@@ -40,15 +40,10 @@ import type { MessageDto } from '@fateclaw/contracts/chat';
 const SESSION_MESSAGE_PAGE_SIZE = 200;
 const SESSION_FETCH_LIMIT = 200;
 
-function replaceMessagesQuery(input: {
-  userId: string;
-  accountId: string;
-  sessionId: string;
-}) {
+function replaceMessagesQuery(input: { userId: string; sessionId: string }) {
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams();
   if (input.userId) params.set('user_id', input.userId);
-  if (input.accountId) params.set('account_id', input.accountId);
   if (input.sessionId) params.set('session_id', input.sessionId);
   const query = params.toString();
   window.history.replaceState(
@@ -71,7 +66,6 @@ function formatDateTime(iso: string | null | undefined) {
 function AdminMessagesContent() {
   const searchParams = useSearchParams();
   const { role } = useAdminSession();
-  const initialAccountId = searchParams.get('account_id') || '';
   const initialSessionId = searchParams.get('session_id') || '';
 
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -88,19 +82,14 @@ function AdminMessagesContent() {
   const [selectedUserId, setSelectedUserId] = useState(
     searchParams.get('user_id') || '',
   );
-  const [selectedAccountId, setSelectedAccountId] = useState(initialAccountId);
   const [selectedSessionId, setSelectedSessionId] = useState(initialSessionId);
   const [detailSessionId, setDetailSessionId] = useState('');
-  const [accounts, setAccounts] = useState<
-    { id: string; name: string; enabled: boolean }[]
-  >([]);
   const [page, setPage] = useState(0);
   const [searchText, setSearchText] = useState('');
   const debouncedSearchText = useDebouncedValue(searchText, 200);
   const [reading, setReading] = useState(!!initialSessionId);
   const [messageQuery, setMessageQuery] = useState('');
   const prevUserIdRef = useRef(selectedUserId);
-  const prevAccountIdRef = useRef(selectedAccountId);
   const initialSessionIdRef = useRef(initialSessionId);
   const messageRequestRef = useRef(0);
 
@@ -120,25 +109,6 @@ function AdminMessagesContent() {
     }
   }, []);
 
-  const loadAccounts = useCallback(async (userId: string) => {
-    if (!userId) {
-      setAccounts([]);
-      return;
-    }
-    try {
-      const detail = await admin.userDetail(userId);
-      setAccounts(
-        detail.accounts.map((a) => ({
-          id: a.id,
-          name: a.name || a.id,
-          enabled: a.enabled,
-        })),
-      );
-    } catch {
-      setAccounts([]);
-    }
-  }, []);
-
   const loadMessages = useCallback(
     async (sessionId: string) => {
       const requestId = ++messageRequestRef.current;
@@ -149,7 +119,6 @@ function AdminMessagesContent() {
         const [result, detail] = await Promise.all([
           admin.messages({
             user_id: selectedUserId || undefined,
-            account_id: selectedAccountId || undefined,
             session_id: sessionId,
             limit: SESSION_MESSAGE_PAGE_SIZE,
             offset: page * SESSION_MESSAGE_PAGE_SIZE,
@@ -167,7 +136,7 @@ function AdminMessagesContent() {
         if (requestId === messageRequestRef.current) setMsgLoading(false);
       }
     },
-    [page, role, selectedAccountId, selectedUserId],
+    [page, role, selectedUserId],
   );
 
   const sessionRequestRef = useRef(0);
@@ -177,7 +146,6 @@ function AdminMessagesContent() {
     try {
       const result = await admin.chatSessions({
         user_id: selectedUserId || undefined,
-        account_id: selectedAccountId || undefined,
         limit: SESSION_FETCH_LIMIT,
       });
       if (requestId !== sessionRequestRef.current) return;
@@ -212,29 +180,19 @@ function AdminMessagesContent() {
     } finally {
       if (requestId === sessionRequestRef.current) setSessionsLoading(false);
     }
-  }, [selectedAccountId, selectedUserId]);
+  }, [selectedUserId]);
 
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
 
   useEffect(() => {
-    void loadAccounts(selectedUserId);
     if (prevUserIdRef.current !== selectedUserId) {
-      setSelectedAccountId('');
       setSelectedSessionId('');
       setPage(0);
     }
     prevUserIdRef.current = selectedUserId;
-  }, [loadAccounts, selectedUserId]);
-
-  useEffect(() => {
-    if (prevAccountIdRef.current !== selectedAccountId) {
-      setSelectedSessionId('');
-      setPage(0);
-    }
-    prevAccountIdRef.current = selectedAccountId;
-  }, [selectedAccountId]);
+  }, [selectedUserId]);
 
   useEffect(() => {
     if (loading) return;
@@ -258,10 +216,9 @@ function AdminMessagesContent() {
   useEffect(() => {
     replaceMessagesQuery({
       userId: selectedUserId,
-      accountId: selectedAccountId,
       sessionId: selectedSessionId,
     });
-  }, [selectedAccountId, selectedSessionId, selectedUserId]);
+  }, [selectedSessionId, selectedUserId]);
 
   const filteredSessions = debouncedSearchText
     ? sessions.filter(
@@ -269,8 +226,8 @@ function AdminMessagesContent() {
           session.title
             .toLowerCase()
             .includes(debouncedSearchText.toLowerCase()) ||
-          session.account_name
-            .toLowerCase()
+          session.owner_user_id
+            ?.toLowerCase()
             .includes(debouncedSearchText.toLowerCase()) ||
           (session.owner_phone || '').includes(debouncedSearchText) ||
           session.last_message_preview
@@ -332,22 +289,6 @@ function AdminMessagesContent() {
                       ))}
                     </select>
 
-                    {selectedUserId && accounts.length > 0 && (
-                      <select
-                        value={selectedAccountId}
-                        aria-label="按账号查看"
-                        onChange={(e) => setSelectedAccountId(e.target.value)}
-                        className="h-8 px-2 rounded-md border border-hairline bg-canvas text-[13px] focus:outline-none cursor-pointer max-w-[200px]"
-                      >
-                        <option value="">全部账号</option>
-                        {accounts.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-
                     <span className="desk-muted">
                       {filteredSessions.length} / {sessionsTotal}
                     </span>
@@ -403,10 +344,7 @@ function AdminMessagesContent() {
                                 {session.deleted_at ? <DeletedBadge /> : null}
                               </div>
                               <p className="text-[11px] text-muted mt-0.5 truncate">
-                                {session.account_name}
-                                {session.owner_phone
-                                  ? ` · ${session.owner_phone}`
-                                  : ''}
+                                {session.owner_phone || session.owner_user_id}
                               </p>
                             </div>
                             <span className="text-[10px] text-muted shrink-0">
@@ -456,7 +394,7 @@ function AdminMessagesContent() {
                           </h3>
                           <p className="text-xs text-muted mt-1">
                             {selectedSession.owner_phone ||
-                              selectedSession.account_name}{' '}
+                              selectedSession.owner_user_id}{' '}
                             · {selectedSession.message_count} 条消息{' '}
                             <AdminCopyButton text={selectedSession.id} />
                             {selectedSession.deleted_at && <DeletedBadge />}

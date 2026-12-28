@@ -8,13 +8,13 @@ import type {
   ServiceStatusDetailsDto,
   ServiceStatusOverviewDto,
 } from '@fateclaw/contracts/service-status';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { serviceStatusApi } from '@/features/service-status/api';
 import {
   serviceStatusHistory,
   visibleServiceStatus,
 } from '@/features/service-status/history';
-import { BrandSeal } from './brand/brand-marks';
+import { BrandSeal } from '@fateclaw/chat-ui/components/brand/brand-marks';
 import { LanguageSwitcher } from './language-switcher';
 import { TokenGrowthPanel } from './service-status/token-growth-panel';
 
@@ -134,10 +134,7 @@ export function ServiceStatusPage() {
             {t('serviceStatus.readFailed')}
           </p>
         )}
-        <section
-          className="mb-5"
-          aria-label={t('serviceStatus.history')}
-        >
+        <section className="mb-5" aria-label={t('serviceStatus.history')}>
           <ServiceCheckHistory
             label={t('letfate.chatService')}
             service={networkData}

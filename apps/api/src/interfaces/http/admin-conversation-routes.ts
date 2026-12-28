@@ -24,14 +24,12 @@ export async function adminConversationRoutes(
 
   app.get('/messages', async (request) => {
     const query = request.query as {
-      account_id?: string;
       user_id?: string;
       session_id?: string;
       limit?: string;
       offset?: string;
     };
     return getMessagesForAdmin({
-      accountId: query.account_id,
       userId: query.user_id,
       sessionId: query.session_id,
       limit: query.limit ? Number(query.limit) : undefined,
@@ -41,13 +39,11 @@ export async function adminConversationRoutes(
 
   app.get('/chat-sessions', async (request) => {
     const query = request.query as {
-      account_id?: string;
       user_id?: string;
       limit?: string;
       offset?: string;
     };
     return getChatSessionsForAdmin({
-      accountId: query.account_id,
       userId: query.user_id,
       limit: query.limit ? Number(query.limit) : undefined,
       offset: query.offset ? Number(query.offset) : undefined,
@@ -69,7 +65,7 @@ export async function adminConversationRoutes(
   app.get('/logs', async (request, reply) => {
     const parsed = z
       .object({
-        accountId: z.string().trim().min(1).max(256).optional(),
+        userId: z.string().trim().min(1).max(256).optional(),
         q: z.string().trim().max(256).optional(),
         source: z.enum(['tools', 'text', 'waived']).optional(),
         result: z
@@ -86,8 +82,8 @@ export async function adminConversationRoutes(
       .safeParse(request.query);
     if (!parsed.success)
       return reply.code(400).send({ error: '日志筛选条件无效' });
-    const { accountId, limit, before, ...filters } = parsed.data;
-    return getConversationLogSummaries(accountId, limit, before, filters);
+    const { userId, limit, before, ...filters } = parsed.data;
+    return getConversationLogSummaries(userId, limit, before, filters);
   });
 
   app.get<{ Params: { logId: string } }>(

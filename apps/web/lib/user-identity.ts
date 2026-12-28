@@ -1,4 +1,4 @@
-import type { Locale } from '@/lib/i18n';
+import type { Locale } from '@fateclaw/chat-ui/lib/i18n';
 
 export function getUserIdentityLabel(
   input: { phone?: string | null },

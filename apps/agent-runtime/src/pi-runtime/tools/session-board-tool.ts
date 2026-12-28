@@ -7,10 +7,7 @@ import {
 import { Type, type Static } from 'typebox';
 
 import type { SessionBoardContext } from '#agent/types';
-import {
-  makeToolResponder,
-  type PiToolRuntimeOptions,
-} from './tool-execution.js';
+import { toolResponse } from './tool-execution.js';
 import { readInteger, readString, toJsonOutput } from './param-utils.js';
 
 const BOARD_PREVIEW_CHARS = 240;
@@ -38,9 +35,9 @@ const sessionBoardParamsSchema = Type.Object({
         'mode=detail 时使用的 1-based 盘面序号，可从 mode=list 的结果中取得。',
     }),
   ),
-  sourceMessageId: Type.Optional(
+  versionId: Type.Optional(
     Type.String({
-      description: 'mode=detail 时按 sourceMessageId 精确选择盘面。',
+      description: 'mode=detail 时按 versionId 精确选择盘面。',
     }),
   ),
   skill: Type.Optional(
@@ -55,7 +52,7 @@ type SessionBoardParams = Static<typeof sessionBoardParamsSchema>;
 
 interface BoardIdentity {
   index: number;
-  sourceMessageId: string;
+  versionId: string;
   source: SessionBoardContext['source'];
   skill: string;
   artifactTitle?: string;
@@ -88,7 +85,7 @@ interface PiSessionBoardDetails {
   error?: string;
 }
 
-export interface CreatePiSessionBoardToolOptions extends PiToolRuntimeOptions {
+export interface CreatePiSessionBoardToolOptions {
   sessionBoards: SessionBoardContext[];
 }
 
@@ -101,7 +98,7 @@ function readMode(value: unknown): 'list' | 'detail' | undefined {
 
 function resolveMode(params: SessionBoardParams): 'list' | 'detail' {
   if (params.mode === 'detail') return 'detail';
-  return params.index !== undefined || params.sourceMessageId || params.skill
+  return params.index !== undefined || params.versionId || params.skill
     ? 'detail'
     : 'list';
 }
@@ -115,7 +112,7 @@ function normalizeParams(args: unknown): SessionBoardParams {
     mode: readMode(raw.mode),
     page: readInteger(raw.page),
     index: readInteger(raw.index),
-    sourceMessageId: readString(raw.sourceMessageId),
+    versionId: readString(raw.versionId),
     skill: readString(raw.skill),
   };
 }
@@ -145,7 +142,7 @@ function boardIdentity(
 ): BoardIdentity {
   return {
     index: index + 1,
-    sourceMessageId: board.sourceMessageId,
+    versionId: board.versionId,
     source: board.source,
     skill: board.skill,
     artifactTitle: board.artifactTitle,
@@ -211,14 +208,12 @@ function findBoard(
     };
   }
 
-  const sourceMessageId = readString(params.sourceMessageId);
-  if (sourceMessageId) {
-    const index = boards.findIndex(
-      (board) => board.sourceMessageId === sourceMessageId,
-    );
+  const versionId = readString(params.versionId);
+  if (versionId) {
+    const index = boards.findIndex((board) => board.versionId === versionId);
     return index >= 0
       ? { board: boards[index], index }
-      : { error: `未找到 sourceMessageId=${sourceMessageId} 的盘面。` };
+      : { error: `未找到 versionId=${versionId} 的盘面。` };
   }
 
   const skill = readString(params.skill);
@@ -262,8 +257,8 @@ export function createPiSessionBoardTool(
     promptSnippet:
       'Use get_session_board to list available session boards or read one selected board in detail.',
     promptGuidelines: [
-      'mode=list 给出盘种、时间、标题、来源和预览，每页 12 张。index 是从 1 开始的盘面序号，sourceMessageId 可精确区分同类盘。',
-      'mode=detail 可按 index 或 sourceMessageId 取原盘，返回本盘的事实、正文和可用的结构化字段。长盘面按页返回，nextPage 指向后续页，page 从 1 开始。',
+      'mode=list 给出盘种、时间、标题、来源和预览，每页 12 张。index 是从 1 开始的盘面序号，versionId 可精确区分同类盘。',
+      'mode=detail 可按 index 或 versionId 取原盘，返回本盘的事实、正文和可用的结构化字段。长盘面按页返回，nextPage 指向后续页，page 从 1 开始。',
       '用户指定的盘面、自贴的文本和本会话最近使用的盘面有不同的来源标记。当前预览可以回答简单的定位问题，细节不足时能继续查阅，同一张盘不需要重新生成。',
       '网页支持在解读和原盘之间跳转。回答关联单张本站六爻或奇门盘时，像 **初爻**、**坤二宫** 这样单独加粗的盘面术语，匹配成功就能点击定位。',
     ],
@@ -274,15 +269,6 @@ export function createPiSessionBoardTool(
       toolCallId,
       params,
     ): Promise<AgentToolResult<PiSessionBoardDetails>> {
-      const startedAt = Date.now();
-      const respond = makeToolResponder({
-        options,
-        toolCallId,
-        toolName: 'get_session_board',
-        params: params as Record<string, unknown>,
-        traceType: 'pi_session_board_completed',
-        startedAt,
-      });
       const mode = resolveMode(params);
       const boards = options.sessionBoards;
       const page = params.page ?? 1;
@@ -301,7 +287,7 @@ export function createPiSessionBoardTool(
           ...(boards.length > start + 12 ? { nextPage: page + 1 } : {}),
         };
         details.output = toJsonOutput(details);
-        return respond(details, { mode, total: boards.length });
+        return toolResponse(details);
       }
 
       const found = findBoard(boards, params);
@@ -314,7 +300,7 @@ export function createPiSessionBoardTool(
           error: found.error ?? '未找到匹配盘面。',
         };
         details.output = toJsonOutput(details);
-        return respond(details, { mode, total: boards.length });
+        return toolResponse(details);
       }
 
       const source = found.board;
@@ -329,16 +315,13 @@ export function createPiSessionBoardTool(
         Math.ceil(prompt.length / 4000),
       );
       if (page > last)
-        return respond(
-          {
-            mode,
-            isError: true,
-            error: '页码超出盘面范围。',
-            total: boards.length,
-            output: '页码超出盘面范围。',
-          },
-          { mode },
-        );
+        return toolResponse({
+          mode,
+          isError: true,
+          error: '页码超出盘面范围。',
+          total: boards.length,
+          output: '页码超出盘面范围。',
+        });
       const detail = buildSessionBoardDetail(source, found.index);
       if (last > 1) {
         detail.promptText = prompt.slice((page - 1) * 4000, page * 4000);
@@ -360,13 +343,7 @@ export function createPiSessionBoardTool(
         board: detail,
       };
       details.output = toJsonOutput(details);
-      return respond(details, {
-        mode,
-        total: boards.length,
-        index: found.index + 1,
-        source: found.board.source,
-        skill: found.board.skill,
-      });
+      return toolResponse(details);
     },
   });
 }

@@ -38,14 +38,14 @@ export async function adminMemoryRoutes(app: FastifyInstance): Promise<void> {
         output_tokens: string;
       }>(
         `SELECT purpose,count(*)::text AS calls,COALESCE(sum(input_tokens),0)::text AS input_tokens,
-         COALESCE(sum(output_tokens),0)::text AS output_tokens FROM memory_usage
-         WHERE created_at >= $1::timestamptz GROUP BY purpose ORDER BY purpose`,
+         COALESCE(sum(output_tokens),0)::text AS output_tokens FROM memory_calls
+         WHERE state='settled' AND settled_at >= $1::timestamptz GROUP BY purpose ORDER BY purpose`,
         [`${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`],
       ),
       getDbPool().query(`SELECT
       (SELECT count(*)::int FROM memory_sources WHERE source_role='user' AND learning_enabled AND created_at>=now()-interval '30 days') AS considered,
-      (SELECT count(*)::int FROM memory_usage WHERE created_at>=now()-interval '30 days') AS attempts,
-      (SELECT coalesce(sum(input_tokens+output_tokens),0)::bigint::float8 FROM memory_usage WHERE usage_known AND created_at>=now()-interval '30 days') AS tokens,
+      (SELECT count(*)::int FROM memory_calls WHERE state='settled' AND settled_at>=now()-interval '30 days') AS attempts,
+      (SELECT coalesce(sum(input_tokens+output_tokens),0)::bigint::float8 FROM memory_calls WHERE usage_known AND settled_at>=now()-interval '30 days') AS tokens,
       count(*) FILTER(WHERE origin='automatic' AND status='active' AND created_at>=now()-interval '30 days')::int acquired,
       count(*) FILTER(WHERE status='active' AND kind='fact')::int profile,
       count(*) FILTER(WHERE status='active' AND kind='preference')::int preference,

@@ -4,7 +4,6 @@ import {
   visualizationReference,
   visualizationReferences,
 } from '@fateclaw/contracts/visualization';
-import { splitFinalTurnMarker } from './markers';
 
 export type ComposedReply = Message & { beforeCard?: string };
 
@@ -15,7 +14,7 @@ export function placeBoardSteps(messages: Message[]): Message[] {
     const meta = message.metadata;
     if (
       chart &&
-      (!message.is_bot_message ||
+      (message.role !== 'assistant' ||
         meta?.kind !== 'tool_trace' ||
         meta.request_id !== chart.metadata?.request_id)
     ) {
@@ -23,7 +22,7 @@ export function placeBoardSteps(messages: Message[]): Message[] {
       chart = undefined;
     }
     if (
-      message.is_bot_message &&
+      message.role === 'assistant' &&
       meta?.kind === 'board_result' &&
       meta.request_id
     )
@@ -50,7 +49,7 @@ export function composeReplies(
         continue;
       }
       if (!parts.length && !figures.length) continue;
-      const intro = parts.map((m) => splitFinalTurnMarker(m.content).body);
+      const intro = parts.map((m) => m.content);
       const body = final.content;
       const referenced = new Set(
         [...intro, body].flatMap(visualizationReferences),
@@ -80,7 +79,7 @@ export function composeReplies(
     groups.clear();
   }
   for (const message of messages) {
-    if (!message.is_bot_message) {
+    if (message.role !== 'assistant') {
       flush(false);
       continue;
     }
@@ -92,7 +91,7 @@ export function composeReplies(
       figures: [],
       final: undefined,
     };
-    if (kind === 'assistant' && !message.tool_context)
+    if (kind === 'assistant' && !message.artifacts?.length)
       group.parts.push(message);
     if (kind === 'visualization_result' && VISUALIZATION_ID.test(message.id))
       group.figures.push(message);
@@ -106,11 +105,11 @@ export function composeReplies(
 export function expandTurnSteps(messages: Message[]): Message[] {
   const visible = new Set<string>();
   return messages.flatMap((m) => {
-    if (!m.is_bot_message) visible.clear();
+    if (m.role !== 'assistant') visible.clear();
     if (m.metadata?.kind === 'tool_trace' && m.metadata.tool_call_id)
       visible.add(m.metadata.tool_call_id);
     const steps = m.metadata?.steps;
-    if (!Array.isArray(steps) || !m.is_bot_message) return [m];
+    if (!Array.isArray(steps) || m.role !== 'assistant') return [m];
     const rows: Message[] = [];
     for (const step of steps) {
       if (
@@ -122,12 +121,8 @@ export function expandTurnSteps(messages: Message[]): Message[] {
       visible.add(step.tool_call_id);
       rows.push({
         id: 'receipt-' + m.id + '-' + step.tool_call_id,
-        account_id: m.account_id,
-        sender: m.sender,
-        sender_name: m.sender_name,
         timestamp: step.at || m.timestamp,
-        is_from_me: true,
-        is_bot_message: true,
+        role: 'assistant',
         content: step.tool_name,
         metadata: {
           kind: 'tool_trace',

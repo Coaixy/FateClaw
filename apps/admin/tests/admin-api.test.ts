@@ -58,7 +58,7 @@ describe('admin API additions', () => {
     await admin.deletedSkills();
     await admin.restoreSkill('a/b');
     expect(request).toHaveBeenCalledWith(
-      '/api/admin/skills/custom/a%2Fb',
+      '/api/admin/skills/site/a%2Fb',
       expect.objectContaining({
         method: 'DELETE',
         body: JSON.stringify({ revision_id: 'current' }),
@@ -69,7 +69,7 @@ describe('admin API additions', () => {
       expect.anything(),
     );
     expect(request).toHaveBeenCalledWith(
-      '/api/admin/skills/custom/a%2Fb/restore',
+      '/api/admin/skills/site/a%2Fb/restore',
       expect.objectContaining({ method: 'POST' }),
     );
   });
@@ -129,33 +129,6 @@ describe('admin API additions', () => {
       expect.objectContaining({
         headers: expect.objectContaining({
           'X-Admin-Key': 'owner-test-key',
-        }),
-      }),
-    );
-  });
-
-  test('reconcileBillingReservations 使用 POST 请求', async () => {
-    const fetchMock = vi.fn(
-      async () =>
-        new Response(JSON.stringify({ released: 1, requestIds: ['req_1'] }), {
-          headers: { 'content-type': 'application/json' },
-        }),
-    );
-    vi.stubGlobal('fetch', fetchMock);
-
-    await admin.reconcileBillingReservations({
-      stale_ms: 3_600_000,
-      limit: 50,
-    });
-
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/admin/billing/reconcile',
-      expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({ stale_ms: 3_600_000, limit: 50 }),
-        headers: expect.objectContaining({
-          'X-Admin-Key': 'owner-test-key',
-          'Content-Type': 'application/json',
         }),
       }),
     );

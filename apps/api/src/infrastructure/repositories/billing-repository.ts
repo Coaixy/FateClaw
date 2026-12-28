@@ -8,10 +8,7 @@ export {
   getVisibleWalletTransactionsByUserId,
   type BalanceGrantRow,
   type DeductBalanceResult,
-  deductBalanceCoins,
-  deductModelChargeCoinsAllowDebt,
   grantBonusBalance,
-  expireUserBonusBalanceBefore,
   getBalanceGrantsByUserId,
   adjustUserPurchasedBalance,
 } from './wallet-repository.js';
@@ -36,18 +33,6 @@ export {
   settleRechargeOrderPaid,
 } from './recharge-repository.js';
 export {
-  type MonthlyBillingStateRow,
-  type BillingRequestReservationRow,
-  type BillingRequestReservationListResult,
-  type ModelChargeSettlementResult,
-  getBillingRequestReservationByRequestId,
-  listBillingRequestReservations,
-  listBillingRequestReservationsPageForAdmin,
-  reconcileStaleBillingReservations,
-  listStalePendingReservations,
-  reserveUserBalanceCoins,
-  releaseUserBalanceReservation,
-  settleUserModelChargeCoins,
   getMonthlyModelChargeCoins,
   getMonthlyModelChargeCoinsByUserIds,
 } from './model-billing-repository.js';

@@ -8,7 +8,7 @@ import {
   ToastItem,
   ToastType,
   type ToastAction,
-} from '@/lib/use-toast';
+} from '@fateclaw/chat-ui/lib/use-toast';
 
 const MAX_VISIBLE = 3;
 

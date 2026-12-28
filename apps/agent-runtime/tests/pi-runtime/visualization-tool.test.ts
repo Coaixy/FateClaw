@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createPiCustomTools } from '#agent/pi-runtime/tools';
-import { createRequestScope } from '#agent/request-scope';
 
 const input = {
   type: 'mermaid' as const,
@@ -12,10 +11,7 @@ const id = `visualization-${'a'.repeat(64)}`;
 
 function setup(visualization?: ReturnType<typeof vi.fn>) {
   return createPiCustomTools({
-    requestScope: createRequestScope(),
-    accountId: 'web:synthetic-user',
     soulStore: { read: vi.fn(), canEdit: vi.fn(), update: vi.fn() },
-    recordExecution: vi.fn(),
     visualization,
   });
 }

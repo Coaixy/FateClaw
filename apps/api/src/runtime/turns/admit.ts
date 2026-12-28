@@ -8,7 +8,6 @@ import type { LlmRuntimeSnapshot } from '@fateclaw/contracts/agent';
 import {
   nativeChatQuestions,
   validTurnLimit,
-  legacyBranchAnswer,
   resolveQuestionAnswers,
 } from '@fateclaw/contracts/chat';
 import { LOW_BALANCE_CONCURRENCY_THRESHOLD_COINS } from '#infrastructure/config';
@@ -16,9 +15,7 @@ import { getUserByIdUsing } from '#infrastructure/repositories/users-repository'
 import {
   expireLockedGrants,
   pendingExposure,
-  normalizeUserCoins,
 } from '#infrastructure/repositories/wallet-repository';
-import { roundCoinsToCents } from '#shared/balance-coins';
 import { walletBalanceSummary } from '#modules/billing/wallet';
 import { SessionBillingConflict } from '#modules/billing/session-billing';
 import type { AiChatSubmission } from '#runtime/request-types';
@@ -27,14 +24,8 @@ export const QUEUE_CHANNEL = 'letfate_turns';
 export async function lockTurnBudget(db: PoolClient, userId: string) {
   const user = await getUserByIdUsing(db, userId, { forUpdate: true });
   if (!user) throw new Error('用户不存在');
-  const balance = normalizeUserCoins(user);
-  if (balance.bonus_coins > 0) {
-    const expired = await expireLockedGrants(db, userId);
-    balance.bonus_coins = roundCoinsToCents(
-      Math.max(0, balance.bonus_coins - expired.totalCoinsExpired),
-    );
-  }
-  const wallet = walletBalanceSummary(balance);
+  await expireLockedGrants(db, userId);
+  const wallet = walletBalanceSummary({ ...user, reserved_coins: 0 });
   if (wallet.inArrears) throw new TurnRejected('insufficient_balance');
   const budget = await pendingExposure(db, userId);
   return { wallet, ...budget };
@@ -68,38 +59,20 @@ export async function freezeTurn(
     !input.messageToPersist ||
     input.userMessageId !== input.messageToPersist.id ||
     input.messageToPersist.session_id !== input.sessionId ||
-    input.messageToPersist.user_id !== ownerUserId ||
-    input.messageToPersist.account_id !== input.accountId
+    input.messageToPersist.user_id !== ownerUserId
   )
     throw new Error('消息归属不一致');
-  if (input.submission) {
-    const claimed = await db.query(
-      `INSERT INTO chat_submissions(user_id,submission_id,session_id,request_id,input_hash,accepted)
-  VALUES($1,$2,$3,$4,$5,true) ON CONFLICT(user_id,submission_id) DO NOTHING`,
-      [
-        ownerUserId,
-        input.submission.id,
-        input.sessionId,
-        requestId,
-        input.submission.hash,
-      ],
-    );
-    if (!claimed.rowCount)
-      throw new SessionBillingConflict('这条消息已收到，请同步对话');
-  }
   const rawQuestion = input.messageToPersist.content;
   delete input.questionReply;
   delete input.formChart;
   if (input.questionId) {
     const claimed = await db.query(
-      `UPDATE turn_questions q SET answered_by=$2 FROM agent_requests a
-  WHERE q.request_id=$1 AND q.session_id=$3 AND q.generation=$4 AND q.answered_by IS NULL
-   AND (q.expires_at IS NULL OR q.expires_at>now()) AND a.request_id=q.request_id AND a.owner_user_id=$5
-   AND a.state='completed' AND a.memory_scope->>'actorKey'=$6 AND a.memory_scope->>'audienceKey'=$7
-   AND coalesce(a.memory_scope->>'contextAudience','')=$8
-   AND coalesce(a.memory_scope->>'bindingRevision','1')=$9
-   AND NOT EXISTS (SELECT 1 FROM agent_requests b WHERE b.session_id=q.session_id AND b.created_at>a.created_at)
-   AND EXISTS(SELECT FROM messages m WHERE m.id=q.message_id AND m.session_id=q.session_id AND m.deleted_at IS NULL)
+      `UPDATE turn_questions q SET answered_by=$2 FROM turns a
+  WHERE q.request_id=$1 AND a.session_id=$3 AND (a.memory_scope->>'contextGeneration')::integer=$4 AND q.answered_by IS NULL
+   AND q.expires_at>now() AND a.request_id=q.request_id AND a.owner_user_id=$5
+   AND a.state='completed'
+   AND NOT EXISTS (SELECT 1 FROM turns b WHERE b.session_id=a.session_id AND b.created_at>a.created_at)
+   AND EXISTS(SELECT FROM messages m WHERE m.id=a.final_message_id AND m.session_id=a.session_id AND m.deleted_at IS NULL)
    RETURNING q.items,a.input->'newChartPair' AS pair`,
       [
         input.questionId,
@@ -107,10 +80,6 @@ export async function freezeTurn(
         input.sessionId,
         scope.contextGeneration,
         ownerUserId,
-        scope.actorKey,
-        scope.audienceKey,
-        scope.contextAudience ?? '',
-        String(scope.bindingRevision ?? 1),
       ],
     );
     if (!claimed.rowCount)
@@ -124,9 +93,10 @@ export async function freezeTurn(
     const form = nativeChatQuestions(claimed.rows[0].items);
     const resolved =
       form &&
-      (input.questionAnswers
-        ? resolveQuestionAnswers(form, input.questionAnswers)
-        : legacyBranchAnswer(form, rawQuestion));
+      input.questionAnswers &&
+      resolveQuestionAnswers(form, input.questionAnswers);
+    if (form?.some((q) => q.when) && !resolved)
+      throw new SessionBillingConflict('请使用问题卡提交完整选择。');
     if (
       input.questionAnswers &&
       (!resolved || resolved.content !== rawQuestion)
@@ -192,7 +162,7 @@ export async function freezeTurn(
     (input.questionId ||
       input.skipMemory ||
       input.inputKind !== 'normal' ||
-      !scope.ownerAudience ||
+      !scope.profileEnabled ||
       (input.memoryAction !== 'soul' && !scope.chatEditingEnabled))
   )
     throw new SessionBillingConflict(
@@ -221,7 +191,7 @@ export async function freezeTurn(
   }
   const selectedIds = input.sessionBoardContexts
     ?.filter((x) => x.selectedByUser)
-    .map((x) => x.sourceMessageId);
+    .map((x) => x.versionId);
   let board = input.sessionBoardContexts?.find((x) => x.isCurrent);
   const previous =
     board && input.inputKind === 'normal'
@@ -233,25 +203,19 @@ export async function freezeTurn(
             skills: string[];
           }>(
             `SELECT coalesce(
-          (SELECT c.result_id FROM conversation_actions c WHERE c.request_id=a.request_id AND c.kind='chart'
-           AND c.result_id=$8 LIMIT 1), a.decision->>'board') id,
+          (SELECT c.result_id FROM turn_actions c WHERE c.request_id=a.request_id AND c.kind='chart'
+           AND c.result_id=$4 LIMIT 1), a.decision->>'board') id,
           a.decision->>'boardOrigin' AS origin, a.created_at AS started,
-          ARRAY(SELECT DISTINCT s.skill_id FROM agent_skill_reads s WHERE s.request_id=a.request_id) skills
-         FROM (SELECT * FROM agent_requests
+          ARRAY(SELECT DISTINCT s.skill_id FROM skill_reads s WHERE s.request_id=a.request_id) skills
+         FROM (SELECT * FROM turns
           WHERE session_id=$1 AND owner_user_id=$2 AND state='completed' AND outcome='success'
           ORDER BY created_at DESC,request_id DESC LIMIT 1) a
-         WHERE a.memory_scope->>'actorKey'=$3 AND a.memory_scope->>'contextGeneration'=$4
-           AND a.memory_scope->>'audienceKey'=$5 AND coalesce(a.memory_scope->>'contextAudience','')=$6
-           AND coalesce(a.memory_scope->>'bindingRevision','1')=$7`,
+         WHERE a.memory_scope->>'contextGeneration'=$3`,
             [
               input.sessionId,
               ownerUserId,
-              scope.actorKey,
               String(scope.contextGeneration),
-              scope.audienceKey,
-              scope.contextAudience ?? '',
-              String(scope.bindingRevision ?? 1),
-              board.sourceMessageId,
+              board.versionId,
             ],
           )
         ).rows[0]
@@ -262,12 +226,12 @@ export async function freezeTurn(
     !board.selectedByUser &&
     previous?.id &&
     ['selected', 'continued', 'created'].includes(previous.origin ?? '') &&
-    (board.sourceMessageId === previous.id ||
+    (board.versionId === previous.id ||
       (board.createdAt &&
         Date.parse(board.createdAt) <= previous.started.getTime()))
   ) {
     const prior = input.sessionBoardContexts?.find(
-      (b) => b.sourceMessageId === previous.id,
+      (b) => b.versionId === previous.id,
     );
     if (prior) {
       continued = true;
@@ -285,15 +249,13 @@ export async function freezeTurn(
   input.capabilities = {
     ...capabilities,
     suggestedSkillIds:
-      previous?.id && previous.id === board?.sourceMessageId
+      previous?.id && previous.id === board?.versionId
         ? capabilities.skills
             .filter((s) => previous?.skills.includes(s.id))
             .map((s) => s.id)
         : [],
   };
   input.history = [];
-  input.piSessionBase = undefined;
-  input.personaPrompt = undefined;
   input.messageToPersist.metadata = {
     ...(input.messageToPersist.metadata as object),
     request_id: requestId,
@@ -317,7 +279,7 @@ export async function freezeTurn(
     answered: Boolean(input.questionId),
     ...(selectedIds?.length === 2 ? { boards: selectedIds } : {}),
     chart: board?.skill,
-    board: board?.sourceMessageId,
+    board: board?.versionId,
     boardOrigin: board
       ? board.selectedByUser
         ? 'selected'
@@ -329,22 +291,4 @@ export async function freezeTurn(
     reason: 'agent',
     modelRevision: runtime.poolRevision,
   };
-}
-
-export async function enqueueTurn(
-  db: PoolClient,
-  requestId: string,
-  owner: string,
-  decision: unknown,
-) {
-  await db.query(
-    `UPDATE agent_requests SET engine='shared',lease_until=NULL,decision=$2
-   WHERE request_id=$1 AND state='queued'`,
-    [requestId, decision],
-  );
-  await db.query(
-    'INSERT INTO turn_commitments(request_id,user_id,held) VALUES($1,$2,0)',
-    [requestId, owner],
-  );
-  await db.query('SELECT pg_notify($1,$2)', [QUEUE_CHANNEL, requestId]);
 }

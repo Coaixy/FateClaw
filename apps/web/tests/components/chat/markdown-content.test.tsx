@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { MarkdownContent } from '@/components/chat/markdown-content';
+import { MarkdownContent } from '@fateclaw/chat-ui/components/chat/markdown-content';
 
 describe('MarkdownContent streaming code', () => {
   it('keeps unfinished code readable without syntax highlighting', () => {

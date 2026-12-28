@@ -3,10 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, X } from 'lucide-react';
 
-import {
-  admin,
-  type AdminChatSessionDetailResponse,
-} from '@/lib/admin-api';
+import { admin, type AdminChatSessionDetailResponse } from '@/lib/admin-api';
 import { ToastProvider } from '@/components/ui/toast';
 import { AdminConversation } from './admin-conversation';
 
@@ -64,7 +61,8 @@ export function AdminSessionDetailModal({
           event.clientX > bounds.right ||
           event.clientY < bounds.top ||
           event.clientY > bounds.bottom
-        ) onClose();
+        )
+          onClose();
       }}
       className="fixed inset-0 m-auto max-h-[88vh] w-[calc(100%-2rem)] max-w-6xl overflow-hidden rounded-2xl border border-hairline bg-canvas p-0 text-ink shadow-xl backdrop:bg-black/40"
     >
@@ -75,13 +73,6 @@ export function AdminSessionDetailModal({
               <h2 className="truncate text-[14px] font-semibold">
                 {data?.session.title || '会话详情'}
               </h2>
-              {data?.client ? (
-                <p className="mt-0.5 truncate text-[12px] text-muted">
-                  客户：{data.client.name}
-                  {data.client.gender ? ` · ${data.client.gender}` : ''}
-                  {data.client.solar_date ? ` · ${data.client.solar_date}` : ''}
-                </p>
-              ) : null}
             </div>
             <button
               type="button"

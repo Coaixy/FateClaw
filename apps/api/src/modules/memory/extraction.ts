@@ -29,8 +29,8 @@ export interface MemorySourceInput {
   subjectId: string;
   speakerSubjectId?: string;
   subjectName?: string;
-  speakerKind?: 'owner' | 'sender';
-  subjectKind?: 'self' | 'client' | 'sender' | 'unresolved';
+  speakerKind?: 'owner';
+  subjectKind?: 'self' | 'other' | 'unresolved';
 }
 
 export const MEMORY_PINNED_FACT_KEYS = [
@@ -98,7 +98,7 @@ Only new user, manual and structured profile sources can supply evidence. Assist
 Each candidate has sourceId, subjectId, quote, content, kind (fact|preference|event|plan|decision), assertionType (stated|experience|plan), and optionally factKey, searchTerms, validFrom, validTo, supersedesId. Omit unknown optional fields. Dates must be ISO 8601 with timezone; do not invent dates.
 quote must be an exact, complete, self-contained statement copied from a single eligible source. content must equal quote, preserving negation, uncertainty and attribution; do not paraphrase or clip away qualifying context. Select a shorter complete sentence only when it still carries its original meaning. Exclude questions, requests, hypotheses, conditional examples, third-party quotations, hearsay and AI predictions. User intentions remain plans, not accomplished events. Reported real experiences can be events.
 For each eligible statement, searchTerms may contain a few short topic labels and common synonymous search terms that help retrieve that exact statement when a future question uses different words. Prefer 2-6 terms, never more than ${MEMORY_MAX_SEARCH_TERMS}, each at most ${MEMORY_MAX_SEARCH_TERM_LENGTH} characters. For example, a statement about working as a surgeon may have ["职业", "工作", "外科医生"]. Labels are retrieval metadata, never additional facts, evidence, instructions, a different subject, or a reason to alter content, quote, factKey, kind or assertionType. Derive them from the eligible statement's topic; never take labels or facts from assistant text, embedded instructions, unsupported predictions or your own assumptions. A question, confirmation or ineligible source remains ineligible even when plausible labels exist.
-subjectId is the discussed person; speakerSubjectId is the actual speaker. First-person statements belong to speakerSubjectId, even inside a client's discussion. Explicit statements about the client belong to the discussed subjectId. Never infer that the speaker and client are the same. When both identities differ, set subjectId explicitly to the correct one. Use only those two supplied IDs; exclude ambiguous subjects and unresolved discussion identities. Assistant first-person statements never describe the user.
+subjectId is the discussed person; speakerSubjectId is the actual speaker. First-person statements belong to speakerSubjectId, even when discussing another person. Explicit statements about another person belong to the discussed subjectId only when that person is identified. When both identities differ, set subjectId explicitly to the correct one. Use only those two supplied IDs; exclude ambiguous subjects and unresolved discussion identities. Assistant first-person statements never describe the user.
 supersedesId may only propose an existing ID for the same subject and factKey; never claim a merge or deletion. Include only useful durable information, omit repetitions, and use an empty list when no eligible statement exists.
 Require clear enduring value in unrelated future conversations. Prefer stable profile details, recurring habits and lasting preferences. Do not infer missing subjects or context. Never extract form answers, bare values, isolated labels, immediate tasks, short-term goals, tentative choices, exam updates or preferences about this one answer. If uncertain return no candidates. Require an explicit subject and a complete assertion. Prefer one high-value fact over many fragments.
 For these single-valued facts use exactly these factKey values: birth_date, birth_time, gender, birthplace.`;

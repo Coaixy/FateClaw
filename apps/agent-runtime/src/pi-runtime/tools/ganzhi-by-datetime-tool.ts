@@ -6,10 +6,7 @@ import {
 import { LunarHour, SolarTime } from 'tyme4ts';
 import { Type, type Static } from 'typebox';
 
-import {
-  makeToolResponder,
-  type PiToolRuntimeOptions,
-} from './tool-execution.js';
+import { toolResponse } from './tool-execution.js';
 import {
   buildCalendarDetailsFromSolarTime,
   eightCharProviderSchema,
@@ -98,8 +95,6 @@ interface PiGanzhiByDatetimeDetails {
   error?: string;
 }
 
-export interface CreatePiGanzhiByDatetimeToolOptions extends PiToolRuntimeOptions {}
-
 function normalizeInputCalendar(value: unknown): 'gregorian' | 'lunar' {
   return value === 'lunar' ? 'lunar' : 'gregorian';
 }
@@ -182,9 +177,7 @@ function buildSolarTime(input: PiGanzhiByDatetimeDetails['input']): SolarTime {
   );
 }
 
-export function createPiGanzhiByDatetimeTool(
-  options: CreatePiGanzhiByDatetimeToolOptions,
-): PiToolDefinition {
+export function createPiGanzhiByDatetimeTool(): PiToolDefinition {
   return defineTool({
     name: 'get_ganzhi_by_datetime',
     label: 'get_ganzhi_by_datetime',
@@ -204,15 +197,6 @@ export function createPiGanzhiByDatetimeTool(
       toolCallId,
       params,
     ): Promise<AgentToolResult<PiGanzhiByDatetimeDetails>> {
-      const startedAt = Date.now();
-      const respond = makeToolResponder({
-        options,
-        toolCallId,
-        toolName: 'get_ganzhi_by_datetime',
-        params: params as Record<string, unknown>,
-        traceType: 'pi_ganzhi_by_datetime_completed',
-        startedAt,
-      });
       const input = buildInput(params);
       const provider = input.eightCharProvider;
 
@@ -225,11 +209,7 @@ export function createPiGanzhiByDatetimeTool(
         };
         details.output = toJsonOutput(details);
 
-        return respond(details, {
-          provider,
-          inputCalendar: input.inputCalendar,
-          timezone: input.timezone,
-        });
+        return toolResponse(details);
       }
 
       try {
@@ -248,12 +228,7 @@ export function createPiGanzhiByDatetimeTool(
         };
         details.output = toJsonOutput(details);
 
-        return respond(details, {
-          provider,
-          inputCalendar: input.inputCalendar,
-          timezone: input.timezone,
-          solar: details.solar,
-        });
+        return toolResponse(details);
       } catch (err) {
         const details: PiGanzhiByDatetimeDetails = {
           output: '',
@@ -263,11 +238,7 @@ export function createPiGanzhiByDatetimeTool(
         };
         details.output = toJsonOutput(details);
 
-        return respond(details, {
-          provider,
-          inputCalendar: input.inputCalendar,
-          timezone: input.timezone,
-        });
+        return toolResponse(details);
       }
     },
   });

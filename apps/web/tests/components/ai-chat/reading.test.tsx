@@ -2,8 +2,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MessageDto as Message } from '@fateclaw/contracts/chat';
-import { AiChatMessageList } from '@/components/ai-chat/ai-chat-message-list';
-import { I18nProvider } from '@/lib/i18n';
+import { AiChatMessageList } from '@fateclaw/chat-ui/components/ai-chat/ai-chat-message-list';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 import {
   boardData,
   boardTerms,
@@ -84,20 +84,15 @@ function message(id: string, kind?: string, content = ''): Message {
     id,
     content,
     metadata: { kind, request_id: 'turn' },
-    is_bot_message: !!kind,
-    is_from_me: !!kind,
+    role: kind ? 'assistant' : 'user',
+    ...(kind === 'board_result' ? { chart_version_id: id } : {}),
     timestamp: '2026-12-26T18:36:45.000Z',
-    account_id: 'web:qa',
-    sender: '',
-    sender_name: '',
   };
 }
 const user = message('user', undefined, '我现在能独立带项目了。');
 const chart = {
   ...message('q', 'board_result'),
-  tool_context: JSON.stringify([
-    { skill: 'qimen-paipan', artifactData: compass, output: '排盘' },
-  ]),
+  artifacts: [{ skill: 'qimen-paipan', artifactData: compass, output: '排盘' }],
 };
 function response(text: string, stream = false, id = 'q'): Message {
   const m = message(
@@ -106,8 +101,7 @@ function response(text: string, stream = false, id = 'q'): Message {
     text,
   );
   m.metadata!.reading = {
-    format: 'ink-v1',
-    boardMessageId: id,
+    chartVersionIds: [id],
     userMessageId: 'user',
   };
   return m;
@@ -167,9 +161,8 @@ describe('mapping real board facts to the reading', () => {
   });
   it('never guesses a chart or a quote from unrelated history', () => {
     const s = {
-      format: 'ink-v1' as const,
       userMessageId: 'user',
-      boardMessageId: 'another',
+      chartVersionIds: ['another'],
     };
     const data = wheel(compass)!;
     const reading = bindReading(
@@ -337,7 +330,7 @@ it('stages a separate metered interpretation draft for the exact failed request'
   await render(async (host, show) => {
     const error = message('error', 'error', '解读中断');
     error.metadata!.billing_status = 'waived';
-    error.metadata!.retry_board_message_id = 'q';
+    error.metadata!.retry_version_id = 'q';
     await show([user, chart, error]);
     const button = Array.from(host.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('沿用此盘重新解读'),
@@ -377,15 +370,15 @@ it('keeps compared charts distinct and folds raw usage under the charge', async 
   await render(async (host, show) => {
     const second = {
       ...message('second', 'board_result'),
-      tool_context: JSON.stringify([
+      artifacts: [
         { skill: 'jingzhan-paipan', artifactData: gua(), output: '排盘' },
-      ]),
+      ],
     };
     const reply = response('答复');
     reply.metadata = {
       ...reply.metadata,
       outcome: 'success',
-      reading: { format: 'ink-v1', boardMessageIds: ['q', 'second'] },
+      reading: { chartVersionIds: ['q', 'second'] },
       actual_charge_coins: 0.2,
       duration_ms: 42000,
       usage: { promptTokens: 41259, completionTokens: 4275 },

@@ -1,5 +1,6 @@
+import { isolatedDatabase } from '../isolated-db.js';
+import { deleteUser } from '#infrastructure/db';
 import { randomUUID } from 'node:crypto';
-import pg from 'pg';
 import Redis from 'ioredis';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
@@ -13,27 +14,17 @@ import {
 } from 'vitest';
 
 const state = vi.hoisted(() => ({
-  pool: null as pg.Pool | null,
   redis: null as Redis | null,
-}));
-vi.mock('#infrastructure/db-pool', () => ({
-  getDbPool: () => state.pool,
 }));
 vi.mock('#infrastructure/redis', () => ({
   getRedis: () => state.redis,
 }));
-import { issuesMigration } from '#infrastructure/migrations/versions/0086-issues';
-import { issueReadMarkersMigration } from '#infrastructure/migrations/versions/0099-issue-read-markers';
 import { issuesRoutes, adminIssueRoutes } from '#interfaces/http/issues-routes';
 import { fixedWindowRateLimit } from '#interfaces/http/rate-limit';
 
-const databaseUrl = process.env.FATECLAW_TEST_ISSUES_DATABASE_URL;
-const redisUrl = process.env.FATECLAW_TEST_ISSUES_REDIS_URL;
-describe.skipIf(!databaseUrl || !redisUrl)(
-  'anonymous issues with PostgreSQL and Redis',
-  () => {
-    let root: pg.Pool;
-    let database: string;
+const redisUrl = process.env.FATECLAW_TEST_REDIS_URL;
+describe.skipIf(!redisUrl)('anonymous issues', () => {
+  isolatedDatabase('PostgreSQL and Redis', (db) => {
     let app: FastifyInstance;
     const auth = (user = 'alice') => ({ authorization: `Bearer ${user}` });
     const admin = { 'x-test-admin': 'owner' };
@@ -69,16 +60,21 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         headers: admin,
         payload,
       });
-    const resetRate = () => state.redis!.flushdb();
-
+    const prefix = 'issues-test:' + randomUUID() + ':';
+    const resetRate = async () => {
+      const keys = await state.redis!.keys(prefix + '*');
+      if (keys.length)
+        await state.redis!.del(...keys.map((key) => key.slice(prefix.length)));
+    };
     beforeAll(async () => {
-      root = new pg.Pool({ connectionString: databaseUrl });
-      database = `fateclaw_issues_${randomUUID().replaceAll('-', '')}`;
-      await root.query(`CREATE DATABASE "${database}"`);
-      const url = new URL(databaseUrl!);
-      url.pathname = `/${database}`;
-      state.pool = new pg.Pool({ connectionString: url.toString(), max: 12 });
+      if (
+        !['127.0.0.1', 'localhost', '[::1]'].includes(
+          new URL(redisUrl!).hostname,
+        )
+      )
+        throw Error('Local Redis required');
       state.redis = new Redis(redisUrl!, {
+        keyPrefix: prefix,
         maxRetriesPerRequest: 1,
         enableOfflineQueue: false,
         commandTimeout: 1000,
@@ -88,16 +84,6 @@ describe.skipIf(!databaseUrl || !redisUrl)(
           state.redis!.once('ready', resolve);
           state.redis!.once('error', reject);
         });
-      await state.pool.query(
-        'CREATE TABLE users(id text PRIMARY KEY,phone text,phone_verified boolean NOT NULL DEFAULT true,created_at timestamptz NOT NULL DEFAULT now())',
-      );
-      const client = await state.pool.connect();
-      try {
-        await issuesMigration.up(client);
-        await issueReadMarkersMigration.up(client);
-      } finally {
-        client.release();
-      }
       app = Fastify({ trustProxy: 'loopback' });
       app.decorateRequest('requireAuth', async () => {});
       app.addHook('onRequest', async (request) => {
@@ -136,19 +122,17 @@ describe.skipIf(!databaseUrl || !redisUrl)(
 
     beforeEach(async () => {
       await resetRate();
-      await state.pool!.query(
+      await db().query(
         'TRUNCATE issues,issue_user_moderation,users RESTART IDENTITY CASCADE',
       );
-      await state.pool!.query(
-        "INSERT INTO users(id,phone) VALUES('alice','13000000001'),('bob','13000000002'),('carol',NULL)",
+      await db().query(
+        "INSERT INTO users(id,phone,created_at) VALUES('alice','13000000001',now()),('bob','13000000002',now()),('carol',NULL,now())",
       );
     });
     afterAll(async () => {
       await app?.close();
+      if (state.redis?.status === 'ready') await resetRate();
       state.redis?.disconnect();
-      await state.pool?.end();
-      if (database) await root.query(`DROP DATABASE "${database}"`);
-      await root?.end();
     });
 
     it('keeps private attribution out of public responses and exposes it only to the owner admin', async () => {
@@ -294,7 +278,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       expect(
         replies.filter((response) => response.statusCode === 429),
       ).toHaveLength(7);
-      await state.pool!.query(
+      await db().query(
         "UPDATE issues SET created_at=clock_timestamp()-interval '61 seconds'",
       );
       for (let index = 1; index < 5; index++) {
@@ -302,20 +286,18 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         expect(
           (await create('alice', issue(`Daily ${index}`))).statusCode,
         ).toBe(201);
-        await state.pool!.query(
+        await db().query(
           "UPDATE issues SET created_at=clock_timestamp()-interval '61 seconds',hidden=true",
         );
       }
       await resetRate();
       expect((await create('alice', issue('Sixth'))).statusCode).toBe(429);
-      await state.pool!.query(
+      await db().query(
         "INSERT INTO issue_entries(issue_id,actor_kind,actor_user_id,type,body,request_key,request_hash,created_at,hidden) SELECT $1,'user','bob','comment','synthetic',gen_random_uuid(),'synthetic',clock_timestamp()-interval '11 seconds',true FROM generate_series(1,49)",
         [id],
       );
-      await state.pool!.query('UPDATE issues SET hidden=false WHERE id=$1', [
-        id,
-      ]);
-      await state.pool!.query(
+      await db().query('UPDATE issues SET hidden=false WHERE id=$1', [id]);
+      await db().query(
         "UPDATE issue_entries SET created_at=clock_timestamp()-interval '11 seconds'",
       );
       expect((await comment(id, 'bob', 'Daily 51')).statusCode).toBe(429);
@@ -352,8 +334,8 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       );
       expect(
         Number(
-          (await state.pool!.query('SELECT count(*) FROM issue_entries'))
-            .rows[0].count,
+          (await db().query('SELECT count(*) FROM issue_entries')).rows[0]
+            .count,
         ),
       ).toBe(1);
     });
@@ -453,7 +435,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
     it('bounds timeline pages, records official replies and treats SQL syntax as literal text', async () => {
       const payload = issue("Synthetic '); DROP TABLE users; --");
       const id = (await create('alice', payload)).json().id;
-      await state.pool!.query(
+      await db().query(
         "INSERT INTO issue_entries(issue_id,actor_kind,type,body,request_key,request_hash) SELECT $1,'official','comment','History '||n,gen_random_uuid(),'synthetic' FROM generate_series(1,60)n",
         [id],
       );
@@ -475,9 +457,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         ).json().total,
       ).toBe(1);
       expect(
-        Number(
-          (await state.pool!.query('SELECT count(*) FROM users')).rows[0].count,
-        ),
+        Number((await db().query('SELECT count(*) FROM users')).rows[0].count),
       ).toBe(3);
       const reply = await app.inject({
         method: 'POST',
@@ -601,16 +581,15 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         ),
       );
       expect(results.filter((result) => result.allowed)).toHaveLength(2);
-      const keys = await state.redis!.keys('fwrl:synthetic:atomic:*');
-      expect(await state.redis!.ttl(keys[0])).toBeGreaterThan(0);
+      const keys = await state.redis!.keys(prefix + 'fwrl:synthetic:atomic:*');
+      expect(
+        await state.redis!.ttl(keys[0].slice(prefix.length)),
+      ).toBeGreaterThan(0);
       state.redis!.disconnect();
       const result = await create();
       expect(result.statusCode).toBe(503);
       expect(
-        Number(
-          (await state.pool!.query('SELECT count(*) FROM issues')).rows[0]
-            .count,
-        ),
+        Number((await db().query('SELECT count(*) FROM issues')).rows[0].count),
       ).toBe(0);
       await state.redis!.connect();
     });
@@ -632,21 +611,21 @@ describe.skipIf(!databaseUrl || !redisUrl)(
     it('preserves account deletion by cascading account owned content and participation', async () => {
       const id = (await create()).json().id;
       await comment(id);
-      await state.pool!.query("DELETE FROM users WHERE id='bob'");
+      await deleteUser('bob');
       expect(
         (await app.inject({ url: `/api/issues/${id}` })).json().issue
           .comment_count,
       ).toBe(0);
-      await state.pool!.query("DELETE FROM users WHERE id='alice'");
+      await deleteUser('alice');
       expect((await app.inject({ url: `/api/issues/${id}` })).statusCode).toBe(
         404,
       );
       expect(
         Number(
-          (await state.pool!.query('SELECT count(*) FROM issue_participants'))
-            .rows[0].count,
+          (await db().query('SELECT count(*) FROM issue_participants')).rows[0]
+            .count,
         ),
       ).toBe(0);
     });
-  },
-);
+  });
+});

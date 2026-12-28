@@ -5,11 +5,11 @@ import type {
 export type { ChatSessionStreamEvent as AiChatStreamEvent } from '@fateclaw/contracts/chat';
 import websocket from '@fastify/websocket';
 import {
-  decodeRuntimeIpc,
-  encodeRuntimeIpc,
-  encodeControlIpc,
-  decodeControlIpc,
-} from './ipc-security.js';
+  decodeStreamEnvelope,
+  encodeStreamEnvelope,
+  encodeStreamTicket,
+  decodeStreamTicket,
+} from './stream-security.js';
 import { StreamSubscriptions, attachStreamSocket } from './stream-sockets.js';
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
@@ -17,11 +17,7 @@ import type { FastifyInstance } from 'fastify';
 import { getChatSession, getUserById } from '#infrastructure/db';
 import { logger } from '#infrastructure/logger';
 import { getRedis } from '#infrastructure/redis';
-import type {
-  ProgressIpcPayload,
-  ResponseIpcPayload,
-  SendMessageIpcPayload,
-} from './ipc-payloads.js';
+import type { TurnResult } from '@fateclaw/contracts/agent';
 
 const MAX_CLIENT_FRAME_BUFFER_BYTES = 1024 * 1024;
 const STREAM_TICKET_BYTES = 32;
@@ -29,13 +25,12 @@ const STREAM_TICKET_TTL_SECONDS = 60;
 
 interface AiChatStreamTicketPayload {
   userId: string;
-  accountId: string;
   sessionId: string;
   expiresAt: string;
 }
 
 export function aiChatStreamChannel(sessionId: string): string {
-  return `ipc:ai-chat:stream:${sessionId}`;
+  return `chat:stream:${sessionId}`;
 }
 
 function aiChatStreamTicketKey(ticket: string): string {
@@ -47,7 +42,7 @@ export async function issueAiChatStreamTicket(args: {
   userId: string;
   sessionId: string;
 }): Promise<ChatSessionStreamTicket> {
-  const session = await verifySessionOwner(args.userId, args.sessionId);
+  await verifySessionOwner(args.userId, args.sessionId);
 
   const ticket = randomBytes(STREAM_TICKET_BYTES).toString('base64url');
   const expiresAt = new Date(
@@ -55,14 +50,13 @@ export async function issueAiChatStreamTicket(args: {
   ).toISOString();
   const payload: AiChatStreamTicketPayload = {
     userId: args.userId,
-    accountId: session.account_id,
     sessionId: args.sessionId,
     expiresAt,
   };
 
   await getRedis().set(
     aiChatStreamTicketKey(ticket),
-    encodeControlIpc(
+    encodeStreamTicket(
       'stream-ticket',
       aiChatStreamTicketKey(ticket),
       JSON.stringify(payload),
@@ -78,13 +72,11 @@ export async function issueAiChatStreamTicket(args: {
 export function buildAiChatStreamEvent(args: {
   event: AiChatStreamEvent;
   requestId?: string;
-  accountId: string;
   sessionId?: string;
 }): AiChatStreamEvent {
   return {
     timestamp: new Date().toISOString(),
     requestId: args.requestId,
-    accountId: args.accountId,
     sessionId: args.sessionId,
     ...args.event,
   } as AiChatStreamEvent;
@@ -95,11 +87,12 @@ export async function publishAiChatStreamEvent(args: {
   event: AiChatStreamEvent;
 }): Promise<void> {
   if (!args.sessionId) return;
-  if (!args.event.accountId) throw new Error('Stream event has no account');
+  if (args.event.sessionId !== args.sessionId)
+    throw new Error('Stream session mismatch');
   await getRedis().publish(
     aiChatStreamChannel(args.sessionId),
-    encodeRuntimeIpc(
-      args.event.accountId,
+    encodeStreamEnvelope(
+      args.sessionId,
       aiChatStreamChannel(args.sessionId),
       JSON.stringify(args.event),
       60_000,
@@ -107,48 +100,8 @@ export async function publishAiChatStreamEvent(args: {
   );
 }
 
-export function streamEventFromMessagePayload(args: {
-  payload: SendMessageIpcPayload;
-  accountId: string;
-  sessionId?: string;
-}): AiChatStreamEvent | null {
-  const text = args.payload.text?.trim();
-  if (!text) return null;
-  return buildAiChatStreamEvent({
-    event: {
-      type: 'message',
-      text,
-      metadata: args.payload.metadata,
-      skillContext: args.payload.skillContext,
-    },
-    requestId: args.payload.requestId,
-    accountId: args.accountId,
-    sessionId: args.sessionId,
-  });
-}
-
-export function streamEventFromProgressPayload(args: {
-  payload: ProgressIpcPayload;
-  accountId: string;
-  sessionId?: string;
-}): AiChatStreamEvent {
-  return buildAiChatStreamEvent({
-    event: {
-      type: 'progress',
-      text: args.payload.text?.trim() || '处理中',
-      stage: args.payload.metadata?.stage,
-      workflow: args.payload.metadata?.workflow,
-      metadata: args.payload.metadata,
-    },
-    requestId: args.payload.requestId,
-    accountId: args.accountId,
-    sessionId: args.sessionId,
-  });
-}
-
 export function streamEventFromResponsePayload(args: {
-  payload: ResponseIpcPayload;
-  accountId: string;
+  payload: TurnResult;
   sessionId?: string;
   text: string;
   metadata: Record<string, unknown>;
@@ -157,12 +110,11 @@ export function streamEventFromResponsePayload(args: {
     return buildAiChatStreamEvent({
       event: {
         type: 'error',
-        error: args.payload.error || args.text,
+        error: args.payload.publicErrorText || args.text,
         publicErrorText: args.payload.publicErrorText,
         publicReasonCode: args.payload.publicReasonCode,
       },
       requestId: args.payload.requestId,
-      accountId: args.accountId,
       sessionId: args.sessionId,
     });
   }
@@ -171,12 +123,11 @@ export function streamEventFromResponsePayload(args: {
     event: {
       type: 'final',
       text: args.text,
-      status: args.payload.status || 'success',
+      status: args.payload.status,
       usage: args.payload.usage,
       metadata: args.metadata,
     },
     requestId: args.payload.requestId,
-    accountId: args.accountId,
     sessionId: args.sessionId,
   });
 }
@@ -205,7 +156,7 @@ return value
   let payload: AiChatStreamTicketPayload;
   try {
     payload = JSON.parse(
-      decodeControlIpc('stream-ticket', aiChatStreamTicketKey(ticket), raw),
+      decodeStreamTicket('stream-ticket', aiChatStreamTicketKey(ticket), raw),
     ) as AiChatStreamTicketPayload;
   } catch (err) {
     throw new Error('invalid_ticket', { cause: err });
@@ -221,8 +172,8 @@ return value
     throw new Error('invalid_ticket');
   }
 
-  const session = await verifySessionOwner(payload.userId, sessionId);
-  return { ...payload, accountId: session.account_id };
+  await verifySessionOwner(payload.userId, sessionId);
+  return payload;
 }
 
 async function verifySessionOwner(
@@ -256,7 +207,7 @@ export async function registerAiChatStreamWebSocket(
       connectTimeout: 5_000,
     }),
   );
-  const streamAccounts = new WeakMap<object, string>();
+  const authorizedSessions = new WeakMap<object, string>();
   app.addHook('onClose', async () => subscriptions.close());
   app.post<{
     Params: { sessionId: string };
@@ -303,7 +254,7 @@ export async function registerAiChatStreamWebSocket(
             request.query.ticket,
             request.params.sessionId,
           );
-          streamAccounts.set(request, ticket.accountId);
+          authorizedSessions.set(request, ticket.sessionId);
         } catch (err) {
           logger.warn(
             { err, sessionId: request.params.sessionId },
@@ -315,8 +266,8 @@ export async function registerAiChatStreamWebSocket(
     },
     (socket, request) => {
       const sessionId = request.params.sessionId;
-      const accountId = streamAccounts.get(request);
-      if (!accountId) {
+      const authorized = authorizedSessions.get(request);
+      if (authorized !== sessionId) {
         socket.terminate();
         return;
       }
@@ -328,19 +279,17 @@ export async function registerAiChatStreamWebSocket(
         JSON.stringify(
           buildAiChatStreamEvent({
             event: { type: 'connected' },
-            accountId: '',
             sessionId,
           }),
         ),
         (raw) => {
-          const plaintext = decodeRuntimeIpc(
-            accountId,
+          const plaintext = decodeStreamEnvelope(
+            sessionId,
             aiChatStreamChannel(sessionId),
             raw,
           );
           const event = JSON.parse(plaintext);
           if (
-            event.accountId !== accountId ||
             event.sessionId !== sessionId ||
             typeof event.eventId !== 'string'
           )

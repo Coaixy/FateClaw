@@ -4,7 +4,7 @@ import { Megaphone, RefreshCw } from 'lucide-react';
 import { AppShell } from '@/components/app-shell';
 import { AnnouncementMarkdown } from '@/components/announcements/announcement-markdown';
 import { AnnouncementPoll } from '@/components/announcements/announcement-poll';
-import { Button } from '@/components/ui/button';
+import { Button } from '@fateclaw/chat-ui/components/ui/button';
 import { useAnnouncements } from '@/features/announcements/use-announcements';
 
 export default function AnnouncementsPage() {

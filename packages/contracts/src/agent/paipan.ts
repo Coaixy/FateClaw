@@ -1,8 +1,6 @@
 import type { PaipanCatalogItemDto } from '../chat/index.js';
 import type { SessionBoardContext } from './index.js';
 
-export const PAIPAN_RPC_TIMEOUT_MS = 15_000;
-
 export function manualYaoCode(value: unknown): string | undefined {
   const valid = (v: unknown) => v === 6 || v === 7 || v === 8 || v === 9;
   if (Array.isArray(value)) {
@@ -26,10 +24,10 @@ export type PaipanOperation =
       toolCallId: string;
     };
 
-export interface PaipanIpcRequest {
-  rpcId: string;
+export interface PaipanCommand {
   requestId: string;
   executionId: string;
+  epoch: number;
   operation: PaipanOperation;
 }
 
@@ -43,14 +41,6 @@ export type PaipanCaller = (
   signal?: AbortSignal,
 ) => Promise<PaipanResult>;
 
-export function paipanRequestQueue(accountId: string): string {
-  return `ipc:${accountId}:paipan`;
-}
-
-export function paipanResponseQueue(accountId: string, rpcId: string): string {
-  return `ipc:${accountId}:paipan:reply:${rpcId}`;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -59,11 +49,14 @@ function isIdentifier(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 256;
 }
 
-export function isPaipanIpcRequest(value: unknown): value is PaipanIpcRequest {
+export function isPaipanCommand(value: unknown): value is PaipanCommand {
   if (!isRecord(value)) return false;
   if (
-    typeof value.rpcId !== 'string' ||
-    !/^[a-f0-9-]{36}$/.test(value.rpcId) ||
+    !(
+      typeof value.epoch === 'number' &&
+      Number.isSafeInteger(value.epoch) &&
+      value.epoch > 0
+    ) ||
     !isIdentifier(value.requestId) ||
     !isIdentifier(value.executionId) ||
     !isRecord(value.operation)

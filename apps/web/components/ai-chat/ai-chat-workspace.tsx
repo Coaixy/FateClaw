@@ -20,7 +20,7 @@ import {
   shouldSendOnEnter,
 } from '@/components/ai-chat/ai-chat-composer';
 import { useChatService } from '@/features/model-settings/use-chat-service';
-import { ChatLoadingState } from '@/components/chat/chat-loading-state';
+import { ChatLoadingState } from '@fateclaw/chat-ui/components/chat/chat-loading-state';
 import {
   shouldPromptForPastedBoard,
   type UserPastedBoardInput,
@@ -29,7 +29,7 @@ import { startUserPastedBoardSubmission } from '@/features/chat/pasted-board-sub
 import {
   filterProgressMessages,
   getLatestProgressLabel,
-} from '@/features/chat/utils/display';
+} from '@fateclaw/chat-ui/features/chat/utils/display';
 import {
   stageLoginDraft,
   STAGE_GUEST_CHAT,
@@ -41,9 +41,10 @@ import {
   clearLoginDraft,
 } from '@/features/chat/login-handoff';
 import { useBoardDraft } from '@/features/chat/hooks/use-board-draft';
-import { parseToolContext } from '@/features/chat/utils/tool-context';
 import { useTurnDraft } from '@/features/chat/hooks/use-turn-draft';
-import { BoardPicker, useAvailableBoards } from './board-picker';
+import { useReferencedBoards } from '@/features/chat/hooks/use-referenced-boards';
+import { TurnOptionsSheet, type TurnOptions } from './turn-options';
+import { BoardPicker } from './board-picker';
 import {
   boardIdentity,
   boardLabel,
@@ -73,13 +74,15 @@ import { useReplyStatus } from '@/features/chat/hooks/use-reply-status';
 import { useBillingSnapshot } from '@/features/billing/hooks/use-billing-snapshot';
 import { paipanApi, type PaipanCommitResponse } from '@/features/paipan/api';
 import { buildLoginHref } from '@/lib/auth-redirect';
-import { useI18n } from '@/lib/i18n';
-import { useToast } from '@/lib/use-toast';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import { useToast } from '@fateclaw/chat-ui/lib/use-toast';
 
 const AiChatMessageList = lazy(() =>
-  import('./ai-chat-message-list').then(({ AiChatMessageList }) => ({
-    default: AiChatMessageList,
-  })),
+  import('@fateclaw/chat-ui/components/ai-chat/ai-chat-message-list').then(
+    ({ AiChatMessageList }) => ({
+      default: AiChatMessageList,
+    }),
+  ),
 );
 
 const PaipanSheet = dynamic(
@@ -124,7 +127,10 @@ export function AiChatWorkspace() {
     createSession,
     touchSession,
   } = useChatSessions();
-  const temporary = selectedSession.startsWith('session-temp-');
+  const selectedSessionInfo = sessions.find(
+    (entry) => entry.id === selectedSession,
+  );
+  const temporary = selectedSessionInfo?.temporary === true;
   const preferenceOwner = temporary ? undefined : (user?.id ?? 'guest');
   const {
     input,
@@ -147,6 +153,10 @@ export function AiChatWorkspace() {
   const [memoryRequest, setMemoryRequest] = useState<string>();
   const [original, setOriginal] = useState<string>();
   const [choosing, setChoosing] = useState(false);
+  const [editingTurn, setEditingTurn] = useState(false);
+  const [turnOptions, setTurnOptions] = useState<TurnOptions>();
+  const explicitChoice =
+    !!turnOptions?.chartMode || !!turnOptions?.memoryAction;
   const [pendingPreview, setPendingPreview] = useState<string>();
   const [claiming, setClaiming] = useState(false);
   const [newBoardId, setNewBoardId] = useState<string>();
@@ -154,6 +164,7 @@ export function AiChatWorkspace() {
     userId: user?.id,
     sessionId: selectedSession,
   });
+  const pasteConflict = explicitChoice || selectedBoard !== undefined;
   const activeSubmissionRef = useRef<ChatDraftSubmission | null>(null);
   const {
     pastedBoardSheet,
@@ -207,9 +218,6 @@ export function AiChatWorkspace() {
     );
     return () => controller.abort();
   }, [awaitingReceipt, pendingSend, user?.id, selectedSession, refreshChat]);
-  const selectedSessionInfo = sessions.find(
-    (entry) => entry.id === selectedSession,
-  );
   useEffect(() => {
     if (
       !user?.id ||
@@ -223,11 +231,7 @@ export function AiChatWorkspace() {
     void chatSessionsApi
       .session(selectedSession, controller.signal)
       .then((session) => {
-        if (
-          !controller.signal.aborted &&
-          session.id === selectedSession &&
-          session.account_id === 'web:' + user.id
-        )
+        if (!controller.signal.aborted && session.id === selectedSession)
           touchSession(session.id, session);
       })
       .catch(() => {});
@@ -244,27 +248,15 @@ export function AiChatWorkspace() {
     userId: user?.id,
     sessionId: selectedSession || undefined,
     session: selectedSessionInfo,
-    sending: chatMessages.sending,
-    onSessionChange: touchSession,
   });
-  const canSwitchToMetered =
-    service.poolKey === 'benefit' && Boolean(service.overview?.model);
   const showServiceNotice =
     chatAvailable &&
     !service.busy &&
     (Boolean(service.error) ||
-      Boolean(
-        service.overview && (!service.overview.model || canSwitchToMetered),
-      ));
+      Boolean(service.overview && !service.overview.model));
   const serviceNotice = showServiceNotice ? (
     <div className="lf-service-notice" aria-live="polite">
-      <span>
-        {t(
-          canSwitchToMetered
-            ? 'letfate.legacyUnavailable'
-            : 'letfate.unavailable',
-        )}
-      </span>
+      <span>{t('letfate.unavailable')}</span>
       <button
         type="button"
         disabled={chatMessages.sending}
@@ -272,21 +264,10 @@ export function AiChatWorkspace() {
       >
         {t('letfate.reloadService')}
       </button>
-      {canSwitchToMetered && (
-        <button
-          type="button"
-          disabled={chatMessages.sending}
-          onClick={() => void service.confirmMetered()}
-        >
-          {t('letfate.switchMetered')}
-        </button>
-      )}
     </div>
   ) : null;
   const selectedSessionMessagesLoaded =
     !selectedSession || chatMessages.loadedSessionId === selectedSession;
-  const continuationBlocked =
-    selectedSessionMessagesLoaded && chatMessages.continuationBlocked;
   const previousScope = useRef({ selectedSession, userId: user?.id });
   useEffect(() => {
     if (
@@ -302,6 +283,8 @@ export function AiChatWorkspace() {
     createdForPaste.current = null;
     previousScope.current = { selectedSession, userId: user?.id };
     setOriginal(undefined);
+    setEditingTurn(false);
+    setTurnOptions(undefined);
     setLinkedReply(undefined);
     setMemoryRequest(undefined);
     setChoosing(false);
@@ -317,15 +300,21 @@ export function AiChatWorkspace() {
   ]);
 
   useEffect(() => {
-    if (!selectedSession || !selectedSessionMessagesLoaded || !user?.id) return;
+    if (!selectedSessionMessagesLoaded || !user?.id) return;
     function openLink() {
       const url = new URL(window.location.href);
-      if (url.searchParams.get('sid') !== selectedSession) return;
+      if ((url.searchParams.get('sid') ?? '') !== selectedSession) return;
       const hash = new URLSearchParams(url.hash.slice(1));
       const request = hash.get('receipt'),
         reply = hash.get('reply'),
         target = hash.get('board');
-      if (request && reply && request.length <= 256 && reply.length <= 256) {
+      if (
+        selectedSession &&
+        request &&
+        reply &&
+        request.length <= 256 &&
+        reply.length <= 256
+      ) {
         lastPage.current = undefined;
         setLinkedReply({ session: selectedSession, request, reply });
       } else if (target && target.length <= 256) {
@@ -411,13 +400,18 @@ export function AiChatWorkspace() {
     () => filterProgressMessages(chatMessages.messages),
     [chatMessages.messages],
   );
+  const {
+    referenceBoards,
+    failed: boardsFailed,
+    retry: retryBoards,
+  } = useReferencedBoards(user?.id, selectedSession, displayMessages);
   const lastMessage = displayMessages.at(-1);
   const linkedMessage =
     linkedReply?.session === selectedSession && selectedSessionMessagesLoaded
       ? displayMessages.find(
           (m) =>
             m.id === linkedReply.reply &&
-            m.is_bot_message &&
+            m.role === 'assistant' &&
             m.metadata?.request_id === linkedReply.request,
         )
       : undefined;
@@ -482,10 +476,14 @@ export function AiChatWorkspace() {
         !selectedSessionMessagesLoaded
       )
         return;
-      if (continuationBlocked) return;
       if (authLoading) return;
       if (selectedBoard === null || invalidLimit) return;
-      if (!answer && !selectedBoard && dismissedQuestion !== replyId) {
+      if (
+        !answer &&
+        !selectedBoard &&
+        !explicitChoice &&
+        dismissedQuestion !== replyId
+      ) {
         const choice = typedQuestionChoice(lastMessage, text);
         if (choice) {
           responding = true;
@@ -517,11 +515,15 @@ export function AiChatWorkspace() {
               }
             : {}),
           maxChargeCoins,
-          selectedBoardMessageId: selectedBoard?.id,
-          comparisonBoardMessageId: selectedBoard?.compareId,
+          ...turnOptions,
+          ...(temporary ? { skipMemory: true } : {}),
+          ...(selectedBoard ? { chartMode: 'read' as const } : {}),
+          selectedVersionId: selectedBoard?.id,
+          comparisonVersionId: selectedBoard?.compareId,
         });
         if (sent) {
           setBoard(undefined);
+          setTurnOptions(undefined);
           setChoosing(false);
         }
         if (!sent && answerTo) void chatMessages.refreshMessages();
@@ -545,6 +547,9 @@ export function AiChatWorkspace() {
       selectedSessionMessagesLoaded,
       pendingPreview,
       selectedBoard,
+      explicitChoice,
+      turnOptions,
+      temporary,
       maxChargeCoins,
       invalidLimit,
       setBoard,
@@ -553,7 +558,6 @@ export function AiChatWorkspace() {
       lastMessage,
       setInput,
       service,
-      continuationBlocked,
       authLoading,
       input,
       requestLogin,
@@ -594,9 +598,6 @@ export function AiChatWorkspace() {
         requestLogin(pastedBoard.content);
         return false;
       }
-      if (continuationBlocked) {
-        return false;
-      }
 
       if (chatMessages.sending) {
         toast('error', t('aiChat.previousMessageProcessing'));
@@ -604,6 +605,10 @@ export function AiChatWorkspace() {
       }
       if (invalidLimit) {
         toast('error', t('letfate.invalidReadingLimit'));
+        return false;
+      }
+      if (pasteConflict) {
+        onRejected(t('letfate.pasteConflict'));
         return false;
       }
       return startUserPastedBoardSubmission({
@@ -617,10 +622,12 @@ export function AiChatWorkspace() {
               content,
               {
                 ...options,
+                skipMemory: temporary || turnOptions?.skipMemory,
                 maxChargeCoins,
               },
               onRejected,
             );
+            if (sent) setTurnOptions(undefined);
             if (!sent && submission) restoreDraft(submission);
             return sent;
           } catch (error) {
@@ -636,9 +643,11 @@ export function AiChatWorkspace() {
     [
       authLoading,
       chatAvailable,
-      continuationBlocked,
       chatMessages,
       pastedBoardSheet.draftSource,
+      pasteConflict,
+      turnOptions?.skipMemory,
+      temporary,
       maxChargeCoins,
       invalidLimit,
       takeDraft,
@@ -659,10 +668,7 @@ export function AiChatWorkspace() {
     billingStatusReady && billingStatus && billingStatus.available_coins < 0,
   );
   const latestMessageNotice =
-    selectedSession &&
-    service.poolKey !== 'benefit' &&
-    displayMessages.length > 0 &&
-    billingStatusReady
+    selectedSession && displayMessages.length > 0 && billingStatusReady
       ? billingArrears
         ? 'arrears'
         : null
@@ -677,21 +683,12 @@ export function AiChatWorkspace() {
     (!chatMessages.loading &&
       !chatMessages.sending &&
       displayMessages.length === 0);
-  const availableBoards = useAvailableBoards(
-    (choosing ||
-      (paipanSheetConfig.mode === 'current-session' &&
-        !paipanSheetConfig.lockSkill)) &&
-      selectedSessionMessagesLoaded &&
-      !showCenteredComposer
-      ? selectedSession
-      : undefined,
-  );
   const questions = useMemo(() => {
     if (
-      continuationBlocked ||
       switchingSession ||
       chatMessages.sending ||
       choosing ||
+      explicitChoice ||
       selectedBoard ||
       pendingPreview
     )
@@ -704,10 +701,10 @@ export function AiChatWorkspace() {
     )
       return cardExpired ? undefined : replySteps(lastMessage);
   }, [
-    continuationBlocked,
     switchingSession,
     chatMessages.sending,
     choosing,
+    explicitChoice,
     selectedBoard,
     pendingPreview,
     lastMessage,
@@ -748,15 +745,16 @@ export function AiChatWorkspace() {
   const stopped = useReplyStatus(selectedSession, chatMessages.run.phase);
   const handlePaipanCommitted = useCallback(
     async (result: PaipanCommitResponse) => {
-      if (result.session.account_id !== 'web:' + user?.id) return;
+      setTurnOptions(undefined);
+      setBoard(undefined);
       setNewBoardId(result.resultMessage.id);
       touchSession(result.session.id, result.session);
       if (result.session.id === selectedSession) {
         if (paipanSheetConfig.revision) {
-          const entry = parseToolContext(result.resultMessage.tool_context)[0];
+          const entry = result.resultMessage.artifacts?.[0];
           if (entry)
             setBoard({
-              id: result.resultMessage.id,
+              id: result.version_id,
               title: boardLabel({
                 ...boardIdentity(
                   entry.skill,
@@ -776,7 +774,6 @@ export function AiChatWorkspace() {
     [
       chatMessages,
       selectedSession,
-      user?.id,
       adoptDraft,
       paipanSheetConfig.revision,
       setBoard,
@@ -801,13 +798,10 @@ export function AiChatWorkspace() {
       if (authLoading) {
         return;
       }
-      if (continuationBlocked) {
-        return;
-      }
 
       dispatchPaipanSheetConfig({ type: 'openCurrentSession', skill });
     },
-    [dispatchPaipanSheetConfig, authLoading, continuationBlocked],
+    [dispatchPaipanSheetConfig, authLoading],
   );
 
   const handleClosePaipanSheet = useCallback(
@@ -823,10 +817,11 @@ export function AiChatWorkspace() {
       requestLogin(input);
       return;
     }
-    if (continuationBlocked) {
+
+    if (pasteConflict) {
+      toast('error', t('letfate.pasteConflict'));
       return;
     }
-
     openPastedBoardSheet(
       shouldPromptForPastedBoard(input) ? input : '',
       'composer',
@@ -834,13 +829,14 @@ export function AiChatWorkspace() {
   }, [
     authLoading,
     chatAvailable,
-    continuationBlocked,
     input,
     openPastedBoardSheet,
     requestLogin,
+    pasteConflict,
+    t,
+    toast,
   ]);
-  const pastedBoardDisabled =
-    authLoading || chatMessages.sending || continuationBlocked;
+  const pastedBoardDisabled = authLoading || chatMessages.sending;
   const claimPreview = async () => {
     if (!pendingPreview || claiming) return;
     setClaiming(true);
@@ -864,6 +860,14 @@ export function AiChatWorkspace() {
   const onSelectBoard = useCallback(
     (id: string, title: string, compareId?: string) => {
       setChoosing(false);
+      setTurnOptions((previous) =>
+        previous?.skipMemory || previous?.memoryAction
+          ? {
+              skipMemory: previous.skipMemory,
+              memoryAction: previous.memoryAction,
+            }
+          : undefined,
+      );
       setBoard({ id, title, compareId });
       chatMessages.inputRef.current?.focus({ preventScroll: true });
     },
@@ -885,8 +889,7 @@ export function AiChatWorkspace() {
       input={input}
       sending={chatMessages.sending}
       stopping={chatMessages.stopping}
-      disabled={authLoading || continuationBlocked}
-      disabledMessage={chatMessages.continuationBlockMessage}
+      disabled={authLoading}
       tools={
         <div
           className="lf-tools"
@@ -932,13 +935,13 @@ export function AiChatWorkspace() {
       pasteChoicePreview={pasteChoice.text}
       onInputChange={handleInputChange}
       onPaste={(event) =>
-        handleComposerPaste(
-          event,
-          chatMessages.sending || continuationBlocked || !chatAvailable,
-        )
+        handleComposerPaste(event, chatMessages.sending || !chatAvailable)
       }
       onKeyDown={handleKeyDown}
-      onUsePasteAsBoard={handleUsePasteAsBoard}
+      onUsePasteAsBoard={() => {
+        if (pasteConflict) toast('error', t('letfate.pasteConflict'));
+        else handleUsePasteAsBoard();
+      }}
       onKeepPasteAsMessage={handleKeepPasteAsMessage}
       onDismissPasteChoice={() => {
         dispatchPasteChoice({ type: 'clear' });
@@ -951,6 +954,14 @@ export function AiChatWorkspace() {
   return (
     <div className={'lf-workspace' + (showCenteredComposer ? ' is-home' : '')}>
       <Welcome active={showCenteredComposer} />
+      {boardsFailed && (
+        <div className="lf-recover" role="alert">
+          <span>{t('letfate.summaryError')}</span>
+          <Button variant="ghost" onClick={retryBoards}>
+            {t('history.retry')}
+          </Button>
+        </div>
+      )}
       {chatMessages.historyError && (
         <div
           role="alert"
@@ -991,8 +1002,9 @@ export function AiChatWorkspace() {
                 renderMessageContext={renderPastedBoardContext}
                 onOpenMemory={setMemoryRequest}
                 onOpenBoard={setOriginal}
-                onSelectBoard={!continuationBlocked ? onSelectBoard : undefined}
+                onSelectBoard={onSelectBoard}
                 messages={displayMessages}
+                referenceBoards={referenceBoards}
                 questionCard={card}
                 loading={chatMessages.loading}
                 sending={chatMessages.sending}
@@ -1000,11 +1012,7 @@ export function AiChatWorkspace() {
                 replySlow={chatMessages.replySlow}
                 onRetry={handleRetrySending}
                 onRestoreQuestion={
-                  !input &&
-                  !pendingPreview &&
-                  !continuationBlocked &&
-                  !selectedBoard &&
-                  !choosing
+                  !input && !pendingPreview && !selectedBoard && !choosing
                     ? restoreQuestion
                     : undefined
                 }
@@ -1039,11 +1047,10 @@ export function AiChatWorkspace() {
       </div>
 
       <ComposerDock home={showCenteredComposer}>
-        {choosing && availableBoards && selectedSession && (
+        {choosing && chatAvailable && (
           <BoardPicker
             key={selectedSession}
             sessionId={selectedSession}
-            items={availableBoards}
             select={onSelectBoard}
             close={() => setChoosing(false)}
           />
@@ -1070,13 +1077,13 @@ export function AiChatWorkspace() {
                       source: 'composer',
                     });
                   } else {
-                    if (o?.selectedBoardMessageId)
+                    if (o?.selectedVersionId)
                       setBoard({
-                        id: o.selectedBoardMessageId,
-                        compareId: o.comparisonBoardMessageId,
-                        title: o.comparisonBoardMessageId
-                          ? '甲盘 / 乙盘'
-                          : '原盘',
+                        id: o.selectedVersionId,
+                        compareId: o.comparisonVersionId,
+                        title: o.comparisonVersionId
+                          ? t('letfate.selectPairName')
+                          : t('reading.original'),
                       });
                     setInput((current) =>
                       current && current !== pendingSend.content
@@ -1141,9 +1148,43 @@ export function AiChatWorkspace() {
             </button>
           </div>
         )}
+        {turnOptions && (
+          <div className="lf-recover">
+            <Button
+              variant="secondary"
+              className="whitespace-normal"
+              disabled={chatMessages.sending || awaitingReceipt}
+              onClick={() => setEditingTurn(true)}
+            >
+              {[
+                turnOptions.chartMode
+                  ? t(
+                      turnOptions.newChartPair
+                        ? 'letfate.twoNew'
+                        : 'letfate.newChart',
+                    )
+                  : null,
+                turnOptions.skipMemory
+                  ? t('letfate.noContext')
+                  : turnOptions.memoryAction
+                    ? t('letfate.' + turnOptions.memoryAction)
+                    : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={chatMessages.sending || awaitingReceipt}
+              onClick={() => setTurnOptions(undefined)}
+            >
+              {t('common.cancel')}
+            </Button>
+          </div>
+        )}
         {selectedBoard === null && (
           <div className="lf-recover" role="alert">
-            <span>请重新选择盘面</span>
+            <span>{t('letfate.pickAgain')}</span>
             <Button type="button" onClick={() => setBoard()}>
               {t('common.cancel')}
             </Button>
@@ -1158,8 +1199,10 @@ export function AiChatWorkspace() {
               aria-label={t('common.cancel') + ' · ' + selectedBoard.title}
               onClick={() => setBoard(undefined)}
             >
-              {selectedBoard.compareId ? '对照' : t('letfate.saved')} ·{' '}
-              {selectedBoard.title} ×
+              {selectedBoard.compareId
+                ? t('letfate.compare')
+                : t('letfate.saved')}{' '}
+              · {selectedBoard.title} ×
             </Button>
           </div>
         )}
@@ -1182,34 +1225,52 @@ export function AiChatWorkspace() {
         {!pastedBoardSheet.sheetOpen && serviceNotice}
         {composer}
       </ComposerDock>
+      {editingTurn && user && (
+        <TurnOptionsSheet
+          key={JSON.stringify([user.id, selectedSession])}
+          temporary={temporary}
+          charts={paipanCatalogState.items}
+          value={turnOptions}
+          hasBoard={!!selectedBoard}
+          close={() => setEditingTurn(false)}
+          apply={(value) => {
+            setTurnOptions(value);
+            setEditingTurn(false);
+          }}
+        />
+      )}
       {memoryRequest && (
         <TurnMemory
           request={memoryRequest}
           close={() => setMemoryRequest(undefined)}
         />
       )}
-      {original && selectedSession && (
+      {original && (
         <OriginalBoard
+          temporary={temporary}
           key={JSON.stringify([selectedSession, original])}
-          sessionId={selectedSession}
-          messageId={original}
+          sessionId={selectedSession || undefined}
+          versionId={original}
           open={setOriginal}
           revise={
-            !continuationBlocked && !chatMessages.sending
+            !chatMessages.sending
               ? (board) =>
                   dispatchPaipanSheetConfig({
-                    type: 'openCurrentSession',
+                    type: selectedSession
+                      ? 'openCurrentSession'
+                      : 'openPreChat',
                     skill: board.entry.skill,
                     revision: board,
                   })
               : undefined
           }
           close={() => setOriginal(undefined)}
-          select={!continuationBlocked ? onSelectBoard : undefined}
+          select={onSelectBoard}
         />
       )}
       {paipanSheetConfig.mode !== null && (
         <PaipanSheet
+          temporary={temporary}
           open={paipanSheetConfig.mode !== null}
           mode={paipanSheetConfig.mode ?? 'pre-chat'}
           catalog={paipanCatalogState.items}
@@ -1220,11 +1281,7 @@ export function AiChatWorkspace() {
           initialSkill={paipanSheetConfig.skill}
           recovered={paipanSheetConfig.recovered}
           lockSkill={paipanSheetConfig.lockSkill}
-          canCommit={
-            chatAvailable &&
-            (paipanSheetConfig.mode !== 'current-session' ||
-              !continuationBlocked)
-          }
+          canCommit={chatAvailable}
           onClose={handleClosePaipanSheet}
           chooseFirst
           onPaste={() => {
@@ -1232,10 +1289,18 @@ export function AiChatWorkspace() {
             handleOpenComposerPastedBoard();
           }}
           onBoards={
-            availableBoards?.length
+            chatAvailable
               ? () => {
                   handleClosePaipanSheet();
                   setChoosing(true);
+                }
+              : undefined
+          }
+          onTurnOptions={
+            chatAvailable
+              ? () => {
+                  handleClosePaipanSheet();
+                  setEditingTurn(true);
                 }
               : undefined
           }
@@ -1256,11 +1321,13 @@ export function AiChatWorkspace() {
           onSubmit={handlePastedBoardSubmit}
           serviceNotice={serviceNotice}
           submitBlockedMessage={
-            service.blocked
-              ? showServiceNotice
-                ? service.error || t('letfate.unavailable')
-                : t('common.loading')
-              : ''
+            pasteConflict
+              ? t('letfate.pasteConflict')
+              : service.blocked
+                ? showServiceNotice
+                  ? service.error || t('letfate.unavailable')
+                  : t('common.loading')
+                : ''
           }
         />
       )}

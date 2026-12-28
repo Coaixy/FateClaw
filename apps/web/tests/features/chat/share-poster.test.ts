@@ -5,13 +5,9 @@ import { getShareQuestion, wrapPosterText } from '@/features/chat/share-poster';
 function message(patch: Partial<Message>): Message {
   return {
     id: 'question',
-    account_id: 'shared',
-    sender: 'user',
-    sender_name: 'User',
     content: '今年适合换工作吗？',
     timestamp: '2026-10-23T10:00:00.000Z',
-    is_from_me: false,
-    is_bot_message: false,
+    role: 'user' as const,
     ...patch,
   };
 }
@@ -33,7 +29,7 @@ describe('share poster question', () => {
         content: '八字排盘：出生日期与地点',
         metadata: { kind: 'board_request' },
       }),
-      message({ content: '已生成排盘', is_bot_message: true }),
+      message({ content: '已生成排盘', role: 'assistant' as const }),
       message({ id: 'actual-question', content: '  我适合从事什么行业？  ' }),
       message({
         content: '请再展开说说',
@@ -61,7 +57,7 @@ describe('share poster question', () => {
       getShareQuestion(
         session([
           message({ metadata: { kind: 'board_request' } }),
-          message({ content: '排盘已生成', is_bot_message: true }),
+          message({ content: '排盘已生成', role: 'assistant' as const }),
         ]),
       ),
     ).toBe('事业方向');

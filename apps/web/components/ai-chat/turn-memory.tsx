@@ -7,7 +7,7 @@ import type {
 } from '@fateclaw/contracts/memory';
 import { memoryApi } from '@/features/memory/api';
 import { MemoryEvidenceList } from '@/components/memory/memory-evidence-panel';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export function TurnMemory({
   request,

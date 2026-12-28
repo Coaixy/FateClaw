@@ -11,7 +11,6 @@ import {
   AlertTriangle,
   ChevronRight,
   Coins,
-  Smartphone,
   Eye,
   EyeOff,
   KeyRound,
@@ -497,43 +496,6 @@ export function UserRow({
                         </section>
                       </>
                     )}
-
-                    <section className="border-b border-hairline pb-4">
-                      <div className="mb-3 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2">
-                          <Smartphone size={14} className="text-muted" />
-                          <h4 className="text-[13px] font-semibold">
-                            绑定账号
-                          </h4>
-                        </div>
-                        <span className="text-[12px] text-muted">
-                          {detail.accounts.length} 个
-                        </span>
-                      </div>
-                      {detail.accounts.length === 0 ? (
-                        <p className="text-[13px] text-muted">无绑定账号</p>
-                      ) : (
-                        <div className="divide-y divide-hairline">
-                          {detail.accounts.map((acc) => (
-                            <div
-                              key={acc.id}
-                              className="flex items-center justify-between gap-3 py-2 text-[13px]"
-                            >
-                              <span className="min-w-0 truncate">
-                                {acc.name || acc.id}
-                              </span>
-                              <span
-                                className={`shrink-0 text-[11px] ${
-                                  acc.enabled ? 'text-success' : 'text-muted'
-                                }`}
-                              >
-                                {acc.enabled ? '启用' : '停用'}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </section>
 
                     <section className="border-b border-hairline pb-4">
                       <div className="mb-3 flex items-center gap-2">

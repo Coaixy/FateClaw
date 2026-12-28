@@ -4,20 +4,22 @@ import { BoardRevision } from './board-revision';
 import { useEffect, useState } from 'react';
 import { boardLabel, type OriginalBoardDto } from '@fateclaw/contracts/chat';
 import { BottomSheet, Button, SheetActions } from '@fateclaw/chat-ui/ui';
-import { ArtifactRenderer } from '@/components/chat/artifact-renderer';
+import { ArtifactRenderer } from '@fateclaw/chat-ui/components/chat/artifact-renderer';
 import { chatSessionsApi } from '@/features/chat/api';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 export function OriginalBoard({
   sessionId,
-  messageId,
+  temporary,
+  versionId,
   close,
   revise,
   open,
   select,
 }: {
-  sessionId: string;
-  messageId: string;
+  sessionId?: string;
+  temporary?: boolean;
+  versionId: string;
   close: () => void;
   revise?: (source: OriginalBoardDto) => void;
   open?: (id: string) => void;
@@ -31,7 +33,7 @@ export function OriginalBoard({
     let live = true;
     setError(false);
     void chatSessionsApi
-      .board(sessionId, messageId)
+      .board(versionId, sessionId)
       .then((data) => {
         if (live) setBoard(data);
       })
@@ -41,14 +43,14 @@ export function OriginalBoard({
     return () => {
       live = false;
     };
-  }, [sessionId, messageId, reload]);
+  }, [sessionId, versionId, reload]);
   return (
     <BottomSheet
       open
       variant="fullscreen-sheet"
       size="lg"
       fillHeight
-      title={board?.summary.title || t('letfate.original')}
+      title={board?.summary.title || t('reading.original')}
       onClose={close}
       closeLabel={t('letfate.close')}
       footer={
@@ -62,13 +64,13 @@ export function OriginalBoard({
                   revise(board);
                 }}
               >
-                修改参数
+                {t('letfate.revise')}
               </Button>
             )}
             <Button
               onClick={() => {
                 close();
-                select(messageId, boardLabel(board.summary));
+                select(versionId, boardLabel(board.summary));
               }}
             >
               {t('letfate.useBoard')}
@@ -78,20 +80,18 @@ export function OriginalBoard({
       }
     >
       {error ? (
-        <div role="alert">
-          {t('aiChat.loadPaipanFailed')}{' '}
+        <div role="alert" className="px-5 pb-5">
+          {t('letfate.loadBoardsFailed')}{' '}
           <Button variant="ghost" onClick={() => refresh((x) => x + 1)}>
             {t('history.retry')}
           </Button>
         </div>
       ) : board ? (
         <div className="lf-board-view" data-original-chart>
-          {!sessionId.startsWith('session-temp-') && (
-            <Bookmark session={sessionId} id={messageId} />
-          )}
+          {!temporary && <Bookmark id={versionId} />}
           {board.entry.receipt && (
             <details className="mb-2 text-left text-xs text-muted">
-              <summary>计算记录</summary>
+              <summary>{t('letfate.receipt')}</summary>
               <p className="break-all py-1">
                 {board.entry.receipt.engine} · {board.entry.receipt.digest}
               </p>
@@ -116,7 +116,9 @@ export function OriginalBoard({
           )}
         </div>
       ) : (
-        <p role="status">{t('common.loading')}</p>
+        <p role="status" className="px-5 pb-5">
+          {t('common.loading')}
+        </p>
       )}
     </BottomSheet>
   );

@@ -1,3 +1,4 @@
+import { databaseModelPoolHealth } from '#runtime/turns/model-health';
 import { randomUUID } from 'node:crypto';
 import {
   type RunSharedTurn,
@@ -13,7 +14,7 @@ import { DirectPaipanError } from '#modules/chat/paipan-errors';
 import { fingerprint } from '#modules/chat/chart-receipt';
 import { chartToolInput } from '#modules/chat/chart-input';
 import { resolveOfficialLlmRuntime } from '#modules/system/system-config';
-import { llmRuntimeToSnapshot } from '#runtime/ai-chat-admission';
+import { llmRuntimeToSnapshot } from '#runtime/turns/submit';
 import { captureCapabilities } from './capabilities.js';
 import {
   startBackgroundAttempt,
@@ -38,12 +39,10 @@ export async function replayReading(
     resolveOfficialLlmRuntime(),
     db.query(
       `
-    SELECT s.id,s.skill_name name,r.id revision,r.checksum,r.files,
-      coalesce(nullif(c.scope,''),s.description,'') scope,coalesce(c.priority,50) priority,c.chart,c.aliases,c.is_default AS "isDefault"
-    FROM user_custom_skills s JOIN skill_content_revisions r ON r.skill_id=s.id
-     LEFT JOIN skill_routing c ON c.skill_id=s.id
-    WHERE s.id=$1 AND r.id=$2 AND s.user_id IS NULL AND s.deleted_at IS NULL
-      AND NOT EXISTS(SELECT 1 FROM platform_skill_trash t WHERE t.skill_id=s.id)`,
+    SELECT s.id,r.skill_name name,r.id revision,r.checksum,r.files,
+      coalesce(nullif(s.scope,''),r.description) scope,s.priority,s.chart,s.aliases,s.is_default AS "isDefault"
+    FROM site_skills s JOIN skill_revisions r ON r.skill_id=s.id
+    WHERE s.id=$1 AND r.id=$2 AND s.trashed_at IS NULL`,
       [id, revision],
     ),
   ]);
@@ -73,16 +72,26 @@ export async function replayReading(
     const {
       rows: [found],
     } = await db.query(
-      `SELECT 1 FROM user_custom_skills s JOIN skill_content_revisions r ON r.skill_id=s.id
-    WHERE s.id=$1 AND s.deleted_at IS NULL AND r.id=$2 AND r.checksum=$3
-      AND NOT EXISTS(SELECT FROM platform_skill_trash WHERE skill_id=s.id)
-      AND (($4='draft' AND s.user_id IS NULL) OR EXISTS(SELECT 1 FROM platform_skill_releases p
-       WHERE p.skill_id=s.id AND p.generation::text=$4))`,
+      `SELECT 1 FROM site_skills s JOIN skill_revisions r ON r.skill_id=s.id
+    WHERE s.id=$1 AND s.trashed_at IS NULL AND r.id=$2 AND r.checksum=$3
+      AND (($4='draft') OR s.generation::text=$4)`,
       [ref.id, ref.revision, ref.checksum, ref.generation],
     );
     if (!found) throw new Error('试读资料已变更');
   };
   const host: TurnHost = {
+    health: databaseModelPoolHealth,
+    soul: {
+      async read() {
+        return '';
+      },
+      async update() {
+        return false;
+      },
+      async canEdit() {
+        return false;
+      },
+    },
     signal,
     publish() {},
     progress(e) {
@@ -111,7 +120,7 @@ export async function replayReading(
       signal.throwIfAborted();
       for (const ref of skills) await active(ref);
       const { rows } = await db.query(
-        'SELECT skill_id AS id, files FROM skill_content_revisions WHERE id=ANY($1::text[])',
+        'SELECT skill_id AS id, files FROM skill_revisions WHERE id=ANY($1::text[])',
         [skills.map((s) => s.revision)],
       );
       return rows;
@@ -125,7 +134,7 @@ export async function replayReading(
           ? files
           : ((
               await db.query(
-                'SELECT files FROM skill_content_revisions WHERE skill_id=$1 AND id=$2',
+                'SELECT files FROM skill_revisions WHERE skill_id=$1 AND id=$2',
                 [ref.id, ref.revision],
               )
             ).rows[0]?.files ?? []);
@@ -187,7 +196,6 @@ export async function replayReading(
         const { skillContextEntry: entry } = await executeDirectPaipan({
           skillDir: op.skill,
           input,
-          accountId: requestId,
         });
         const saved = {
           ok: true as const,
@@ -195,7 +203,7 @@ export async function replayReading(
           sessionId,
           board: {
             source: 'official_paipan' as const,
-            sourceMessageId: requestId + '-' + op.skill,
+            versionId: requestId + '-' + op.skill,
             skill: op.skill,
             artifactData: entry.artifactData,
             artifactTitle: entry.artifactTitle,
@@ -236,7 +244,6 @@ export async function replayReading(
   )) as { runSharedTurn: RunSharedTurn };
   const result = await runSharedTurn(
     {
-      accountId: 'web:preview',
       ownerUserId: 'preview',
       sessionId,
       userMessageId: randomUUID(),
@@ -249,17 +256,14 @@ export async function replayReading(
       capabilities: { ...caps, skills, suggestedSkillIds: [draft.id] },
       llmRuntime: llmRuntimeToSnapshot(runtime),
       memoryScope: {
-        scopeId: requestId,
         ownerUserId: 'preview',
-        actorKey: 'preview',
-        audienceKey: 'preview',
         subjectId: 'preview',
         epoch: 0,
         contextGeneration: 0,
         learningEnabled: false,
         recallEnabled: false,
         chatEditingEnabled: false,
-        ownerAudience: false,
+        profileEnabled: false,
       },
     },
     host,

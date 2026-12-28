@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  legacyBranchAnswer,
   nativeChatQuestions,
   resolveQuestionAnswers,
   questionPath,
@@ -77,17 +76,6 @@ describe('conditional question paths', () => {
     ])!;
     expect(questionPath(generic, [choose(1, 2)])).toEqual([0]);
     expect(questionPath(generic, [choose(1, 1)])).toEqual([0, 1]);
-  });
-  it('recognizes only a saved, complete path when reading flat answers from an older client', () => {
-    const form = nativeChatQuestions(raw)!;
-    const reply = (n: number) => form[0].title + ' ' + form[0].options[n].label;
-    const tail = '\n' + form[1].title + ' 无\n' + form[2].title + ' 男';
-    expect(legacyBranchAnswer(form, reply(2) + tail)?.content).toBe(
-      '不用生辰，改起一卦问财',
-    );
-    expect(legacyBranchAnswer(form, reply(1) + tail)?.path).toEqual([0]);
-    expect(legacyBranchAnswer(form, reply(0) + tail)).toBeUndefined();
-    expect(legacyBranchAnswer(form, reply(2) + '\n补充说明')).toBeUndefined();
   });
   it('supports a multi-select parent, direct jump to the third question and nested gates', () => {
     const form = nativeChatQuestions([

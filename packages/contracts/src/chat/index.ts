@@ -18,7 +18,6 @@ export {
   questionPath,
   validQuestionField,
   validQuestionNumber,
-  legacyBranchAnswer,
   resolveQuestionAnswers,
   isQuestionResponseList,
   type QuestionResponse,
@@ -90,13 +89,11 @@ export interface MessageMetadataDto {
   }>;
   outcome?: string;
   billing_status?: 'pending' | 'settled' | 'waived' | 'review';
-  pool_key?: 'official' | 'benefit';
-  benefit_status?: 'consumed' | 'released';
   kind?: string;
   stage?: string;
   workflow?: string;
   board_skill?: string;
-  retry_board_message_id?: string;
+  retry_version_id?: string;
   query_text?: string;
   tool_call_id?: string;
   tool_name?: string;
@@ -113,8 +110,8 @@ export interface MessageMetadataDto {
 }
 
 export interface AdminConversationLogDto {
+  user_id: string;
   id: string;
-  account_id: string;
   request_id: string;
   session_id: string | null;
   phone_suffix: string | null;
@@ -156,24 +153,18 @@ export interface AdminConversationLogDto {
 export interface MessageDto {
   sequence?: number;
   id: string;
-  account_id: string;
-  sender: string;
-  sender_name: string;
+  role: 'user' | 'assistant';
   content: string;
   timestamp: string;
-  is_from_me: boolean;
-  is_bot_message: boolean;
   metadata?: MessageMetadataDto | null;
-  tool_context?: string | null;
+  chart_version_id?: string;
+  artifacts?: SkillContextEntryDto[];
 }
 
 export interface SessionMessageListResponseDto {
   messages: MessageDto[];
   processing: boolean;
   processing_request_id?: string | null;
-  continuation_blocked?: boolean;
-  continuation_block_reason?: 'pi_session_missing';
-  continuation_block_message?: string;
 }
 
 export {
@@ -187,10 +178,11 @@ export interface OriginalBoardDto {
   entry: SkillContextEntryDto;
 }
 export interface SessionBoardSummaryDto {
+  chart_id: string;
   generation?: number;
   detail?: string;
   chart_time?: string;
-  source_message_id: string;
+  version_id: string;
   skill: string;
   title: string;
   created_at?: string;
@@ -228,7 +220,7 @@ export interface BoardSearchDto {
 }
 export interface BoardHitDto extends SessionBoardSummaryDto {
   bookmark?: ChartBookmarkDto;
-  session_id: string;
+  session_id: string | null;
   session_title: string;
 }
 export interface BoardSearchPageDto {
@@ -242,35 +234,12 @@ export interface SessionBoardListResponseDto {
 
 export interface ChatSessionDto {
   temporary?: boolean;
-  model_pool_key?: 'official' | 'benefit';
   id: string;
-  account_id: string;
   title: string;
   created_at: string;
   updated_at: string;
   share_active?: boolean;
-  share_token?: string | null;
   deleted_at?: string | null;
-  client_id?: string | null;
-}
-
-export type ClientStatusDto = 'vip' | 'follow_up' | 'done';
-
-export interface ClientProfileDto {
-  id: string;
-  name: string;
-  gender?: '男' | '女' | null;
-  solar_date?: string | null;
-  hour?: number | null;
-  minute?: number | null;
-  birthplace?: string | null;
-  notes?: string | null;
-  tags: string[];
-  status: ClientStatusDto | null;
-  created_at: string;
-  updated_at: string;
-  session_count?: number;
-  last_session_at?: string | null;
 }
 
 export interface ShareScopeDto {
@@ -294,7 +263,6 @@ export interface ShareLinkDto {
   follow: boolean;
   include_questions: boolean;
   include_charts: boolean;
-  legacy?: boolean;
 }
 export interface ChatSessionShareResponseDto {
   link_id?: string;
@@ -336,12 +304,11 @@ export interface NormalChatSessionSendRequestDto {
   memory_action?: MemoryPermission;
   skip_memory?: boolean;
   max_charge_coins?: number;
-  comparison_board_message_id?: string;
+  comparison_version_id?: string;
   new_chart_pair?: [string, string];
   submission_id?: string;
-  expected_pool?: 'benefit' | 'official';
   content: string;
-  selected_board_message_id?: string;
+  selected_version_id?: string;
   input_kind?: 'normal';
   interactive_answer?: boolean;
   question_id?: string;
@@ -352,9 +319,8 @@ export interface UserPastedBoardChatSessionSendRequestDto {
   skip_memory?: boolean;
   max_charge_coins?: number;
   submission_id?: string;
-  expected_pool?: 'benefit' | 'official';
-  content?: string;
-  selected_board_message_id?: string;
+  content?: never;
+  selected_version_id?: never;
   input_kind: 'user_pasted_board';
   pasted_board: UserPastedBoardInputDto;
 }
@@ -469,15 +435,17 @@ export interface PaipanGanzhiReverseResponseDto {
 }
 
 export interface PaipanCommitRequestDto {
-  client_id?: string | null;
-  target: 'new_session_from_preview' | 'current_session';
-  previewId?: string;
+  target: 'library' | 'new_session_from_preview' | 'current_session';
+  previewId: string;
   sessionId?: string;
-  skill?: string;
-  input?: Record<string, unknown>;
 }
 
-export interface PaipanCommitResponseDto {
+export interface SavedChartDto {
+  chart_id: string;
+  version_id: string;
+  generation: number;
+}
+export interface PaipanCommitResponseDto extends SavedChartDto {
   session: ChatSessionDto;
   requestMessage: MessageDto;
   resultMessage: MessageDto;

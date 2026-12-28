@@ -25,10 +25,7 @@ import {
   parseMemoryResult,
   type RequestMemoryExcerpts,
 } from '#agent/memory-client';
-import {
-  makeToolResponder,
-  type PiToolRuntimeOptions,
-} from './tool-execution.js';
+import { toolResponse } from './tool-execution.js';
 
 const memoryGuides = {
   search_memory:
@@ -105,13 +102,11 @@ function failed(result: MemoryResult & { ok: false }): MemoryToolMetadata {
   return { ...base(), status: 'unavailable', code: result.code };
 }
 
-export function createPiManagedMemoryTools(
-  options: PiToolRuntimeOptions & {
-    memory?: MemoryCaller;
-    memoryScope: MemoryRequestScope;
-    excerpts: RequestMemoryExcerpts;
-  },
-): ToolDefinition[] {
+export function createPiManagedMemoryTools(options: {
+  memory?: MemoryCaller;
+  memoryScope: MemoryRequestScope;
+  excerpts: RequestMemoryExcerpts;
+}): ToolDefinition[] {
   const tools: ToolDefinition[] = [];
   const call = async (
     operation: MemoryOperation,
@@ -182,14 +177,6 @@ export function createPiManagedMemoryTools(
       promptSnippet: description,
       promptGuidelines: [memoryGuides[name]],
       async execute(toolCallId, params, signal) {
-        const respond = makeToolResponder({
-          options,
-          toolCallId,
-          toolName: name,
-          params,
-          traceType: 'pi_memory_tool_completed',
-          startedAt: Date.now(),
-        });
         let result: MemoryToolMetadata;
         try {
           result = await run(params, toolCallId, signal);
@@ -197,14 +184,11 @@ export function createPiManagedMemoryTools(
           result = failed(memoryUnavailable());
         }
         const isError = result.status === 'unavailable';
-        return respond(
-          { ...result, isError, output: JSON.stringify(result) },
-          {
-            toolName: name,
-            status: result.status,
-            referenceCount: result.references.length,
-          },
-        );
+        return toolResponse({
+          ...result,
+          isError,
+          output: JSON.stringify(result),
+        });
       },
     });
   const invalid = () => failed(memoryUnavailable('MEMORY.INVALID'));

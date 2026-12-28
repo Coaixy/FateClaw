@@ -29,13 +29,9 @@ describe('mergeStreamingMessageUpdates', () => {
 function createMessage(id: string, content: string): Message {
   return {
     id,
-    account_id: 'account-1',
-    sender: 'assistant',
-    sender_name: 'AI',
     content,
     timestamp: '2026-07-16T00:00:00.000Z',
-    is_from_me: true,
-    is_bot_message: true,
+    role: 'assistant' as const,
     metadata: { kind: 'streaming' },
   };
 }

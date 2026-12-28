@@ -7,13 +7,9 @@ import {
 
 const base: Message = {
   id: 'reply',
-  account_id: 'web:synthetic-user',
-  sender: 'assistant',
-  sender_name: 'AI',
   content: 'Synthetic response',
   timestamp: '2026-10-17T00:00:00.000Z',
-  is_from_me: true,
-  is_bot_message: true,
+  role: 'assistant' as const,
 };
 
 describe('chat run outcome', () => {
@@ -30,7 +26,7 @@ describe('chat run outcome', () => {
     expect(getChatTurnOutcome([final], 'request-1')).toBe('completed');
     expect(
       getChatTurnOutcome(
-        [final, { ...base, id: 'next-user', is_bot_message: false }],
+        [final, { ...base, id: 'next-user', role: 'user' as const }],
         'request-1',
       ),
     ).toBeNull();

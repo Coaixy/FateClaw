@@ -12,8 +12,8 @@ import {
   hasFinalAssistantAfterLatestUser,
   isStreamingAssistantMessage,
   isToolTraceMessage,
-} from '../../../../features/chat/utils/display';
-import { sanitizeToolPath } from '../../../../features/chat/utils/tool-path';
+} from '@fateclaw/chat-ui/features/chat/utils/display';
+import { sanitizeToolPath } from '@fateclaw/chat-ui/features/chat/utils/tool-path';
 
 describe('chat display message state helpers', () => {
   it('stops showing a previous tool stage when a follow-up starts', () => {
@@ -247,13 +247,9 @@ function createMessage({
 }): Message {
   return {
     id,
-    account_id: 'account-1',
-    sender: isBot ? 'assistant' : 'user',
-    sender_name: '',
     content,
     timestamp: '2026-05-28T00:00:00.000Z',
-    is_from_me: isBot,
-    is_bot_message: isBot,
+    role: isBot ? 'assistant' : 'user',
     metadata,
   };
 }

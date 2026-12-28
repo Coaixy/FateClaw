@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 import { WalletTransactionsPanel } from '@/components/settings/wallet/wallet-transactions-panel';
 import type { WalletTransaction } from '@/features/billing/api';
 
@@ -11,7 +11,6 @@ it('links only the matching active reply and keeps the request ID for archived i
     kind: 'overage_charge',
     request_id: 'req-1',
     amount_coins: -1,
-    reserved_delta_coins: 0,
     balance_source: 'purchased',
     balance_grant_id: null,
     note: '模型 Token 扣费',

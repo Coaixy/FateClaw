@@ -4,11 +4,6 @@ import type {
   DeepSeekCostEstimate,
 } from '@fateclaw/contracts/model-settings';
 import type { Pool, Client, PoolClient } from 'pg';
-import {
-  legacyEstimateBasis,
-  publicEstimateProjection,
-} from './deepseek-estimate-sql.js';
-
 type Database = Pool | PoolClient | Client;
 const firstDay = `(date_trunc('day',now() AT TIME ZONE 'Asia/Shanghai') - ($1::int-1)*interval '1 day')`;
 const costBreakdown = `bounds AS (
@@ -49,26 +44,22 @@ FROM totals WHERE time IS NULL AND hour IS NULL AND model IS NULL AND purpose IS
 export async function estimatedCost(
   db: Database,
   days = 30,
-  legacy = false,
 ): Promise<DeepSeekCostBoard> {
-  const prefix = await estimateBasis(db, days, legacy);
+  checkDays(days);
   const {
     rows: [result],
-  } = await db.query<Omit<DeepSeekCostBoard, 'days'>>(
-    (prefix ? prefix + ', ' : 'WITH ') + costBreakdown,
-    [days],
-  );
+  } = await db.query<Omit<DeepSeekCostBoard, 'days'>>('WITH ' + costBreakdown, [
+    days,
+  ]);
   return { ...result, days };
 }
 const aggregate = `SELECT tier, factor AS multiplier, purpose,
     count(*)::int AS calls,count(estimate_cny)::int AS covered,
     count(*) FILTER(WHERE usage_known AND estimate_cny IS NOT NULL)::int AS known,
     count(*) FILTER(WHERE NOT usage_known AND estimate_cny IS NOT NULL)::int AS approximated,
-    count(*) FILTER(WHERE method IN ('median','question') AND estimate_cny IS NOT NULL)::int AS historical,
     count(*) FILTER(WHERE output_total IS NULL AND estimate_cny IS NOT NULL)::int AS input_only,
     count(*) FILTER(WHERE input_total>0 AND cached IS NULL AND estimate_cny IS NOT NULL)::int AS cache_missing,
     count(*) FILTER(WHERE NOT direct_deepseek AND estimate_cny IS NOT NULL)::int AS indirect,
-    count(*) FILTER(WHERE model_inferred AND estimate_cny IS NOT NULL)::int AS inferred,
     sum(input_total) FILTER(WHERE estimate_cny IS NOT NULL)::float8 AS inputs,
     sum(cached) FILTER(WHERE estimate_cny IS NOT NULL)::float8 AS hits,
     sum(output_total) FILTER(WHERE estimate_cny IS NOT NULL)::float8 AS outputs,
@@ -90,8 +81,6 @@ export function combineEstimates(
       | 'approximated'
       | 'cache_missing'
       | 'indirect'
-      | 'inferred'
-      | 'historical'
       | 'input_only',
   ) => rows.reduce((s, x) => s + x[key], 0);
   const amount = (key: 'amount' | 'recorded' | 'fallback') => {
@@ -112,33 +101,18 @@ export function combineEstimates(
     inputOnly: count('input_only'),
     cacheMissing: count('cache_missing'),
     indirect: count('indirect'),
-    inferred: count('inferred'),
-    historical: count('historical'),
     total: amount('amount'),
     recorded: amount('recorded'),
     fallback: amount('fallback'),
     rows,
   };
 }
-async function estimateBasis(db: Database, days = 30, legacy = false) {
+function checkDays(days: number) {
   if (!Number.isSafeInteger(days) || days < 1 || days > 365)
     throw new RangeError('统计天数无效');
-  let prefix = '';
-  if (legacy) {
-    const {
-      rows: [schema],
-    } = await db.query(
-      "SELECT to_regclass('provider_cost_ledger') IS NOT NULL AS corrected",
-    );
-    prefix = `WITH ${schema.corrected ? '' : 'provider_cost_ledger AS (SELECT * FROM provider_usage),'}
-     estimate_basis AS (${legacyEstimateBasis}),provider_public_estimates AS (${publicEstimateProjection}) `;
-  }
-  return prefix;
 }
-export async function publicEstimates(db: Database, days = 30, legacy = false) {
-  const prefix = await estimateBasis(db, days, legacy);
-  const { rows } = await db.query<DeepSeekEstimateRow>(prefix + aggregate, [
-    days,
-  ]);
+export async function publicEstimates(db: Database, days = 30) {
+  checkDays(days);
+  const { rows } = await db.query<DeepSeekEstimateRow>(aggregate, [days]);
   return combineEstimates(rows, days);
 }

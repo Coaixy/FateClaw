@@ -1,6 +1,6 @@
 import type { SessionMessageListResponseDto } from '@fateclaw/contracts/chat';
 import type { Message } from '../api';
-import { areMessageValuesEqual } from './display';
+import { areMessageValuesEqual } from '@fateclaw/chat-ui/features/chat/utils/display';
 
 export const CHAT_MESSAGE_PAGE_SIZE = 50;
 const MAX_RECONCILIATION_PAGES = 20;
@@ -51,7 +51,7 @@ export function mergeStreamingTurnMessages(
   for (const board of persisted.slice(persistedUserIndex + 1)) {
     const meta = board.metadata;
     if (
-      !board.is_bot_message ||
+      board.role !== 'assistant' ||
       meta?.kind !== 'board_result' ||
       (request && meta.request_id !== request) ||
       tail.some((m) => m.id === board.id)
@@ -75,7 +75,7 @@ export function mergeStreamingTurnMessages(
 
 function findLastUserMessageIndex(messages: Message[]): number {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (!messages[index].is_bot_message) return index;
+    if (messages[index].role !== 'assistant') return index;
   }
   return -1;
 }

@@ -1,6 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { getPlatformModelRuntimeSettings } from '#infrastructure/repositories/config-repository';
 import { logger } from '#infrastructure/logger';
 
 let readyAt: number | undefined;
@@ -26,10 +25,6 @@ export async function superviseExecutor() {
       }, 2000);
   }
   async function spawn() {
-    const settings = await getPlatformModelRuntimeSettings();
-    const nodes = settings.nodes.filter(
-      ({ model }) => model.api_key_secret_key === 'runtime:' + model.id,
-    );
     if (stopping) return;
     const child = fork(entry, [], {
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
@@ -62,7 +57,6 @@ export async function superviseExecutor() {
           resolve();
         }
       });
-      child.send({ nodes });
     });
   }
   await spawn();

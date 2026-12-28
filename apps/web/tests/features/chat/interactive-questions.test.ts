@@ -3,7 +3,7 @@ import {
   nativeChatQuestions,
   formatChatQuestions,
 } from '@fateclaw/contracts/chat';
-import { visibleQuestionHistory } from '@/features/chat/utils/display';
+import { visibleQuestionHistory } from '@fateclaw/chat-ui/features/chat/utils/display';
 import type { Message } from '@/features/chat/api';
 import {
   answerText,
@@ -28,13 +28,9 @@ const choices = [
 ];
 const reply: Message = {
   id: 'reply',
-  account_id: 'web:a',
-  sender: '',
-  sender_name: '',
   timestamp: '',
-  is_bot_message: true,
-  is_from_me: true,
-  content: formatChatQuestions(choices) + '\n\n📥 1.2k · 📤 60 Finished',
+  role: 'assistant' as const,
+  content: formatChatQuestions(choices),
   metadata: {
     kind: 'final',
     questions: choices,
@@ -71,7 +67,7 @@ describe('assistant clarification turns', () => {
   it('reconciles the displayed card against its bound metadata and keeps multiple answers', () => {
     expect(replySteps(reply)).toEqual(choices);
     expect(replySteps({ ...reply, content: '改写了题目？' })).toBeUndefined();
-    expect(replySteps({ ...reply, is_bot_message: false })).toBeUndefined();
+    expect(replySteps({ ...reply, role: 'user' as const })).toBeUndefined();
     const answers = [pick(1), pick(0, 1), write('中午')];
     expect(nextStep(choices, 0, answers[0])).toBe(true);
     expect(composeAnswer(choices, answers)).toBe(
@@ -135,7 +131,7 @@ describe('assistant clarification turns', () => {
   it('only collapses the linked form and never edits an unrelated message', () => {
     const user = {
       ...reply,
-      is_bot_message: false,
+      role: 'user' as const,
       metadata: { answer_to: 'q', question_path: [0, 2] },
     };
     const other = { ...reply, metadata: { kind: 'final' } };

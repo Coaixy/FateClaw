@@ -12,8 +12,8 @@ import { UserMenuDropdown } from '@/components/user-menu-dropdown';
 import { useBillingSnapshot } from '@/features/billing/hooks/use-billing-snapshot';
 import { STAGE_GUEST_CHAT } from '@/features/chat/login-handoff';
 import { buildLoginHref } from '@/lib/auth-redirect';
-import { useI18n } from '@/lib/i18n';
-import { formatCoins } from '@/lib/soft-currency';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import { formatCoins } from '@fateclaw/chat-ui/lib/soft-currency';
 
 function formatBalanceAmount(
   coins: number,

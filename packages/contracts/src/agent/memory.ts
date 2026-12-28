@@ -10,8 +10,6 @@ import {
   MAX_MEMORY_SOURCE_PAGE_CHARS,
 } from '../memory/index.js';
 
-export const MEMORY_RPC_TIMEOUT_MS = 10_000;
-
 export type MemoryOperation =
   | { mode: 'prepare'; query?: string; references: MemoryReference[] }
   | { mode: 'read'; references: MemoryReference[] }
@@ -40,11 +38,10 @@ export type MemoryOperation =
     }
   | { mode: 'forget'; id: string; revision?: number; toolCallId: string };
 
-export interface MemoryIpcRequest {
-  eventId?: string;
-  rpcId: string;
+export interface MemoryCommand {
   requestId: string;
   executionId: string;
+  epoch: number;
   operation: MemoryOperation;
 }
 
@@ -62,14 +59,6 @@ export type MemoryCaller = (
   operation: MemoryOperation,
   signal?: AbortSignal,
 ) => Promise<MemoryResult>;
-
-export function memoryRequestQueue(accountId: string): string {
-  return `ipc:${accountId}:memory`;
-}
-
-export function memoryResponseQueue(accountId: string, rpcId: string): string {
-  return `ipc:${accountId}:memory:reply:${rpcId}`;
-}
 
 const ISO_INSTANT =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -155,22 +144,12 @@ function isReferenceList(item: unknown) {
   );
 }
 
-export function isMemoryIpcRequest(value: unknown): value is MemoryIpcRequest {
+export function isMemoryCommand(value: unknown): value is MemoryCommand {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const request = value as Record<string, unknown>;
   if (
-    !hasOnlyKeys(request, [
-      'rpcId',
-      'requestId',
-      'executionId',
-      'operation',
-      'eventId',
-    ]) ||
-    !optional(request, 'eventId', isIdentifier) ||
-    typeof request.rpcId !== 'string' ||
-    !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
-      request.rpcId,
-    ) ||
+    !hasOnlyKeys(request, ['requestId', 'executionId', 'epoch', 'operation']) ||
+    !isInteger(request.epoch) ||
     !isIdentifier(request.requestId) ||
     !isIdentifier(request.executionId) ||
     !request.operation ||

@@ -48,8 +48,8 @@ import {
   useSessionDay,
   type SessionDateFilter,
 } from '@/features/chat/hooks/use-session-day';
-import { useI18n } from '@/lib/i18n';
-import { useToast } from '@/lib/use-toast';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import { useToast } from '@fateclaw/chat-ui/lib/use-toast';
 
 const HISTORY_PAGE_SIZE = 20;
 
@@ -376,7 +376,7 @@ function HistoryContent() {
             aria-pressed={boards}
             onClick={() => setBoards(true)}
           >
-            盘面
+            {t('letfate.library')}
           </Button>
         </div>
       )}
@@ -562,8 +562,7 @@ function HistoryContent() {
                             </p>
                             {(isArchived ||
                               session.temporary ||
-                              session.share_active ||
-                              session.share_token) && (
+                              session.share_active) && (
                               <div className="ui-muted flex flex-wrap items-center gap-x-3 gap-y-0.5">
                                 {isArchived && (
                                   <span>
@@ -581,7 +580,7 @@ function HistoryContent() {
                                     {t('letfate.temporary')}
                                   </span>
                                 )}
-                                {session.share_active || session.share_token ? (
+                                {session.share_active ? (
                                   <span className="inline-flex items-center gap-1 text-primary">
                                     <Share2 size={10} aria-hidden="true" />
                                     {t('sidebar.shared')}
@@ -615,15 +614,17 @@ function HistoryContent() {
                           >
                             {(close) => (
                               <>
-                                <ActionRow
-                                  icon={<Share2 size={16} />}
-                                  onClick={() => {
-                                    close();
-                                    shareSession(session.id);
-                                  }}
-                                >
-                                  {t('sharePoster.title')}
-                                </ActionRow>
+                                {!session.temporary && (
+                                  <ActionRow
+                                    icon={<Share2 size={16} />}
+                                    onClick={() => {
+                                      close();
+                                      shareSession(session.id);
+                                    }}
+                                  >
+                                    {t('sharePoster.title')}
+                                  </ActionRow>
+                                )}
                                 <ActionRow
                                   icon={<Pencil size={16} />}
                                   onClick={() => {

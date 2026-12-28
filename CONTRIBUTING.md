@@ -1,13 +1,13 @@
 # Contributing to FateClaw
 
-Start with [local setup](README.md#快速开始). Use a dedicated development database. The API applies migrations on startup.
+Start with [local setup](README.md#快速开始). Use a dedicated, empty PostgreSQL database. The API initializes the v2 schema on its first startup.
 
 ## Choosing a change
 
 - For a chart or tool change, include a reproducible example with synthetic inputs, the expected chart facts and the affected UI or protocol.
 - For conversation changes, check the [turn lifecycle](README.md#共享执行器), including interruption, retry and delivery. Keep the [shared contracts](packages/contracts/src/) aligned with both sites.
-- For schema changes, add a migration and register it in the [manifest](apps/api/src/infrastructure/migrations/manifest.ts). Keep published migrations and baselines unchanged. See [database initialization](README.md#数据库).
-- Maintain the technical reference in [README.md](README.md#目录). Verify instructions against the running app and run `node scripts/check-markdown-links.mjs`. The [schema audit](scripts/v2-audit.mjs) reads the table names between the `v2-audit:tables` markers in the [data dictionary](README.md#数据字典).
+- For schema changes, review the [v2 definitions](apps/api/src/infrastructure/schema/0001/), [initialization checks](apps/api/src/infrastructure/schema/bootstrap.ts) and [data dictionary](docs/letfate/schema.md). Test on a fresh disposable database. A changed baseline cannot open a database initialized from a different checksum.
+- Maintain the technical reference in [README.md](README.md#目录). Verify instructions against the running app and run `node scripts/check-markdown-links.mjs`. The [local audit](scripts/v2-audit.mjs) verifies schema identity, ownership, delivery and billing consistency.
 
 ## Verification
 

@@ -16,15 +16,7 @@ export class MemoryError extends Error {
 }
 
 export interface MemoryScopeRow {
-  id: string;
   owner_user_id: string;
-  parent_scope_id: string | null;
-  actor_key: string;
-  audience_key: string;
-  bound_subject_id?: string | null;
-  share_subject_memory?: boolean;
-  binding_revision?: number;
-  display_name?: string | null;
   epoch: number;
   revision: number;
   learning_enabled: boolean;
@@ -36,13 +28,10 @@ export interface MemoryScopeRow {
 export interface MemorySourceRow {
   id: string;
   owner_user_id: string;
-  scope_id: string;
   subject_id: string;
-  memory_space_id?: string | null;
   source_kind: 'message' | 'profile' | 'manual';
   source_role: 'user' | 'assistant' | 'profile' | 'manual';
   source_ref: string;
-  account_id: string | null;
   message_id: string | null;
   session_id: string | null;
   revision: number;
@@ -60,7 +49,6 @@ export interface MemoryItemRow {
   id: string;
   family_id: string;
   owner_user_id: string;
-  scope_id: string;
   subject_id: string;
   kind: MemoryKind;
   assertion_type: 'stated' | 'experience' | 'plan' | 'inferred';
@@ -84,7 +72,6 @@ export interface MemoryItemRow {
 export interface MemoryJobRow {
   id: string;
   owner_user_id: string;
-  scope_id: string;
   subject_id: string | null;
   source_id: string | null;
   source_revision: number | null;
@@ -126,11 +113,11 @@ export function memoryContentHash(
 }
 
 export function memorySourceId(
-  scopeId: string,
+  ownerUserId: string,
   sourceRef: string,
   hash: string,
 ): string {
-  return memoryHash(`${scopeId}\0${sourceRef}\0${hash}`);
+  return memoryHash(`${ownerUserId}\0${sourceRef}\0${hash}`);
 }
 
 export function isoDate(value: Date | string): string {

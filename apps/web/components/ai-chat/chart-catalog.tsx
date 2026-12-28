@@ -1,8 +1,8 @@
 'use client';
 
 import { ActionRow, ChartGlyph } from '@fateclaw/chat-ui/ui';
-import { Layers, RefreshCw } from 'lucide-react';
-import { useI18n } from '@/lib/i18n';
+import { Layers, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import type { PaipanCatalogItem } from '@/features/paipan/api';
 
 const order = [
@@ -33,12 +33,14 @@ export function ChartCatalog({
   onChoose,
   onPaste,
   onBoards,
+  onTurnOptions,
   onReload,
 }: {
   catalog: PaipanCatalogItem[];
   onChoose: (item: PaipanCatalogItem) => void;
   onPaste?: () => void;
   onBoards?: () => void;
+  onTurnOptions?: () => void;
   onReload?: () => void;
 }) {
   const { t } = useI18n();
@@ -70,14 +72,27 @@ export function ChartCatalog({
           {t('letfate.paste')}
         </ActionRow>
       )}
-      {onBoards && (
-        <ActionRow
-          className="lf-existing"
-          icon={<Layers size={20} strokeWidth={1.65} />}
-          onClick={onBoards}
-        >
-          {t('letfate.choose')}
-        </ActionRow>
+      {(onBoards || onTurnOptions) && (
+        <div className="lf-catalog-actions">
+          {onBoards && (
+            <ActionRow
+              className="lf-existing"
+              icon={<Layers size={20} strokeWidth={1.65} />}
+              onClick={onBoards}
+            >
+              {t('letfate.library')}
+            </ActionRow>
+          )}
+          {onTurnOptions && (
+            <ActionRow
+              className="lf-existing"
+              icon={<SlidersHorizontal size={19} />}
+              onClick={onTurnOptions}
+            >
+              {t('letfate.turnOptions')}
+            </ActionRow>
+          )}
+        </div>
       )}
     </div>
   );

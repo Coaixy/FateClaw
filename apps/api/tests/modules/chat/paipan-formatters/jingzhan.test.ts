@@ -57,7 +57,7 @@ describe('经占取辞与实际爻位', () => {
     const pan = await manual('898888');
     const output = formatJingzhanPaipan(pan);
     const cast = readHexagram({
-      sourceMessageId: 'one',
+      versionId: 'one',
       source: 'official_paipan',
       skill: 'jingzhan-paipan',
       artifactData: pan,

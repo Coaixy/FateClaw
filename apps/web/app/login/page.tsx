@@ -7,7 +7,7 @@ import { LanguageSwitcher } from '@/components/language-switcher';
 import { authApi, CaptchaChallenge } from '@/features/auth/api';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { guestPreviewExpiresAt } from '@/features/chat/login-handoff';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { readLoginRedirect } from '@/lib/auth-redirect';
 import { isValidMainlandChinaPhone, normalizePhoneNumber } from '@/lib/phone';
 import { ArrowLeft, Loader2, RefreshCw, Eye, EyeOff } from 'lucide-react';

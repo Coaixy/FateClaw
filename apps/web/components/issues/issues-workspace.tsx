@@ -31,7 +31,7 @@ import { AppShell } from '@/components/app-shell';
 import { useAuth } from '@/features/auth/hooks/use-auth';
 import { issuesApi } from '@/features/issues/api';
 import { buildLoginHref } from '@/lib/auth-redirect';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { IssueStateBadge } from './issue-presenters';
 
 export function IssuesWorkspace() {

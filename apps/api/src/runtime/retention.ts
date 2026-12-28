@@ -1,6 +1,5 @@
 import { getDbPool } from '#infrastructure/db-pool';
 import { TRACE_RETENTION_DAYS } from '#infrastructure/config';
-import { purgeExpiredTraceEvents } from '#infrastructure/db';
 import { logger } from '#infrastructure/logger';
 
 const RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -10,20 +9,12 @@ let retentionTimer: NodeJS.Timeout | null = null;
 async function runRetentionOnce(): Promise<void> {
   try {
     await getDbPool().query('DELETE FROM chat_shares WHERE expires_at<=NOW()');
-    const purgedRows = await purgeExpiredTraceEvents(TRACE_RETENTION_DAYS);
-    if (purgedRows > 0) {
-      logger.info(
-        { purgedRows, retentionDays: TRACE_RETENTION_DAYS },
-        '已清理过期 trace_events',
-      );
-    } else {
-      logger.debug(
-        { retentionDays: TRACE_RETENTION_DAYS },
-        'trace_events 清理任务无需处理的行',
-      );
-    }
+    await getDbPool().query(
+      `DELETE FROM turn_steps s USING turns t WHERE t.request_id=s.request_id AND t.state='completed' AND s.created_at<now()-make_interval(days=>$1)`,
+      [TRACE_RETENTION_DAYS],
+    );
   } catch (err) {
-    logger.warn({ err }, 'trace_events 清理任务出错');
+    logger.warn({ err }, '清理过期分享和执行步骤失败');
   }
 }
 

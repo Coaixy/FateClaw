@@ -1,6 +1,6 @@
 import type {
-  AdminCustomSkillDto,
-  AdminCustomSkillSummaryDto,
+  SiteSkillDto,
+  SiteSkillSummaryDto,
 } from '@fateclaw/contracts/skills';
 import { getDbPool } from '#infrastructure/db-pool';
 
@@ -29,15 +29,13 @@ export interface AdminGlobalStats {
   paid_recharge_users: number;
   total_recharge_coins: number;
   today_recharge_coins: number;
-  held_billing_reservations: number;
-  pending_billing_reservations: number;
+  active_holds: number;
+  pending_charges: number;
   total_purchased_coins: number;
   total_bonus_coins: number;
   total_reserved_coins: number;
   total_available_coins: number;
   negative_balance_users: number;
-  total_accounts: number;
-  enabled_accounts: number;
   total_messages: number;
   total_input_tokens: number;
   total_output_tokens: number;
@@ -78,13 +76,10 @@ export interface AdminRechargePeriodStats {
 
 export interface AdminMessageRow {
   id: string;
-  account_id: string;
-  sender: string;
-  sender_name: string;
+  user_id: string;
+  role: 'user' | 'assistant';
   content: string;
   timestamp: string;
-  is_from_me: boolean;
-  is_bot_message: boolean;
   session_id: string | null;
   session_title: string | null;
   deleted_at: string | null;
@@ -92,7 +87,6 @@ export interface AdminMessageRow {
 }
 
 export async function getMessagesForAdmin(opts: {
-  accountId?: string;
   userId?: string;
   sessionId?: string;
   limit?: number;
@@ -105,17 +99,9 @@ export async function getMessagesForAdmin(opts: {
   const params: unknown[] = [];
   let paramIdx = 1;
 
-  if (opts.accountId) {
-    whereClause += ` AND m.account_id = $${paramIdx++}`;
-    params.push(opts.accountId);
-  } else if (opts.userId) {
-    whereClause += ` AND (
-      m.user_id = $${paramIdx}
-      OR m.account_id IN (SELECT id FROM accounts WHERE owner_id = $${paramIdx})
-      OR m.account_id = 'web:' || $${paramIdx}
-    )`;
+  if (opts.userId) {
+    whereClause += ` AND m.user_id=$${paramIdx++}`;
     params.push(opts.userId);
-    paramIdx++;
   }
   if (opts.sessionId) {
     whereClause += ` AND m.session_id = $${paramIdx++}`;
@@ -126,12 +112,12 @@ export async function getMessagesForAdmin(opts: {
   const { rows: countRows } = await pool.query(countQuery, params);
   const total = Number((countRows[0] as { cnt: string }).cnt);
 
-  const dataQuery = `SELECT m.id, m.account_id, m.sender, m.sender_name, m.content, m.timestamp, m.is_from_me, m.is_bot_message,
+  const dataQuery = `SELECT m.id,m.user_id,m.role,m.content,m.timestamp,
       m.session_id, s.title AS session_title, m.deleted_at, s.deleted_at AS session_deleted_at
     FROM messages m
     LEFT JOIN chat_sessions s ON s.id = m.session_id
     ${whereClause}
-    ORDER BY (m.deleted_at IS NOT NULL) ASC, m.timestamp DESC LIMIT $${paramIdx++} OFFSET $${paramIdx++}`;
+    ORDER BY (m.deleted_at IS NOT NULL) ASC, m.timestamp DESC LIMIT $${paramIdx++} OFFSET $${paramIdx}`;
   const { rows } = await pool.query(dataQuery, [...params, limit, offset]);
 
   return { messages: rows as AdminMessageRow[], total };
@@ -139,8 +125,6 @@ export async function getMessagesForAdmin(opts: {
 
 export interface AdminChatSessionRow {
   id: string;
-  account_id: string;
-  account_name: string;
   owner_user_id: string | null;
   owner_phone: string | null;
   title: string;
@@ -150,12 +134,9 @@ export interface AdminChatSessionRow {
   last_message_at: string | null;
   last_message_preview: string | null;
   deleted_at: string | null;
-  pi_session_archived_at: string | null;
-  pi_session_archive_reason: string | null;
 }
 
 export async function getChatSessionsForAdmin(opts: {
-  accountId?: string;
   userId?: string;
   limit?: number;
   offset?: number;
@@ -167,17 +148,12 @@ export async function getChatSessionsForAdmin(opts: {
   const params: unknown[] = [];
   let paramIdx = 1;
 
-  if (opts.accountId) {
-    whereClause += ` AND s.account_id = $${paramIdx++}`;
-    params.push(opts.accountId);
-  } else if (opts.userId) {
-    whereClause += ` AND COALESCE(s.user_id, a.owner_id) = $${paramIdx++}`;
+  if (opts.userId) {
+    whereClause += ` AND s.user_id=$${paramIdx++}`;
     params.push(opts.userId);
   }
-
   const countQuery = `SELECT COUNT(*) AS cnt
     FROM chat_sessions s
-    LEFT JOIN accounts a ON a.id = s.account_id
     ${whereClause}`;
   const { rows: countRows } = await pool.query(countQuery, params);
   const total = Number((countRows[0] as { cnt: string }).cnt);
@@ -185,29 +161,23 @@ export async function getChatSessionsForAdmin(opts: {
   const dataQuery = `WITH page_sessions AS (
       SELECT s.id
       FROM chat_sessions s
-      LEFT JOIN accounts a ON a.id = s.account_id
       ${whereClause}
       ORDER BY (s.deleted_at IS NOT NULL) ASC, s.updated_at DESC
-      LIMIT $${paramIdx++} OFFSET $${paramIdx++}
+      LIMIT $${paramIdx++} OFFSET $${paramIdx}
     )
     SELECT s.id,
-      s.account_id,
-      COALESCE(a.name, CASE WHEN s.account_id LIKE 'web:%' THEN '站内 AI Chat' ELSE s.account_id END) AS account_name,
-      COALESCE(s.user_id, a.owner_id) AS owner_user_id,
+      s.user_id AS owner_user_id,
       u.phone AS owner_phone,
       s.title,
       s.created_at,
       s.updated_at,
       s.deleted_at,
-      s.pi_session_archived_at,
-      s.pi_session_archive_reason,
       COALESCE(mc.message_count, 0)::int AS message_count,
       lm.last_message_at,
       lm.last_message_preview
     FROM page_sessions page
     JOIN chat_sessions s ON s.id = page.id
-    LEFT JOIN accounts a ON a.id = s.account_id
-    LEFT JOIN users u ON u.id = COALESCE(s.user_id, a.owner_id)
+    LEFT JOIN users u ON u.id = s.user_id
     LEFT JOIN LATERAL (
       SELECT COUNT(*) AS message_count
       FROM messages m
@@ -229,56 +199,25 @@ export async function getChatSessionsForAdmin(opts: {
   return { sessions: rows as AdminChatSessionRow[], total };
 }
 
-export type AdminCustomSkillRow = AdminCustomSkillDto;
-
-const ADMIN_SKILL_COLUMNS = `
-  release.revision_id AS released_revision_id,trash.trashed_at,
-  CASE WHEN s.user_id IS NULL THEN s.audit_metadata->>'import_scope' END AS import_scope,
-  s.id, s.user_id, u.phone, s.skill_name, s.description,
-  LEFT(COALESCE(NULLIF(routing.scope, ''), release.description, s.description, ''), 350) AS catalogue_description,
-  CASE WHEN r.id IS NULL THEN s.bundle_uri ELSE 'db://skill-content-revisions/' || r.id END AS bundle_uri,
-  COALESCE(r.checksum, s.checksum) AS checksum, s.install_status,
-  COALESCE(r.content_length, 0) AS content_length,
-  s.visibility, s.share_token, s.enabled, s.created_at, s.updated_at,
-  jsonb_build_object(
-    'state', CASE WHEN r.id IS NOT NULL THEN 'stored'
-      WHEN i.status IN ('missing', 'mismatched', 'invalid') THEN i.status ELSE 'pending' END,
-    'current_revision_id', r.id,
-    'revision_created_at', r.created_at,
-    'format_version', r.format_version,
-    'revision_count', (SELECT COUNT(*)::int FROM skill_content_revisions history WHERE history.skill_id = s.id),
-    'file_count', COALESCE(jsonb_array_length(r.files), 0),
-    'import_status', i.status,
-    'import_error_code', i.error_code,
-    'import_checked_at', i.checked_at
-  ) AS storage`;
-
-const ADMIN_SKILL_FROM = `FROM user_custom_skills s
-  LEFT JOIN platform_skill_releases release ON release.skill_id=s.id
-  LEFT JOIN skill_routing routing ON routing.skill_id=s.id
-  LEFT JOIN platform_skill_trash trash ON trash.skill_id=s.id
-  LEFT JOIN users u ON u.id = s.user_id
-  LEFT JOIN skill_content_revisions r ON r.skill_id = s.id AND r.id = s.current_revision_id
-  LEFT JOIN skill_content_imports i ON i.skill_id = s.id`;
-
-export async function getCustomSkillsForAdmin(opts: {
-  userId?: string;
-  trashed?: boolean;
-}): Promise<AdminCustomSkillSummaryDto[]> {
-  const { rows } = await pool.query(
-    `SELECT ${ADMIN_SKILL_COLUMNS}
-     ${ADMIN_SKILL_FROM}
-     WHERE s.deleted_at IS NULL ${opts.userId ? 'AND s.user_id = $1' : ''}
-       AND trash.skill_id IS ${opts.trashed ? 'NOT NULL' : 'NULL'}
-     ORDER BY trash.trashed_at DESC, s.created_at DESC, s.id`,
-    opts.userId ? [opts.userId] : [],
-  );
-  return rows as AdminCustomSkillSummaryDto[];
+const ADMIN_SKILL_COLUMNS = `s.released_revision_id,s.trashed_at,s.id,r.skill_name,r.description,
+ LEFT(coalesce(nullif(s.scope,''),published.description,r.description),350) AS catalogue_description,
+ r.checksum,r.content_length,r.id AS current_revision_id,r.created_at AS revision_created_at,r.format_version,
+ (SELECT count(*)::int FROM skill_revisions h WHERE h.skill_id=s.id) AS revision_count,
+ jsonb_array_length(r.files) AS file_count,s.created_at,s.updated_at`;
+const ADMIN_SKILL_FROM = `FROM site_skills s JOIN skill_revisions r ON r.skill_id=s.id AND r.id=s.current_revision_id
+ LEFT JOIN skill_revisions published ON published.id=s.released_revision_id`;
+export async function listSiteSkills(
+  opts: { trashed?: boolean } = {},
+): Promise<SiteSkillSummaryDto[]> {
+  const { rows } =
+    await pool.query(`SELECT ${ADMIN_SKILL_COLUMNS} ${ADMIN_SKILL_FROM}
+  WHERE s.trashed_at IS ${opts.trashed ? 'NOT NULL' : 'NULL'} ORDER BY s.trashed_at DESC,s.updated_at DESC,s.id`);
+  return rows;
 }
 
-export async function getCustomSkillForAdmin(
+export async function getSiteSkill(
   id: string,
-): Promise<AdminCustomSkillRow | undefined> {
+): Promise<SiteSkillDto | undefined> {
   const { rows } = await pool.query(
     `SELECT ${ADMIN_SKILL_COLUMNS}, COALESCE(r.files, '[]'::jsonb) AS files,
        COALESCE((
@@ -286,15 +225,15 @@ export async function getCustomSkillForAdmin(
          FROM (
            SELECT history.id, history.created_at, history.format_version, history.checksum,
              jsonb_array_length(history.files) AS file_count, history.content_length
-           FROM skill_content_revisions history WHERE history.skill_id = s.id
+           FROM skill_revisions history WHERE history.skill_id = s.id
            ORDER BY history.created_at DESC, history.id DESC LIMIT 20
          ) history_row
        ), '[]'::jsonb) AS revisions
      ${ADMIN_SKILL_FROM}
-     WHERE s.id = $1 AND s.deleted_at IS NULL AND trash.skill_id IS NULL`,
+     WHERE s.id = $1 AND s.trashed_at IS NULL`,
     [id],
   );
-  return rows[0] as AdminCustomSkillRow | undefined;
+  return rows[0] as SiteSkillDto | undefined;
 }
 
 function dateOnlyFromOffset(baseDate: Date, offsetDays: number): string {
@@ -430,21 +369,16 @@ export async function getAdminGlobalStats(
 
   const [
     userCount,
-    accountStats,
     totalUsage,
     todayUsage,
     recentSignups,
     rechargeStats,
     balanceStats,
-    billingReservationStats,
+    chargeStats,
     usageSeries,
     recentActivity,
   ] = await Promise.all([
     pool.query('SELECT COUNT(*) as cnt FROM users'),
-    pool.query(
-      `SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE enabled = true) as enabled
-       FROM accounts`,
-    ),
     pool.query(
       `SELECT COALESCE(SUM(msg_count), 0) as msgs, COALESCE(SUM(input_tokens), 0) as inp, COALESCE(SUM(output_tokens), 0) as outp, COALESCE(SUM(total_tokens), 0) as total FROM daily_usage`,
     ),
@@ -461,7 +395,7 @@ export async function getAdminGlobalStats(
          COUNT(*) FILTER (WHERE status = 'paid')::int AS paid_orders,
          COUNT(*) FILTER (WHERE status = 'pending')::int AS pending_orders,
          COUNT(*) FILTER (WHERE status = 'failed')::int AS failed_orders,
-         COUNT(DISTINCT user_id) FILTER (WHERE status = 'paid')::int AS paid_users,
+         COUNT(DISTINCT wallet_id) FILTER (WHERE status = 'paid')::int AS paid_users,
          COALESCE(SUM(amount_coins) FILTER (WHERE status = 'paid'), 0)::float8
            AS total_coins,
          COALESCE(SUM(amount_coins) FILTER (
@@ -474,7 +408,7 @@ export async function getAdminGlobalStats(
              AND ($2::date IS NULL OR paid_at >= $2::date)
              AND ($3::date IS NULL OR paid_at < $3::date)
          )::int AS period_paid_orders,
-         COUNT(DISTINCT user_id) FILTER (
+         COUNT(DISTINCT wallet_id) FILTER (
            WHERE status = 'paid'
              AND ($2::date IS NULL OR paid_at >= $2::date)
              AND ($3::date IS NULL OR paid_at < $3::date)
@@ -496,13 +430,13 @@ export async function getAdminGlobalStats(
          COUNT(*) FILTER (
            WHERE purchased_coins + bonus_coins - reserved_coins < 0
          )::int AS negative_users
-       FROM users`,
+       FROM wallet_balances`,
     ),
     pool.query(
       `SELECT
-         COUNT(*) FILTER (WHERE hold_state = 'held')::int AS held,
+         COUNT(*) FILTER (WHERE held>0)::int AS held,
          COUNT(*) FILTER (WHERE charge_state = 'pending')::int AS pending
-       FROM billing_request_reservations`,
+       FROM turn_charges`,
     ),
     pool.query(
       `WITH days AS (
@@ -517,12 +451,11 @@ export async function getAdminGlobalStats(
     pool.query(
       `WITH recent AS (
          SELECT date_bin(interval '5 minutes',created_at,timestamptz 'epoch') AS bucket,
-                count(*)::int AS requests, count(distinct account_id)::int AS active_users,
+                count(*)::int AS requests, count(distinct user_id)::int AS active_users,
                 SUM(CASE WHEN jsonb_typeof(usage->'totalTokens')='number'
                          THEN (usage->>'totalTokens')::float8 ELSE 0 END) AS tokens
-         FROM conversation_logs
+         FROM turn_logs
          WHERE created_at >= now()-interval '2 hours' AND created_at < now()
-           AND account_id LIKE 'web:%'
          GROUP BY 1
        )
        SELECT greatest(t, now()-interval '2 hours') AS start,
@@ -537,7 +470,6 @@ export async function getAdminGlobalStats(
     ),
   ]);
 
-  const acc = accountStats.rows[0] as { total: string; enabled: string };
   const tu = totalUsage.rows[0] as {
     msgs: string;
     inp: string;
@@ -569,7 +501,7 @@ export async function getAdminGlobalStats(
     available: number;
     negative_users: number;
   };
-  const brs = billingReservationStats.rows[0] as {
+  const brs = chargeStats.rows[0] as {
     held: number;
     pending: number;
   };
@@ -585,8 +517,8 @@ export async function getAdminGlobalStats(
     paid_recharge_users: Number(rs.paid_users),
     total_recharge_coins: Number(rs.total_coins),
     today_recharge_coins: Number(rs.today_coins),
-    held_billing_reservations: Number(brs.held),
-    pending_billing_reservations: Number(brs.pending),
+    active_holds: Number(brs.held),
+    pending_charges: Number(brs.pending),
     total_purchased_coins: Number(bs.purchased),
     total_bonus_coins: Number(bs.bonus),
     total_reserved_coins: Number(bs.reserved),
@@ -601,8 +533,6 @@ export async function getAdminGlobalStats(
       paid_users: Number(rs.period_paid_users),
       total_recharge_coins: Number(rs.period_coins),
     },
-    total_accounts: Number(acc.total),
-    enabled_accounts: Number(acc.enabled),
     total_messages: Number(tu.msgs),
     total_input_tokens: Number(tu.inp),
     total_output_tokens: Number(tu.outp),

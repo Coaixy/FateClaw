@@ -8,13 +8,12 @@ import {
   type ChatQuestion,
 } from '@fateclaw/contracts/chat';
 import type { Message } from './api';
-import { splitFinalTurnMarker } from './utils/markers';
 export type Step = ChatQuestion;
 export type Answer = { choices: number[]; text: string; numbers?: string[] };
 
 export function replySteps(message?: Message): Step[] | undefined {
   if (
-    !message?.is_bot_message ||
+    message?.role !== 'assistant' ||
     message.metadata?.kind !== 'final' ||
     !message.metadata.question_id ||
     (message.metadata.question_state &&
@@ -24,11 +23,7 @@ export function replySteps(message?: Message): Step[] | undefined {
   )
     return;
   const steps = nativeChatQuestions(message.metadata.questions);
-  if (
-    steps &&
-    formatChatQuestions(steps) ===
-      splitFinalTurnMarker(message.content).body.trim()
-  )
+  if (steps && formatChatQuestions(steps) === message.content.trim())
     return steps;
 }
 

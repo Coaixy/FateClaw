@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { RefreshCw, Wallet } from 'lucide-react';
 
 import type { BillingStatus } from '@/features/billing/api';
-import { formatCoins } from '@/lib/soft-currency';
+import { formatCoins } from '@fateclaw/chat-ui/lib/soft-currency';
 
 export function UsagePanel({
   status,

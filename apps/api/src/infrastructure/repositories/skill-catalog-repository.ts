@@ -36,7 +36,6 @@ export async function seedOfficialSkills(skillNames: string[]): Promise<void> {
 }
 
 export async function getResolvedEnabledOfficialSkillNames(
-  _userId?: string,
   db: DbQueryable = getDbPool(),
 ): Promise<string[]> {
   const { rows } = await db.query(

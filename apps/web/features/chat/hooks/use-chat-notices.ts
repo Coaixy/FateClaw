@@ -6,8 +6,8 @@ import {
   useCallback,
   useRef,
 } from 'react';
-import type { ChatSession, Message } from '../api';
-import { isThinkingMessage } from '../utils/display';
+import type { Message } from '../api';
+import { isThinkingMessage } from '@fateclaw/chat-ui/features/chat/utils/display';
 import {
   AI_CHAT_RECONNECTING_MESSAGE,
   withoutReconnectNoticeMessages,
@@ -15,7 +15,6 @@ import {
 
 export function useChatNotices(
   activeSessionRef: RefObject<string>,
-  sessionsRef: RefObject<ChatSession[]>,
   setMessages: Dispatch<SetStateAction<Message[]>>,
 ) {
   const localMessageSequenceRef = useRef(0);
@@ -25,9 +24,6 @@ export function useChatNotices(
       content: string,
       appendOptions?: { removeMessageIds?: string[] },
     ) => {
-      const accountId =
-        sessionsRef.current.find((session) => session.id === sessionId)
-          ?.account_id ?? 'web';
       if (activeSessionRef.current !== sessionId) return;
       const messageId = `opt-error-${Date.now()}-${localMessageSequenceRef.current}`;
       localMessageSequenceRef.current += 1;
@@ -45,7 +41,7 @@ export function useChatNotices(
         const latestMessage = visibleMessages[visibleMessages.length - 1];
 
         if (
-          latestMessage?.is_bot_message &&
+          latestMessage?.role === 'assistant' &&
           latestMessage.metadata?.kind === 'error' &&
           latestMessage.content === content
         ) {
@@ -58,13 +54,9 @@ export function useChatNotices(
           ...visibleMessages,
           {
             id: messageId,
-            account_id: accountId,
-            sender: '',
-            sender_name: '',
             content,
             timestamp: new Date().toISOString(),
-            is_from_me: true,
-            is_bot_message: true,
+            role: 'assistant',
             metadata: {
               kind: 'error',
               turn_complete: true,
@@ -73,15 +65,12 @@ export function useChatNotices(
         ];
       });
     },
-    [sessionsRef, activeSessionRef, setMessages],
+    [activeSessionRef, setMessages],
   );
 
   const appendReconnectNoticeMessage = useCallback(
     (sessionId: string) => {
       if (activeSessionRef.current !== sessionId) return;
-      const accountId =
-        sessionsRef.current.find((session) => session.id === sessionId)
-          ?.account_id ?? 'web';
       const messageId = `opt-reconnect-${Date.now()}-${localMessageSequenceRef.current}`;
       localMessageSequenceRef.current += 1;
 
@@ -91,13 +80,9 @@ export function useChatNotices(
           ...visibleMessages,
           {
             id: messageId,
-            account_id: accountId,
-            sender: '',
-            sender_name: '',
             content: AI_CHAT_RECONNECTING_MESSAGE,
             timestamp: new Date().toISOString(),
-            is_from_me: true,
-            is_bot_message: true,
+            role: 'assistant',
             metadata: {
               kind: 'reconnecting',
             },
@@ -105,7 +90,7 @@ export function useChatNotices(
         ];
       });
     },
-    [sessionsRef, activeSessionRef, setMessages],
+    [activeSessionRef, setMessages],
   );
 
   return { appendAssistantErrorMessage, appendReconnectNoticeMessage };

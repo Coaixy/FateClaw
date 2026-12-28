@@ -3,7 +3,7 @@ import type {
   IssueDto,
   IssueEntryDto,
 } from '@fateclaw/contracts';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 type Translate = ReturnType<typeof useI18n>['t'];
 
 export function issueAuthorText(author: IssueAuthorDto, t: Translate) {

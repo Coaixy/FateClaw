@@ -10,10 +10,10 @@ import {
 } from 'react';
 import { ClipboardPaste } from 'lucide-react';
 
-import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { chartLabel } from './chart-catalog';
 import {
   Button,
+  BottomSheet,
   Input,
   TextArea,
   SheetActions,
@@ -24,8 +24,8 @@ import type {
   UnsentPastedBoard,
 } from '@/features/chat/pasted-board-input';
 import type { PaipanCatalogItem } from '@/features/paipan/api';
-import { useI18n } from '@/lib/i18n';
-import { useToast } from '@/lib/use-toast';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
+import { useToast } from '@fateclaw/chat-ui/lib/use-toast';
 
 interface PastedBoardSheetProps {
   open: boolean;

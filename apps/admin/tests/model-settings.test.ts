@@ -18,6 +18,7 @@ const node: NodeInput = {
 };
 const settings: AdminSystemConfigOverview = {
   revision: 7,
+  enabled: false,
   thinking_level: 'high',
   model: {
     id: 'a',
@@ -61,6 +62,7 @@ describe('model controls', () => {
   it('transmits the revision and excludes runtime health, locked fields and key placeholders', () => {
     const draft = toDraft(settings);
     expect(draft.revision).toBe(7);
+    expect(draft.enabled).toBe(false);
     expect(draft.nodes).toEqual([{ ...node, auth_mode: 'openai_api_key' }]);
   });
 });

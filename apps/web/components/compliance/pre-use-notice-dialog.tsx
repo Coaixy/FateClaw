@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { usePathname } from 'next/navigation';
-import { Button } from '@/components/ui/button';
+import { Button } from '@fateclaw/chat-ui/components/ui/button';
 
 const NOTICE_SNOOZE_KEY = 'fateclaw-pre-use-notice-snoozed-date';
 
@@ -27,7 +27,7 @@ const noticeSections = [
     title: '隐私与数据',
     items: [
       '自动记忆默认关闭。开启后，守义会整理和引用新对话中的偏好与近况。你可以随时关闭、修改或删除记忆。',
-      '为完成登录、会话、设备绑定、模型转发、故障排查与安全审计，本站可能保存必要的账号信息、会话记录、调用日志和设备状态。',
+      '为提供登录、排盘、对话和计费服务，本站会保存必要的账号信息、盘面、会话记录、调用日志和积分流水。',
       '你提交的对话内容、提示词、文件片段或上下文可能会被转发至所选模型服务商处理；请勿提交身份证号、银行卡号、病历、精确住址、未成年人隐私、商业秘密等敏感信息。',
       '本站不会主动售卖个人信息，也不会收集与功能无关的数据；必要日志仅用于服务运行、安全合规、问题定位与滥用防控。',
       '继续使用即表示你已阅读、理解并同意本《用前须知与隐私说明》，并对自己的输入内容和使用结果承担相应责任。',

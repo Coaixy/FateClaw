@@ -3,32 +3,6 @@ export const zhCNMemoryMessages = {
   navigation: '记忆',
   description:
     '在不同对话间记住有用的信息。你可以查看来源、纠正内容，或随时让守义遗忘。',
-  speakers: {
-    title: '说话人',
-    description:
-      '明确选择说话人的身份；同名联系人不会自动合并。绑定只影响未来资料，历史内容保留原始归属。',
-    loadFailed: '加载说话人失败',
-    empty: '暂无说话人',
-    web: '网页对话',
-    webFixed: '固定为本人',
-    wechat: '微信联系人',
-    viewMemories: '查看记忆',
-    editLabel: '管理说话人 {name}',
-    name: '友好名称',
-    identity: '关联身份',
-    unbound: '未绑定，保持联系人独立',
-    subjectUnavailable: '原关联主体已不可用',
-    share: '授权该发送人读取所选主体已有的长期记忆',
-    shareHint:
-      '默认不共享。更换主体后需要重新勾选；关闭后仅使用该说话人范围内的信息。',
-    saved: '说话人设置已保存，绑定只影响未来资料',
-    conflict:
-      '说话人设置已在其他位置修改，当前草稿已保留。请载入最新版本后重新编辑。',
-    scope: '说话人范围',
-    allScopes: '全部说话人',
-    backfillHint:
-      '说话人与会话范围同时生效，只处理同时符合条件的历史记录；绑定不会自动迁移旧资料。',
-  },
   settingsTitle: '记忆设置',
   sessions: {
     title: '会话学习',
@@ -182,32 +156,6 @@ export const zhTWMemoryMessages = {
   navigation: '記憶',
   description:
     '在不同對話間記住有用的資訊。你可以查看來源、修正內容，或隨時讓守義遺忘。',
-  speakers: {
-    title: '說話人',
-    description:
-      '明確選擇說話人的身分；同名聯絡人不會自動合併。綁定只影響未來資料，歷史內容保留原始歸屬。',
-    loadFailed: '載入說話人失敗',
-    empty: '暫無說話人',
-    web: '網頁對話',
-    webFixed: '固定為本人',
-    wechat: '微信聯絡人',
-    viewMemories: '查看記憶',
-    editLabel: '管理說話人 {name}',
-    name: '友好名稱',
-    identity: '關聯身分',
-    unbound: '未綁定，保持聯絡人獨立',
-    subjectUnavailable: '原關聯主體已不可用',
-    share: '授權該傳送者讀取所選主體已有的長期記憶',
-    shareHint:
-      '預設不共用。更換主體後需要重新勾選；關閉後僅使用該說話人範圍內的資訊。',
-    saved: '說話人設定已儲存，綁定只影響未來資料',
-    conflict:
-      '說話人設定已在其他位置修改，目前草稿已保留。請載入最新版本後重新編輯。',
-    scope: '說話人範圍',
-    allScopes: '全部說話人',
-    backfillHint:
-      '說話人與對話範圍同時生效，只處理同時符合條件的歷史記錄；綁定不會自動遷移舊資料。',
-  },
   settingsTitle: '記憶設定',
   sessions: {
     title: '對話學習',
@@ -360,33 +308,6 @@ export const enMemoryMessages = {
   navigation: 'Memory',
   description:
     'Keep useful information across conversations. Review sources, correct details, or ask LetFate to forget them at any time.',
-  speakers: {
-    title: 'Speakers',
-    description:
-      'Choose each speaker’s identity explicitly. Matching names never merge contacts. Bindings affect future information; historical records keep their original attribution.',
-    loadFailed: 'Failed to load speakers',
-    empty: 'No speakers yet',
-    web: 'Web conversations',
-    webFixed: 'Always you',
-    wechat: 'WeChat contact',
-    viewMemories: 'View memories',
-    editLabel: 'Manage speaker {name}',
-    name: 'Friendly name',
-    identity: 'Linked identity',
-    unbound: 'Unbound, keep this contact separate',
-    subjectUnavailable: 'The linked subject is unavailable',
-    share:
-      'Allow this sender to read the selected subject’s existing long-term memories',
-    shareHint:
-      'Off by default. Linking another subject requires fresh consent. When off, only this speaker’s own scope is used.',
-    saved: 'Speaker settings saved. Bindings affect future information only.',
-    conflict:
-      'These speaker settings changed elsewhere. Your draft is preserved. Load the latest version before editing again.',
-    scope: 'Speaker scope',
-    allScopes: 'All speakers',
-    backfillHint:
-      'Speaker and conversation filters apply together. Only matching historical records are processed; binding does not migrate existing records.',
-  },
   settingsTitle: 'Memory settings',
   sessions: {
     title: 'Learning by conversation',

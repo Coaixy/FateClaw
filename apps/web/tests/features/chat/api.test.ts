@@ -66,16 +66,6 @@ describe('conversation list snapshots', () => {
     ]);
     expect(requestJsonMock).toHaveBeenCalledTimes(3);
   });
-
-  it('loads historical sessions without any profile directory requests', async () => {
-    const sessions = [
-      { id: 'history', client_id: 'legacy', title: '原有会话' },
-    ];
-    requestJsonMock.mockResolvedValueOnce(sessions);
-    expect(await chatSessionsApi.list()).toEqual(sessions);
-    expect(requestJsonMock).toHaveBeenCalledTimes(1);
-    expect(requestJsonMock.mock.calls[0][0]).toContain('/api/chat-sessions');
-  });
 });
 
 describe('chatSessionsApi.send', () => {
@@ -103,7 +93,6 @@ describe('chatSessionsApi.send', () => {
       {
         method: 'POST',
         body: JSON.stringify({
-          content: '看看事业',
           input_kind: 'user_pasted_board',
           pasted_board: pastedBoard,
           submission_id: 'd8e3b89d-a005-45fc-80cb-52eb82e36420',
@@ -119,7 +108,7 @@ describe('chatSessionsApi.send', () => {
 
   it('serializes selected board send options without pasted board', async () => {
     await chatSessionsApi.send('s 1', '看这个盘', {
-      selectedBoardMessageId: 'board-1',
+      selectedVersionId: 'board-1',
     });
 
     expect(requestJsonMock).toHaveBeenCalledWith(
@@ -128,7 +117,7 @@ describe('chatSessionsApi.send', () => {
         method: 'POST',
         body: JSON.stringify({
           content: '看这个盘',
-          selected_board_message_id: 'board-1',
+          selected_version_id: 'board-1',
           submission_id: 'd8e3b89d-a005-45fc-80cb-52eb82e36420',
         }),
         exposeServerErrorMessage: true,
@@ -161,9 +150,10 @@ describe('chatSessionsApi.send', () => {
     );
   });
 
-  it('skips memory for ordinary and pasted messages in a temporary session', async () => {
-    await chatSessionsApi.send('session-temp-1', '问财运');
-    await chatSessionsApi.send('session-temp-1', '看看事业', {
+  it('passes a one-turn opt-out for ordinary and pasted messages', async () => {
+    await chatSessionsApi.send('session-x', '问财运', { skipMemory: true });
+    await chatSessionsApi.send('session-x', '看看事业', {
+      skipMemory: true,
       inputKind: 'user_pasted_board',
       pastedBoard,
     });
@@ -250,11 +240,11 @@ describe('sendChatSessionMessageWithOptions', () => {
     });
 
     await sendChatSessionMessageWithOptions(sender, 's 1', '看这个盘', {
-      selectedBoardMessageId: 'board-1',
+      selectedVersionId: 'board-1',
     });
 
     expect(sender).toHaveBeenCalledWith('s 1', '看这个盘', {
-      selectedBoardMessageId: 'board-1',
+      selectedVersionId: 'board-1',
     });
   });
 
@@ -414,7 +404,7 @@ it('stops after bounded receipt lookups and reuses the saved board and ID on exp
     await import('@/features/chat/utils/outbox');
   const fail = Object.assign(new Error('offline'), { status: 0 });
   const missing = Object.assign(new Error('missing'), { status: 404 });
-  const options = { selectedBoardMessageId: 'first' };
+  const options = { selectedVersionId: 'first' };
   const send = () =>
     chatSessionsApi.send('isolated', '看原盘', options, { userId: 'u' });
   requestJsonMock

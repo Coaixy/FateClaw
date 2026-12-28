@@ -35,36 +35,34 @@ let stopping = false;
 export async function runServiceStatusCheckOnce(): Promise<void> {
   if (active) return active;
   active = (async () => {
-    for (const poolKey of ['official'] as const) {
-      if (stopping) break;
-      const token = await claimServiceStatusCheck(poolKey);
-      if (!token) continue;
-      controller = new AbortController();
-      const budget = AbortSignal.timeout(180_000);
-      const signal = AbortSignal.any([controller.signal, budget]);
-      let sample: Pick<ServiceStatusSampleDto, 'status' | 'latency_ms'> = {
-        status: 'unknown',
-        latency_ms: null,
-      };
-      try {
-        if (!stopping) {
-          const nodes = await listServiceStatusNodes(poolKey);
-          const origins = nodes
-            .map(modelNetworkProbeOrigin)
-            .filter((origin) => origin !== null);
-          sample = await checkServiceNetwork(origins, signal);
-        }
-      } catch {
-        logger.warn(
-          'AI service status check failed; recording an unknown result',
-        );
+    if (stopping) return;
+    const token = await claimServiceStatusCheck();
+    if (!token) return;
+    controller = new AbortController();
+    const budget = AbortSignal.timeout(180_000);
+    const signal = AbortSignal.any([controller.signal, budget]);
+    let sample: Pick<ServiceStatusSampleDto, 'status' | 'latency_ms'> = {
+      status: 'unknown',
+      latency_ms: null,
+    };
+    try {
+      if (!stopping) {
+        const nodes = await listServiceStatusNodes();
+        const origins = nodes
+          .map(modelNetworkProbeOrigin)
+          .filter((origin) => origin !== null);
+        sample = await checkServiceNetwork(origins, signal);
       }
-      const result = {
-        ...sample,
-        checked_at: new Date().toISOString(),
-      };
-      await completeServiceStatusCheck(token, result, poolKey);
+    } catch {
+      logger.warn(
+        'AI service status check failed; recording an unknown result',
+      );
     }
+    const result = {
+      ...sample,
+      checked_at: new Date().toISOString(),
+    };
+    await completeServiceStatusCheck(token, result);
   })();
   try {
     await active;

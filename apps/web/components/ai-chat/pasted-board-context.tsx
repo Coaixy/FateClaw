@@ -2,25 +2,16 @@
 
 import { ChevronDown, ClipboardList } from 'lucide-react';
 import type { Message } from '@/features/chat/api';
-import { parseToolContext } from '@/features/chat/utils/tool-context';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 
 const prefix = 'user-pasted-board::';
 
 export function renderPastedBoardContext(message: Message) {
-  if (!message.tool_context?.includes(prefix)) return null;
-  const entry = parseToolContext(message.tool_context).find(
+  const entry = message.artifacts?.find(
     (item) => typeof item.skill === 'string' && item.skill.startsWith(prefix),
   );
   if (!entry) return null;
-  const data = entry.artifactData;
-  const content =
-    data &&
-    typeof data === 'object' &&
-    'content' in data &&
-    typeof data.content === 'string'
-      ? data.content
-      : entry.output;
+  const content = entry.output;
   if (typeof content !== 'string' || !content.trim()) return null;
   const category = entry.skill.slice(prefix.length).trim();
   return <PastedBoardDetails category={category} content={content} />;

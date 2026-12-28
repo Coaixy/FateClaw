@@ -1,24 +1,17 @@
 import type { User, BalanceGrantSource } from '#shared/types';
 import type pg from 'pg';
-import {
-  roundCoinsToCents,
-  assertSufficientSpendableCoins,
-} from '#shared/balance-coins';
+import { roundCoinsToCents } from '#shared/balance-coins';
 import { getDbPool } from '#infrastructure/db-pool';
 import { getUserByIdUsing } from './users-repository.js';
 
 export function toCoins(value: unknown): number {
-  const numeric = Number(value ?? 0);
-  return Number.isFinite(numeric) ? numeric : 0;
-}
-
-export function normalizeUserCoins(row: User): User {
-  return {
-    ...row,
-    purchased_coins: toCoins(row.purchased_coins),
-    bonus_coins: toCoins(row.bonus_coins),
-    reserved_coins: toCoins(row.reserved_coins),
-  };
+  if (
+    (typeof value !== 'number' && typeof value !== 'string') ||
+    (typeof value === 'string' && !value.trim()) ||
+    !Number.isFinite(Number(value))
+  )
+    throw new Error('账本金额无效');
+  return Number(value);
 }
 
 function normalizeWalletTransactionRow(
@@ -27,7 +20,6 @@ function normalizeWalletTransactionRow(
   return {
     ...row,
     amount_coins: toCoins(row.amount_coins),
-    reserved_delta_coins: toCoins(row.reserved_delta_coins),
   };
 }
 
@@ -57,7 +49,6 @@ export interface WalletTransactionRow {
   user_id: string;
   kind: string;
   amount_coins: number;
-  reserved_delta_coins: number;
   balance_source: 'purchased' | 'bonus' | 'mixed' | null;
   balance_grant_id: string | null;
   request_id: string | null;
@@ -83,11 +74,8 @@ function inferBalanceSourceFromKind(
     case 'manual_topup':
     case 'manual_adjustment':
       return 'purchased';
-    case 'gift_redeem':
-      return null;
     case 'overage_charge':
       return 'mixed';
-    case 'reservation_release':
     default:
       return null;
   }
@@ -99,7 +87,6 @@ export async function insertWalletTransaction(
     userId: string;
     kind: string;
     amountCoins?: number;
-    reservedDeltaCoins?: number;
     balanceSource?: 'purchased' | 'bonus' | 'mixed' | null;
     balanceGrantId?: string | null;
     requestId?: string | null;
@@ -108,7 +95,6 @@ export async function insertWalletTransaction(
   },
 ): Promise<string> {
   const amountCoins = roundCoinsToCents(input.amountCoins ?? 0);
-  const reservedDeltaCoins = roundCoinsToCents(input.reservedDeltaCoins ?? 0);
   const balanceSource =
     input.balanceSource !== undefined
       ? input.balanceSource
@@ -118,16 +104,15 @@ export async function insertWalletTransaction(
 
   await client.query(
     `INSERT INTO wallet_transactions
-      (id, user_id, kind,
-       amount_coins, reserved_delta_coins, balance_source, balance_grant_id,
+      (id, wallet_id, kind,
+       amount_coins, balance_source, balance_grant_id,
        request_id, note, metadata, created_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())`,
+     VALUES ($1,(SELECT id FROM wallets WHERE user_id=$2),$3,$4,$5,$6,$7,$8,$9,now())`,
     [
       id,
       input.userId,
       input.kind,
       amountCoins,
-      reservedDeltaCoins,
       balanceSource,
       input.balanceGrantId ?? null,
       input.requestId ?? null,
@@ -145,10 +130,9 @@ export async function getWalletTransactionsByUserId(
   const { rows } = await getDbPool().query(
     `SELECT
        id,
-       user_id,
+       $1::text AS user_id,
        kind,
        amount_coins::float8 AS amount_coins,
-       reserved_delta_coins::float8 AS reserved_delta_coins,
        balance_source,
        balance_grant_id,
        request_id,
@@ -156,7 +140,7 @@ export async function getWalletTransactionsByUserId(
        metadata,
        created_at
      FROM wallet_transactions
-     WHERE user_id = $1
+     WHERE wallet_id=(SELECT id FROM wallets WHERE user_id=$1)
      ORDER BY created_at DESC
      LIMIT $2`,
     [userId, limit],
@@ -177,7 +161,7 @@ export async function listWalletTransactionsForAdmin(
   let idx = 1;
 
   if (opts.userId) {
-    where.push(`wt.user_id = $${idx++}`);
+    where.push(`w.user_id = $${idx++}`);
     values.push(opts.userId);
   }
   if (opts.kind) {
@@ -191,17 +175,16 @@ export async function listWalletTransactionsForAdmin(
 
   const { rows: countRows } = await getDbPool().query(
     `SELECT COUNT(*) AS cnt
-     FROM wallet_transactions wt
+     FROM wallet_transactions wt JOIN wallets w ON w.id=wt.wallet_id
      ${whereClause}`,
     values,
   );
 
   const { rows } = await getDbPool().query(
     `SELECT wt.id,
-            wt.user_id,
+            w.user_id,
             wt.kind,
             wt.amount_coins::float8 AS amount_coins,
-            wt.reserved_delta_coins::float8 AS reserved_delta_coins,
             wt.balance_source,
             wt.balance_grant_id,
             wt.request_id,
@@ -209,11 +192,11 @@ export async function listWalletTransactionsForAdmin(
             wt.metadata,
             wt.created_at,
             u.phone AS user_phone
-     FROM wallet_transactions wt
-     LEFT JOIN users u ON u.id = wt.user_id
+     FROM wallet_transactions wt JOIN wallets w ON w.id=wt.wallet_id
+     LEFT JOIN users u ON u.id = w.user_id
      ${whereClause}
      ORDER BY wt.created_at DESC
-     LIMIT $${idx++} OFFSET $${idx++}`,
+     LIMIT $${idx++} OFFSET $${idx}`,
     [...values, limit, offset],
   );
 
@@ -232,21 +215,19 @@ export async function getVisibleWalletTransactionsByUserId(
 ): Promise<WalletTransactionRow[]> {
   const { rows } = await getDbPool().query(
     `WITH ledger AS (
-     SELECT w.* FROM wallet_transactions w WHERE w.user_id=$1 AND w.amount_coins<>0 AND w.kind NOT IN('skill_subscription','bundle_subscription')
-       AND ($3::text IS NULL OR (w.created_at,w.id)<(SELECT a.created_at,a.id FROM wallet_transactions a WHERE a.id=$3 AND a.user_id=$1))
+     SELECT w.*,p.user_id FROM wallet_transactions w JOIN wallets p ON p.id=w.wallet_id WHERE p.user_id=$1 AND w.amount_coins<>0
+       AND ($3::text IS NULL OR (w.created_at,w.id)<(SELECT a.created_at,a.id FROM wallet_transactions a WHERE a.id=$3 AND a.wallet_id=w.wallet_id))
      ORDER BY w.created_at DESC,w.id DESC LIMIT $2
     )
-    SELECT w.id,w.user_id,w.kind,w.amount_coins::float8 AS amount_coins,w.reserved_delta_coins::float8 AS reserved_delta_coins,
+    SELECT w.id,w.user_id,w.kind,w.amount_coins::float8 AS amount_coins,
       w.balance_source,w.balance_grant_id,w.request_id,w.note,w.metadata,w.created_at,
       CASE WHEN s.deleted_at IS NULL AND m.id IS NOT NULL THEN s.id END AS reply_session_id,
       CASE WHEN s.deleted_at IS NULL THEN m.id END AS reply_message_id,
       s.deleted_at IS NOT NULL AS reply_archived
-    FROM ledger w LEFT JOIN agent_requests a ON w.kind='overage_charge' AND a.request_id=w.request_id AND a.owner_user_id=w.user_id
-      AND a.account_id='web:'||w.user_id
-    LEFT JOIN chat_sessions s ON s.id=a.session_id AND s.account_id=a.account_id AND s.user_id=w.user_id
-    LEFT JOIN agent_result_deliveries d ON d.request_id=a.request_id AND d.account_id=a.account_id AND d.delivered
-    LEFT JOIN messages m ON m.session_id=s.id AND m.account_id=s.account_id AND m.id=d.final_message_id
-      AND m.is_bot_message AND m.metadata->>'request_id'=w.request_id AND m.deleted_at IS NULL AND (m.user_id IS NULL OR m.user_id=w.user_id)
+    FROM ledger w LEFT JOIN turns a ON w.kind='overage_charge' AND a.request_id=w.request_id AND a.owner_user_id=w.user_id
+    LEFT JOIN chat_sessions s ON s.id=a.session_id AND s.user_id=w.user_id
+    LEFT JOIN messages m ON m.session_id=s.id AND m.id=a.final_message_id
+      AND m.role='assistant' AND m.metadata->>'request_id'=w.request_id AND m.deleted_at IS NULL AND m.user_id=w.user_id
     ORDER BY w.created_at DESC,w.id DESC`,
     [userId, limit, before ?? null],
   );
@@ -284,7 +265,7 @@ async function getAvailableBonusBatches(
            0
          ) AS coins_before
        FROM balance_grants
-       WHERE user_id = $1
+       WHERE wallet_id=(SELECT id FROM wallets WHERE user_id=$1)
          AND status = 'active'
          AND remaining_coins > 0
          AND (expires_at IS NULL OR expires_at > NOW())
@@ -294,7 +275,7 @@ async function getAvailableBonusBatches(
        FROM ordered
        WHERE coins_before < $2
      )
-     SELECT bg.*
+     SELECT bg.*, $1::text AS user_id
      FROM balance_grants bg
      JOIN selected ON selected.id = bg.id
      ORDER BY bg.expires_at ASC NULLS LAST, bg.created_at ASC, bg.id ASC
@@ -311,7 +292,7 @@ export interface DeductBalanceResult {
   balanceSource: 'purchased' | 'bonus' | 'mixed' | null;
 }
 
-async function deductBonusGrantsBestEffort(
+async function deductAvailableBonus(
   client: pg.PoolClient,
   userId: string,
   chargeCoins: number,
@@ -349,11 +330,10 @@ async function deductBonusGrantsBestEffort(
   };
 }
 
-export async function deductBalanceCoins(
+export async function deductModelChargeCoinsAllowDebt(
   client: pg.PoolClient,
   user: User,
   chargeCoins: number,
-  options?: { releasedReservedCoins?: number },
 ): Promise<DeductBalanceResult> {
   if (chargeCoins <= 0) {
     return {
@@ -363,25 +343,16 @@ export async function deductBalanceCoins(
       balanceSource: null,
     };
   }
-  assertSufficientSpendableCoins(user, chargeCoins, options);
 
   const { bonusDeducted, remainingChargeCoins, grantDeductions } =
-    await deductBonusGrantsBestEffort(client, user.id, chargeCoins);
+    await deductAvailableBonus(client, user.id, chargeCoins);
   const purchasedDeducted = remainingChargeCoins;
-  if (
-    user.bonus_coins < bonusDeducted ||
-    user.purchased_coins < purchasedDeducted
-  ) {
-    throw new Error('积分不足，请补充积分后继续使用');
-  }
 
-  await client.query(
-    `UPDATE users
-     SET bonus_coins = bonus_coins - $1,
-         purchased_coins = purchased_coins - $2
-     WHERE id = $3`,
-    [bonusDeducted, purchasedDeducted, user.id],
-  );
+  if (purchasedDeducted > 0)
+    await client.query(
+      'UPDATE wallets SET purchased_coins=purchased_coins-$1 WHERE user_id=$2',
+      [purchasedDeducted, user.id],
+    );
 
   let balanceSource: DeductBalanceResult['balanceSource'];
   if (bonusDeducted > 0 && purchasedDeducted > 0) balanceSource = 'mixed';
@@ -394,49 +365,6 @@ export async function deductBalanceCoins(
     purchasedDeducted,
     grantDeductions,
     balanceSource,
-  };
-}
-
-export async function deductModelChargeCoinsAllowDebt(
-  client: pg.PoolClient,
-  user: User,
-  chargeCoins: number,
-): Promise<DeductBalanceResult & { user: User }> {
-  if (chargeCoins <= 0) {
-    return {
-      bonusDeducted: 0,
-      purchasedDeducted: 0,
-      grantDeductions: [],
-      balanceSource: null,
-      user,
-    };
-  }
-
-  const { bonusDeducted, remainingChargeCoins, grantDeductions } =
-    await deductBonusGrantsBestEffort(client, user.id, chargeCoins);
-  const purchasedDeducted = remainingChargeCoins;
-
-  const { rows: updatedRows } = await client.query(
-    `UPDATE users
-     SET bonus_coins = GREATEST(0, bonus_coins - $1),
-         purchased_coins = purchased_coins - $2
-     WHERE id = $3
-     RETURNING *`,
-    [bonusDeducted, purchasedDeducted, user.id],
-  );
-
-  let balanceSource: DeductBalanceResult['balanceSource'];
-  if (bonusDeducted > 0 && purchasedDeducted > 0) balanceSource = 'mixed';
-  else if (bonusDeducted > 0) balanceSource = 'bonus';
-  else if (purchasedDeducted > 0) balanceSource = 'purchased';
-  else balanceSource = null;
-
-  return {
-    bonusDeducted,
-    purchasedDeducted,
-    grantDeductions,
-    balanceSource,
-    user: normalizeUserCoins(updatedRows[0] as User),
   };
 }
 
@@ -459,12 +387,12 @@ export async function grantBonusBalance(input: {
       forUpdate: true,
     });
     if (!user) throw new Error('用户不存在');
-
+    await expireLockedGrants(client, input.userId);
     await client.query(
       `INSERT INTO balance_grants
-         (id, user_id, source, granted_by, amount_coins, remaining_coins,
+         (id, wallet_id, source, granted_by, amount_coins, remaining_coins,
           note, expires_at, status, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $5, $6, $7, 'active', NOW(), NOW())`,
+       VALUES ($1, (SELECT id FROM wallets WHERE user_id=$2), $3, $4, $5, $5, $6, $7, 'active', NOW(), NOW())`,
       [
         grantId,
         input.userId,
@@ -474,14 +402,6 @@ export async function grantBonusBalance(input: {
         input.note ?? null,
         input.expiresAt ?? null,
       ],
-    );
-
-    const { rows: updatedRows } = await client.query(
-      `UPDATE users
-       SET bonus_coins = bonus_coins + $1
-       WHERE id = $2
-       RETURNING *`,
-      [input.amountCoins, input.userId],
     );
 
     await insertWalletTransaction(client, {
@@ -498,11 +418,10 @@ export async function grantBonusBalance(input: {
       },
     });
 
+    const updated = await getUserByIdUsing(client, input.userId);
+    if (!updated) throw new Error('用户不存在');
     await client.query('COMMIT');
-    return {
-      user: normalizeUserCoins(updatedRows[0] as User),
-      grantId,
-    };
+    return { user: updated, grantId };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -514,18 +433,17 @@ export async function grantBonusBalance(input: {
 export async function expireLockedGrants(
   client: pg.PoolClient,
   userId: string,
-  beforeIso: string | null = null,
 ) {
   const { rows } = await client.query(
-    `SELECT * FROM balance_grants
-       WHERE user_id = $1
+    `SELECT *, $1::text AS user_id FROM balance_grants
+       WHERE wallet_id=(SELECT id FROM wallets WHERE user_id=$1)
          AND status = 'active'
          AND remaining_coins > 0
          AND expires_at IS NOT NULL
-         AND (expires_at < $2 OR ($2::timestamptz IS NULL AND expires_at<=now()))
+         AND expires_at <= now()
        ORDER BY expires_at ASC, created_at ASC
        FOR UPDATE`,
-    [userId, beforeIso],
+    [userId],
   );
   const batches = (rows as BalanceGrantRow[]).map(normalizeBalanceGrantRow);
   const totalCoinsExpired = roundCoinsToCents(
@@ -544,13 +462,6 @@ export async function expireLockedGrants(
        WHERE id = ANY($1::text[])`,
     [grantIds],
   );
-  await client.query(
-    `UPDATE users
-       SET bonus_coins = GREATEST(0, bonus_coins - $1)
-       WHERE id = $2`,
-    [totalCoinsExpired, userId],
-  );
-
   for (const batch of batches) {
     await insertWalletTransaction(client, {
       userId,
@@ -580,46 +491,26 @@ export async function pendingExposure(
     rows: [row],
   } = await client.query(
     `SELECT coalesce(sum(held),0)::float8 AS held,count(*)::int active
-  FROM turn_commitments WHERE user_id=$1 AND ($2::text IS NULL OR request_id<>$2)`,
+  FROM turn_charges WHERE wallet_id=(SELECT id FROM wallets WHERE user_id=$1) AND charge_state='pending' AND ($2::text IS NULL OR request_id<>$2)`,
     [userId, excluding ?? null],
   );
   return row as { held: number; active: number };
-}
-
-export async function expireUserBonusBalanceBefore(
-  userId: string,
-  beforeIso: string,
-): Promise<{ expired: number; totalCoinsExpired: number }> {
-  const client = await getDbPool().connect();
-  try {
-    await client.query('BEGIN');
-    const user = await getUserByIdUsing(client, userId, { forUpdate: true });
-    if (!user) {
-      await client.query('COMMIT');
-      return { expired: 0, totalCoinsExpired: 0 };
-    }
-
-    const totals = await expireLockedGrants(client, userId, beforeIso);
-    await client.query('COMMIT');
-    return totals;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
 }
 
 export async function getBalanceGrantsByUserId(
   userId: string,
   opts?: { includeExhausted?: boolean; limit?: number },
 ): Promise<BalanceGrantRow[]> {
-  const where: string[] = ['user_id = $1'];
+  const where: string[] = [
+    'wallet_id=(SELECT id FROM wallets WHERE user_id=$1)',
+  ];
   if (!opts?.includeExhausted) {
-    where.push(`status = 'active'`);
+    where.push(
+      `status = 'active' AND (expires_at IS NULL OR expires_at>now())`,
+    );
   }
   const { rows } = await getDbPool().query(
-    `SELECT * FROM balance_grants
+    `SELECT *, $1::text AS user_id FROM balance_grants
      WHERE ${where.join(' AND ')}
      ORDER BY created_at DESC
      LIMIT $2`,
@@ -643,18 +534,18 @@ export async function adjustUserPurchasedBalance(
       throw new Error('用户不存在');
     }
 
+    await expireLockedGrants(client, userId);
     const nextPurchased = roundCoinsToCents(user.purchased_coins + amountCoins);
     if (amountCoins < 0) {
       const { held } = await pendingExposure(client, userId);
-      if (held > 0 && nextPurchased < held + user.reserved_coins)
+      if (held > 0 && nextPurchased < held)
         throw new Error('仍有对话费用待结算，请在结算后再调减余额。');
     }
 
-    const { rows: updatedRows } = await client.query(
-      `UPDATE users
+    await client.query(
+      `UPDATE wallets
        SET purchased_coins = $1
-       WHERE id = $2
-       RETURNING *`,
+       WHERE user_id = $2`,
       [nextPurchased, userId],
     );
 
@@ -668,7 +559,7 @@ export async function adjustUserPurchasedBalance(
     });
 
     await client.query('COMMIT');
-    return normalizeUserCoins(updatedRows[0] as User);
+    return { ...user, purchased_coins: nextPurchased };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

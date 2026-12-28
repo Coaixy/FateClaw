@@ -18,14 +18,11 @@ import {
   type RuntimeModelPoolNode,
 } from '@fateclaw/contracts/model-settings';
 import type { LlmRuntimeSnapshot } from '#agent/types';
-import {
-  databaseModelPoolHealth,
-  routingFactor,
-  type RoutingSample,
-  type ModelPoolHealthStore,
-  type ModelPoolClaim,
-} from '#agent/model-pool-health';
-import { getAgentDbPool } from '#agent/agent-db';
+import { routingFactor } from '#agent/model-pool-health';
+import type {
+  RoutingSample,
+  ModelPoolClaim,
+} from '@fateclaw/contracts/model-settings';
 import { redactRuntimeSensitiveValues } from '#agent/public-error';
 import {
   requiresDisabledThinking,
@@ -194,25 +191,21 @@ export function installModelPool(
   primary: TurnProvider,
   runtime: LlmRuntimeSnapshot,
   options: {
-    host?: import('@fateclaw/contracts/agent').TurnHost;
+    host: import('@fateclaw/contracts/agent').TurnHost;
     openedSkills?: Set<string>;
-    health?: ModelPoolHealthStore;
     random?: () => number;
     trace?: (event: Record<string, unknown>) => void;
     firstContentTimeoutMs?: number;
     idleTimeoutMs?: number;
     answerSessionId?: string;
     routingSessionId?: string;
-  } = {},
+  },
 ): void {
-  if (runtime.poolKey === 'benefit')
-    throw new Error('旧额度已停用，请确认按量计费。');
-  if (runtime.source !== 'official' || !runtime.poolNodes?.length) return;
+  if (!runtime.poolNodes?.length) throw new Error('缺少模型节点');
   const nodes = runtime.poolNodes;
   const routingSessionId = options.routingSessionId ?? randomUUID();
-  const health = options.health ?? databaseModelPoolHealth;
+  const health = options.host.health;
   const nodeContext = (node: RuntimeModelPoolNode) => ({
-    poolKey: runtime.poolKey ?? 'official',
     nodeId: node.modelConfigId,
     provider: node.piApi,
     providerKey: node.providerKey,
@@ -233,49 +226,30 @@ export function installModelPool(
     },
   ) => {
     try {
-      const cost = options.host
-        ? startedAttempts.delete(attemptId)
-          ? options.host.afterModel({
-              attemptId,
-              outcome: receipt?.outcome ?? 'success',
-              failureCode: receipt?.failureCode,
-              input:
-                (usage?.input ?? 0) +
-                (usage?.cacheRead ?? 0) +
-                (usage?.cacheWrite ?? 0),
-              output: usage?.output ?? 0,
-              known: Boolean(usage?.totalTokens),
-              ...(usage?.cacheRead && usage.cacheRead > 0
-                ? { cacheRead: usage.cacheRead }
-                : {}),
-              ...(!usage?.totalTokens && received?.content.length
-                ? {
-                    estimatedOutput: Math.ceil(
-                      measureContext({ messages: [received] }).units,
-                    ),
-                  }
-                : {}),
-              firstContentMs: firstContent.get(attemptId),
-            })
-          : undefined
-        : runtime.usageRequestId
-          ? getAgentDbPool().query(
-              `INSERT INTO provider_usage(id,model_id,request_id,purpose,input_tokens,output_tokens,usage_known,cache_read_tokens,model_revision)
-        VALUES($1,$2,$3,'chat',$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
-              [
-                attemptId,
-                node.modelConfigId,
-                runtime.usageRequestId,
-                (usage?.input ?? 0) +
-                  (usage?.cacheRead ?? 0) +
-                  (usage?.cacheWrite ?? 0),
-                usage?.output ?? 0,
-                Boolean(usage?.totalTokens),
-                usage?.cacheRead || null,
-                node.revision,
-              ],
-            )
-          : undefined;
+      const cost = startedAttempts.delete(attemptId)
+        ? options.host.afterModel({
+            attemptId,
+            outcome: receipt?.outcome ?? 'success',
+            failureCode: receipt?.failureCode,
+            input:
+              (usage?.input ?? 0) +
+              (usage?.cacheRead ?? 0) +
+              (usage?.cacheWrite ?? 0),
+            output: usage?.output ?? 0,
+            known: Boolean(usage?.totalTokens),
+            ...(usage?.cacheRead && usage.cacheRead > 0
+              ? { cacheRead: usage.cacheRead }
+              : {}),
+            ...(!usage?.totalTokens && received?.content.length
+              ? {
+                  estimatedOutput: Math.ceil(
+                    measureContext({ messages: [received] }).units,
+                  ),
+                }
+              : {}),
+            firstContentMs: firstContent.get(attemptId),
+          })
+        : undefined;
       const finished = await Promise.allSettled([
         health.finish(node, claim, outcome),
         cost,
@@ -297,7 +271,7 @@ export function installModelPool(
   let answeringNode: RuntimeModelPoolNode | undefined;
   let observations: Promise<Map<string, RoutingSample>> | undefined;
   async function recent() {
-    if (nodes.length < 2 || !health.recent || !options.host) return;
+    if (nodes.length < 2 || !health.recent) return;
     observations ??= health.recent(nodes).catch(() => {
       options.trace?.({
         type: 'model_pool_statistics_unavailable',
@@ -331,7 +305,7 @@ export function installModelPool(
       timestamp: Date.now(),
       errorMessage: aborted
         ? '请求已取消'
-        : formatModelFailure(modelFailure, runtime.poolKey).publicErrorText,
+        : formatModelFailure(modelFailure).publicErrorText,
       ...(!aborted ? { modelFailure } : {}),
     });
     const run = async () => {
@@ -377,7 +351,6 @@ export function installModelPool(
       ];
       let overflows = 0;
       for (const node of candidates) {
-        if (node.poolKey === 'benefit') continue;
         if (requestOptions?.signal?.aborted) {
           output.push({
             type: 'error',
@@ -435,7 +408,7 @@ export function installModelPool(
         const signal = AbortSignal.any([
           controller.signal,
           ...(requestOptions?.signal ? [requestOptions.signal] : []),
-          ...(options.host ? [options.host.signal] : []),
+          options.host.signal,
         ]);
         const buffered: AssistantMessageEvent[] = [];
         let published = false;
@@ -447,7 +420,7 @@ export function installModelPool(
         const startedAt = Date.now();
         let activityAt = startedAt;
         try {
-          if (options.host) {
+          {
             options.host.signal.throwIfAborted();
             const admitted = await options.host.beforeModel({
               attemptId,
@@ -617,7 +590,7 @@ export function installModelPool(
           const failureMessage =
             failure instanceof Error ? failure.message : String(failure);
           const aborted = Boolean(
-            requestOptions?.signal?.aborted || options.host?.signal.aborted,
+            requestOptions?.signal?.aborted || options.host.signal.aborted,
           );
           const modelFailure: ModelFailure = {
             kinds: [
@@ -627,10 +600,10 @@ export function installModelPool(
             ],
           };
           if (!aborted && modelFailure.kinds[0] === 'context')
-            options.host?.onContextOverflow?.();
+            options.host.onContextOverflow?.();
           if (!aborted) failureKinds.add(modelFailure.kinds[0]);
           const retryable =
-            (!options.host || startedAttempts.has(attemptId)) &&
+            startedAttempts.has(attemptId) &&
             !aborted &&
             phase === 'provider' &&
             isProviderFailure(status, failureMessage);
@@ -695,20 +668,16 @@ export function installModelPool(
           controller.abort();
         }
       }
-      if (
-        overflows > 0 &&
-        overflows === candidates.filter((n) => n.poolKey !== 'benefit').length
-      )
-        options.host?.onContextOverflow?.();
+      if (overflows > 0 && overflows === candidates.length)
+        options.host.onContextOverflow?.();
       else if (!failureKinds.size && skippedNodeIds.length > overflows)
-        options.host?.onPoolBusy?.();
+        options.host.onPoolBusy?.();
       options.trace?.({
         type: 'model_pool_exhausted',
         level: 'error',
         message: attemptedNodeIds.length
           ? '模型池所有尝试均失败'
           : '模型池没有可认领节点',
-        poolKey: runtime.poolKey ?? 'official',
         reason: attemptedNodeIds.length
           ? 'all_attempts_failed'
           : 'no_claimable_nodes',
@@ -728,7 +697,6 @@ export function installModelPool(
         type: 'model_pool_error',
         level: 'error',
         message: '模型池执行失败',
-        poolKey: runtime.poolKey ?? 'official',
         ...(currentNode ? nodeContext(currentNode) : {}),
         phase,
         error: errorDetails(error, runtime, false),

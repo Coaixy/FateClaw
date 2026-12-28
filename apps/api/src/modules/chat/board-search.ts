@@ -7,7 +7,11 @@ import {
 } from '@fateclaw/contracts/chat';
 import { getDbPool } from '#infrastructure/db-pool';
 import { fail, ok, type ServiceResult } from '#shared/service-result';
-import { parseStoredSkillContext } from './active-board-context.js';
+import {
+  versionFields,
+  type ChartVersion,
+} from '#infrastructure/repositories/chart-repository';
+import { validStoredReceipt } from './chart-receipt.js';
 
 function day(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-01-01') return false;
@@ -50,12 +54,11 @@ function valid(input: BoardSearchDto) {
     )
   );
 }
-type Candidate = {
-  id: string;
+type Candidate = ChartVersion & {
   at: string;
-  session_id: string;
+  session_id: string | null;
   title: string;
-  tool_context: string;
+
   question: string | null;
   tags: string[] | null;
   note: string;
@@ -72,21 +75,26 @@ export async function searchOwnedBoards(
   const terms = query?.toLowerCase().trim().split(/\s+/) ?? [];
   const { rows } = await getDbPool().query<Candidate>(
     `
- SELECT m.id,m.session_id,s.title,m.tool_context,b.tags,b.note,b.revision,to_char(m.timestamp AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at,
-    (SELECT left(u.content,4096) FROM messages u WHERE u.session_id=m.session_id AND u.account_id=m.account_id
-      AND u.deleted_at IS NULL AND NOT u.is_bot_message AND (u.user_id=$1 OR u.user_id IS NULL)
-      AND (u.metadata->>'request_id'=m.metadata->>'request_id' OR
-        (m.metadata->>'workflow'='direct_paipan' AND u.session_sequence>m.session_sequence AND COALESCE(u.metadata->>'kind','')=''))
-      ORDER BY u.session_sequence LIMIT 1) AS question
- FROM messages m JOIN chat_sessions s ON s.id=m.session_id AND s.account_id=m.account_id
- LEFT JOIN chart_bookmarks b ON b.owner_id=s.user_id AND b.session_id=s.id AND b.account_id=m.account_id AND b.message_id=m.id
- WHERE (NOT $7::boolean OR b.message_id IS NOT NULL) AND ($8::text IS NULL OR $8=ANY(b.tags))
- AND s.user_id=$1 AND s.account_id='web:'||$1 AND s.deleted_at IS NULL AND s.id NOT LIKE 'openapi:%'
- AND (m.user_id=$1 OR m.user_id IS NULL) AND m.deleted_at IS NULL AND m.tool_context IS NOT NULL
- AND ($2::timestamptz IS NULL OR (m.timestamp,m.id)<($2,$3::text))
- AND ($4::date IS NULL OR m.timestamp>=($4::date::timestamp AT TIME ZONE 'Asia/Shanghai'))
- AND ($5::date IS NULL OR m.timestamp<(($5::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))
- ORDER BY m.timestamp DESC,m.id DESC LIMIT $6`,
+ SELECT ${versionFields},link.session_id,coalesce(link.title,c.title) title,b.tags,b.note,b.revision,link.question,
+   to_char(v.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at
+ FROM chart_versions v JOIN charts c ON c.id=v.chart_id AND c.user_id=v.user_id
+ LEFT JOIN chart_bookmarks b ON b.owner_id=v.user_id AND b.version_id=v.id
+ LEFT JOIN LATERAL (
+   SELECT s.id AS session_id,s.title, (
+     SELECT left(q.content,4096) FROM messages q
+     WHERE q.session_id=s.id AND q.role='user' AND q.deleted_at IS NULL AND q.metadata->>'kind' IS DISTINCT FROM 'board_request'
+       AND (q.metadata->>'request_id'=m.metadata->>'request_id' OR q.session_sequence>m.session_sequence)
+     ORDER BY q.session_sequence LIMIT 1) AS question
+   FROM messages m JOIN chat_sessions s ON s.id=m.session_id AND s.user_id=v.user_id
+   WHERE m.chart_version_id=v.id AND m.deleted_at IS NULL AND s.deleted_at IS NULL AND NOT s.temporary
+   ORDER BY m.timestamp DESC LIMIT 1
+ ) link ON true
+ WHERE (NOT $7::boolean OR b.version_id IS NOT NULL) AND ($8::text IS NULL OR $8=ANY(b.tags))
+ AND v.user_id=$1 AND c.temporary_session_id IS NULL AND c.archived_at IS NULL
+ AND ($2::timestamptz IS NULL OR (v.created_at,v.id)<($2,$3::text))
+ AND ($4::date IS NULL OR v.created_at>=($4::date::timestamp AT TIME ZONE 'Asia/Shanghai'))
+ AND ($5::date IS NULL OR v.created_at<(($5::date+1)::timestamp AT TIME ZONE 'Asia/Shanghai'))
+ ORDER BY v.created_at DESC,v.id DESC LIMIT $6`,
     [
       userId,
       before?.at ?? null,
@@ -101,11 +109,7 @@ export async function searchOwnedBoards(
   const items: BoardSearchPageDto['items'] = [];
   let next: BoardSearchPageDto['next'];
   for (const [i, row] of rows.entries()) {
-    const entry = parseStoredSkillContext(row.tool_context).find(
-      (x) =>
-        Object.hasOwn(CHART_TITLES, x.skill) ||
-        x.skill.startsWith('user-pasted-board::'),
-    );
+    const entry = validStoredReceipt(row.entry) ? row.entry : undefined;
     if (
       entry &&
       (!skill ||
@@ -139,16 +143,17 @@ export async function searchOwnedBoards(
                 },
               }
             : {}),
-          source_message_id: row.id,
+          chart_id: row.chart_id,
+          version_id: row.version_id,
           session_id: row.session_id,
           session_title: row.title,
           skill: entry.skill,
-          generation: entry.revision?.generation,
+          generation: row.generation,
           created_at: row.at,
         });
     }
     if (i + 1 === scanSize || items.length === pageSize) {
-      if (i + 1 < rows.length) next = { at: row.at, id: row.id };
+      if (i + 1 < rows.length) next = { at: row.at, id: row.version_id };
       break;
     }
   }

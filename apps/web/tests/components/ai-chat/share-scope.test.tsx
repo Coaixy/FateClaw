@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { ShareScope } from '@/components/ai-chat/share-scope';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 const api = vi.hoisted(() => ({
   messages: vi.fn(),
   shares: vi.fn(),
@@ -19,7 +19,7 @@ it('creates no links on open, previews the latest answer only, and requires a di
   const onCreated = vi.fn();
   const m = {
     id: 'reply',
-    is_bot_message: true,
+    role: 'assistant' as const,
     content: 'private answer',
     metadata: { kind: 'final' },
   };

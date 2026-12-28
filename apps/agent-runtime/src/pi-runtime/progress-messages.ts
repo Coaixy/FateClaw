@@ -1,4 +1,4 @@
-import type { AiChatProgressOutboxMessage } from '#agent/types';
+import type { TurnProgress } from '@fateclaw/contracts/agent';
 
 function readToolPath(args: unknown): string | undefined {
   if (!args || typeof args !== 'object' || Array.isArray(args)) {
@@ -8,57 +8,24 @@ function readToolPath(args: unknown): string | undefined {
   return typeof path === 'string' && path.trim() ? path.trim() : undefined;
 }
 
-function normalizeSkillDir(value: string): string {
-  const withoutOwner = value.startsWith('user-') ? value.slice(5) : value;
-  return withoutOwner
-    .replace(
-      /-?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
-      '',
-    )
-    .replace(/-?[0-9a-f]{24,}$/i, '');
-}
-
 function sanitizeToolPath(rawPath?: string): string | undefined {
   if (!rawPath) return undefined;
-  const normalized = rawPath.trim().replace(/\\/g, '/');
-  const parts = normalized.split('/').filter(Boolean);
-  const cacheIndex = parts.indexOf('cache-v1');
-  if (cacheIndex >= 0) {
-    return parts.slice(cacheIndex + 3).join('/') || undefined;
-  }
-  const skillFileIndex = (() => {
-    for (let index = parts.length - 1; index >= 0; index -= 1) {
-      if (parts[index] === 'SKILL.md') return index;
-    }
-    return -1;
-  })();
-  if (skillFileIndex > 0) {
-    return [
-      normalizeSkillDir(parts[skillFileIndex - 1]),
-      ...parts.slice(skillFileIndex),
-    ].join('/');
-  }
-  const textSkillsIndex = parts.findIndex((part) => part === 'text-skills');
-  if (textSkillsIndex >= 0 && textSkillsIndex + 2 < parts.length) {
-    return [
-      normalizeSkillDir(parts[textSkillsIndex + 2]),
-      ...parts.slice(textSkillsIndex + 3),
-    ].join('/');
-  }
-  if (parts.length > 2) {
-    return parts.slice(-2).join('/');
-  }
-  return parts.join('/') || undefined;
+  const parts = rawPath.split('/');
+  if (
+    parts.some(
+      (part) =>
+        !part || part === '.' || part === '..' || /[\\:\x00-\x1f]/.test(part),
+    )
+  )
+    return undefined;
+  return parts.slice(-2).join('/');
 }
 
-type ToolResultPreview = NonNullable<
-  AiChatProgressOutboxMessage['metadata']
->['tool_result'];
+type ToolResultPreview = NonNullable<TurnProgress['metadata']>['tool_result'];
 
 const MAX_RESULT_ITEMS = 8;
 const MAX_TITLE_LEN = 200;
 const MAX_TEXT_LEN = 2000;
-const MAX_THINKING_LEN = 64_000;
 
 function truncateText(
   value: string,
@@ -237,14 +204,13 @@ function normalizeToolResult(
 }
 
 export function buildToolProgressMessage(args: {
-  accountId: string;
   requestId?: string;
   toolCallId: string;
   toolName: string;
   toolArgs?: unknown;
   toolResult?: unknown;
   status: 'running' | 'completed' | 'failed';
-}): AiChatProgressOutboxMessage {
+}): TurnProgress {
   const label = args.toolName;
   const path = sanitizeToolPath(readToolPath(args.toolArgs));
   const suffix =
@@ -263,7 +229,6 @@ export function buildToolProgressMessage(args: {
 
   return {
     type: 'progress',
-    accountId: args.accountId,
     requestId: args.requestId,
     text: path ? `${label}: ${path} ${suffix}` : `${label}${suffix}`,
     timestamp: new Date().toISOString(),
@@ -278,29 +243,6 @@ export function buildToolProgressMessage(args: {
       tool_path: path,
       query_text: preview?.query,
       tool_result: preview,
-    },
-  };
-}
-
-export function buildThinkingProgressMessage(args: {
-  accountId: string;
-  requestId?: string;
-  turnIndex?: number;
-  text: string;
-  timestamp?: string;
-}): AiChatProgressOutboxMessage {
-  const { text } = truncateText(args.text.trim(), MAX_THINKING_LEN);
-  return {
-    type: 'progress',
-    accountId: args.accountId,
-    requestId: args.requestId,
-    text,
-    timestamp: args.timestamp ?? new Date().toISOString(),
-    metadata: {
-      kind: 'thinking',
-      stage: 'thinking',
-      workflow: 'pi_runtime',
-      turn_index: args.turnIndex,
     },
   };
 }

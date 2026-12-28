@@ -5,11 +5,11 @@ import { MessageCircle, Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 
-import { AiChatMessageList } from '@/components/ai-chat/ai-chat-message-list';
+import { AiChatMessageList } from '@fateclaw/chat-ui/components/ai-chat/ai-chat-message-list';
 import { AppShell } from '@/components/app-shell';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { chatSessionsApi, type SharedChatSession } from '@/features/chat/api';
-import { filterProgressMessages } from '@/features/chat/utils/display';
+import { filterProgressMessages } from '@fateclaw/chat-ui/features/chat/utils/display';
 
 type SharedResult = SharedChatSession | 'invalid' | 'unavailable';
 

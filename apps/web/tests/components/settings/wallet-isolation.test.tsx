@@ -1,7 +1,7 @@
 import { act, type PropsWithChildren } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import { I18nProvider } from '@/lib/i18n';
+import { I18nProvider } from '@fateclaw/chat-ui/lib/i18n';
 import { WalletWorkspace } from '@/components/settings/wallet/wallet-workspace';
 
 const api = vi.hoisted(() => ({

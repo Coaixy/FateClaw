@@ -18,7 +18,7 @@ import {
   PencilLine,
   X,
 } from 'lucide-react';
-import { useI18n } from '@/lib/i18n';
+import { useI18n } from '@fateclaw/chat-ui/lib/i18n';
 import { shouldSendOnEnter } from './ai-chat-composer';
 import { useChatDraft } from '@/features/chat/hooks/use-chat-draft';
 import {

@@ -4,25 +4,18 @@ import type {
   SharedChatSessionDto,
 } from '@fateclaw/contracts/chat';
 import type { SuccessResponse } from '@fateclaw/contracts/common';
-import {
-  toChatSessionDto,
-  toSharedChatSessionDto,
-} from '#contracts-adapter/chat-contract';
+import { toChatSessionDto } from '#contracts-adapter/chat-contract';
 import {
   archiveChatSession,
   createChatSession,
   getArchivedChatSessionsByUserId,
-  getChatSessionsByClientId,
   getChatSessionsByUserId,
-  getSessionMessages,
-  getSharedChatSessionByToken,
   restoreArchivedChatSession,
   updateChatSessionTitle,
 } from '#infrastructure/db';
 import { normalizeOwnedChatSessionTitle } from '#shared/chat-session-title-policy';
 import { fail, ok, type ServiceResult } from '#shared/service-result';
 import { getOwnedSession } from './chat-session-access.js';
-import { getWebChatRuntimeId } from './web-chat-runtime.js';
 
 export {
   getOwnedChatSessionMessages,
@@ -41,9 +34,8 @@ import { readScopedShare } from './scoped-shares.js';
 
 export async function listChatSessionsForOwnedUser(
   userId: string,
-  clientId?: string,
 ): Promise<ServiceResult<ChatSessionDto[]>> {
-  const sessions = await getChatSessionsByUserId(userId, undefined, clientId);
+  const sessions = await getChatSessionsByUserId(userId);
   return ok(sessions.map(toChatSessionDto));
 }
 
@@ -54,14 +46,6 @@ export async function listArchivedChatSessionsForOwnedUser(
   return ok(sessions.map(toChatSessionDto));
 }
 
-export async function listChatSessionsByClientForOwnedUser(
-  userId: string,
-  clientId: string,
-): Promise<ServiceResult<ChatSessionDto[]>> {
-  const sessions = await getChatSessionsByClientId(userId, clientId);
-  return ok(sessions.map(toChatSessionDto));
-}
-
 export function sessionIdForSubmission(
   userId: string,
   submissionId: string,
@@ -69,9 +53,9 @@ export function sessionIdForSubmission(
 ) {
   const nonce = crypto
     .createHash('sha256')
-    .update(JSON.stringify([userId, submissionId.toLowerCase()]))
+    .update(JSON.stringify([userId, submissionId.toLowerCase(), temporary]))
     .digest('hex');
-  return (temporary ? 'session-temp-' : 'session-') + nonce;
+  return 'session-' + nonce;
 }
 
 export async function findCreatedSession(
@@ -89,7 +73,6 @@ export async function findCreatedSession(
 export async function createChatSessionForOwnedUser(
   userId: string,
   title: string,
-  creatorActorKey?: string,
   options: { temporary?: boolean; submissionId?: string } = {},
 ): Promise<ServiceResult<ChatSessionDto>> {
   const id = options.submissionId
@@ -98,15 +81,13 @@ export async function createChatSessionForOwnedUser(
         options.submissionId,
         Boolean(options.temporary),
       )
-    : (options.temporary ? 'session-temp-' : 'session-') + crypto.randomUUID();
+    : 'session-' + crypto.randomUUID();
   const normalizedTitle = normalizeOwnedChatSessionTitle(title);
   const session = await createChatSession({
-    modelPoolKey: 'official',
     id,
-    accountId: getWebChatRuntimeId(userId),
     userId,
     title: normalizedTitle,
-    creatorActorKey,
+    temporary: options.temporary,
     reuse: Boolean(options.submissionId),
   });
   if (!session) return fail(409, '该对话已经归档');
@@ -123,7 +104,7 @@ export async function renameOwnedChatSession(
     return sessionResult;
   }
 
-  await updateChatSessionTitle(sessionResult.data.id, title);
+  await updateChatSessionTitle(userId, sessionResult.data.id, title);
   return ok({ success: true });
 }
 
@@ -136,7 +117,7 @@ export async function archiveOwnedChatSession(
     return sessionResult;
   }
 
-  if (!(await archiveChatSession(sessionResult.data.id)))
+  if (!(await archiveChatSession(userId, sessionResult.data.id)))
     return fail(409, '请等当前回复结束后再归档。');
   return ok({ success: true });
 }
@@ -162,15 +143,5 @@ export async function getSharedChatSessionByShareToken(
 
   if (normalizedToken.startsWith('v2_') && normalizedToken.length > 24)
     return readScopedShare(normalizedToken);
-  const session = await getSharedChatSessionByToken(normalizedToken);
-  if (!session) {
-    return fail(404, '分享链接不存在或已失效');
-  }
-
-  const messages = await getSessionMessages(
-    session.account_id,
-    session.id,
-    session.share_through_sequence ?? '0',
-  );
-  return ok(toSharedChatSessionDto({ session, messages }));
+  return fail(404, '分享链接不存在或已失效');
 }

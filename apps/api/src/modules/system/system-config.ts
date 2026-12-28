@@ -37,10 +37,7 @@ export type ProviderAuthMode = ModelAuthModeDto;
 export const DEFAULT_PI_THINKING_LEVEL: PiThinkingLevel = 'medium';
 
 export interface EffectiveLlmRuntimeConfig {
-  poolKey?: 'official';
   poolRevision?: number;
-  source: 'official';
-  billingMode: 'metered';
   modelConfigId: string;
   providerKey: string;
   piApi: ModelProviderType;
@@ -64,36 +61,23 @@ function normalizeThinkingLevel(value: unknown): PiThinkingLevel {
     : DEFAULT_PI_THINKING_LEVEL;
 }
 
-function normalizeAuthMode(model: OfficialModelConfig): ProviderAuthMode {
-  const value = model.extra_json?.auth_mode;
-  if (model.pi_api === 'anthropic-messages') {
-    return value === 'claude_code_oauth_token' ? value : 'anthropic_api_key';
-  }
-  return model.pi_api === 'google-generative-ai'
-    ? 'gemini_api_key'
-    : 'openai_api_key';
-}
-
 function modelContextWindow(model: OfficialModelConfig): number | null {
   return normalizeConfiguredContextWindowTokens(
-    model.extra_json?.context_window_tokens,
+    model.context_window_tokens,
     model.display_name,
   );
 }
 
 function configuredNodes(settings: PlatformModelSettings) {
-  if (settings.pool.enabled === false) return [];
+  if (!settings.pool.enabled) return [];
   return settings.nodes.filter(
     ({ model, hasSecret }) =>
-      model.enabled &&
-      model.model_name.trim() &&
-      hasSecret &&
-      model.api_key_secret_key,
+      model.enabled && model.model_name.trim() && hasSecret,
   );
 }
 
-export async function listServiceStatusNodes(poolKey: 'official') {
-  const settings = await getPlatformModelSettings(poolKey);
+export async function listServiceStatusNodes() {
+  const settings = await getPlatformModelSettings();
   return configuredNodes(settings).map(({ model: { pi_api, base_url } }) => ({
     pi_api,
     base_url,
@@ -142,7 +126,7 @@ function adminOverview(
         model_name: model.model_name,
         pi_api: model.pi_api,
         base_url: model.base_url,
-        auth_mode: normalizeAuthMode(model),
+        auth_mode: model.auth_mode,
         context_window_tokens: modelContextWindow(model),
         enabled: model.enabled,
         weight,
@@ -157,7 +141,6 @@ function adminOverview(
 
 function resolvePlatformRuntime(
   settings: PlatformModelRuntimeSettings,
-  poolKey: 'official' = 'official',
 ): EffectiveLlmRuntimeConfig | null {
   const eligible = new Set(
     configuredNodes(settings).map((entry) => entry.model.id),
@@ -167,7 +150,6 @@ function resolvePlatformRuntime(
       model.enabled &&
       model.model_name.trim() &&
       hasSecret &&
-      model.api_key_secret_key &&
       secretValue &&
       eligible.has(model.id),
   );
@@ -178,15 +160,12 @@ function resolvePlatformRuntime(
     ...nodes.map(({ model }) => nodeContextWindow(model)),
   );
   return {
-    source: 'official',
-    poolKey,
     poolRevision: settings.pool.revision,
-    billingMode: 'metered',
     modelConfigId: settings.pool.public_model_id,
     providerKey: settings.pool.model_key,
     piApi: model.pi_api,
     displayName: settings.pool.display_name,
-    authMode: normalizeAuthMode(model),
+    authMode: model.auth_mode,
     secret: first.secretValue!,
     secretSource: 'database',
     baseUrl: model.base_url,
@@ -214,10 +193,9 @@ function resolvePlatformRuntime(
       piApi: model.pi_api,
       model: model.model_name.trim(),
       providerKey: model.model_key,
-      authMode: normalizeAuthMode(model),
+      authMode: model.auth_mode,
       apiKey: secretValue!,
       baseUrl: model.base_url ?? undefined,
-      poolKey,
     })),
   };
 }
@@ -226,9 +204,7 @@ export async function resolveOfficialLlmRuntime(): Promise<EffectiveLlmRuntimeCo
   return resolvePlatformRuntime(await getPlatformModelRuntimeSettings());
 }
 
-export async function resolveUserLlmRuntime(
-  _userId: string,
-): Promise<EffectiveLlmRuntimeConfig> {
+export async function requireModelRuntime(): Promise<EffectiveLlmRuntimeConfig> {
   const runtime = await resolveOfficialLlmRuntime();
   if (!runtime)
     throw new ModelUnavailableError('对话服务暂不可用，请稍后重试。');
@@ -239,9 +215,7 @@ export async function getSystemConfigOverview(): Promise<AdminModelSettingsOverv
   return adminOverview(await getPlatformModelSettings());
 }
 
-export async function getUserModelSettingsOverview(
-  _userId?: string,
-): Promise<ModelSettingsOverviewDto> {
+export async function getPublicModelSettings(): Promise<ModelSettingsOverviewDto> {
   const settings = await getPlatformModelSettings();
   return {
     model: configuredNodes(settings).length ? publicPoolModel(settings) : null,
@@ -282,7 +256,6 @@ export async function saveOfficialModelSettings(
           .join('、'),
     );
   const updated = await savePlatformModelConfig({
-    poolKey: 'official',
     revision: input.revision,
     ...(input.primary_node_id ? { primaryNodeId: input.primary_node_id } : {}),
     enabled: input.enabled,

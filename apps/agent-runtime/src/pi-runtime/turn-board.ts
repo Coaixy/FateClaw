@@ -125,7 +125,7 @@ export function prepareTurnBoard(turn: TurnRequest, host: TurnHost): TurnBoard {
         )
           throw new Error('起卦结果与本轮请求不一致');
       }
-      if (!drawn.some((x) => x.sourceMessageId === board.sourceMessageId))
+      if (!drawn.some((x) => x.versionId === board.versionId))
         drawn.push(board);
       state.created = board;
       state.failed = false;

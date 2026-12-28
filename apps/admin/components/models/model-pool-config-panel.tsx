@@ -128,7 +128,7 @@ export function ModelPoolConfigPanel() {
         {settings && (
           <button
             className="desk-button"
-            disabled={loading}
+            disabled={loading || !nodes.length}
             onClick={() => setEditor('pool')}
           >
             <SlidersHorizontal size={16} />
@@ -149,8 +149,15 @@ export function ModelPoolConfigPanel() {
                     <Bot />
                     默认服务
                   </h2>
-                  <span className="agent-state" data-on={!!available.length}>
-                    {available.length ? '运行中' : '暂无可用节点'}
+                  <span
+                    className="agent-state"
+                    data-on={settings.enabled && !!available.length}
+                  >
+                    {!settings.enabled
+                      ? '已暂停'
+                      : available.length
+                        ? '运行中'
+                        : '暂无可用节点'}
                   </span>
                 </header>
                 <p className="model-name">{settings.model.display_name}</p>
@@ -170,6 +177,7 @@ export function ModelPoolConfigPanel() {
                   </h2>
                   <button
                     className="desk-button"
+                    disabled={!nodes.length}
                     onClick={() => setEditor('calculate')}
                   >
                     <Calculator size={15} />
@@ -186,7 +194,9 @@ export function ModelPoolConfigPanel() {
                         {i ? <ArrowUpRight /> : <ArrowDownLeft />}
                         {i ? '输出' : '输入'}
                       </span>
-                      <div className="agent-number">{v.toLocaleString()}</div>
+                      <div className="agent-number">
+                        {v > 0 ? v.toLocaleString() : '未设置'}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -209,6 +219,11 @@ export function ModelPoolConfigPanel() {
                   新建模型
                 </button>
               </header>
+              {!nodes.length && (
+                <p className="desk-muted">
+                  请先新建模型并设置输入、输出单价，保存后即可开放对话服务。
+                </p>
+              )}
               <div className="model-bar">
                 <div className="agent-toolbar">
                   <span>
