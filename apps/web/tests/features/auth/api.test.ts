@@ -16,6 +16,21 @@ describe('authApi', () => {
     requestJsonMock.mockResolvedValue({});
   });
 
+  it('uses the same page identifier for image refresh, login and both SMS routes', async () => {
+    await authApi.captcha();
+    await authApi.captcha();
+    await authApi.login('13800138000', 'password123', 'image-token', 'abcde');
+    await authApi.sendSMSCaptcha(1, '13800138000', 'image-token', 'abcde');
+    await authApi.sendCurrentUserSMSCaptcha('image-token', 'abcde');
+    const ids = requestJsonMock.mock.calls.map(([, options]) =>
+      new Headers(options?.headers).get('x-captcha-client'),
+    );
+    expect(ids[0]).toMatch(
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
+    );
+    expect(ids).toEqual(Array(5).fill(ids[0]));
+  });
+
   it('registers a phone with an SMS challenge', async () => {
     await authApi.register('13800138000', 'password123', '123456');
 
@@ -34,6 +49,7 @@ describe('authApi', () => {
 
     expect(requestJsonMock).toHaveBeenCalledWith('/api/auth/send-sms-captcha', {
       method: 'POST',
+      headers: { 'x-captcha-client': expect.any(String) },
       body: JSON.stringify({
         type: 1,
         phoneNumber: '13800138000',
@@ -48,6 +64,7 @@ describe('authApi', () => {
 
     expect(requestJsonMock).toHaveBeenCalledWith('/api/auth/send-sms-captcha', {
       method: 'POST',
+      headers: { 'x-captcha-client': expect.any(String) },
       body: JSON.stringify({
         type: 0,
         phoneNumber: '13800138000',

@@ -135,7 +135,12 @@ function recoverFormReducer(
     case 'field':
       return { ...state, [action.name]: action.value };
     case 'captchaLoading':
-      return { ...state, captchaLoading: true, captchaInput: '' };
+      return {
+        ...state,
+        captchaLoading: true,
+        captcha: null,
+        captchaInput: '',
+      };
     case 'captchaLoaded':
       return { ...state, captcha: action.captcha };
     case 'captchaLoadEnd':

@@ -38,13 +38,17 @@ vi.mock('#interfaces/http/rate-limit', () => ({
 }));
 
 import { authRoutes } from '#interfaces/http/auth-routes';
+import { generateCaptcha, verifyCaptcha } from '#interfaces/http/captcha';
+
+const clientId = '97d2529b-a32d-49be-aca6-5fbf5ef89006';
+const captchaHeaders = { 'x-captcha-client': clientId };
 
 describe('authentication HTTP routes', () => {
   let app: FastifyInstance;
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    app = Fastify();
+    app = Fastify({ trustProxy: 'loopback' });
     app.setErrorHandler((error, _request, reply) => {
       return reply
         .code(error instanceof ZodError ? 400 : 500)
@@ -59,6 +63,91 @@ describe('authentication HTTP routes', () => {
 
   afterEach(async () => {
     await app.close();
+  });
+
+  it('binds the challenge to the page across proxy changes while preserving request IP limits', async () => {
+    vi.mocked(generateCaptcha).mockResolvedValueOnce({
+      token: 'synthetic',
+      svg: '<svg/>',
+    });
+    const image = await app.inject({
+      url: '/api/auth/captcha',
+      headers: {
+        ...captchaHeaders,
+        'x-forwarded-for': '192.0.2.1, 203.0.113.10',
+      },
+    });
+    expect(image.statusCode).toBe(200);
+    expect(generateCaptcha).toHaveBeenCalledWith(clientId);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/send-sms-captcha',
+      headers: {
+        ...captchaHeaders,
+        'x-forwarded-for': '192.0.2.1, 203.0.113.20',
+      },
+      payload: {
+        type: 1,
+        phoneNumber: '13800138000',
+        captcha_token: image.json().token,
+        captcha_answer: 'abcde',
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(verifyCaptcha).toHaveBeenCalledWith('synthetic', 'abcde', clientId);
+    expect(fixedWindowRateLimit).toHaveBeenCalledWith(
+      'registration:203.0.113.20',
+      20,
+      600,
+    );
+    expect(sendSMSCaptcha).toHaveBeenCalledWith(
+      expect.objectContaining({ clientIp: '203.0.113.20' }),
+    );
+  });
+
+  it.each([{}, { 'x-captcha-client': 'invalid' }])(
+    'requires a valid page identifier for both requests',
+    async (headers) => {
+      const image = await app.inject({ url: '/api/auth/captcha', headers });
+      const login = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        headers,
+        payload: {
+          phone: '13800138000',
+          password: 'test-password',
+          captcha_token: 'synthetic',
+          captcha_answer: 'abcde',
+        },
+      });
+      expect(image.statusCode).toBe(400);
+      expect(login.statusCode).toBe(400);
+      expect(generateCaptcha).not.toHaveBeenCalled();
+      expect(verifyCaptcha).not.toHaveBeenCalled();
+      expect(services.loginUser).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['wrong_answer', '验证码错误'],
+    ['client_mismatch', '验证码已失效，请重新输入'],
+    ['expired_or_consumed', '验证码已失效，请重新输入'],
+  ])('stops before password verification on %s', async (reason, error) => {
+    vi.mocked(verifyCaptcha).mockResolvedValueOnce({ ok: false, reason });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      headers: captchaHeaders,
+      payload: {
+        phone: '13800138000',
+        password: 'test-password',
+        captcha_token: 'synthetic',
+        captcha_answer: 'abcde',
+      },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toEqual({ error });
+    expect(services.loginUser).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -95,6 +184,7 @@ describe('authentication HTTP routes', () => {
       const response = await app.inject({
         method: 'POST',
         url: `/api/auth/${path}`,
+        headers: path === 'register' ? {} : captchaHeaders,
         payload:
           path === 'register'
             ? {
@@ -131,6 +221,7 @@ describe('authentication HTTP routes', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/auth/send-sms-captcha',
+      headers: captchaHeaders,
       payload: {
         type: 1,
         phoneNumber: '+86 13800138000',
@@ -160,6 +251,7 @@ describe('authentication HTTP routes', () => {
     const smsResponse = await app.inject({
       method: 'POST',
       url: '/api/auth/send-sms-captcha',
+      headers: captchaHeaders,
       payload: {
         type: 0,
         phoneNumber: '13800138000',
@@ -234,6 +326,7 @@ describe('authentication HTTP routes', () => {
     const response = await app.inject({
       method: 'POST',
       url: `/api/auth/${path}`,
+      headers: path === 'register' ? {} : captchaHeaders,
       payload,
     });
 
@@ -256,6 +349,11 @@ describe('authentication HTTP routes', () => {
         '127.0.0.1',
       );
     } else {
+      expect(verifyCaptcha).toHaveBeenCalledWith(
+        'synthetic-captcha',
+        'abcde',
+        clientId,
+      );
       expect(services.loginUser).toHaveBeenCalledWith(
         user.phone,
         payload.password,

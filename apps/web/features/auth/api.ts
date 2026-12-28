@@ -1,11 +1,12 @@
-import type {
-  AuthResponseDto,
-  CaptchaChallengeDto,
-  ChangePasswordRequestDto,
-  RegisterRequestDto,
-  ResetPasswordRequestDto,
-  SendSMSCaptchaResponseDto,
-  UserDto,
+import {
+  CAPTCHA_CLIENT_HEADER,
+  type AuthResponseDto,
+  type CaptchaChallengeDto,
+  type ChangePasswordRequestDto,
+  type RegisterRequestDto,
+  type ResetPasswordRequestDto,
+  type SendSMSCaptchaResponseDto,
+  type UserDto,
 } from '@fateclaw/contracts/auth';
 import type { SuccessResponse } from '@fateclaw/contracts/common';
 
@@ -19,8 +20,18 @@ export type SendSMSCaptchaResponse = SendSMSCaptchaResponseDto;
 
 const meRequestCache = createAuthScopedInFlightCache<User>();
 
+// Keep this in memory so separate pages never overwrite each other's challenges.
+let captchaClientId: string | undefined;
+function captchaHeaders() {
+  captchaClientId ??= crypto.randomUUID();
+  return { [CAPTCHA_CLIENT_HEADER]: captchaClientId };
+}
+
 export const authApi = {
-  captcha: () => requestJson<CaptchaChallenge>('/api/auth/captcha'),
+  captcha: () =>
+    requestJson<CaptchaChallenge>('/api/auth/captcha', {
+      headers: captchaHeaders(),
+    }),
   sendSMSCaptcha: (
     type: 0 | 1,
     phoneNumber: string,
@@ -29,6 +40,7 @@ export const authApi = {
   ) =>
     requestJson<SendSMSCaptchaResponse>('/api/auth/send-sms-captcha', {
       method: 'POST',
+      headers: captchaHeaders(),
       body: JSON.stringify({
         type,
         phoneNumber,
@@ -53,6 +65,7 @@ export const authApi = {
   ) =>
     requestJson<AuthResponse>('/api/auth/login', {
       method: 'POST',
+      headers: captchaHeaders(),
       body: JSON.stringify({
         phone,
         password,
@@ -84,6 +97,7 @@ export const authApi = {
   sendCurrentUserSMSCaptcha: (captchaToken: string, captchaAnswer: string) =>
     requestJson<SendSMSCaptchaResponse>('/api/auth/me/send-sms-captcha', {
       method: 'POST',
+      headers: captchaHeaders(),
       body: JSON.stringify({
         captcha_token: captchaToken,
         captcha_answer: captchaAnswer,

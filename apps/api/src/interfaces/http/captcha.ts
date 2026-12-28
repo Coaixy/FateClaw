@@ -17,7 +17,7 @@ interface CaptchaState {
   h: string;
   n: string;
   e: number;
-  ip: string;
+  clientHash: string;
 }
 
 function base64UrlEncode(buf: Buffer | string): string {
@@ -84,7 +84,7 @@ async function readCaptchaState(
       typeof obj.h !== 'string' ||
       typeof obj.n !== 'string' ||
       typeof obj.e !== 'number' ||
-      typeof obj.ip !== 'string'
+      typeof obj.clientHash !== 'string'
     ) {
       return null;
     }
@@ -180,15 +180,11 @@ function hashAnswer(normalized: string, nonce: string): string {
     .digest('hex');
 }
 
-function ipFingerprint(clientIp: string): string {
-  return crypto
-    .createHash('sha256')
-    .update(clientIp)
-    .digest('hex')
-    .slice(0, 16);
+function clientHash(clientId: string): string {
+  return crypto.createHash('sha256').update(clientId).digest('hex');
 }
 
-export async function generateCaptcha(clientIp: string): Promise<{
+export async function generateCaptcha(clientId: string): Promise<{
   token: string;
   svg: string;
 }> {
@@ -205,7 +201,7 @@ export async function generateCaptcha(clientIp: string): Promise<{
     h: hashAnswer(normalized, nonce),
     n: nonce,
     e: Date.now() + CAPTCHA_TTL_MS,
-    ip: ipFingerprint(clientIp),
+    clientHash: clientHash(clientId),
   };
 
   await getRedis().set(
@@ -230,7 +226,7 @@ export async function generateCaptcha(clientIp: string): Promise<{
 export async function verifyCaptcha(
   token: string,
   answer: string,
-  clientIp: string,
+  clientId: string,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const challengeId = verifyToken(token);
   if (!challengeId) return { ok: false, reason: 'bad_token' };
@@ -240,8 +236,8 @@ export async function verifyCaptcha(
 
   if (state.e <= Date.now()) return { ok: false, reason: 'expired' };
 
-  if (state.ip !== ipFingerprint(clientIp)) {
-    return { ok: false, reason: 'ip_mismatch' };
+  if (state.clientHash !== clientHash(clientId)) {
+    return { ok: false, reason: 'client_mismatch' };
   }
 
   const attempts = await getRedis().incr(attemptsKey(challengeId));

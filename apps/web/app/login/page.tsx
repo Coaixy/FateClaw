@@ -182,6 +182,7 @@ function LoginContent() {
 
   const refreshCaptcha = useCallback(async () => {
     statusDispatch({ type: 'setFlag', field: 'captchaLoading', value: true });
+    statusDispatch({ type: 'setCaptcha', value: null });
     formDispatch({ type: 'setText', field: 'captchaInput', value: '' });
     try {
       const c = await authApi.captcha();
@@ -234,7 +235,7 @@ function LoginContent() {
   };
 
   const handleSendSMSCaptcha = async () => {
-    if (smsSending || submitting) return;
+    if (smsSending || submitting || captchaLoading) return;
     formDispatch({ type: 'clearErrors' });
 
     const normalizedPhone = validatePhone();
@@ -282,6 +283,8 @@ function LoginContent() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || smsSending || (!requiresSMSCaptcha && captchaLoading))
+      return;
     formDispatch({ type: 'clearErrors' });
 
     const normalizedPhone = validatePhone();
@@ -417,7 +420,7 @@ function LoginContent() {
               <SubmitButton
                 mode={mode}
                 submitting={submitting}
-                captchaReady={Boolean(captcha)}
+                captchaReady={Boolean(captcha) && !captchaLoading}
                 requiresSMSCaptcha={requiresSMSCaptcha}
                 smsCaptchaCode={smsCaptchaCode}
               />
@@ -585,6 +588,7 @@ function CaptchaField({
         <Input
           id="auth-captcha"
           type="text"
+          disabled={loading || !captchaSrc}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           required={!requiresSMSCaptcha}

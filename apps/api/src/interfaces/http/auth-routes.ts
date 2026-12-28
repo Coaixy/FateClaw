@@ -1,11 +1,13 @@
-import { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type {
-  AuthResponseDto,
-  CaptchaChallengeDto,
-  UserDto,
+import {
+  CAPTCHA_CLIENT_HEADER,
+  type AuthResponseDto,
+  type CaptchaChallengeDto,
+  type UserDto,
 } from '@fateclaw/contracts/auth';
 
+import { logger } from '#infrastructure/logger';
 import {
   registerUser,
   loginUser,
@@ -45,6 +47,35 @@ const PhoneSchema = z
   .min(1, '手机号不能为空')
   .transform((value) => normalizePhoneNumber(value))
   .refine(isValidMainlandChinaPhone, '手机号格式不正确');
+
+const CaptchaClientSchema = z.uuidv4('请刷新页面后重新获取验证码');
+
+function captchaClient(request: FastifyRequest): string {
+  return CaptchaClientSchema.parse(request.headers[CAPTCHA_CLIENT_HEADER]);
+}
+
+async function checkCaptcha(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  body: { captcha_token: string; captcha_answer: string },
+): Promise<boolean> {
+  const result = await verifyCaptcha(
+    body.captcha_token,
+    body.captcha_answer,
+    captchaClient(request),
+  );
+  if (result.ok) return true;
+  logger.warn(
+    { route: request.routeOptions.url, reason: result.reason },
+    'Captcha verification failed',
+  );
+  const error =
+    result.reason === 'wrong_answer'
+      ? '验证码错误'
+      : '验证码已失效，请重新输入';
+  reply.code(400).send({ error });
+  return false;
+}
 
 const RegisterSchema = z.strictObject({
   phoneNumber: PhoneSchema,
@@ -97,7 +128,7 @@ function signAuthToken(app: FastifyInstance, user: AuthTokenUser): string {
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.get('/captcha', async (request): Promise<CaptchaChallengeDto> => {
-    return await generateCaptcha(request.ip);
+    return generateCaptcha(captchaClient(request));
   });
 
   app.post('/send-sms-captcha', async (request, reply) => {
@@ -105,18 +136,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (body.type === 1 && !(await allowRegistrationAttempt(request.ip, reply)))
       return;
 
-    const cap = await verifyCaptcha(
-      body.captcha_token,
-      body.captcha_answer,
-      request.ip,
-    );
-    if (!cap.ok) {
-      request.log.warn(
-        { reason: cap.reason },
-        'captcha failed on send sms captcha',
-      );
-      return reply.code(400).send({ error: '验证码错误' });
-    }
+    if (!(await checkCaptcha(request, reply, body))) return;
 
     try {
       await sendSMSCaptcha({
@@ -137,18 +157,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     await request.requireAuth();
     const body = SendCurrentUserSMSCaptchaSchema.parse(request.body);
 
-    const cap = await verifyCaptcha(
-      body.captcha_token,
-      body.captcha_answer,
-      request.ip,
-    );
-    if (!cap.ok) {
-      request.log.warn(
-        { reason: cap.reason },
-        'captcha failed on current user send sms captcha',
-      );
-      return reply.code(400).send({ error: '验证码错误' });
-    }
+    if (!(await checkCaptcha(request, reply, body))) return;
 
     try {
       const phone = await getCurrentUserVerifiedPhone(request.user.userId);
@@ -204,15 +213,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         .send({ error: '登录尝试过于频繁，请稍后再试' });
     }
 
-    const cap = await verifyCaptcha(
-      body.captcha_token,
-      body.captcha_answer,
-      request.ip,
-    );
-    if (!cap.ok) {
-      request.log.warn({ reason: cap.reason }, 'captcha failed on login');
-      return reply.code(400).send({ error: '验证码错误' });
-    }
+    if (!(await checkCaptcha(request, reply, body))) return;
 
     try {
       const user = await loginUser(body.phone, body.password);

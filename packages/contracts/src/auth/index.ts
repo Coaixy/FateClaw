@@ -39,6 +39,9 @@ export interface RegisterRequestDto {
   smsCaptchaCode: string;
 }
 
+/** Sent on both image issuance and submission, scoped to the current page. */
+export const CAPTCHA_CLIENT_HEADER = 'x-captcha-client';
+
 export interface CaptchaChallengeDto {
   token: string;
   svg: string;
