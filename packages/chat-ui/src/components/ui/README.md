@@ -58,4 +58,4 @@ import { BottomSheet, Button, ChoiceGroup, SheetActions } from '@fateclaw/chat-u
 - [排盘入口](../../../../../apps/web/components/ai-chat/chart-catalog.tsx) 只列出服务端允许的术数。[排盘面板](../../../../../apps/web/components/ai-chat/paipan-sheet.tsx) 管理预览与提交，[草稿状态](../../../../../apps/web/components/ai-chat/paipan-sheet-state.ts) 按术数隔离。新增排盘方式复用表单字段和现有提交流程。
 - 颜色、圆角、控件高度、边距、焦点与动效在组件库维护。修改主题需检查浅色、深色、减少动态效果，以及手机和桌面的日夜山水裁切。中文标题与回答的字体由[用户站样式](../../../../../apps/web/app/typography.css)加载，管理站嵌入的会话沿用宿主样式。
 - [组件与状态测试](../../../../../apps/web/tests/components/ai-chat/chart-dialog.test.tsx) 覆盖菜单、单选组、禁用及草稿。运行中检查小屏、软键盘、长标签、嵌套弹层、焦点恢复和完整预览。
-- 按[六爻预览示例](../../../../../docs/letfate/README.md#试算一卦)检查工具面板、参数输入和结果卡。修改共享组件后，在管理站的消息详情中核对相同盘面的显示效果。
+- 按[六爻预览示例](../../../../../README.md#用户站)检查工具面板、参数输入和结果卡。修改共享组件后，在管理站的消息详情中核对相同盘面的显示效果。

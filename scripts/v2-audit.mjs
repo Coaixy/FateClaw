@@ -110,10 +110,11 @@ export async function auditV2(db) {
   const read = async (sql) => (await db.query(sql)).rows;
   const [mode] = await read('SHOW transaction_read_only');
   if (mode.transaction_read_only !== 'on') throw new Error('核对需要只读连接');
-  const source = readFileSync(
-    new URL('../docs/letfate/v2-data-plan.md', import.meta.url),
-    'utf8',
-  );
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const source = readme.match(
+    /<!-- v2-audit:tables:start -->([\s\S]*?)<!-- v2-audit:tables:end -->/,
+  )?.[1];
+  if (!source) throw new Error('README.md 缺少数据库核对表清单');
   const dispositions = Object.fromEntries(
     [...source.matchAll(/^\| ([a-z0-9_]+) \| ([^|]+?) \|/gm)].map((m) => [
       m[1],
