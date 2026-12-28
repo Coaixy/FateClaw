@@ -15,11 +15,11 @@ Keep environment files, database URLs, signing and management keys, provider cre
 
 ## Deployment checklist
 
-- Use distinct random values for `JWT_SECRET`, `MANAGER_KEY` and any `USER_MANAGER_KEY`. Use the restricted manager role only for its [documented scope](README.md#管理接口).
+- Use distinct random values for `JWT_SECRET`, `MANAGER_KEY` and any `USER_MANAGER_KEY`. Use the restricted manager role only for its [permitted routes](apps/api/src/interfaces/http/admin-routes.ts).
 - Enforce HTTPS, limit access to the administration site, and configure the actual site origins and trusted proxy addresses. The API checks the admin key and role on the server.
 - Keep PostgreSQL and Redis on private networks. The bundled Compose configuration is for local development.
 - Avoid logging authorization headers, query tickets or private share URLs. Check access to application logs, configuration files and backups.
-- Before changing a running site, verify that you can restore its backups. Review [database initialization and read-only operation](README.md#数据库).
-- [The local launcher](README.md#快速开始) creates a dedicated database, configuration and owner key in `.fateclaw/letfate-v2/`. The first start has no provider credentials. If you configure a provider, testing conversations can send data to that service.
+- Before changing a running site, verify that you can restore its backups. Review [schema initialization](apps/api/src/infrastructure/schema/bootstrap.ts) and [read-only recovery](apps/api/src/app/index.ts).
+- [The local launcher](scripts/v2-local.mjs) creates a dedicated database, configuration and owner key in `.fateclaw/letfate-v2/`. The first start has no provider credentials. If you configure a provider, testing conversations can send data to that service.
 
-See [environment variables](README.md#环境变量) and [deployment](README.md#部署).
+See the [environment template](.env.example) and [server configuration](apps/api/src/infrastructure/config.ts).
