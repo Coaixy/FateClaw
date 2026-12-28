@@ -71,9 +71,8 @@ test ! -d "$site/apps/api/dist/infrastructure/migrations"
 test ! -f "$site/.npmrc"
 test ! -f "$site/apps/api/dist/modules/chat/pi-session-files.js"
 test ! -f "$site/apps/agent-runtime/dist/pi-runtime/provider.js"
-for actual in . apps/api apps/agent-runtime; do
- ln -s "$PWD/$actual/node_modules" "$site/$actual/node_modules"
-done
+# Verify the exact dependency graph that an operator will install from the archive.
+(cd "$site" && pnpm install --prod --frozen-lockfile --prefer-offline)
 export NODE_ENV=production DATABASE_URL="$postgres_url/letfate_v2" REDIS_URL="$redis_url/6" API_PORT=3654 API_HOST=127.0.0.1
 export PUBLIC_API_BASE_URL="http://127.0.0.1:3654" PUBLIC_WEB_BASE_URL="http://127.0.0.1:3654"
 export JWT_SECRET="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"

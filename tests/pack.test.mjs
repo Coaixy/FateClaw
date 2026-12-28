@@ -18,10 +18,13 @@ beforeEach(() => {
   write('package.json', JSON.stringify({ name: 'fateclaw', version: '1.0.0', scripts: { start: 'node apps/api/dist/app/index.js' } }));
   write('pnpm-workspace.yaml', 'packages: []\n');
   write('patches/example.patch', 'fixture');
-  write('scripts/apply-openai-sse-patch.mjs', '// fixture');
+  write('pnpm-lock.yaml', 'lockfileVersion: 9.0\n');
+  write('.env.local', 'DEV_ONLY=yes');
+  write('private/runtime.env','PRODUCTION_ONLY=yes');
+  write('.claude/worktrees/feature/local.txt','local');
   write('scripts/v2-runtime-files.mjs',`import {cpSync} from 'node:fs';
     for(const name of ['api','agent-runtime'])cpSync('apps/'+name+'/dist',process.argv[2]+'/apps/'+name+'/dist',{recursive:true});`);
-  write('.env','ONLY_IN_THE_WORKSPACE=yes');
+  write('.env','ONLY_IN_THE_WORKSPACE=yes\nPUBLIC_API_BASE_URL=https://api.example.org/\n');
   write('.npmrc','registry=https://example.invalid');
   write('scripts/pack.sh', fs.readFileSync(new URL('../scripts/pack.sh', import.meta.url)));
   write('scripts/write-release-notices.mjs', `
@@ -39,9 +42,10 @@ beforeEach(() => {
   write('bin/pnpm', `#!/usr/bin/env node
     const fs = require('node:fs');
     const args = process.argv.slice(2);
-    if (args[0] === 'config') {
-      process.stdout.write(JSON.stringify({ example: '1.0.0' }));
-      process.exit(0);
+    if (args[0] === '--filter') {
+      if (process.env.ONLY_IN_THE_WORKSPACE || process.env.NEXT_PUBLIC_API_BASE !== 'https://api.example.org') {
+        throw new Error('Unexpected static build environment');
+      }
     }
     const events = 'events.jsonl';
     const record = (kind, target) => fs.appendFileSync(events, JSON.stringify({ kind, target, pid: process.pid }) + '\\n');
@@ -152,10 +156,11 @@ it('builds contracts once before parallel targets and preserves runtime and stat
     expect(extracted.status).toBe(0);
   }
   const backend = path.join(destination, path.basename(root));
-  expect(JSON.parse(fs.readFileSync(path.join(backend, 'package.json'))).overrides).toEqual({ example: '1.0.0' });
+  for (const file of ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/example.patch', 'apps/api/package.json', 'apps/agent-runtime/package.json']) {
+    expect(fs.readFileSync(path.join(backend, file), 'utf8')).toBe(fs.readFileSync(path.join(root, file), 'utf8'));
+  }
   expect(fs.existsSync(path.join(backend,'.env'))).toBe(false);
   expect(fs.existsSync(path.join(backend,'.npmrc'))).toBe(false);
-  expect(JSON.parse(fs.readFileSync(path.join(backend, 'apps/api/package.json'))).dependencies['@fateclaw/contracts']).toBe('file:../../packages/contracts');
   for (const file of ['packages/contracts/dist/index.js', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt']) {
     expect(fs.existsSync(path.join(backend, file))).toBe(true);
   }
@@ -199,6 +204,9 @@ it('packages source without a build or staging files when TMPDIR is inside the w
   expect(entries.status).toBe(0);
   expect(entries.stdout).toContain('/scripts/pack.sh');
   expect(entries.stdout).not.toContain('/tmp/fateclaw-pack.');
+  for(const name of ['/.env', '/.npmrc', '/private/runtime.env', '/.claude/']) {
+    expect(entries.stdout).not.toContain(name);
+  }
 });
 
 it('supports a single-target alias with an absolute output path and rejects invalid concurrency', () => {

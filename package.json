@@ -1,6 +1,6 @@
 {
   "name": "fateclaw",
-  "version": "1.2.21",
+  "version": "2.0.0",
   "description": "FateClaw（命枢）是支持七种术数排盘、AI 解读和连续追问的开源对话助手。",
   "license": "GPL-3.0-only",
   "type": "module",

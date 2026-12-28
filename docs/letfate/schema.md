@@ -1,6 +1,6 @@
 # LetFate 的数据库结构对照
 
-v1 按本仓库 `main` 的 `854dc34e`（v1.2.21）静态核对，范围覆盖 `0077` 基线至 `0104`，另计 `schema_migrations`。尚未核对线上实例的实际结构和数据量。原 v2 的数字来自 `770fe9fc` 的 README。新 v2 以[初始化 SQL](../../apps/api/src/infrastructure/schema/0001/)为准。
+v1 按本仓库 `legacy` 的 `854dc34e`（v1.2.21）静态核对，范围覆盖 `0077` 基线至 `0104`，另计 `schema_migrations`。尚未核对线上实例的实际结构和数据量。原 v2 的数字来自 `770fe9fc` 的 README。新 v2 以[初始化 SQL](../../apps/api/src/infrastructure/schema/0001/)为准。
 
 | 版本 | 顶级表 | 口径 |
 | --- | ---: | --- |

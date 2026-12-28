@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+export COPYFILE_DISABLE=1
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$ROOT_DIR"
@@ -57,6 +58,25 @@ if [ "$MODE" = "all" ] && [ -n "$OUTFILE" ]; then
   echo "❌ all 模式会生成三个文件，不能指定单个输出文件名"
   exit 1
 fi
+
+# Only the public API origin belongs in a static build. Never source the server environment.
+case "$MODE" in
+  all|admin|www)
+    build_api_origin=$(node -e '
+      const fs = require("node:fs");
+      const file = fs.existsSync(".env") ? require("node:util").parseEnv(fs.readFileSync(".env", "utf8")) : {};
+      const origin = process.env.NEXT_PUBLIC_API_BASE ?? process.env.PUBLIC_API_BASE_URL ??
+        file.NEXT_PUBLIC_API_BASE ?? file.PUBLIC_API_BASE_URL ?? "";
+      if (origin && (!URL.canParse(origin) || !/^https?:$/.test(new URL(origin).protocol) ||
+        new URL(origin).origin !== origin.replace(/\/$/, ""))) {
+        throw Error("Use an HTTP(S) origin without a path, query, credentials or fragment");
+      }
+      process.stdout.write(origin.replace(/\/$/, ""));
+    ')
+    export NEXT_PUBLIC_API_BASE="$build_api_origin"
+    export PUBLIC_API_BASE_URL="$build_api_origin"
+    ;;
+esac
 
 SCRIPT_START=$SECONDS
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/fateclaw-pack.XXXXXX")
@@ -142,42 +162,6 @@ report_archive() {
   echo "✅ $outfile ($size, $((SECONDS - started_at))s)"
 }
 
-rewrite_runtime_package_for_npm() {
-  local package_file="$1"
-  node -e "
-    const fs = require('node:fs');
-    const file = process.argv[1];
-    const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (pkg.dependencies?.['@fateclaw/contracts'] === 'workspace:*') {
-      pkg.dependencies['@fateclaw/contracts'] = 'file:../../packages/contracts';
-    }
-    if (process.argv[2]) {
-      pkg.overrides = JSON.parse(process.argv[2]);
-    }
-    fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
-  " "$package_file" "${2:-}"
-}
-
-enable_runtime_openai_sse_patch() {
-  local package_file="$1"
-  node -e "
-    const fs = require('node:fs');
-    const file = process.argv[1];
-    const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const patchCommand = 'node scripts/apply-openai-sse-patch.mjs';
-    pkg.scripts ??= {};
-    if (!pkg.scripts.postinstall) {
-      pkg.scripts.postinstall = patchCommand;
-    } else if (!pkg.scripts.postinstall.includes(patchCommand)) {
-      pkg.scripts.postinstall += ' && ' + patchCommand;
-    }
-    if (!pkg.scripts.start.startsWith(patchCommand)) {
-      pkg.scripts.start = patchCommand + ' && ' + pkg.scripts.start;
-    }
-    fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
-  " "$package_file"
-}
-
 pack_backend_source() {
   local outfile="${1:-fateclaw-backend-v${VERSION}-source.tar.gz}"
   local tmp_out="$WORK_DIR/backend-source.tar.gz"
@@ -188,6 +172,12 @@ pack_backend_source() {
     --exclude='node_modules' \
     --exclude='.pnpm-store' \
     --exclude='.git' \
+    --exclude='.claude' \
+    --exclude='.worktrees' \
+    --exclude='.npmrc' \
+    --exclude='*.env' \
+    --exclude='*.pem' \
+    --exclude='*.key' \
     --exclude='.DS_Store' \
     --exclude='.idea' \
     --exclude='.vscode' \
@@ -203,6 +193,7 @@ pack_backend_source() {
     --exclude="$ROOT_NAME/${WORK_DIR#"$ROOT_DIR"/}" \
     --exclude="$ROOT_NAME/apps/web" \
     --exclude="$ROOT_NAME/apps/admin" \
+    --exclude="$ROOT_NAME/dist" \
     --exclude="$ROOT_NAME/apps/api/dist" \
     --exclude="$ROOT_NAME/apps/agent-runtime/dist" \
     --exclude="$ROOT_NAME/.next" \
@@ -230,19 +221,10 @@ pack_backend_runtime() {
 
   echo "📦 打包后端生产运行包 v${VERSION} ..."
   mkdir -p "$app_dir/apps/api" "$app_dir/apps/agent-runtime" "$app_dir/packages/contracts"
-  cp package.json pnpm-workspace.yaml "$app_dir/"
-  rewrite_runtime_package_for_npm "$app_dir/package.json" "$(pnpm config get overrides --json)"
-  enable_runtime_openai_sse_patch "$app_dir/package.json"
-  mkdir -p "$app_dir/scripts"
-  cp scripts/apply-openai-sse-patch.mjs "$app_dir/scripts/"
-  if [ -f pnpm-lock.yaml ]; then
-    cp pnpm-lock.yaml "$app_dir/pnpm-lock.yaml"
-  fi
+  cp package.json pnpm-workspace.yaml pnpm-lock.yaml "$app_dir/"
   cp -R patches "$app_dir/patches"
   cp apps/api/package.json "$app_dir/apps/api/package.json"
-  rewrite_runtime_package_for_npm "$app_dir/apps/api/package.json"
   cp apps/agent-runtime/package.json "$app_dir/apps/agent-runtime/package.json"
-  rewrite_runtime_package_for_npm "$app_dir/apps/agent-runtime/package.json"
   node scripts/v2-runtime-files.mjs "$app_dir"
   cp packages/contracts/package.json "$app_dir/packages/contracts/package.json"
   cp -R packages/contracts/dist "$app_dir/packages/contracts/dist"

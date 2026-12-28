@@ -108,4 +108,6 @@ pnpm v2 up
 | [六爻对照实验](docs/examples/verify-cast.mjs)与计算摘要，需先启动用户站 | `node docs/examples/verify-cast.mjs` |
 | 后端发布包与执行器异常恢复 | `pnpm v2 verify` |
 
+主分支 `main` 维护 V2，V1 归档于 [`legacy`](https://github.com/Coaixy/FateClaw/tree/legacy)。按[环境模板](.env.example)配置根目录 `.env` 后，运行 `pnpm run pack` 构建 API 运行包和两个静态站。静态站在构建时写入 API 地址。后端解包后运行 `pnpm install --prod --frozen-lockfile`，通过 `node --env-file=.env apps/api/dist/app/index.js` 启动。
+
 [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [GPL-3.0-only](LICENSE) · [NOTICE](NOTICE)

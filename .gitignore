@@ -29,6 +29,13 @@ groups/global/*
 
 *.keys.json
 .env
+.env.*
+*.env
+!.env.example
+*.pem
+*.key
+*.cms
+*.dump
 
 .tmp-*
 .worktrees/
