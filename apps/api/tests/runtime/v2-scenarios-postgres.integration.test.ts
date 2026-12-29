@@ -93,10 +93,7 @@ vi.mock('#modules/system/system-config', async (original) => ({
 }));
 
 const spec = JSON.parse(
-  readFileSync(
-    new URL('../../../../docs/letfate/scenarios.json', import.meta.url),
-    'utf8',
-  ),
+  readFileSync(new URL('./fixtures/scenarios.json', import.meta.url), 'utf8'),
 ) as {
   clock: string;
   cases: { id: string; area: string; steps: string[] }[];

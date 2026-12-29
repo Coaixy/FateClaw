@@ -1,113 +1,130 @@
-# FateClaw · LetFate V2
+# FateClaw（命枢）
 
-FateClaw（命枢）是一个可自托管的开源术数对话系统。用户可以用自然语言提问，围绕同一张盘连续追问，或指定两张盘进行对照。
+FateClaw 是一个可自托管的开源术数 AI 助手。它支持七种术数排盘，可以围绕原盘连续追问、对照两张盘，或比较不同流派对同一张盘的解读。
 
-内置 **Agent** [守义](packages/contracts/src/agent/prompt.ts)根据问题决定何时补问、查阅哪些资料、调用哪些工具。**Skill** 用 Markdown 描述流派的解读方法与案例，**Tool** 用 TypeScript 实现排盘、历法换算、记忆读写和可视化。解读方法与排盘算法独立更新，同一张盘可以对照不同流派的解释。
+排盘由 TypeScript 算法完成。内置 Agent「守义」负责补问信息、调用工具和查阅资料。你可以用 Markdown 编写和发布解读技能（Skill），无需修改排盘代码。
 
-![Agent 在推理过程中查阅 Skills，调用 Tools，并根据返回结果决定下一步](docs/letfate/figures/agent-skills.webp)
+## 演示
 
-## Agent 运行时
+[打开 LetFate 在线演示](https://ai.letfate.com/ai-chat/) · 排盘免费，无需登录。AI 解读需登录，按用量计费。
 
-一次用户请求对应一个 `Turn`，可以包含多次模型推理和工具调用。[执行器](apps/api/src/runtime/turns/worker.ts)通过 [`runSharedTurn(turn, host)`](apps/agent-runtime/src/shared-turn.ts) 启动本轮解读。运行时基于 Pi Agent Core 的 `runAgentLoop` 实现上下文组装、工具授权和输出校验。
+1. 选择「免费排盘 → 六爻 → 三数起卦」，依次输入 `38`、`72`、`19`。
+2. 指定北京时间 `2026-12-23 10:30`，点击「免费起卦」。应得到 **水地比，初爻动，变水雷屯**。
+3. 登录后将盘面带入对话，试着问「为什么初爻变化后，下卦会从坤变成震？」
 
-| 接口 | 职责 |
-| --- | --- |
-| [`TurnRequest`](packages/contracts/src/agent/turn.ts) | 携带本轮问题、历史问答、盘面、模型配置、Skill 版本和记忆授权 |
-| [`TurnHost`](apps/api/src/runtime/turns/host.ts) | 提供资料读取、排盘、记忆和图形服务，登记模型调用与用量，发布执行进度 |
-| [`TurnResult`](packages/contracts/src/agent/events.ts) | 返回答复、问题卡或错误，可附带用量、盘面版本与记忆来源 |
+## 截图
 
-```mermaid
-flowchart TB
-    R["TurnRequest"] --> C["组装上下文与可用工具"]
-    S["Skill 目录与候选章节"] --> C
-    C --> A["Pi Agent 循环"]
-    A <-->|推理| M["模型池"]
-    A -->|依次调用| T["本轮工具"]
-    T -->|工具结果| A
-    T <-->|宿主调用| H["TurnHost"]
-    A -->|生成答复| F["盘面事实校验"]
-    F --> O["TurnResult"]
-    A -->|提交问题卡| O
-```
+| 对话首页 | 排盘工具 | 三数起卦 | 六爻盘面 |
+| :---: | :---: | :---: | :---: |
+| [![对话首页与免费排盘入口](docs/letfate/screens/iching-start.png)](docs/letfate/screens/iching-start.png) | [![七种排盘工具与粘贴盘面入口](docs/letfate/screens/tools.png)](docs/letfate/screens/tools.png) | [![填写三个数字并指定起卦时间](docs/letfate/screens/iching-input.png)](docs/letfate/screens/iching-input.png) | [![水地比初爻动，变水雷屯](docs/letfate/screens/iching-result.png)](docs/letfate/screens/iching-result.png) |
 
-### 上下文与工具权限
+## 快速开始
 
-运行时先为系统指令、工具定义、当前问题和模型输出预留空间，再按[剩余预算](apps/agent-runtime/src/pi-runtime/turn-history.ts)成对选取历史问答。[历史筛选](apps/api/src/runtime/turns/context.ts)优先保留正在回答的问题卡和同一盘面的历史对话，入选的问答按时间顺序送入模型。
+在 macOS 或 Linux 上使用普通用户运行。请先安装以下依赖，并将命令行工具加入 `PATH`。
 
-[工具集](apps/agent-runtime/src/pi-runtime/tools.ts)按请求构建。用户选定原盘后，Agent 可用 `get_session_board` 读取指定版本，本轮不再提供 `create_paipan` 和 `ask_user`。跨会话记忆默认关闭。开启后，[记忆模块](apps/agent-runtime/src/pi-runtime/memory-context.ts)按授权范围向模型提供带来源的摘录。新增、修改、遗忘分别需要本轮对应的授权。
-
-### 推理循环与终止条件
-
-模型可以直接回答，也可以请求工具。运行时依次执行调用，将结果送回模型。[模型池](apps/agent-runtime/src/pi-runtime/model-pool.ts)优先沿用上一步响应的节点。首段内容返回前，遇到可重试的服务故障可以切换节点。输出开始后若连接中断，系统终止该次调用。
-
-缺少必要输入时，`ask_user` 可以提交结构化问题卡并结束本轮。用户回答后，[下一轮](apps/api/src/runtime/turns/admit.ts)校验问题与答案的对应关系，直接使用已确认的表单参数。
-
-为限制重复查阅，运行时按路径、偏移量、查询词或盘面版本等参数[识别重复读取](apps/agent-runtime/src/pi-runtime/turn-reads.ts)。连续两步只重复读取，或连续五步没有新结果时，运行时关闭工具，将本轮取得的有效材料与原问题交给模型[生成最终答复](apps/agent-runtime/src/pi-runtime/answer.ts)。
-
-## Skill 系统
-
-一项 Skill 以 `SKILL.md` 为入口，其他 Markdown 文件按主题组织规则、案例与术语。[管理站](apps/admin/components/skills/skill-draft-editor.tsx)支持直接编辑或导入整个目录。作者可在入口文件的 `description` 中说明适用场景，并用章节标题标明各篇讨论的问题。
-
-每轮开始时，Agent 先看到按盘种分组的[目录](packages/contracts/src/agent/routing.ts)，包括简介、流派别名和阅读路径。优先级决定组内排序。站点默认项和上轮解读同一张盘时读过的 Skill 会带有标记，供 Agent 选择或交叉查阅。工具权限由运行时控制，Skill 正文无法扩大授权。
-
-### 从问题到原文
-
-模型首次推理前，[检索器](apps/agent-runtime/src/pi-runtime/tools/skill-search.ts)用领域词表扩展提问，按标题、章节、正文的命中情况和当前盘种打分。每份 Skill 最多选取一个文件，总计最多 12 个。检索器在 1,800 个字符的预算内将候选路径和摘录加入上下文，供 Agent 按需调阅原文。
-
-在[检索测试](apps/agent-runtime/tests/official-knowledge.test.ts)的两份资料中，下面两个问题各命中 27 个文件。`K2/money.md` 均排在首位，检索器选取的段落随问题变化。
-
-| 用户提问 | 扩展词示例 | 首个命中章节 |
-| --- | --- | --- |
-| 对方欠的钱怎么追回来 | 欠款、回款、讨债 | 求财 → 占讨债 |
-| 我能借钱吗 | 借财、借贷、贷款 | 求财 → 占借财 |
-
-`K2` 指向本轮能力快照中的第二项 Skill，按盘种分组后编号保持不变。Agent 可以用 `read({ path: "K2/money.md" })` 直接打开候选文件，或用 `grep({ query: "欠款" })` 跨资料分页检索。若要查阅候选列表之外的文件，须先读取所属 Skill 的入口，如 `K2/SKILL.md`。[阅读工具](apps/agent-runtime/src/pi-runtime/tools/official-knowledge.ts)只解析本轮目录内的路径。
-
-### 发布、试读与追溯
-
-[草稿与发布版本](apps/api/src/infrastructure/schema/0001/skills.sql)分别管理。[快速试读](apps/api/src/modules/agent/owner-service.ts)让模型直接阅读入口和一份可选资料。[对话回放](apps/api/src/modules/agent/replay.ts)把草稿临时加入目录，用独立的 `TurnHost` 运行同一个 `runSharedTurn`，记录实际查阅的文件、排盘次数和模型用量，不写入用户的盘库或记忆。
-
-[请求受理](apps/api/src/modules/agent/capabilities.ts)时固定已发布 Skill 的版本、内容校验值和发布代次。发布新版或回滚只影响后续请求，[撤回发布](apps/api/src/infrastructure/repositories/platform-skills-repository.ts)会使旧代次的读取授权失效。[宿主](apps/api/src/runtime/turns/host.ts)将 `read` 和指定 Skill 的 `grep` 命中写入 `skill_reads`，按请求、版本和文件路径追溯。自动推荐与跨资料搜索的候选项不计入该表。
-
-## 排盘工具与事实校验
-
-[排盘注册表](apps/api/src/modules/chat/paipan-registry.ts)定义八字、紫微斗数、六爻纳甲、周易经占、梅花易数、奇门遁甲和大六壬的参数与计算入口。算法在 Node.js 工作线程中独立运行，无需调用模型。每个[盘面版本](apps/api/src/infrastructure/schema/0001/charts.sql)保存输入、结构化结果和[计算凭据](apps/api/src/modules/chat/chart-receipt.ts)，供前端绘图、[Agent 解读](docs/letfate/figures/overview.webp)和事实校验共同引用。
-
-<a id="用户站"></a>
-
-### 六爻起卦的对照实验
-
-固定北京时间 `2026-12-23 10:30` 和报数 `[38, 72, 19]`，仅改变[起卦方法](apps/api/src/modules/chat/paipan-runners/iching.ts)。三数法得水地比，初爻动。数组法得水火既济，三爻动。两者都变为水雷屯。图中自下而上读爻，朱红色标记动爻。
-
-![左侧水地比 688878，初爻由阴变阳。右侧水火既济 789878，三爻由阳变阴。两者均变为中间的水雷屯 788878。](docs/letfate/figures/cast-comparison.webp)
-
-**同一变卦对应不同的原盘。** 如果用户指定[左侧原盘](docs/letfate/screens/iching-result.png)，模型却回答「三爻动」，[事实校验器](packages/contracts/src/chat/fact-check.ts)会识别冲突。运行时在向用户发送这段文字前拦截答复，返回 `fact_conflict`。校验范围限于能从盘面核实的字段，如卦名、动爻和四柱，无法判定流派解释或预测是否成立。
-
-## 系统架构
-
-项目采用 TypeScript。[用户站](apps/web/)与[管理站](apps/admin/)由 Next.js 构建为静态站点，通过 HTTP 和 WebSocket 连接 [Fastify API](apps/api/src/app/index.ts)。API 监督独立的[执行器进程](apps/api/src/app/executor.ts)。[PostgreSQL](docs/letfate/schema.md) 保存对话、盘面版本、Skill 和任务状态，Redis 缓存排盘预览并转发流式事件。
-
-### 对话执行与故障恢复
-
-每轮解读以 `request_id` 关联[任务状态](apps/api/src/runtime/turns/queue.ts)、模型调用和工具记录。同一会话最多有一轮未完成的解读。执行器取得租约后运行 Agent，先持久化结果，再[交付消息](apps/api/src/runtime/turns/deliver.ts)。交付中断时复用已保存的结果。如果执行器在登记模型调用后、保存结果前退出，接管者将该轮标记为中断，避免重复调用外部模型。
-
-## 开发与测试
-
-本地启动需要 Node.js `>=24.15 <25`、pnpm 11.5.0、PostgreSQL 17 或 18（含 `pg_trgm` 和命令行工具）、Redis 7。启动器适用于 macOS 和 Linux，另需 Bash、Python 3、`rsync` 和 `lsof`。
+- Node.js `>=24.15 <25` 和 pnpm `11.5.0`
+- PostgreSQL 17 或 18，含 `pg_trgm` 扩展、服务端工具（`initdb`、`pg_ctl`）及客户端工具
+- Redis 7（`redis-server`）、Bash、Python 3、`rsync` 和 `lsof`
 
 ```bash
+git clone https://github.com/Coaixy/FateClaw.git
+cd FateClaw
 pnpm install --frozen-lockfile
 pnpm v2 up
 ```
 
-[用户站](http://127.0.0.1:3630/ai-chat/)支持匿名排盘。启用 Agent 需在管理站[配置模型节点和单价](http://127.0.0.1:3631/system/models/)。如需提供自己的解读方法，可在[技能管理](http://127.0.0.1:3631/skills/#reading)创建、试读和发布 Skill。[本地启动器](scripts/v2-local.mjs)将管理密钥写入 `.fateclaw/letfate-v2/owner-key.txt`。执行 `pnpm v2 down` 停止服务并保留数据。
+首次启动会构建前后端，在 `.fateclaw/letfate-v2/` 下初始化独立的 PostgreSQL 和 Redis 实例并生成管理密钥。无需准备 `.env` 或模型密钥。
 
-| 验证目标 | 命令 |
-| --- | --- |
-| Agent 循环、Skill 检索与[版本撤回](apps/api/tests/infrastructure/skill-bundles-postgres.integration.test.ts) | `pnpm v2 test agent-runtime skill-bundles` |
-| [六爻对照实验](docs/examples/verify-cast.mjs)与计算摘要，需先启动用户站 | `node docs/examples/verify-cast.mjs` |
-| 后端发布包与执行器异常恢复 | `pnpm v2 verify` |
+- [用户站](http://127.0.0.1:3630/ai-chat/) 可以直接复现上面的起卦示例。
+- [管理站](http://127.0.0.1:3631/) 使用本机生成的 `.fateclaw/letfate-v2/owner-key.txt` 中的密钥登录。
 
-主分支 `main` 维护 V2，V1 归档于 [`legacy`](https://github.com/Coaixy/FateClaw/tree/legacy)。按[环境模板](.env.example)配置根目录 `.env` 后，运行 `pnpm run pack` 构建 API 运行包和两个静态站。静态站在构建时写入 API 地址。后端解包后运行 `pnpm install --prod --frozen-lockfile`，通过 `node --env-file=.env apps/api/dist/app/index.js` 启动。
+运行[排盘验证脚本](docs/examples/verify-cast.mjs)，第一行应输出 `three 688878 比 1 屯`。
 
-[贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [GPL-3.0-only](LICENSE) · [NOTICE](NOTICE)
+```bash
+node docs/examples/verify-cast.mjs
+```
+
+用 `pnpm v2 status` 查看服务状态，`pnpm v2 down` 停止服务并保留数据。
+
+## 核心功能
+
+![守义 Agent 按问题查阅 Skill 资料，调用排盘工具并读取计算结果](docs/letfate/figures/agent-skills.webp)
+
+### Agent 运行时
+
+每次提问对应一轮解读（Turn）。[执行器](apps/api/src/runtime/turns/worker.ts)将问题、历史问答和盘面版本传给 [`runSharedTurn`](apps/agent-runtime/src/shared-turn.ts)。运行时基于 Pi Agent Core 组织推理循环，通过 [`TurnHost`](apps/api/src/runtime/turns/host.ts) 读取资料、执行排盘，再将结果交回模型。缺少输入时，Agent 可用问题卡收集参数，下一轮直接使用用户确认的答案。
+
+[工具权限](apps/agent-runtime/src/pi-runtime/tools.ts)按轮次分配。选定原盘追问时，Agent 通过 `get_session_board` 读取对应版本，运行时禁用起盘工具 `create_paipan`。跨会话记忆默认关闭，开启后可查看记忆的来源并逐条删除。
+
+### Skill 系统
+
+每项解读 Skill 以 `SKILL.md` 为入口，规则、术语和案例可分文件编写。[检索器](apps/agent-runtime/src/pi-runtime/tools/skill-search.ts)根据问题和盘种筛选相关章节，Agent 用 `grep` 查找关键词，用 `read` 阅读原文。
+
+例如，在管理站的[解读技能](http://127.0.0.1:3631/skills/#reading)中新建「六爻入门」，将下面的规则写入 `SKILL.md`。
+
+> 解释动爻时，先按自下而上的顺序指出爻位和阴阳变化。再列出变化前后的上下卦，说明哪一卦发生了变化。
+
+配置模型后，可先试读草稿或回放对话，再启用技能。每轮请求[固定已发布的版本](apps/api/src/modules/agent/capabilities.ts)，可以追溯回答时查阅的文件。回退版本时会保留当前草稿。
+
+### 排盘与校验
+
+[排盘工具](apps/api/src/modules/chat/paipan-registry.ts)支持八字、紫微斗数、六爻、经占、梅花易数、奇门遁甲和大六壬。每次改盘都会生成新版本，既有解读仍关联原版本。
+
+[事实校验器](packages/contracts/src/chat/fact-check.ts)核对卦名、动爻和四柱等结构化字段。例如，若模型把演示中的「初爻动」写成「三爻动」，运行时会拦截这条答复。流派观点和预测结论不在校验范围内。
+
+## 目录结构
+
+项目采用 TypeScript 和 pnpm 工作区。两个 Next.js 静态站通过 HTTP 和 WebSocket 访问 Fastify API。PostgreSQL 保存业务数据，Redis 缓存排盘预览并转发流式事件。
+
+```text
+apps/
+  web/             用户站
+  admin/           管理站
+  api/             HTTP、WebSocket、任务调度与排盘引擎
+  agent-runtime/   Agent 循环、模型适配与工具调用
+  landing/         独立介绍页
+packages/
+  contracts/       前后端共享类型、消息协议与盘面校验
+  chat-ui/         对话组件与盘面渲染
+  backend-shared/  术数别名与模型上下文配置
+scripts/           本地启动、测试与打包
+tests/             发布包、依赖和许可检查
+docs/              数据库结构、运行示例与截图
+```
+
+查阅[数据库结构](docs/letfate/schema.md)，了解一轮解读如何关联消息、盘面、Skill 版本和费用。
+
+## 常见问题
+
+**没有短信服务，如何在本机登录？**
+
+在管理站的[用户管理](http://127.0.0.1:3631/users/)中添加普通用户，设置测试手机号和初始密码，勾选「手机号已验证」。回到用户站用密码登录。
+
+**能排盘，为什么不能和 Agent 对话？**
+
+本地环境没有预置模型。在[模型管理](http://127.0.0.1:3631/system/models/)中新建模型，填写连接信息和输入、输出单价（积分 / 百万 Token）。点击「检查配置」，通过后点击「确认创建」。首个启用的模型自动成为主节点。确认「对话与计费」已开放服务，再为测试用户添加积分。
+
+**修改源码后如何更新本地服务？**
+
+服务运行时执行 `pnpm v2 refresh all`。只改动一端时，可将 `all` 换成 `web`、`admin` 或 `api`。再次执行 `pnpm v2 up` 会复用已有构建。
+
+**如何打包部署？**
+
+在仓库根目录按[环境变量模板](.env.example)配置 `.env`，将 `NEXT_PUBLIC_API_BASE` 设为对外的 API 地址。执行 `pnpm run pack` 生成用户站、管理站和后端三个包。两个静态站在构建时写入 API 地址。
+
+解压后端运行包，在包含 `package.json` 的目录按[部署配置](SECURITY.md#部署配置)准备服务端 `.env`，然后启动 API。
+
+```bash
+pnpm install --prod --frozen-lockfile
+node --env-file=.env apps/api/dist/app/index.js
+```
+
+## 贡献指南
+
+请先阅读[贡献指南](CONTRIBUTING.md)。报告排盘问题时，请附上可复现的输入、预期盘面和实际结果。涉及私密数据或安全漏洞时，请按[安全策略](SECURITY.md)私下反馈。
+
+## 协议与致谢
+
+FateClaw 采用 [GPL-3.0-only](LICENSE) 协议。第三方组件的许可说明见 [NOTICE](NOTICE)。
+
+感谢 [Pi Agent Core](https://github.com/earendil-works/pi/tree/main/packages/agent) 提供 Agent 运行时基础，以及 [tyme4ts](https://github.com/6tail/tyme4ts)、[iztro](https://github.com/SylarLong/iztro) 等开源项目提供的历法与排盘算法。

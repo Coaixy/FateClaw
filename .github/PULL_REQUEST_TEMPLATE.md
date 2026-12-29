@@ -1,20 +1,19 @@
-## Type of change
+## 改动类型
 
-- [ ] **Feature** — user or operator behavior
-- [ ] **Charts and interpretation** — calculations, chart tools or published skills
-- [ ] **Integration** — model provider, SMS or payment service
-- [ ] **Fix** — product or runtime defect
-- [ ] **Simplification** — implementation or maintenance
-- [ ] **Documentation** — guides or references
+- [ ] **功能**
+- [ ] **排盘与解读**
+- [ ] **外部服务**
+- [ ] **修复**
+- [ ] **重构**
+- [ ] **文档**
 
-## What changed and why
+## 改动说明
 
-## FateClaw V2 verification
+<!-- 说明要解决的问题、改动前后的行为，以及对配置、数据或部署的影响。 -->
 
-- Commands and results
-- User or operator steps exercised on a running system
-- Unverified behavior and reasons
-- Changes to data, configuration, deployment or rollback
+## 验证结果
 
-- [ ] Updated affected documentation
-- [ ] Removed secrets and private data from the patch, logs and screenshots
+<!-- 列出运行的命令和结果。涉及用户或运维流程时，注明实测步骤和未验证的部分。 -->
+
+- [ ] 已同步相关文档
+- [ ] 已检查补丁、日志和截图，移除密钥与私人数据

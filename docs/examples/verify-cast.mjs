@@ -1,4 +1,4 @@
-// node docs/examples/verify-cast.mjs [API origin]
+// node docs/examples/verify-cast.mjs [API 地址]
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 

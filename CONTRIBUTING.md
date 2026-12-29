@@ -1,22 +1,30 @@
-# Contributing to FateClaw
+# 参与 FateClaw 开发
 
-Start with [local setup](README.md#开发与测试). Use a dedicated, empty PostgreSQL database. The API initializes the v2 schema on its first startup.
+按[快速开始](README.md#快速开始)启动本地服务。用合成数据复现问题，提交时注明操作步骤、预期结果和实际结果。安全问题请[私下报告](SECURITY.md#报告漏洞)。
 
-## Choosing a change
+## 从哪里改起
 
-- For a chart or tool change, include a reproducible example with synthetic inputs, the expected chart facts and the affected UI or protocol.
-- For conversation changes, check the [turn lifecycle](README.md#对话执行与故障恢复), including interruption, retry and delivery. Keep the [shared contracts](packages/contracts/src/) aligned with both sites.
-- For schema changes, review the [v2 definitions](apps/api/src/infrastructure/schema/0001/), [initialization checks](apps/api/src/infrastructure/schema/bootstrap.ts) and [data dictionary](docs/letfate/schema.md). Test on a fresh disposable database. A changed baseline cannot open a database initialized from a different checksum.
-- Verify changes to operator instructions against the running app. Check documentation links with `node scripts/check-markdown-links.mjs`. The [local audit](scripts/v2-audit.mjs) verifies schema identity, ownership, delivery and billing consistency.
+| 改动 | 源码入口 | 验证重点 |
+| --- | --- | --- |
+| 排盘算法 | [排盘注册表](apps/api/src/modules/chat/paipan-registry.ts)、[计算实现](apps/api/src/modules/chat/paipan-runners/) | 固定时间、时区和输入，核对原始结果与展示盘面。涉及随机起卦时保留爻码。 |
+| Agent 与 Skill | [运行时](apps/agent-runtime/src/shared-turn.ts)、[工具](apps/agent-runtime/src/pi-runtime/tools/)、[执行器](apps/api/src/runtime/turns/) | 确认读取的资料版本、工具调用和最终答复。涉及重试时检查消息与扣费次数。 |
+| 接口与 UI | [共享协议](packages/contracts/src/)、[对话组件](packages/chat-ui/src/)、[基础控件](packages/chat-ui/src/components/ui/) | 同步更新调用方。检查窄屏和宽屏下的加载、空数据、错误与键盘操作。 |
+| 数据库 | [结构索引](docs/letfate/schema.md)、[初始化程序](apps/api/src/infrastructure/schema/bootstrap.ts) | 在一次性空库验证初始化。建表脚本的校验值变化会阻止已有库启动，需说明部署影响。 |
 
-## Verification
+## 本地检查
 
-Choose checks that exercise the change. Typical commands include `pnpm lint`, `pnpm run typecheck`, `pnpm test` and `pnpm run build:all`. Run `pnpm v2 test` for the disposable PostgreSQL and Redis suite, or `pnpm v2 verify` for packaged startup and process recovery.
+根据改动范围选择命令。`pnpm v2 test` 和 `pnpm v2 verify` 会各自启动临时 PostgreSQL 和 Redis，按顺序运行。
 
-If a user or operator workflow changes, say which steps you verified on a running system. Include any remaining gaps, such as provider calls, payment callbacks or mobile interaction. Use synthetic data and remove private information from screenshots and logs.
+| 命令 | 检查内容 |
+| --- | --- |
+| `node scripts/check-markdown-links.mjs` | 仓库内的文档链接和锚点 |
+| `pnpm lint`、`pnpm run typecheck` | ESLint 和 TypeScript |
+| `pnpm v2 test agent-runtime skill-bundles` | Agent 运行时、Skill 读取和发布 |
+| `pnpm v2 test` | 全部单元测试与集成测试 |
+| `pnpm v2 verify` | 后端打包、生产依赖安装、启动与执行器中断恢复 |
 
-## Pull requests
+## 提交 Pull Request
 
-Use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md). Describe the problem, the affected behavior, how you verified it and any impact on configuration, data or rollout. Keep unrelated formatting and refactors separate. Identify the source and license of new dependencies or assets.
+按 [PR 模板](.github/PULL_REQUEST_TEMPLATE.md)说明改动和验证结果。涉及用户或运维流程时，写明在实际服务上走过的步骤和未验证的部分。新增依赖或素材请注明来源和许可。
 
-Keep private settings, credentials, model keys, payment details, conversations, memory contents, shares and database exports out of the repository. Report vulnerabilities through the [security policy](SECURITY.md) and follow the [code of conduct](CODE_OF_CONDUCT.md).
+请遵守[行为准则](CODE_OF_CONDUCT.md)。提交前检查补丁、日志和截图，移除密钥、真实账号、对话及盘面数据。

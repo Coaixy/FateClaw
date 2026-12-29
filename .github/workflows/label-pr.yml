@@ -16,14 +16,14 @@ jobs:
             const body = context.payload.pull_request.body || '';
             const labels = [];
 
-            if (body.includes('[x] **Feature**'))             labels.push('PR: Feature');
-            if (body.includes('[x] **Charts and interpretation**')) labels.push('PR: Skill');
-            if (body.includes('[x] **Integration**'))         labels.push('PR: Integration');
-            if (body.includes('[x] **Fix**'))                 labels.push('PR: Fix');
-            if (body.includes('[x] **Simplification**'))      labels.push('PR: Refactor');
-            if (body.includes('[x] **Documentation**'))       labels.push('PR: Docs');
+            if (body.includes('[x] **功能**')) labels.push('PR: Feature');
+            if (body.includes('[x] **排盘与解读**')) labels.push('PR: Skill');
+            if (body.includes('[x] **外部服务**')) labels.push('PR: Integration');
+            if (body.includes('[x] **修复**')) labels.push('PR: Fix');
+            if (body.includes('[x] **重构**')) labels.push('PR: Refactor');
+            if (body.includes('[x] **文档**')) labels.push('PR: Docs');
 
-            if (body.includes('## FateClaw V2 verification')) labels.push('follows-guidelines');
+            if (body.includes('## 验证结果')) labels.push('follows-guidelines');
 
             if (labels.length > 0) {
               await github.rest.issues.addLabels({

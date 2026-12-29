@@ -1,13 +1,9 @@
-# Code of conduct
+# 社区行为准则
 
-FateClaw welcomes constructive contributions to the user and admin sites, the conversation engine, chart calculations, interpretation tools and documentation.
+在 Issue、Pull Request 和讨论区，请围绕代码、可复现的现象和证据交流。尊重不同背景与流派的参与者。
 
-Please follow these guidelines in discussions.
+- 禁止骚扰、歧视、人身攻击和公开他人隐私。
+- 使用合成案例。请勿公开真实用户的出生信息、盘面、对话或未经脱敏的日志。
+- 讨论术数解读时，请区分可复核的计算结果和个人观点。请勿将解读作为医疗、法律或投资建议。
 
-- Focus on facts, code, and reproducible issues.
-- Respect contributors from different backgrounds.
-- Do not post harassment, discrimination, personal attacks, doxxing, or private information.
-- Do not post secrets, user data, chat histories, or unredacted logs in public spaces.
-- Respect the limits of metaphysics-related content. Do not present project output as medical, legal, investment, or other professional advice.
-
-Maintainers may remove content that violates this code and restrict accounts that repeatedly disrupt collaboration.
+维护者可以移除违规内容，并限制持续干扰协作的账号。安全问题请按[安全策略](SECURITY.md)私下报告。
